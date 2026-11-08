@@ -1,0 +1,16 @@
+<resources>
+    <color name="base_bg">#101114</color>
+    <color name="base_surface">#1B1C21</color>
+    <color name="base_surface_variant">#25262C</color>
+    <color name="base_on_surface">#ECE9E2</color>
+    <color name="base_on_surface_variant">#A9A49A</color>
+    <color name="qibla_ok">#66BB6A</color>
+    <color name="qibla_warn">#EF5350</color>
+    <color name="base_primary">#E0B84F</color>
+    <color name="base_on_primary">#1E1F25</color>
+    <color name="base_primary_container">#3A321F</color>
+    <color name="base_on_primary_container">#F5E2B0</color>
+    <color name="widget_config_tab_selected">#33E0B84F</color>
+    <color name="base_outline">#33343B</color>
+
+</resources>

@@ -1,0 +1,103 @@
+package com.adhan.widget
+
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.media.AudioManager
+import androidx.core.app.NotificationChannelCompat
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+
+/**
+ * Quiets the phone from the adhan until a few minutes after the iqama, then gives it back as it
+ * was. Only a ringer mode the app set itself is ever undone: if the user changes it meanwhile,
+ * it is left alone. Vibrate needs no permission; full silence needs Do Not Disturb access.
+ */
+object Silencer {
+    const val MODE_VIBRATE = 0
+    const val MODE_SILENT = 1
+    const val ACTION_UNSILENCE = "com.adhan.widget.UNSILENCE"
+    private const val CHANNEL = "silence"
+    private const val ID = 1004
+
+    private fun sp(ctx: Context) = ctx.getSharedPreferences("silence", Context.MODE_PRIVATE)
+
+    // ---- settings ----
+    fun enabled(ctx: Context) = sp(ctx).getBoolean("on", false)
+    fun setEnabled(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("on", v).apply()
+    fun prayerOn(ctx: Context, i: Int) = i != PrayerCalculator.SUNRISE && sp(ctx).getBoolean("p$i", true)
+    fun setPrayerOn(ctx: Context, i: Int, v: Boolean) = sp(ctx).edit().putBoolean("p$i", v).apply()
+    /** Minutes after the iqama before the sound comes back. */
+    fun afterIqama(ctx: Context) = sp(ctx).getInt("after", 10)
+    fun setAfterIqama(ctx: Context, v: Int) = sp(ctx).edit().putInt("after", v).apply()
+    /** Friday has no fixed iqama: minutes after its adhan instead (khutbah and prayer). */
+    fun fridayMinutes(ctx: Context) = sp(ctx).getInt("friday", 60)
+    fun setFridayMinutes(ctx: Context, v: Int) = sp(ctx).edit().putInt("friday", v).apply()
+    fun mode(ctx: Context) = sp(ctx).getInt("mode", MODE_VIBRATE)
+    fun setMode(ctx: Context, v: Int) = sp(ctx).edit().putInt("mode", v).apply()
+
+    /** Full silence may turn Do Not Disturb on, which Android allows only with this access. */
+    fun canSilence(ctx: Context) =
+        ctx.getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted
+
+    // ---- doing it ----
+
+    /** Quiets the phone until [until] (ms), unless it is already quiet. */
+    fun on(ctx: Context, index: Int, until: Long) {
+        val audio = ctx.getSystemService(AudioManager::class.java) ?: return
+        val target = if (mode(ctx) == MODE_SILENT && canSilence(ctx)) AudioManager.RINGER_MODE_SILENT
+            else AudioManager.RINGER_MODE_VIBRATE
+        // Already quiet (the user's own choice, or still quiet from the app): nothing to do.
+        if (audio.ringerMode != AudioManager.RINGER_MODE_NORMAL) return
+        runCatching { audio.ringerMode = target }.onFailure { return }
+        sp(ctx).edit().putInt("prev", AudioManager.RINGER_MODE_NORMAL).putInt("set", target).putLong("until", until).apply()
+        notify(ctx, index, until)
+    }
+
+    /** The sound back as it was, if the phone is still as the app left it. */
+    fun off(ctx: Context) {
+        val p = sp(ctx)
+        if (!isActive(ctx)) return
+        val audio = ctx.getSystemService(AudioManager::class.java)
+        if (audio != null && audio.ringerMode == p.getInt("set", -1)) {
+            runCatching { audio.ringerMode = p.getInt("prev", AudioManager.RINGER_MODE_NORMAL) }
+        }
+        p.edit().remove("prev").remove("set").remove("until").apply()
+        NotificationManagerCompat.from(ctx).cancel(ID)
+    }
+
+    fun isActive(ctx: Context) = sp(ctx).contains("set")
+
+    /** After a reboot, a clock change or a missed alarm: give the sound back if its time passed. */
+    fun restoreIfDue(ctx: Context, now: Long = System.currentTimeMillis()) {
+        if (isActive(ctx) && now >= sp(ctx).getLong("until", 0)) off(ctx)
+    }
+
+    private fun notify(ctx: Context, index: Int, until: Long) {
+        val nm = NotificationManagerCompat.from(ctx)
+        nm.createNotificationChannel(
+            NotificationChannelCompat.Builder(CHANNEL, NotificationManagerCompat.IMPORTANCE_LOW)
+                .setName(t("تصميت الجوال وقت الصلاة"))
+                .setDescription(t("يظهر ما دام الجوال مصمّتاً، مع زر لإرجاع الصوت"))
+                .build(),
+        )
+        val back = PendingIntent.getBroadcast(
+            ctx, 5, Intent(ctx, AlertReceiver::class.java).setAction(ACTION_UNSILENCE),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val what = if (sp(ctx).getInt("set", -1) == AudioManager.RINGER_MODE_SILENT) t("صامت") else t("على الهزاز")
+        val n = NotificationCompat.Builder(ctx, CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat_athan)
+            .setColor(ContextCompat.getColor(ctx, R.color.notify_gold))
+            .setContentTitle(t("الجوال {0} لصلاة {1}", what, PrayerRepo.name(index, PrayerRepo.today(ctx))))
+            .setContentText(t("يرجع الصوت الساعة {0}", PrayerRepo.formatTime(ctx, until, true)))
+            .addAction(0, t("إرجاع الصوت الآن"), back)
+            .setOngoing(true)
+            .setSilent(true)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .build()
+        Notifier.post(ctx, ID, n)
+    }
+}

@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <ImageView
+        android:id="@+id/bg"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:paddingStart="14dp"
+        android:paddingTop="8dp"
+        android:paddingEnd="14dp"
+        android:paddingBottom="8dp">
+
+        <TextView
+            android:fontFamily="@font/scheherazade"
+            android:id="@+id/hijri_weekday"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/widget_calendar_weekday_frame"
+            android:gravity="center"
+            android:maxLines="1"
+            android:paddingStart="14dp"
+            android:paddingTop="1dp"
+            android:paddingEnd="14dp"
+            android:paddingBottom="1dp"
+            android:textSize="24sp" />
+
+        <TextView
+            android:fontFamily="@font/scheherazade"
+            android:id="@+id/hijri_month"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:gravity="center"
+            android:maxLines="1"
+            android:textSize="19sp" />
+
+        <TextView
+            android:fontFamily="@font/scheherazade"
+            android:id="@+id/hijri_gregorian"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:maxLines="1"
+            android:textSize="11sp"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:gravity="center"
+            android:orientation="horizontal">
+
+            <TextView
+            android:fontFamily="@font/scheherazade" android:id="@+id/hijri_day_0" style="@style/WidgetCalendarDay" />
+            <TextView
+            android:fontFamily="@font/scheherazade" android:id="@+id/hijri_day_1" style="@style/WidgetCalendarDay" />
+            <TextView
+            android:fontFamily="@font/scheherazade" android:id="@+id/hijri_day_2" style="@style/WidgetCalendarDay" />
+            <TextView
+            android:fontFamily="@font/scheherazade" android:id="@+id/hijri_day_3" style="@style/WidgetCalendarDay" />
+            <TextView
+            android:fontFamily="@font/scheherazade" android:id="@+id/hijri_day_4" style="@style/WidgetCalendarDay" />
+            <TextView
+            android:fontFamily="@font/scheherazade" android:id="@+id/hijri_day_5" style="@style/WidgetCalendarDay" />
+            <TextView
+            android:fontFamily="@font/scheherazade" android:id="@+id/hijri_day_6" style="@style/WidgetCalendarDay" />
+            <TextView
+            android:fontFamily="@font/scheherazade" android:id="@+id/hijri_day_7" style="@style/WidgetCalendarDay" />
+            <TextView
+            android:fontFamily="@font/scheherazade" android:id="@+id/hijri_day_8" style="@style/WidgetCalendarDay" />
+            <TextView
+            android:fontFamily="@font/scheherazade" android:id="@+id/hijri_day_9" style="@style/WidgetCalendarDay" />
+            <TextView
+            android:fontFamily="@font/scheherazade" android:id="@+id/hijri_day_10" style="@style/WidgetCalendarDay" />
+            <TextView
+            android:fontFamily="@font/scheherazade" android:id="@+id/hijri_day_11" style="@style/WidgetCalendarDay" />
+            <TextView
+            android:fontFamily="@font/scheherazade" android:id="@+id/hijri_day_12" style="@style/WidgetCalendarDay" />
+            <TextView
+            android:fontFamily="@font/scheherazade" android:id="@+id/hijri_day_13" style="@style/WidgetCalendarDay" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

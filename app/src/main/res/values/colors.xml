@@ -1,0 +1,38 @@
+<resources>
+    <!-- Palette taken from the app icon: night sky, Kaaba gold, marble. Night values in values-night. -->
+    <color name="base_bg">#F6F2EA</color>
+    <color name="base_surface">#FFFFFF</color>
+    <color name="base_surface_variant">#EFE9DE</color>
+    <color name="base_on_surface">#1C1B19</color>
+    <color name="base_on_surface_variant">#6B655A</color>
+    <color name="qibla_ok">#2E7D32</color>
+    <color name="qibla_warn">#C62828</color>
+    <color name="base_primary">#83631F</color>
+    <color name="base_on_primary">#FFFFFF</color>
+    <color name="base_primary_container">#F5E7C4</color>
+    <color name="base_on_primary_container">#4A3810</color>
+    <color name="widget_config_tab_selected">#2E9A7425</color>
+    <color name="base_outline">#DDD5C6</color>
+
+    <!-- Times card: a sky that follows the time of day (drawn by HeroSkyView), white text.
+         Light cream gold reads on the gold day sky as well as the dark night. -->
+    <color name="hero_gold">#FFE3A3</color>
+    <color name="hero_text">#FFFFFF</color>
+    <color name="hero_text_dim">#E0FFFFFF</color>
+    <color name="hero_line">#33FFFFFF</color>
+    <color name="hero_track">#40FFFFFF</color>
+    <color name="quran_gold">#E7C475</color>
+    <color name="quran_gold_muted">#BCA06A</color>
+    <color name="quran_gold_container">#3A2F1B</color>
+
+    <!-- Notifications keep the brand gold in both modes. -->
+    <color name="notify_gold">#C9A13F</color>
+
+    <color name="icon_bg">#080A09</color>
+
+    <!-- The «الأذان» widget: light blue, black wordmark and gold accents. -->
+    <color name="athan_bg">#C9E0F6</color>
+    <color name="athan_ink">#111111</color>
+    <color name="athan_ink_dim">#4D4D4D</color>
+    <color name="athan_gold">#9A7425</color>
+</resources>

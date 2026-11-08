@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <ImageView android:id="@+id/bg" android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no" android:scaleType="fitXY" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="10dp">
+        <TextView android:id="@+id/counter_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:text="@string/ui_111" android:textColor="@color/base_primary" android:textSize="14sp" android:textStyle="bold" />
+        <TextView android:id="@+id/counter_count" android:layout_width="match_parent" android:layout_height="wrap_content" android:fontFeatureSettings="tnum" android:gravity="center" android:text="٠" android:textColor="@color/base_on_surface" android:textSize="34sp" android:textStyle="bold" />
+        <TextView
+            android:id="@+id/counter_inc"
+            android:layout_width="match_parent"
+            android:layout_height="42dp"
+            android:background="@drawable/widget_pill_bg"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:text="@string/ui_112"
+            android:textColor="@color/base_on_primary"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+        <TextView android:id="@+id/counter_hint" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:gravity="center" android:maxLines="1" android:text="@string/ui_113" android:textColor="@color/base_on_surface_variant" android:textSize="9sp" />
+    </LinearLayout>
+</FrameLayout>

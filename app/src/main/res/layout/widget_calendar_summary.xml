@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+    <ImageView
+        android:id="@+id/bg"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY" />
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:paddingStart="12dp"
+        android:paddingTop="4dp"
+        android:paddingEnd="12dp"
+        android:paddingBottom="4dp">
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:orientation="vertical">
+            <TextView android:id="@+id/hijri_weekday" android:layout_width="wrap_content" android:layout_height="wrap_content" android:background="@drawable/widget_calendar_weekday_frame" android:gravity="center" android:maxLines="1" android:paddingStart="12dp" android:paddingTop="0dp" android:paddingEnd="12dp" android:paddingBottom="0dp" android:textSize="20sp" />
+            <TextView android:id="@+id/hijri_month" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:gravity="center" android:maxLines="1" android:textSize="16sp" />
+            <TextView android:id="@+id/hijri_gregorian" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:maxLines="1" android:textSize="10sp" android:visibility="gone" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:gravity="center" android:orientation="horizontal">
+                <TextView android:id="@+id/hijri_day_0" style="@style/WidgetCalendarDay" /><TextView android:id="@+id/hijri_day_1" style="@style/WidgetCalendarDay" /><TextView android:id="@+id/hijri_day_2" style="@style/WidgetCalendarDay" /><TextView android:id="@+id/hijri_day_3" style="@style/WidgetCalendarDay" /><TextView android:id="@+id/hijri_day_4" style="@style/WidgetCalendarDay" /><TextView android:id="@+id/hijri_day_5" style="@style/WidgetCalendarDay" /><TextView android:id="@+id/hijri_day_6" style="@style/WidgetCalendarDay" /><TextView android:id="@+id/hijri_day_7" style="@style/WidgetCalendarDay" /><TextView android:id="@+id/hijri_day_8" style="@style/WidgetCalendarDay" /><TextView android:id="@+id/hijri_day_9" style="@style/WidgetCalendarDay" /><TextView android:id="@+id/hijri_day_10" style="@style/WidgetCalendarDay" /><TextView android:id="@+id/hijri_day_11" style="@style/WidgetCalendarDay" /><TextView android:id="@+id/hijri_day_12" style="@style/WidgetCalendarDay" /><TextView android:id="@+id/hijri_day_13" style="@style/WidgetCalendarDay" />
+            </LinearLayout>
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingTop="2dp">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+                <LinearLayout style="@style/WidgetSummaryPrayer"><TextView android:id="@+id/summary_fajr_name" style="@style/WidgetSummaryName"/><TextView android:id="@+id/summary_fajr_time" style="@style/WidgetSummaryTime"/></LinearLayout>
+                <LinearLayout style="@style/WidgetSummaryPrayer"><TextView android:id="@+id/summary_sunrise_name" style="@style/WidgetSummaryName"/><TextView android:id="@+id/summary_sunrise_time" style="@style/WidgetSummaryTime"/></LinearLayout>
+                <LinearLayout style="@style/WidgetSummaryPrayer"><TextView android:id="@+id/summary_dhuhr_name" style="@style/WidgetSummaryName"/><TextView android:id="@+id/summary_dhuhr_time" style="@style/WidgetSummaryTime"/></LinearLayout>
+            </LinearLayout>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+                <LinearLayout style="@style/WidgetSummaryPrayer"><TextView android:id="@+id/summary_asr_name" style="@style/WidgetSummaryName"/><TextView android:id="@+id/summary_asr_time" style="@style/WidgetSummaryTime"/></LinearLayout>
+                <LinearLayout style="@style/WidgetSummaryPrayer"><TextView android:id="@+id/summary_maghrib_name" style="@style/WidgetSummaryName"/><TextView android:id="@+id/summary_maghrib_time" style="@style/WidgetSummaryTime"/></LinearLayout>
+                <LinearLayout style="@style/WidgetSummaryPrayer"><TextView android:id="@+id/summary_isha_name" style="@style/WidgetSummaryName"/><TextView android:id="@+id/summary_isha_time" style="@style/WidgetSummaryTime"/></LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

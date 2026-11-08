@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kaaba decoration for the prayer card. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="102dp"
+    android:height="102dp"
+    android:viewportWidth="44"
+    android:viewportHeight="44">
+    <group android:translateX="-32" android:translateY="-37">
+        <!-- A low rim and a recessed roof, drawn in the same perspective as the sides. -->
+        <path
+            android:fillColor="@color/hero_gold"
+            android:fillAlpha="0.62"
+            android:pathData="M54,37 L76,43 L54,50 L32,43 Z" />
+        <path
+            android:fillColor="#0C0908"
+            android:fillAlpha="0.62"
+            android:pathData="M54,38.7 L71.2,43.2 L54,48.6 L36.8,43.2 Z" />
+        <path
+            android:fillColor="@color/hero_gold"
+            android:fillAlpha="0.52"
+            android:pathData="M54,40.5 L69.5,43.7 L54,48.6 L38.5,43.7 Z" />
+        <path
+            android:fillColor="@color/hero_gold"
+            android:fillAlpha="0.57"
+            android:pathData="M32,43 L54,50 L76,43 L76,74 L54,81 L32,74 Z" />
+        <!-- The upper band wraps around both faces, above a row of small woven panels. -->
+        <path
+            android:fillColor="#0C0908"
+            android:fillType="evenOdd"
+            android:pathData="M32,48.6 L54,55.6 L76,48.6 L76,52.5 L54,59.5 L32,52.5 Z
+                              M33.2,50.1 L54,56.7 L74.8,50.1 L74.8,50.8 L54,57.4 L33.2,50.8 Z" />
+        <path
+            android:fillColor="#0C0908"
+            android:fillAlpha="0.78"
+            android:pathData="M33.2,54.1 L37.6,55.5 V57.2 L33.2,55.8 Z
+                              M39.3,56.1 L40.4,57.5 L39.3,58.3 L38.2,56.9 Z
+                              M41.1,56.6 L46.4,58.3 V60 L41.1,58.3 Z
+                              M48.1,58.9 L49.2,60.3 L48.1,61.1 L47,59.7 Z
+                              M50,59.5 L53,60.5 V62.2 L50,61.2 Z
+                              M55,60.5 L61.4,58.5 V60.2 L55,62.2 Z
+                              M63.1,57.9 L64.2,58.7 L63.1,60.1 L62,59.3 Z
+                              M64.9,57.3 L70.5,55.5 V57.2 L64.9,59 Z
+                              M72.2,54.9 L73.3,55.7 L72.2,57.1 L71.1,56.3 Z
+                              M74,54.4 L75,54.1 V55.8 L74,56.1 Z" />
+    </group>
+</vector>

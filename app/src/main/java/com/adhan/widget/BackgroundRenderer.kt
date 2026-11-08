@@ -1,0 +1,135 @@
+package com.adhan.widget
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.BitmapShader
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Shader
+import android.os.Build
+import java.io.File
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/**
+ * Draws the widget background (color / gradient / image, opacity, rounded corners) into a bitmap
+ * sized to the widget. RemoteViews can't round or tint arbitrary views on older Android, so a
+ * pre-rendered bitmap is the one approach that looks the same on every Android version and launcher.
+ */
+object BackgroundRenderer {
+    /** Keeps the bitmap well under the RemoteViews memory limit. */
+    private const val MAX_SIDE = 900f
+
+    fun radiusPx(ctx: Context, style: WidgetStyle): Float {
+        val density = ctx.resources.displayMetrics.density
+        if (style.radiusDp >= 0) return style.radiusDp * density
+        return if (Build.VERSION.SDK_INT >= 31) {
+            ctx.resources.getDimension(android.R.dimen.system_app_widget_background_radius)
+        } else {
+            24 * density
+        }
+    }
+
+    fun render(ctx: Context, style: WidgetStyle, imageFile: File, wDp: Int, hDp: Int): Bitmap {
+        val density = ctx.resources.displayMetrics.density
+        val rawW = wDp * density
+        val rawH = hDp * density
+        val scale = min(1f, MAX_SIDE / max(rawW, rawH))
+        val w = max(1, (rawW * scale).roundToInt())
+        val h = max(1, (rawH * scale).roundToInt())
+
+        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val r = radiusPx(ctx, style) * scale
+        if (style.opacity > 0) drawFill(canvas, style, imageFile, w, h, r)
+
+        if (style.borderDp > 0) {
+            val stroke = style.borderDp * density * scale
+            val half = stroke / 2f
+            val border = Paint(Paint.ANTI_ALIAS_FLAG)
+            border.style = Paint.Style.STROKE
+            border.strokeWidth = stroke
+            border.color = style.borderColor
+            canvas.drawRoundRect(
+                RectF(half, half, w - half, h - half),
+                max(0f, r - half), max(0f, r - half), border,
+            )
+        }
+        return out
+    }
+
+    private fun drawFill(canvas: Canvas, style: WidgetStyle, imageFile: File, w: Int, h: Int, r: Float) {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        when (style.bgType) {
+            WidgetStyle.BG_GRADIENT -> {
+                val (x1, y1) = when (style.gradientDir) {
+                    WidgetStyle.GRADIENT_HORIZONTAL -> w.toFloat() to 0f
+                    WidgetStyle.GRADIENT_VERTICAL -> 0f to h.toFloat()
+                    else -> w.toFloat() to h.toFloat()
+                }
+                paint.shader = LinearGradient(0f, 0f, x1, y1, style.color1, style.color2, Shader.TileMode.CLAMP)
+            }
+            WidgetStyle.BG_IMAGE -> {
+                val content = imageContent(imageFile, w, h, style.dim)
+                if (content != null) {
+                    paint.shader = BitmapShader(content, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+                } else {
+                    paint.color = style.color1
+                }
+            }
+            else -> paint.color = style.color1
+        }
+        paint.alpha = style.opacity * 255 / 100
+        canvas.drawRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), r, r, paint)
+    }
+
+    /**
+     * A photo from the app's assets (the Haram of the mosque widget) as the whole background:
+     * cropped to the widget, darkened so white text reads on it, with the widget's corners.
+     */
+    fun photo(ctx: Context, style: WidgetStyle, asset: String, wDp: Int, hDp: Int): Bitmap {
+        val density = ctx.resources.displayMetrics.density
+        val rawW = wDp * density
+        val rawH = hDp * density
+        val scale = min(1f, MAX_SIDE / max(rawW, rawH))
+        val w = max(1, (rawW * scale).roundToInt())
+        val h = max(1, (rawH * scale).roundToInt())
+        val src = runCatching { ctx.assets.open(asset).use { BitmapFactory.decodeStream(it) } }.getOrNull()
+            ?: return render(ctx, style, File(""), wDp, hDp)
+        val content = crop(src, w, h, 45)
+        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val r = radiusPx(ctx, style) * scale
+        Canvas(out).drawRoundRect(
+            RectF(0f, 0f, w.toFloat(), h.toFloat()), r, r,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = BitmapShader(content, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP) },
+        )
+        return out
+    }
+
+    /** Center-crops the image to the widget size and darkens it so text stays readable. */
+    private fun imageContent(file: File, w: Int, h: Int, dim: Int): Bitmap? {
+        if (!file.exists()) return null
+        val src = BitmapFactory.decodeFile(file.path) ?: return null
+        return crop(src, w, h, dim)
+    }
+
+    private fun crop(src: Bitmap, w: Int, h: Int, dim: Int): Bitmap {
+        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val s = max(w / src.width.toFloat(), h / src.height.toFloat())
+        val m = Matrix().apply {
+            setScale(s, s)
+            postTranslate((w - src.width * s) / 2f, (h - src.height * s) / 2f)
+        }
+        canvas.drawBitmap(src, m, Paint(Paint.FILTER_BITMAP_FLAG))
+        if (dim > 0) canvas.drawColor(Color.argb(dim * 255 / 100, 0, 0, 0))
+        src.recycle()
+        return out
+    }
+}

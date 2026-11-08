@@ -1,0 +1,14 @@
+<resources>
+    <color name="app_bg">#000000</color>
+    <color name="app_surface">#141414</color>
+    <color name="app_surface_variant">#202020</color>
+    <color name="app_primary">#D4BAF7</color>
+    <color name="app_on_primary">#261437</color>
+    <color name="app_primary_container">#38244E</color>
+    <color name="app_on_primary_container">#EBDCFF</color>
+    <color name="app_on_surface">#F4EDF9</color>
+    <color name="app_on_surface_variant">#BEB1CC</color>
+    <color name="app_outline">#353535</color>
+    <color name="app_hero_top">#261735</color>
+    <color name="app_hero_base">#140E1C</color>
+</resources>

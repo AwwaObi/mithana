@@ -1,0 +1,189 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated layout: split with plex font. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+    <ImageView android:id="@+id/bg" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitXY" android:importantForAccessibility="no" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="14dp">
+        <LinearLayout android:id="@+id/header" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+            <TextView
+        android:fontFamily="@font/plex_arabic" android:id="@+id/header_title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1" android:textSize="15sp" />
+            <TextView
+        android:fontFamily="@font/plex_arabic" android:id="@+id/header_date" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1" android:textSize="11sp" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal" android:layout_marginTop="8dp" android:layout_marginBottom="6dp">
+            <LinearLayout android:id="@+id/hero_card" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center" android:padding="6dp">
+                <TextView
+        android:fontFamily="@font/plex_arabic" android:id="@+id/next_label" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1" android:textSize="12sp" />
+                <TextView
+        android:fontFamily="@font/plex_arabic" android:id="@+id/next_name" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:maxLines="1" android:textSize="25sp" />
+                <TextView
+        android:fontFamily="@font/plex_arabic" android:id="@+id/next_time" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1" android:textSize="16sp" />
+                <Chronometer
+        android:fontFamily="@font/plex_arabic" android:id="@+id/next_countdown" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:maxLines="1" android:textSize="22sp" android:textStyle="bold" />
+            </LinearLayout>
+            <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1.2" android:orientation="vertical" android:layout_marginStart="8dp">
+<LinearLayout
+                android:id="@+id/p0_cell"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="6dp"
+                android:paddingEnd="6dp">
+                <TextView
+        android:fontFamily="@font/plex_arabic"
+                    android:id="@+id/p0_name"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:maxLines="1"
+                    android:textSize="12sp" />
+                <TextView
+        android:fontFamily="@font/plex_arabic"
+                    android:id="@+id/p0_time"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:maxLines="1"
+                    android:textSize="14sp" />
+            </LinearLayout>
+<LinearLayout
+                android:id="@+id/p1_cell"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="6dp"
+                android:paddingEnd="6dp">
+                <TextView
+        android:fontFamily="@font/plex_arabic"
+                    android:id="@+id/p1_name"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:maxLines="1"
+                    android:textSize="12sp" />
+                <TextView
+        android:fontFamily="@font/plex_arabic"
+                    android:id="@+id/p1_time"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:maxLines="1"
+                    android:textSize="14sp" />
+            </LinearLayout>
+<LinearLayout
+                android:id="@+id/p2_cell"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="6dp"
+                android:paddingEnd="6dp">
+                <TextView
+        android:fontFamily="@font/plex_arabic"
+                    android:id="@+id/p2_name"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:maxLines="1"
+                    android:textSize="12sp" />
+                <TextView
+        android:fontFamily="@font/plex_arabic"
+                    android:id="@+id/p2_time"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:maxLines="1"
+                    android:textSize="14sp" />
+            </LinearLayout>
+<LinearLayout
+                android:id="@+id/p3_cell"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="6dp"
+                android:paddingEnd="6dp">
+                <TextView
+        android:fontFamily="@font/plex_arabic"
+                    android:id="@+id/p3_name"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:maxLines="1"
+                    android:textSize="12sp" />
+                <TextView
+        android:fontFamily="@font/plex_arabic"
+                    android:id="@+id/p3_time"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:maxLines="1"
+                    android:textSize="14sp" />
+            </LinearLayout>
+<LinearLayout
+                android:id="@+id/p4_cell"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="6dp"
+                android:paddingEnd="6dp">
+                <TextView
+        android:fontFamily="@font/plex_arabic"
+                    android:id="@+id/p4_name"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:maxLines="1"
+                    android:textSize="12sp" />
+                <TextView
+        android:fontFamily="@font/plex_arabic"
+                    android:id="@+id/p4_time"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:maxLines="1"
+                    android:textSize="14sp" />
+            </LinearLayout>
+<LinearLayout
+                android:id="@+id/p5_cell"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="6dp"
+                android:paddingEnd="6dp">
+                <TextView
+        android:fontFamily="@font/plex_arabic"
+                    android:id="@+id/p5_name"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:maxLines="1"
+                    android:textSize="12sp" />
+                <TextView
+        android:fontFamily="@font/plex_arabic"
+                    android:id="@+id/p5_time"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:maxLines="1"
+                    android:textSize="14sp" />
+            </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+        <LinearLayout android:id="@+id/iqama_box" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone">
+            <TextView
+        android:fontFamily="@font/plex_arabic" android:id="@+id/iqama_text" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1" android:textSize="11sp" />
+            <ImageView android:id="@+id/iqama_bar" android:layout_width="match_parent" android:layout_height="5dp" android:layout_marginTop="4dp" android:scaleType="fitXY" android:importantForAccessibility="no" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/dhikr_box" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="0.6" android:layout_marginTop="6dp" android:orientation="vertical" android:gravity="center" android:padding="6dp" android:background="@drawable/dhikr_bg" android:visibility="gone">
+            <TextView
+        android:fontFamily="@font/plex_arabic" android:id="@+id/dhikr" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center" android:maxLines="3" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="8sp" android:autoSizeMaxTextSize="30sp" android:textSize="12sp" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

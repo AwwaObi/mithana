@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <ImageView android:id="@+id/bg" android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no" android:scaleType="fitXY" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:padding="12dp">
+        <TextView android:id="@+id/mosque_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:text="@string/ui_116" android:textColor="@color/base_primary" android:textSize="15sp" android:textStyle="bold" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center_vertical" android:orientation="horizontal">
+            <TextView android:id="@+id/mosque_next" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:maxLines="1" android:textColor="@color/base_on_surface" android:textSize="20sp" android:textStyle="bold" />
+            <TextView android:id="@+id/mosque_time" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFeatureSettings="tnum" android:textColor="@color/base_on_surface" android:textSize="22sp" android:textStyle="bold" />
+        </LinearLayout>
+        <TextView android:id="@+id/mosque_iqama" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:textColor="@color/base_on_surface_variant" android:textSize="11sp" />
+        <TextView android:id="@+id/mosque_hint" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:textColor="@color/base_on_surface_variant" android:textSize="9sp" />
+        <TextView android:id="@+id/mosque_imams" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:lineSpacingMultiplier="1.15" android:maxLines="5" android:textColor="@color/base_on_surface_variant" android:textSize="10sp" android:visibility="gone" />
+    </LinearLayout>
+</FrameLayout>

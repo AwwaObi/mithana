@@ -1,0 +1,868 @@
+package com.adhan.widget
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.AlarmManager
+import android.app.Notification
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.AudioManager
+import android.net.Uri
+import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import androidx.core.app.NotificationChannelCompat
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+
+/** What the user chose for adhan alerts. */
+object AlertPrefs {
+    const val SOUND_DEFAULT = 0   // the app's soft single chime ("notification sound")
+    const val SOUND_TONE = 1      // a ringtone / notification tone picked on the phone
+    const val SOUND_FILE = 2      // an audio file on the phone, copied into the app's private storage
+    const val SOUND_SILENT = 3    // notification only
+    const val SOUND_SAME = 4      // Fajr only: same as the other prayers
+    const val SOUND_BUILTIN = 5   // one of the adhans shipped with the app ([BUILTINS] key in uri_)
+
+    const val CHIME_LABEL = "صوت الإشعار"
+
+    /** An adhan recording bundled in res/raw; [whole] = a complete adhan, so it can be played short or full. */
+    data class Builtin(val key: String, val label: String, val res: Int, val whole: Boolean = true)
+
+    // Recordings supplied by the app's owner for personal use; remove before any public release.
+    val BUILTINS = listOf(
+        Builtin("makkah", t("أذان الحرم المكي"), R.raw.adhan_makkah),
+        Builtin("madina", t("أذان المسجد النبوي"), R.raw.adhan_madina),
+        Builtin("aqsa", t("أذان المسجد الأقصى"), R.raw.adhan_aqsa),
+        Builtin("afasy", t("مشاري العفاسي"), R.raw.adhan_afasy),
+        Builtin("abdelbaset", t("عبد الباسط عبد الصمد"), R.raw.adhan_abdelbaset),
+        Builtin("minshawi", t("محمد صديق المنشاوي"), R.raw.adhan_minshawi),
+        Builtin("maghribi", t("الأذان المغربي"), R.raw.adhan_maghribi),
+        Builtin("takbir", t("تكبيرة واحدة"), R.raw.adhan_takbir, whole = false),
+    )
+
+    fun builtinUri(ctx: Context, b: Builtin): Uri = Uri.parse("android.resource://${ctx.packageName}/${b.res}")
+
+    /** The bundled adhan chosen for this slot (none stored yet: the Makkah adhan). */
+    fun builtin(ctx: Context, fajr: Boolean) = BUILTINS.firstOrNull { it.key == toneUri(ctx, fajr) } ?: BUILTINS[0]
+
+    /** One soft bell strike synthesised for the app (see art/make_tones.py). */
+    fun chimeUri(ctx: Context): Uri = Uri.parse("android.resource://${ctx.packageName}/${R.raw.chime_soft}")
+
+    private fun sp(ctx: Context) = ctx.getSharedPreferences("alerts", Context.MODE_PRIVATE)
+
+    fun enabled(ctx: Context) = sp(ctx).getBoolean("enabled", false)
+    fun setEnabled(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("enabled", v).apply()
+
+    /** Sunrise is off by default: it is not a prayer. */
+    fun prayerOn(ctx: Context, i: Int) = sp(ctx).getBoolean("p$i", i != PrayerCalculator.SUNRISE)
+    fun setPrayerOn(ctx: Context, i: Int, v: Boolean) = sp(ctx).edit().putBoolean("p$i", v).apply()
+
+    // ---- Reminder before the adhan: its own switch, per prayer, with its own sound ----
+
+    /** Minutes stored before 2.7, where 0 meant "no reminder" (and before 2.4 one value covered all). */
+    private fun legacyMinutes(ctx: Context, i: Int) = sp(ctx).getInt("reminder_$i", sp(ctx).getInt("reminder", 0))
+
+    /** All reminders on or off. Before 2.7 reminders only came with the adhan alert switched on. */
+    fun remindersEnabled(ctx: Context) = sp(ctx).getBoolean(
+        "rem_enabled",
+        enabled(ctx) && (0..5).any { it != PrayerCalculator.SUNRISE && legacyMinutes(ctx, it) > 0 },
+    )
+    fun setRemindersEnabled(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("rem_enabled", v).apply()
+
+    /** Reminder for prayer [i] on or off; its minutes are kept while it is off. */
+    fun reminderOn(ctx: Context, i: Int) =
+        i != PrayerCalculator.SUNRISE && sp(ctx).getBoolean("rem_on_$i", legacyMinutes(ctx, i) > 0)
+    fun setReminderOn(ctx: Context, i: Int, v: Boolean) = sp(ctx).edit().putBoolean("rem_on_$i", v).apply()
+
+    const val DEFAULT_REMINDER_MINUTES = 10
+
+    /** Minutes before prayer [i]'s adhan (always > 0). */
+    fun reminderMinutes(ctx: Context, i: Int) = legacyMinutes(ctx, i).takeIf { it > 0 } ?: DEFAULT_REMINDER_MINUTES
+    fun setReminderMinutes(ctx: Context, i: Int, v: Int) {
+        require(v > 0)
+        // Choosing a time for a prayer also switches its reminder on.
+        sp(ctx).edit().putInt("reminder_$i", v).putBoolean("rem_on_$i", true).apply()
+    }
+
+    /** Sounds for the reminder: [key] is stored, [res] is a sound shipped with the app. */
+    data class ReminderSound(val key: String, val label: String, val res: Int? = null)
+
+    const val REM_CHIME = "chime"
+    const val REM_TAKBIR = "takbir"
+    const val REM_SYSTEM = "system"
+    const val REM_TONE = "tone"
+    const val REM_SILENT = "silent"
+
+    val REMINDER_SOUNDS = listOf(
+        ReminderSound(REM_CHIME, t("جرس هادئ (صوت التطبيق)"), R.raw.chime_soft),
+        ReminderSound(REM_TAKBIR, t("تكبيرة «الله أكبر»"), R.raw.adhan_takbir),
+        ReminderSound(REM_SYSTEM, t("صوت إشعارات الجوال")),
+        ReminderSound(REM_TONE, t("نغمة من الجوال…")),
+        ReminderSound(REM_SILENT, t("بدون صوت (إشعار فقط)")),
+    )
+
+    /** Per prayer: use the general reminder sound. */
+    const val REM_SAME = "same"
+
+    /** A reminder sound with its picked phone tone, if any. */
+    data class Sound(val key: String, val toneUri: String?, val toneName: String?)
+
+    private fun keyFor(i: Int, name: String) = if (i < 0) name else "${name}_${i}"
+
+    /**
+     * The sound set for prayer [i] (-1 = the general one). A prayer left on [REM_SAME] uses the
+     * general sound; a phone tone that was never picked falls back to the chime.
+     */
+    fun reminderSound(ctx: Context, i: Int = -1): Sound {
+        val own = sp(ctx).getString(keyFor(i, "rem_sound"), if (i < 0) REM_CHIME else REM_SAME) ?: REM_SAME
+        if (i >= 0 && own == REM_SAME) return reminderSound(ctx, -1)
+        val tone = sp(ctx).getString(keyFor(i, "rem_tone"), null)
+        if (own == REM_TONE && tone == null) return Sound(REM_CHIME, null, null)
+        return Sound(own, tone, sp(ctx).getString(keyFor(i, "rem_tone_name"), null))
+    }
+
+    /** Whether prayer [i] has a sound of its own (not the general one). */
+    fun hasOwnReminderSound(ctx: Context, i: Int) = sp(ctx).getString("rem_sound_$i", REM_SAME) != REM_SAME
+
+    fun setReminderSound(ctx: Context, key: String, toneUri: String? = null, toneName: String? = null, i: Int = -1) {
+        val e = sp(ctx).edit().putString(keyFor(i, "rem_sound"), key)
+        if (key == REM_TONE) e.putString(keyFor(i, "rem_tone"), toneUri).putString(keyFor(i, "rem_tone_name"), toneName)
+        e.apply()
+    }
+
+    fun soundLabel(s: Sound): String = when (s.key) {
+        REM_TONE -> t("نغمة: ") + (s.toneName ?: t("من الجوال"))
+        else -> (IQAMA_SOUNDS + REMINDER_SOUNDS).firstOrNull { it.key == s.key }?.label ?: REMINDER_SOUNDS[0].label
+    }
+
+    fun reminderSoundLabel(ctx: Context, i: Int = -1) = soundLabel(reminderSound(ctx, i))
+
+    /** What [s] plays, or null for none. */
+    fun soundUri(ctx: Context, s: Sound): Uri? = when (s.key) {
+        REM_SILENT -> null
+        REM_SYSTEM -> android.provider.Settings.System.DEFAULT_NOTIFICATION_URI
+        REM_TONE -> s.toneUri?.let(Uri::parse)
+        else -> ((REMINDER_SOUNDS + IQAMA_SOUNDS).firstOrNull { it.key == s.key }?.res ?: R.raw.chime_soft)
+            .let { Uri.parse("android.resource://${ctx.packageName}/${it}") }
+    }
+
+    fun reminderSoundUri(ctx: Context, i: Int = -1): Uri? = soundUri(ctx, reminderSound(ctx, i))
+
+    /** Vibration with prayer [i]'s reminder. */
+    fun reminderVibrate(ctx: Context, i: Int) = sp(ctx).getBoolean("rem_vib_$i", true)
+    fun setReminderVibrate(ctx: Context, i: Int, v: Boolean) = sp(ctx).edit().putBoolean("rem_vib_$i", v).apply()
+
+    /** "10 دقائق", "ساعة", "ساعة و15 دقيقة"… */
+    fun minutesText(m: Int): String {
+        fun mins(n: Int) = when {
+            n == 1 -> t("دقيقة")
+            n == 2 -> t("دقيقتين")
+            n in 3..10 -> t("{0} دقائق", n)
+            else -> t("{0} دقيقة", n)
+        }
+        if (m < 60) return mins(m)
+        val h = m / 60
+        val hours = when (h) {
+            1 -> t("ساعة")
+            2 -> t("ساعتين")
+            in 3..10 -> t("{0} ساعات", h)
+            else -> t("{0} ساعة", h)
+        }
+        return if (m % 60 == 0) hours else t("{0} و{1}", hours, mins(m % 60))
+    }
+
+    /** A short alert at iqama time (official Saudi iqama delays). */
+    fun iqamaAlert(ctx: Context) = sp(ctx).getBoolean("iqama", false)
+    fun setIqamaAlert(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("iqama", v).apply()
+
+    // ---- The iqama's own sound: tones made for it (art/make_iqama_tones.py) or the reminder ones ----
+
+    const val IQ_BELLS = "iq_bells"
+    const val IQ_GONG = "iq_gong"
+    const val IQ_RISE = "iq_rise"
+
+    val IQAMA_SOUNDS = listOf(
+        ReminderSound(IQ_BELLS, t("جرسان (صوت التطبيق)"), R.raw.iqama_bells),
+        ReminderSound(IQ_GONG, t("نغمة عميقة هادئة"), R.raw.iqama_gong),
+        ReminderSound(IQ_RISE, t("ثلاث نغمات صاعدة"), R.raw.iqama_rise),
+    )
+
+    /** Everything the iqama can sound like, in the order the picker shows. */
+    val IQAMA_CHOICES get() = IQAMA_SOUNDS + REMINDER_SOUNDS
+
+    /** Before 1.1 the iqama always used the chime; new installs start with the two bells. */
+    fun iqamaSound(ctx: Context): Sound {
+        val key = sp(ctx).getString("iq_sound", null) ?: if (sp(ctx).contains("iqama")) REM_CHIME else IQ_BELLS
+        val tone = sp(ctx).getString("iq_tone", null)
+        if (key == REM_TONE && tone == null) return Sound(IQ_BELLS, null, null)
+        return Sound(key, tone, sp(ctx).getString("iq_tone_name", null))
+    }
+
+    fun setIqamaSound(ctx: Context, key: String, toneUri: String? = null, toneName: String? = null) {
+        val e = sp(ctx).edit().putString("iq_sound", key)
+        if (key == REM_TONE) e.putString("iq_tone", toneUri).putString("iq_tone_name", toneName)
+        e.apply()
+    }
+
+    fun iqamaSoundUri(ctx: Context): Uri? = soundUri(ctx, iqamaSound(ctx))
+
+    fun iqamaVibrate(ctx: Context) = sp(ctx).getBoolean("iq_vib", true)
+    fun setIqamaVibrate(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("iq_vib", v).apply()
+
+    fun vibrate(ctx: Context) = sp(ctx).getBoolean("vibrate", true)
+    fun setVibrate(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("vibrate", v).apply()
+
+    /** When the phone is on silent or vibrate, don't play a sound. */
+    fun respectSilent(ctx: Context) = sp(ctx).getBoolean("respectSilent", true)
+
+    /** A volume button stops the adhan while it plays. */
+    fun volumeStops(ctx: Context) = sp(ctx).getBoolean("volumeStops", true)
+    fun setVolumeStops(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("volumeStops", v).apply()
+
+    /** The adhan stops other apps' sound and video for good (they don't carry on after it). */
+    fun stopsOthers(ctx: Context) = sp(ctx).getBoolean("stopsOthers", true)
+    fun setStopsOthers(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("stopsOthers", v).apply()
+    fun setRespectSilent(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("respectSilent", v).apply()
+
+    private fun key(fajr: Boolean) = if (fajr) "fajr" else "main"
+
+    fun sound(ctx: Context, fajr: Boolean): Int {
+        val v = sp(ctx).getInt("sound_" + key(fajr), if (fajr) SOUND_SAME else SOUND_BUILTIN)
+        // A chosen file that's gone (deleted from "my sounds") falls back to the short adhan.
+        return if (v == SOUND_FILE && chosenFile(ctx, fajr) == null) SOUND_BUILTIN else v
+    }
+
+    // ---- "My sounds": audio files the user added from their phone (kept on this phone only) ----
+
+    data class MySound(val id: String, val name: String)
+
+    fun libFile(ctx: Context, id: String) =
+        java.io.File(java.io.File(ctx.filesDir, "sounds").apply { mkdirs() }, "$id.audio")
+
+    /** Single-file location used by version 1.5, moved into the library on first use. */
+    private fun legacyFile(ctx: Context, fajr: Boolean) = java.io.File(ctx.filesDir, "adhan_${key(fajr)}.audio")
+
+    fun library(ctx: Context): List<MySound> {
+        migrateLegacy(ctx)
+        return sp(ctx).getString("lib", "").orEmpty().lines()
+            .mapNotNull { line -> line.split('\t', limit = 2).takeIf { it.size == 2 } }
+            .map { MySound(it[0], it[1]) }
+            .filter { libFile(ctx, it.id).exists() }
+    }
+
+    /** Registers a file already copied to [libFile] under [id]. */
+    fun addToLibrary(ctx: Context, id: String, name: String) {
+        val lines = sp(ctx).getString("lib", "").orEmpty().lines().filter { it.isNotBlank() }
+        sp(ctx).edit().putString("lib", (lines + "${id}\t${name.replace('\t', ' ')}").joinToString("\n")).apply()
+    }
+
+    fun removeFromLibrary(ctx: Context, id: String) {
+        libFile(ctx, id).delete()
+        val lines = sp(ctx).getString("lib", "").orEmpty().lines().filter { it.isNotBlank() && !it.startsWith("$id\t") }
+        sp(ctx).edit().putString("lib", lines.joinToString("\n")).apply()
+    }
+
+    private fun migrateLegacy(ctx: Context) {
+        for (fajr in listOf(false, true)) {
+            val old = legacyFile(ctx, fajr)
+            if (!old.exists()) continue
+            val id = "legacy_" + key(fajr)
+            val name = soundName(ctx, fajr) ?: t("صوت من الجوال")
+            if (old.renameTo(libFile(ctx, id))) {
+                addToLibrary(ctx, id, name)
+                if (sp(ctx).getInt("sound_" + key(fajr), -1) == SOUND_FILE) setSound(ctx, fajr, SOUND_FILE, id, name)
+            }
+        }
+    }
+
+    /** The library file chosen for this slot, if it still exists. */
+    private fun chosenFile(ctx: Context, fajr: Boolean): java.io.File? {
+        migrateLegacy(ctx)
+        val id = toneUri(ctx, fajr) ?: return null
+        return libFile(ctx, id).takeIf { it.exists() }
+    }
+
+    /** Alert volume in percent of the phone's alarm volume. */
+    fun volume(ctx: Context) = sp(ctx).getInt("volume", 100)
+    fun setVolume(ctx: Context, v: Int) = sp(ctx).edit().putInt("volume", v).apply()
+
+    const val LENGTH_SHORT = 0  // stop after the opening «الله أكبر، الله أكبر»
+    const val LENGTH_FULL = 1
+
+    /** Chosen per slot, next to the sound (version 1.7 had one global setting, used as the fallback). */
+    fun adhanLength(ctx: Context, fajr: Boolean) =
+        sp(ctx).getInt("length_" + key(fajr), sp(ctx).getInt("length", LENGTH_SHORT))
+    fun setAdhanLength(ctx: Context, fajr: Boolean, v: Int) = sp(ctx).edit().putInt("length_" + key(fajr), v).apply()
+
+    /**
+     * Where the short adhan stops, in seconds from its start, chosen by the user for this slot;
+     * 0 = found automatically after the second «الله أكبر» ([TakbirDetector]).
+     */
+    fun shortStopSec(ctx: Context, fajr: Boolean) = sp(ctx).getInt("short_stop_" + key(fajr), 0)
+    fun setShortStopSec(ctx: Context, fajr: Boolean, v: Int) = sp(ctx).edit().putInt("short_stop_" + key(fajr), v).apply()
+
+    /** The manual stop point for prayer [index]'s slot in ms, or 0 for automatic. */
+    fun shortStopMsFor(ctx: Context, index: Int) = shortStopSec(ctx, slotFor(ctx, index)) * 1000L
+
+    /** Whether the slot's sound is a complete adhan that can be cut after the opening takbirs. */
+    fun hasLengthChoice(ctx: Context, fajr: Boolean) = when (sound(ctx, fajr)) {
+        SOUND_BUILTIN -> builtin(ctx, fajr).whole
+        SOUND_FILE -> true
+        else -> false
+    }
+
+    /** True when prayer [index] should stop after «الله أكبر، الله أكبر». */
+    fun playShort(ctx: Context, index: Int): Boolean {
+        val fajr = slotFor(ctx, index)
+        return hasLengthChoice(ctx, fajr) && adhanLength(ctx, fajr) == LENGTH_SHORT
+    }
+
+    /** [uri] is the picked tone; [name] is shown in settings. */
+    fun setSound(ctx: Context, fajr: Boolean, type: Int, uri: String? = null, name: String? = null) {
+        sp(ctx).edit()
+            .putInt("sound_" + key(fajr), type)
+            .putString("uri_" + key(fajr), uri)
+            .putString("name_" + key(fajr), name)
+            .apply()
+    }
+
+    fun toneUri(ctx: Context, fajr: Boolean) = sp(ctx).getString("uri_" + key(fajr), null)
+    fun soundName(ctx: Context, fajr: Boolean) = sp(ctx).getString("name_" + key(fajr), null)
+
+    /** Which slot's settings apply to prayer [index]: Fajr's own, unless it's "same as the others". */
+    private fun slotFor(ctx: Context, index: Int) = index == PrayerCalculator.FAJR && sound(ctx, true) != SOUND_SAME
+
+    /** The sound to play for prayer [index], or null for none. */
+    fun soundUriFor(ctx: Context, index: Int): Uri? {
+        val fajr = slotFor(ctx, index)
+        return when (sound(ctx, fajr)) {
+            SOUND_TONE -> toneUri(ctx, fajr)?.let(Uri::parse)
+            SOUND_FILE -> chosenFile(ctx, fajr)?.let(Uri::fromFile)
+            SOUND_BUILTIN -> builtinUri(ctx, builtin(ctx, fajr))
+            SOUND_SILENT -> null
+            else -> chimeUri(ctx)
+        }
+    }
+
+    fun soundLabel(ctx: Context, fajr: Boolean): String {
+        val name = when (sound(ctx, fajr)) {
+            SOUND_SAME -> t("مثل باقي الصلوات")
+            SOUND_TONE -> t("نغمة: ") + (soundName(ctx, fajr) ?: t("من الجوال"))
+            SOUND_FILE -> soundName(ctx, fajr) ?: t("صوت من الجوال")
+            SOUND_SILENT -> t("بدون صوت (إشعار فقط)")
+            SOUND_BUILTIN -> builtin(ctx, fajr).label
+            else -> CHIME_LABEL
+        }
+        if (!hasLengthChoice(ctx, fajr)) return name
+        return name + if (adhanLength(ctx, fajr) == LENGTH_SHORT) t(" · قصير") else t(" · كامل")
+    }
+}
+
+/** Plans the next adhan / reminder alarm. Only one alarm is pending at a time. */
+object AlertScheduler {
+    const val ACTION_ALERT = "com.adhan.widget.ALERT"
+    const val ACTION_STOP = "com.adhan.widget.STOP_ADHAN"
+    const val ACTION_DUA = "com.adhan.widget.ADHAN_DUA"
+
+    /** A separate alarm keeps the dua tied to the delivered adhan, not the recording's length. */
+    fun scheduleDua(ctx: Context, index: Int, deliveredAt: Long = System.currentTimeMillis()) {
+        if (index == PrayerCalculator.SUNRISE) return
+        val at = AlertPlan.duaAt(deliveredAt)
+        val pi = duaPending(ctx, index)
+        val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        if (UpdateScheduler.canExact(ctx)) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+        else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+    }
+
+    private fun duaPending(ctx: Context, index: Int) = PendingIntent.getBroadcast(
+        ctx, 4, Intent(ctx, AlertReceiver::class.java).setAction(ACTION_DUA).putExtra("index", index),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    private fun cancelDua(ctx: Context) {
+        (ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager).cancel(duaPending(ctx, -1))
+    }
+
+    data class Event(
+        val at: Long,
+        val index: Int,
+        val prayerAt: Long,
+        val reminder: Boolean,
+        val iqama: Boolean = false,
+        /** [SILENCE_ON]: quiet the phone until [prayerAt]; [SILENCE_OFF]: give the sound back. */
+        val silence: Int = 0,
+        /** A [Nudges] reminder (adhkar, Friday) instead of a prayer alert; [index] is then -1. */
+        val nudge: Int = 0,
+    )
+
+    const val SILENCE_ON = 1
+    const val SILENCE_OFF = 2
+
+    /** Today's and tomorrow's alerts, earliest first. Reminders work without the adhan alert. */
+    fun events(ctx: Context): List<Event> {
+        val adhan = AlertPrefs.enabled(ctx)
+        val reminders = AlertPrefs.remindersEnabled(ctx)
+        val silence = Silencer.enabled(ctx)
+        val nudges = Nudges.anyOn(ctx)
+        if (!adhan && !reminders && !silence && !nudges) return emptyList()
+        val today = PrayerRepo.today(ctx)
+        val days = (0L..1L).map { d -> today.plusDays(d).let { it to PrayerRepo.timesFor(ctx, it) } }
+        // The wird reminder only while a khatma is planned.
+        val zone = AppPrefs.location(ctx).zoneId
+        val extra = if (nudges) Nudges.plan(
+            days, { Nudges.on(ctx, it) && (it != Nudges.WIRD || Khatma.active(ctx)) }, { Nudges.minutes(ctx, it) },
+            fastNext = { Nudges.fastNames(ctx, it.plusDays(1)).isNotEmpty() },
+            ramadan = { Hijri.isRamadan(it, zone) },
+            zone = zone,
+        ) else emptyList()
+        return (extra + AlertPlan.events(
+            days,
+            adhan = { adhan && AlertPrefs.prayerOn(ctx, it) },
+            iqama = adhan && AlertPrefs.iqamaAlert(ctx),
+            reminderMinutes = { i ->
+                if (reminders && AlertPrefs.reminderOn(ctx, i)) AlertPrefs.reminderMinutes(ctx, i) else 0
+            },
+            iqamaMinutes = PrayerRepo.iqamaMinutes(ctx),
+            silence = { silence && Silencer.prayerOn(ctx, it) },
+            silenceAfter = Silencer.afterIqama(ctx),
+            fridayMinutes = Silencer.fridayMinutes(ctx),
+        )).sortedBy { it.at }
+    }
+
+    fun nextEvent(ctx: Context, now: Long = System.currentTimeMillis()): Event? = AlertPlan.next(events(ctx), now)
+
+    fun scheduleNext(ctx: Context) {
+        if (!AlertPrefs.enabled(ctx)) cancelDua(ctx)
+        Ongoing.update(ctx)
+        PrayerCheck.schedule(ctx)
+        Silencer.restoreIfDue(ctx)  // a missed «sound back» (phone off, clock changed, option turned off)
+        if (!Silencer.enabled(ctx)) Silencer.off(ctx)
+        val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val e = nextEvent(ctx)
+        val intent = Intent(ctx, AlertReceiver::class.java).setAction(ACTION_ALERT)
+        if (e != null) {
+            intent.putExtra("at", e.at).putExtra("index", e.index)
+                .putExtra("prayerAt", e.prayerAt).putExtra("reminder", e.reminder)
+                .putExtra("iqama", e.iqama)
+                .putExtra("silence", e.silence)
+                .putExtra("nudge", e.nudge)
+        }
+        val pi = PendingIntent.getBroadcast(
+            ctx, 2, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        if (e == null) {
+            am.cancel(pi)
+            return
+        }
+        // Exact alarms also allow starting the adhan player from the background on Android 12+.
+        if (UpdateScheduler.canExact(ctx)) {
+            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, e.at, pi)
+        } else {
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, e.at, pi)
+        }
+    }
+}
+
+/** Notification channels and the notifications themselves. */
+object Notifier {
+    const val CH_ADHAN = "adhan"
+    // A channel's sound can't change after creation, so these carry a version.
+    const val CH_REMINDER = "reminder_v2"
+    private const val CH_FALLBACK = "adhan_sound_v2"
+    const val CH_IQAMA = "iqama_v2"
+    private val OLD_CHANNELS = listOf("reminder", "adhan_sound", "iqama", "adhan_dua")
+    const val ID_ADHAN = 1001
+    const val ID_REMINDER = 1002
+    const val ID_IQAMA = 1003
+    const val ID_DUA = 1004
+    private const val CH_DUA = "adhan_dua_silent_v2"
+
+    fun ensureChannels(ctx: Context) {
+        val nm = NotificationManagerCompat.from(ctx)
+        OLD_CHANNELS.forEach { nm.deleteNotificationChannel(it) }
+        val chime = AlertPrefs.chimeUri(ctx)
+        val chimeAttrs = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        // The adhan sound is played by AdhanService, so this channel itself is silent.
+        nm.createNotificationChannel(
+            NotificationChannelCompat.Builder(CH_ADHAN, NotificationManagerCompat.IMPORTANCE_HIGH)
+                .setName(t("الأذان"))
+                .setDescription(t("تنبيه دخول وقت الصلاة"))
+                .setSound(null, null)
+                .setVibrationEnabled(false)
+                .build(),
+        )
+        nm.createNotificationChannel(
+            NotificationChannelCompat.Builder(CH_REMINDER, NotificationManagerCompat.IMPORTANCE_HIGH)
+                .setName(t("التذكير قبل الأذان"))
+                .setSound(chime, chimeAttrs)
+                .build(),
+        )
+        nm.createNotificationChannel(
+            NotificationChannelCompat.Builder(CH_IQAMA, NotificationManagerCompat.IMPORTANCE_HIGH)
+                .setName(t("الإقامة"))
+                .setDescription(t("تنبيه بوقت إقامة الصلاة"))
+                .setSound(chime, chimeAttrs)
+                .build(),
+        )
+        nm.deleteNotificationChannel(CH_FALLBACK)  // replaced by one channel per adhan sound
+    }
+
+    /**
+     * Used only if the adhan player can't start: a channel that plays prayer [index]'s own adhan
+     * (or the chime, if that is the choice), so the alert never comes with another sound. A
+     * channel's sound is fixed once made, so there is one per sound; unused ones are removed.
+     */
+    fun fallbackChannel(ctx: Context, index: Int): String {
+        ensureChannels(ctx)
+        // A file from "my sounds" lives in the app's private storage (file://), which the system's
+        // notification service can't read: such a channel would stay silent. For those, and when
+        // there is no sound, the app's chime; bundled adhans (android.resource://) and phone tones
+        // (content://) are readable and keep their own sound.
+        val chosen = AlertPrefs.soundUriFor(ctx, index)
+        val uri = chosen?.takeIf { it.scheme != "file" } ?: AlertPrefs.chimeUri(ctx)
+        val id = "adhan_fb_" + Integer.toHexString(uri.toString().hashCode())
+        val nm = NotificationManagerCompat.from(ctx)
+        if (Build.VERSION.SDK_INT >= 26) {
+            nm.notificationChannels.filter { it.id.startsWith("adhan_fb_") && it.id != id }
+                .forEach { nm.deleteNotificationChannel(it.id) }
+        }
+        nm.createNotificationChannel(
+            NotificationChannelCompat.Builder(id, NotificationManagerCompat.IMPORTANCE_HIGH)
+                .setName(t("الأذان (إذا تعذّر المشغّل)"))
+                .setSound(
+                    uri,
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ALARM)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build(),
+                )
+                .build(),
+        )
+        return id
+    }
+
+    fun canNotify(ctx: Context): Boolean {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) return false
+        return NotificationManagerCompat.from(ctx).areNotificationsEnabled()
+    }
+
+    private fun openApp(ctx: Context) = PendingIntent.getActivity(
+        ctx, 0, Intent(ctx, MainActivity::class.java),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    fun adhanTitle(index: Int, date: java.time.LocalDate) =
+        if (index == PrayerCalculator.SUNRISE) t("حان وقت الشروق")
+        else t("حان الآن وقت أذان {0}", PrayerRepo.name(index, date))
+
+    /** [playing] adds a stop button and keeps it on screen while the adhan sound plays. */
+    @SuppressLint("LaunchActivityFromNotification")
+    fun adhan(ctx: Context, index: Int, prayerAt: Long, playing: Boolean, channel: String = CH_ADHAN): Notification {
+        ensureChannels(ctx)
+        val date = PrayerRepo.today(ctx)
+        var line = "${AppPrefs.location(ctx).name} · ${PrayerRepo.formatTime(ctx, prayerAt, true)}"
+        val b = NotificationCompat.Builder(ctx, channel)
+            .setSmallIcon(R.drawable.ic_stat_athan)
+            .setColor(ContextCompat.getColor(ctx, R.color.notify_gold))
+            .setContentTitle(adhanTitle(index, date))
+            .setContentIntent(openApp(ctx))
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setWhen(prayerAt)
+            .setShowWhen(true)
+            .setAutoCancel(true)
+        if (playing) {
+            val stop = PendingIntent.getBroadcast(
+                ctx, 3, Intent(ctx, AlertReceiver::class.java).setAction(AlertScheduler.ACTION_STOP),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            // Tapping the notification itself stops the sound too (the app stays closed).
+            b.addAction(0, t("إيقاف الأذان"), stop)
+                .setContentIntent(stop)
+                .setDeleteIntent(stop)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+            line = if (AlertPrefs.volumeStops(ctx)) t("اضغط على الإشعار أو زر الصوت لإيقاف الأذان · {0}", PrayerRepo.formatTime(ctx, prayerAt, true))
+            else t("اضغط على الإشعار لإيقاف الأذان · {0}", PrayerRepo.formatTime(ctx, prayerAt, true))
+        }
+        val text = AdhanTexts.forAdhan(ctx, index, prayerAt)
+        b.setContentText(line)
+        if (text != null) {
+            // Android truncates long collapsed titles. Keep the prayer title short, and put the
+            // complete hadith or verse in the expanded body where it can wrap across lines.
+            b.setContentText(text)
+                .setStyle(
+                    NotificationCompat.BigTextStyle()
+                        .setBigContentTitle(adhanTitle(index, date))
+                        .bigText(text + "\n\n" + line),
+                )
+        }
+        return b.build()
+    }
+
+    /** One minute after the adhan alert (not sunrise), silently and without vibration. */
+    fun adhanDua(ctx: Context, index: Int) {
+        if (index == PrayerCalculator.SUNRISE) return
+        NotificationManagerCompat.from(ctx).createNotificationChannel(
+            NotificationChannelCompat.Builder(CH_DUA, NotificationManagerCompat.IMPORTANCE_LOW)
+                .setName(t("دعاء بعد الأذان"))
+                .setDescription(t("بعد تنبيه الأذان بدقيقة · بدون صوت أو اهتزاز"))
+                .setSound(null, null)
+                .setVibrationEnabled(false)
+                .build(),
+        )
+        val n = NotificationCompat.Builder(ctx, CH_DUA)
+            .setSmallIcon(R.drawable.ic_stat_athan)
+            .setColor(ContextCompat.getColor(ctx, R.color.notify_gold))
+            .setContentTitle(t("دعاء بعد الأذان"))
+            .setContentText(AdhanTexts.DUA)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(AdhanTexts.DUA))
+            .setContentIntent(openApp(ctx))
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setSilent(true)
+            .setTimeoutAfter(30 * 60_000L)
+            .setAutoCancel(true)
+            .build()
+        post(ctx, ID_DUA, n)
+    }
+
+    @SuppressLint("MissingPermission")  // checked by canNotify()
+    fun post(ctx: Context, id: Int, n: Notification) {
+        if (canNotify(ctx)) NotificationManagerCompat.from(ctx).notify(id, n)
+    }
+
+    private fun reminderChannelId(ctx: Context, i: Int): String {
+        val sound = AlertPrefs.reminderSound(ctx, i)
+        val vib = AlertPrefs.reminderVibrate(ctx, i)
+        val base = when (sound.key) {
+            AlertPrefs.REM_TONE -> "reminder_tone_" + Integer.toHexString(sound.toneUri.hashCode())
+            else -> "reminder_" + sound.key
+        }
+        // The first channel (chime with vibration) keeps its old id so its settings carry over.
+        return if (base == "reminder_${AlertPrefs.REM_CHIME}" && vib) CH_REMINDER else base + if (vib) "" else "_quiet"
+    }
+
+    /**
+     * The channel for prayer [i]'s reminder, made for its sound and vibration (a channel's sound
+     * is fixed once made). Channels no prayer uses any more are removed.
+     */
+    fun reminderChannel(ctx: Context, i: Int): String {
+        ensureChannels(ctx)
+        val id = reminderChannelId(ctx, i)
+        val nm = NotificationManagerCompat.from(ctx)
+        if (Build.VERSION.SDK_INT >= 26) {
+            val used = (0..5).filter { it != PrayerCalculator.SUNRISE }.map { reminderChannelId(ctx, it) }.toSet() + CH_REMINDER
+            nm.notificationChannels.filter { it.id.startsWith("reminder_") && it.id !in used }
+                .forEach { nm.deleteNotificationChannel(it.id) }
+        }
+        if (id != CH_REMINDER) {
+            nm.createNotificationChannel(
+                NotificationChannelCompat.Builder(id, NotificationManagerCompat.IMPORTANCE_HIGH)
+                    .setName(t("التذكير قبل الأذان · ") + AlertPrefs.reminderSoundLabel(ctx, i))
+                    .setSound(
+                        AlertPrefs.reminderSoundUri(ctx, i),
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build(),
+                    )
+                    .setVibrationEnabled(AlertPrefs.reminderVibrate(ctx, i))
+                    .build(),
+            )
+        }
+        return id
+    }
+
+    /** [test]: sent from the settings to try it, and marked as a test. */
+    fun reminder(ctx: Context, index: Int, prayerAt: Long, test: Boolean = false) {
+        // The minutes really left (an alarm may be a little late when exact alarms are off).
+        val minutes = if (test) AlertPrefs.reminderMinutes(ctx, index) else
+            ((prayerAt - System.currentTimeMillis() + 30_000L) / 60_000L).toInt().coerceAtLeast(1)
+        val name = PrayerRepo.name(index, PrayerRepo.today(ctx))
+        val n = NotificationCompat.Builder(ctx, reminderChannel(ctx, index))
+            .setSmallIcon(R.drawable.ic_stat_athan)
+            .setColor(ContextCompat.getColor(ctx, R.color.notify_gold))
+            .setContentTitle((if (test) t("تجربة · ") else "") + t("بقي {0} على أذان {1}", AlertPrefs.minutesText(minutes), name))
+            .setContentText(t("الأذان الساعة {0}", PrayerRepo.formatTime(ctx, prayerAt, true)))
+            .setContentIntent(openApp(ctx))
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setSound(AlertPrefs.reminderSoundUri(ctx, index))  // Android 7 has no channels
+            .setTimeoutAfter(minutes * 60_000L + 60_000L)
+            .setAutoCancel(true)
+            .build()
+        post(ctx, ID_REMINDER, n)
+    }
+}
+
+/**
+ * The channel for the iqama alert, made for its chosen sound and vibration (a channel's sound is
+ * fixed once made); the chime with vibration keeps the first channel's id so its settings carry over.
+ */
+fun Notifier.iqamaChannel(ctx: Context): String {
+    ensureChannels(ctx)
+    val sound = AlertPrefs.iqamaSound(ctx)
+    val vib = AlertPrefs.iqamaVibrate(ctx)
+    val base = when (sound.key) {
+        AlertPrefs.REM_TONE -> "iqama_tone_" + Integer.toHexString(sound.toneUri.hashCode())
+        else -> "iqama_" + sound.key
+    }
+    val id = if (base == "iqama_${AlertPrefs.REM_CHIME}" && vib) Notifier.CH_IQAMA else base + if (vib) "" else "_quiet"
+    val nm = NotificationManagerCompat.from(ctx)
+    if (Build.VERSION.SDK_INT >= 26) {
+        nm.notificationChannels.filter { it.id.startsWith("iqama_") && it.id != id && it.id != Notifier.CH_IQAMA }
+            .forEach { nm.deleteNotificationChannel(it.id) }
+    }
+    if (id != Notifier.CH_IQAMA) {
+        nm.createNotificationChannel(
+            NotificationChannelCompat.Builder(id, NotificationManagerCompat.IMPORTANCE_HIGH)
+                .setName(t("الإقامة · ") + AlertPrefs.soundLabel(sound))
+                .setDescription(t("تنبيه بوقت إقامة الصلاة"))
+                .setSound(
+                    AlertPrefs.iqamaSoundUri(ctx),
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build(),
+                )
+                .setVibrationEnabled(vib)
+                .build(),
+        )
+    }
+    return id
+}
+
+/** Short iqama alert, on its own channel with the sound chosen for it. [test]: tried from the settings. */
+fun Notifier.iqama(ctx: Context, index: Int, iqamaAt: Long, test: Boolean = false) {
+    val name = PrayerRepo.name(index, PrayerRepo.today(ctx))
+    val n = NotificationCompat.Builder(ctx, iqamaChannel(ctx))
+        .setSmallIcon(R.drawable.ic_stat_athan)
+        .setColor(ContextCompat.getColor(ctx, R.color.notify_gold))
+        .setContentTitle((if (test) t("تجربة · ") else "") + t("حان وقت إقامة صلاة {0}", name))
+        .setContentText(t("الإقامة الساعة {0}", PrayerRepo.formatTime(ctx, iqamaAt, true)))
+        .setContentIntent(
+            PendingIntent.getActivity(
+                ctx, 0, Intent(ctx, MainActivity::class.java),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            ),
+        )
+        .setCategory(NotificationCompat.CATEGORY_REMINDER)
+        .setPriority(NotificationCompat.PRIORITY_HIGH)
+        .setSound(AlertPrefs.iqamaSoundUri(ctx))  // Android 7 has no channels
+        .setAutoCancel(true)
+        .setTimeoutAfter(15 * 60_000L)
+        .build()
+    post(ctx, Notifier.ID_IQAMA, n)
+}
+
+/** Fires at each planned alert, then plans the next one. Also handles "stop adhan". */
+class AlertReceiver : BroadcastReceiver() {
+    override fun onReceive(ctx: Context, intent: Intent) {
+        when (intent.action) {
+            AlertScheduler.ACTION_STOP -> AdhanService.stop(ctx)
+            AlertScheduler.ACTION_DUA -> {
+                val index = intent.getIntExtra("index", -1)
+                if (index in 0..5 && AlertPrefs.enabled(ctx) && AlertPrefs.prayerOn(ctx, index)) {
+                    Notifier.adhanDua(ctx, index)
+                }
+            }
+            Ongoing.ACTION_TICK -> Ongoing.update(ctx)
+            PrayerCheck.ACTION_ASK -> PrayerCheck.ask(ctx, intent.getIntExtra("index", -1), intent.getLongExtra("day", 0L))
+            PrayerCheck.ACTION_DONE -> PrayerCheck.done(ctx, intent.getIntExtra("index", -1), intent.getLongExtra("day", 0L))
+            Silencer.ACTION_UNSILENCE -> Silencer.off(ctx)
+            AlertScheduler.ACTION_ALERT -> {
+                val at = intent.getLongExtra("at", 0)
+                // The sound always comes back, even late (the phone was off at that time).
+                if (intent.getIntExtra("silence", 0) == AlertScheduler.SILENCE_OFF) Silencer.off(ctx)
+                // Skip alerts that are long overdue (e.g. the phone was off).
+                if (at > 0 && System.currentTimeMillis() - at < 15 * 60_000L) {
+                    // Everything planned for this moment (e.g. one prayer's reminder and another's
+                    // iqama), each once: the next alarm is only set for later times.
+                    val due = AlertScheduler.events(ctx).filter { it.at == at }.ifEmpty {
+                        listOf(
+                            AlertScheduler.Event(
+                                at, intent.getIntExtra("index", 0), intent.getLongExtra("prayerAt", at),
+                                reminder = intent.getBooleanExtra("reminder", false),
+                                iqama = intent.getBooleanExtra("iqama", false),
+                                silence = intent.getIntExtra("silence", 0),
+                                nudge = intent.getIntExtra("nudge", 0),
+                            ),
+                        )
+                    }
+                    // The adhan first: quieting the phone a moment later must not hush it.
+                    due.sortedBy { it.silence == AlertScheduler.SILENCE_ON }.forEach { e ->
+                        when {
+                            e.nudge != 0 -> Nudges.post(ctx, e.nudge)
+                            e.silence == AlertScheduler.SILENCE_ON -> Silencer.on(ctx, e.index, e.prayerAt)
+                            e.silence == AlertScheduler.SILENCE_OFF -> Silencer.off(ctx)
+                            e.iqama -> Notifier.iqama(ctx, e.index, e.prayerAt)
+                            e.reminder -> Notifier.reminder(ctx, e.index, e.prayerAt)
+                            else -> Adhan.start(ctx, e.index, e.prayerAt, scheduleDua = true)
+                        }
+                    }
+                }
+                AlertScheduler.scheduleNext(ctx)
+            }
+        }
+    }
+}
+
+/** Decides how the adhan alert is delivered: full sound, notification only, or vibration. */
+object Adhan {
+    /** [full]: the whole adhan even when "short" is chosen. */
+    fun start(ctx: Context, index: Int, prayerAt: Long, full: Boolean = false, scheduleDua: Boolean = false) {
+        if (!Notifier.canNotify(ctx)) return
+        if (scheduleDua) AlertScheduler.scheduleDua(ctx, index)
+        val audio = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val quiet = AlertPrefs.respectSilent(ctx) && audio.ringerMode != AudioManager.RINGER_MODE_NORMAL
+        val uri = AlertPrefs.soundUriFor(ctx, index)
+        // On a call (or while the phone rings) the adhan would sound over it: only the notification.
+        val inCall = audio.mode in setOf(
+            AudioManager.MODE_IN_CALL, AudioManager.MODE_IN_COMMUNICATION, AudioManager.MODE_RINGTONE,
+        )
+
+        if (uri == null || quiet || inCall) {
+            Notifier.post(ctx, Notifier.ID_ADHAN, Notifier.adhan(ctx, index, prayerAt, playing = false))
+            if (!inCall && audio.ringerMode != AudioManager.RINGER_MODE_SILENT) vibrate(ctx)
+            return
+        }
+        try {
+            val short = !full && AlertPrefs.playShort(ctx, index)
+            ContextCompat.startForegroundService(
+                ctx, AdhanService.intent(ctx, index, prayerAt, uri, short, AlertPrefs.shortStopMsFor(ctx, index)),
+            )
+        } catch (e: Exception) {
+            // Android may refuse a background start: fall back to a notification that plays
+            // the same adhan sound.
+            Notifier.post(
+                ctx, Notifier.ID_ADHAN,
+                Notifier.adhan(ctx, index, prayerAt, playing = false, channel = Notifier.fallbackChannel(ctx, index)),
+            )
+        }
+    }
+
+    fun vibrate(ctx: Context) {
+        if (!AlertPrefs.vibrate(ctx)) return
+        @Suppress("DEPRECATION")
+        val v = ctx.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator ?: return
+        val pattern = longArrayOf(0, 500, 300, 500, 300, 800)
+        if (Build.VERSION.SDK_INT >= 26) {
+            v.vibrate(VibrationEffect.createWaveform(pattern, -1))
+        } else {
+            @Suppress("DEPRECATION")
+            v.vibrate(pattern, -1)
+        }
+    }
+}

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 6–11 backup: settings are kept, but not the saved location (city, latitude, longitude). -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="global.xml" />
+    <exclude domain="sharedpref" path="weather.xml" />
+    <exclude domain="sharedpref" path="mosques.xml" />
+</full-backup-content>

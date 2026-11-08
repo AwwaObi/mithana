@@ -1,0 +1,359 @@
+package com.adhan.widget
+
+import android.content.Context
+import android.graphics.Typeface
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.inputmethod.InputMethodManager
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.core.content.res.ResourcesCompat
+import androidx.core.widget.NestedScrollView
+import com.google.android.material.bottomsheet.BottomSheetBehavior
+import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.google.android.material.card.MaterialCardView
+import com.google.android.material.chip.Chip
+import com.google.android.material.chip.ChipGroup
+import com.google.android.material.textfield.TextInputEditText
+import com.google.android.material.textfield.TextInputLayout
+import kotlin.concurrent.thread
+
+/**
+ * Matching words in the Quran (pure, so it is unit-tested). Letters are compared without
+ * diacritics, Quranic marks, hamza forms or alifs, on both sides: the Uthmani spelling (e.g.
+ * «ٱلْكِتَٰبُ») then matches what people type («الكتاب»). [Folded.map] leads each folded
+ * letter back to its place in the original text, so the matches can be highlighted there.
+ */
+object QuranMatch {
+    class Folded(val text: String, val map: IntArray)
+
+    private fun isMark(c: Char) = c in 'ً'..'ٟ' || c == 'ٰ' || c in 'ۖ'..'ۭ' || c == 'ـ'
+
+    /** The letter [c] stands for, or null when it is left out of the comparison. */
+    private fun letter(c: Char): Char? = when {
+        isMark(c) -> null
+        c == 'ا' || c == 'أ' || c == 'إ' || c == 'آ' || c == 'ٱ' || c == 'ء' -> null
+        c == 'ى' || c == 'ئ' || c == 'ی' -> 'ي'
+        c == 'ؤ' -> 'و'
+        c == 'ة' -> 'ه'
+        c.isWhitespace() -> ' '
+        else -> c
+    }
+
+    fun fold(s: String): Folded {
+        val sb = StringBuilder(s.length)
+        val map = IntArray(s.length)
+        var n = 0
+        for ((i, c) in s.withIndex()) {
+            val l = letter(c) ?: continue
+            if (l == ' ' && (sb.isEmpty() || sb.last() == ' ')) continue
+            sb.append(l.lowercaseChar())
+            map[n++] = i
+        }
+        return Folded(sb.toString(), map.copyOf(n))
+    }
+
+    /** The query's words, folded. */
+    fun terms(query: String): List<String> = fold(query).text.split(' ').filter { it.isNotEmpty() }
+
+    /** Where each term falls in [f] (original-text ranges), or null if a term is missing. */
+    fun ranges(f: Folded, original: String, terms: List<String>): List<IntRange>? {
+        val out = ArrayList<IntRange>()
+        for (t in terms) {
+            var from = f.text.indexOf(t)
+            if (from < 0) return null
+            while (from >= 0) {
+                val start = f.map[from]
+                var end = f.map[from + t.length - 1] + 1
+                // Keep the marks that sit on the last letter inside the highlight.
+                while (end < original.length && letter(original[end]) == null && !original[end].isWhitespace()) end++
+                out += start until end
+                from = f.text.indexOf(t, from + t.length)
+            }
+        }
+        return out
+    }
+}
+
+/**
+ * «بحث متقدم» for the Quran: one field searches the surah names, the text of every ayah and the
+ * bookmarks, with chips to narrow it. Results come grouped (with how many in each), the matched
+ * words highlighted; a tap opens the place.
+ */
+object QuranSearchSheet {
+    class Mark(val name: String, val ayah: Int)
+
+    private const val MAX_AYAHS = 300
+
+    @Volatile
+    private var folded: Array<QuranMatch.Folded>? = null
+
+    private fun foldedAyahs(): Array<QuranMatch.Folded> =
+        folded ?: Array(QuranData.ayahs.size) { QuranMatch.fold(QuranData.display(it)) }.also { folded = it }
+
+    fun show(ctx: Context, marks: List<Mark>, onAyah: (Int) -> Unit, onSura: (Int) -> Unit) {
+        val d = ctx.resources.displayMetrics.density
+        fun dp(v: Int) = (v * d).toInt()
+        val primary = ctx.getColor(R.color.primary)
+        val onSurface = ctx.getColor(R.color.on_surface)
+        val dim = ctx.getColor(R.color.on_surface_variant)
+        val quranFont = runCatching { ResourcesCompat.getFont(ctx, R.font.amiri_quran) }.getOrNull()
+        val sheet = BottomSheetDialog(ctx)
+
+        val root = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = L.direction
+            setPadding(dp(18), dp(10), dp(18), dp(12))
+        }
+        root.addView(TextView(ctx).apply {
+            text = t("بحث متقدم")
+            setTextAppearance(R.style.Text_TitleLarge)
+            setTextColor(onSurface)
+            setPadding(dp(4), dp(4), dp(4), dp(12))
+            backClosing(sheet)
+        })
+        val field = TextInputLayout(ctx, null, com.google.android.material.R.attr.textInputOutlinedStyle).apply {
+            hint = t("ابحث عن سورة أو آية")
+            startIconDrawable = ctx.getDrawable(R.drawable.ic_search)
+            endIconMode = TextInputLayout.END_ICON_CLEAR_TEXT
+            boxStrokeColor = primary
+            setBoxCornerRadii(dp(18).toFloat(), dp(18).toFloat(), dp(18).toFloat(), dp(18).toFloat())
+        }
+        val input = TextInputEditText(field.context).apply {
+            setSingleLine()
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+        }
+        field.addView(input)
+        root.addView(field)
+
+        // 0 all, 1 surahs, 2 ayahs, 3 bookmarks.
+        var filter = 0
+        val chips = ChipGroup(ctx).apply {
+            isSingleSelection = true
+            isSelectionRequired = true
+            setPadding(0, dp(10), 0, dp(4))
+        }
+        val chipScroll = android.widget.HorizontalScrollView(ctx).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(chips)
+        }
+        root.addView(chipScroll)
+
+        val results = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(4), 0, dp(24))
+        }
+        val scroll = NestedScrollView(ctx).apply { addView(results) }
+        root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+
+        fun card(onClick: () -> Unit, build: LinearLayout.() -> Unit): View = MaterialCardView(ctx).apply {
+            radius = dp(20).toFloat()
+            cardElevation = 0f
+            setCardBackgroundColor(ctx.getColor(R.color.surface))
+            strokeColor = ctx.getColor(R.color.outline)
+            strokeWidth = dp(1)
+            isClickable = true
+            setOnClickListener {
+                sheet.dismiss()
+                onClick()
+            }
+            addView(LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(16), dp(12), dp(16), dp(14))
+                build()
+            })
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { bottomMargin = dp(10) }
+        }
+
+        fun pill(text: String) = TextView(ctx).apply {
+            this.text = text
+            setTextAppearance(R.style.Text_LabelLarge)
+            setTextColor(onSurface)
+            background = ctx.getDrawable(R.drawable.pill_bg)
+            setPadding(dp(10), dp(2), dp(10), dp(2))
+        }
+
+        fun titleRow(title: String, number: String?) = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(TextView(ctx).apply {
+                text = title
+                setTextAppearance(R.style.Text_TitleSmall)
+                setTextColor(onSurface)
+                typeface = Typeface.create(typeface, Typeface.BOLD)
+            })
+            if (number != null) addView(pill(number), LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { marginStart = dp(8) })
+        }
+
+        fun highlighted(text: String, ranges: List<IntRange>) = SpannableString(text).apply {
+            for (r in ranges) {
+                setSpan(ForegroundColorSpan(primary), r.first, r.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                setSpan(StyleSpan(Typeface.BOLD), r.first, r.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+        }
+
+        fun section(title: String, count: Int) {
+            results.addView(LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(4), dp(14), dp(4), dp(8))
+                addView(TextView(ctx).apply {
+                    text = title
+                    setTextAppearance(R.style.Text_LabelLarge)
+                    setTextColor(primary)
+                })
+                addView(pill(L.digits(count.toString())), LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                ).apply { marginStart = dp(8) })
+            })
+        }
+
+        fun note(text: String) {
+            results.addView(TextView(ctx).apply {
+                this.text = text
+                gravity = Gravity.CENTER
+                setTextAppearance(R.style.Text_BodyMedium)
+                setTextColor(dim)
+                setPadding(dp(8), dp(28), dp(8), dp(8))
+            })
+        }
+
+        var generation = 0
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+
+        fun run() {
+            val query = input.text?.toString().orEmpty()
+            val terms = QuranMatch.terms(query)
+            val gen = ++generation
+            results.removeAllViews()
+            if (terms.isEmpty()) {
+                note(t("اكتب كلمة من آية، أو اسم سورة أو رقمها"))
+                return
+            }
+            thread {
+                // Surahs by name or number.
+                val number = query.trim().toIntOrNull() ?: query.trim().map { c -> if (c in '٠'..'٩') '0' + (c - '٠') else c }
+                    .joinToString("").toIntOrNull()
+                val suras = QuranData.suras.indices.filter { i ->
+                    number == i + 1 || QuranMatch.ranges(QuranMatch.fold(QuranData.suras[i].name), QuranData.suras[i].name, terms) != null
+                }
+                // Ayahs that have every word; the ones with the words together come first.
+                val phrase = QuranMatch.fold(query).text.trim()
+                val all = foldedAyahs()
+                val hits = ArrayList<Pair<Int, List<IntRange>>>()
+                var total = 0
+                for (a in all.indices) {
+                    val r = QuranMatch.ranges(all[a], QuranData.display(a), terms) ?: continue
+                    total++
+                    if (hits.size < MAX_AYAHS * 2) hits += a to r
+                }
+                val ordered = hits.sortedBy { (a, _) -> if (terms.size > 1 && all[a].text.contains(phrase)) 0 else 1 }.take(MAX_AYAHS)
+                val markHits = marks.filter { QuranMatch.ranges(QuranMatch.fold(it.name), it.name, terms) != null }
+                main.post {
+                    if (gen != generation || !sheet.isShowing) return@post
+                    results.removeAllViews()
+                    var shown = 0
+                    if ((filter == 0 || filter == 1) && suras.isNotEmpty()) {
+                        section(t("السور"), suras.size)
+                        suras.forEach { i ->
+                            val s = QuranData.suras[i]
+                            results.addView(card({ onSura(i) }) {
+                                addView(titleRow(t("سورة {0}", s.name), L.digits((i + 1).toString())))
+                                addView(TextView(ctx).apply {
+                                    text = t("{0} · {1} آية", if (s.meccan) t("مكية") else t("مدنية"), L.digits(s.ayas.toString()))
+                                    setTextAppearance(R.style.Text_BodySmall)
+                                    setTextColor(dim)
+                                })
+                            })
+                        }
+                        shown++
+                    }
+                    if ((filter == 0 || filter == 2) && total > 0) {
+                        section(t("الآيات"), total)
+                        ordered.forEach { (a, ranges) ->
+                            val sura = QuranData.suraOf(a)
+                            val text = QuranData.display(a)
+                            results.addView(card({ onAyah(a) }) {
+                                addView(titleRow(QuranData.suras[sura].name, L.digits((a - QuranData.suras[sura].start + 1).toString())))
+                                addView(TextView(ctx).apply {
+                                    this.text = highlighted(text, ranges)
+                                    typeface = quranFont
+                                    textSize = 19f
+                                    setTextColor(onSurface)
+                                    setLineSpacing(0f, 1.25f)
+                                    textDirection = View.TEXT_DIRECTION_RTL
+                                    maxLines = 4
+                                    ellipsize = android.text.TextUtils.TruncateAt.END
+                                    setPadding(0, dp(6), 0, 0)
+                                })
+                            })
+                        }
+                        if (total > ordered.size) note(t("وأكثر من ذلك: {0} آية. اكتب كلمة أخرى لتضييق البحث.", L.digits((total - ordered.size).toString())))
+                        shown++
+                    }
+                    if ((filter == 0 || filter == 3) && markHits.isNotEmpty()) {
+                        section(t("الفواصل"), markHits.size)
+                        markHits.forEach { m ->
+                            val sura = QuranData.suraOf(m.ayah)
+                            results.addView(card({ onAyah(m.ayah) }) {
+                                addView(titleRow(m.name, null))
+                                addView(TextView(ctx).apply {
+                                    text = t("سورة {0} · الآية {1}", QuranData.suras[sura].name, L.digits((m.ayah - QuranData.suras[sura].start + 1).toString()))
+                                    setTextAppearance(R.style.Text_BodySmall)
+                                    setTextColor(dim)
+                                })
+                            })
+                        }
+                        shown++
+                    }
+                    if (shown == 0) note(t("ما لقينا شيء لـ«{0}»", query.trim()))
+                }
+            }
+        }
+
+        listOf(t("الكل"), t("السور"), t("الآيات"), t("الفواصل")).forEachIndexed { i, label ->
+            chips.addView(Chip(ctx, null, com.google.android.material.R.attr.chipStyle).apply {
+                id = View.generateViewId()
+                text = label
+                isCheckable = true
+                isChecked = i == 0
+                setOnClickListener {
+                    filter = i
+                    run()
+                }
+            })
+        }
+
+        var pending: Runnable? = null
+        input.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+            override fun afterTextChanged(s: android.text.Editable?) {
+                pending?.let(main::removeCallbacks)
+                pending = Runnable { run() }.also { main.postDelayed(it, 220) }
+            }
+        })
+
+        sheet.setContentView(root)
+        sheet.behavior.state = BottomSheetBehavior.STATE_EXPANDED
+        sheet.behavior.skipCollapsed = true
+        sheet.setOnShowListener {
+            // Full height, so the results have room.
+            sheet.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)?.layoutParams?.height =
+                ViewGroup.LayoutParams.MATCH_PARENT
+            input.requestFocus()
+            (ctx.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
+                .showSoftInput(input, InputMethodManager.SHOW_IMPLICIT)
+        }
+        sheet.show()
+        run()
+    }
+}

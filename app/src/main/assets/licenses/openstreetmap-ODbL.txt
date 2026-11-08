@@ -1,0 +1,8 @@
+Nearby mosques — map data © OpenStreetMap contributors
+https://www.openstreetmap.org/copyright
+
+The data is available under the Open Database License (ODbL) 1.0:
+https://opendatacommons.org/licenses/odbl/1-0/
+
+It is looked up through the Overpass API (https://overpass-api.de) with a position rounded to
+two decimals (about a kilometre); nothing else is sent.

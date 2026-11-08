@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Intentional lint exceptions:
+  • The widget layouts and the font XMLs are generated in large families for every font; their
+    nested weights / baseline / small labels are deliberate and are not hand-edited.
+  • The app ships in Arabic only, so text is intentionally written directly in the layouts.
+  • Android's font XML needs both android: and app: attributes to support API 24–25 and 26+.
+  Everything else is expected to be clean.
+-->
+<lint>
+    <issue id="UnusedAttribute">
+        <ignore path="src/main/res/font" />
+        <ignore path="src/main/res/layout" />
+        <ignore path="src/main/res/xml" />
+    </issue>
+    <issue id="NotifyDataSetChanged">
+        <ignore path="src/main/java" />
+    </issue>
+    <issue id="NestedWeights">
+        <ignore path="src/main/res/layout" />
+    </issue>
+    <issue id="DisableBaselineAlignment">
+        <ignore path="src/main/res/layout" />
+    </issue>
+    <issue id="SmallSp">
+        <ignore path="src/main/res/layout" />
+    </issue>
+    <issue id="InefficientWeight">
+        <ignore path="src/main/res/layout" />
+    </issue>
+    <issue id="HardcodedText">
+        <ignore path="src/main/res/layout" />
+    </issue>
+    <issue id="SetTextI18n">
+        <ignore path="src/main/java" />
+    </issue>
+    <issue id="UseKtx">
+        <ignore path="src/main/java" />
+    </issue>
+    <issue id="UseCompatLoadingForDrawables">
+        <ignore path="src/main/java" />
+    </issue>
+    <issue id="UseCompatTextViewDrawableApis">
+        <ignore path="src/main/java" />
+    </issue>
+    <!-- Version notices are handled with the release tooling, not as code defects. -->
+    <issue id="GradleDependency" severity="ignore" />
+    <issue id="NewerVersionAvailable" severity="ignore" />
+    <issue id="AndroidGradlePluginVersion" severity="ignore" />
+    <issue id="OldTargetApi" severity="ignore" />
+    <!-- Shaders depend on the current compass/hero geometry and are intentionally rebuilt. -->
+    <issue id="DrawAllocation" severity="ignore" />
+    <!-- The editor is one large scrolling form; splitting it would make state handling worse. -->
+    <issue id="TooManyViews" severity="ignore" />
+    <issue id="TooDeepLayout" severity="ignore" />
+    <issue id="UselessParent" severity="ignore" />
+</lint>

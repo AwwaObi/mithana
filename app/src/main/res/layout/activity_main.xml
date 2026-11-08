@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:layoutDirection="locale"
+    android:orientation="vertical">
+
+    <FrameLayout
+        android:id="@+id/content"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
+
+    <com.google.android.material.bottomnavigation.BottomNavigationView
+        android:id="@+id/bottomNav"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/main_navigation_bg"
+        android:elevation="8dp"
+        app:labelVisibilityMode="labeled"
+        app:itemIconSize="23dp"
+        app:itemActiveIndicatorStyle="@style/Widget.Adhan.BottomNavIndicator"
+        app:itemRippleColor="@android:color/transparent"
+        app:itemIconTint="@color/main_navigation_tint"
+        app:itemTextColor="@color/main_navigation_tint"
+        app:menu="@menu/bottom_nav" />
+</LinearLayout>

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The app's font: a font resource, or a family name such as "sans-serif" for the phone's own. -->
+    <attr name="appFont" format="reference|string" />
+
+    <!-- Palette colours shared by the app themes. -->
+    <attr name="palBg" format="color" />
+    <attr name="palSurface" format="color" />
+    <attr name="palSurfaceVariant" format="color" />
+    <attr name="palPrimary" format="color" />
+    <attr name="palOnPrimary" format="color" />
+    <attr name="palPrimaryContainer" format="color" />
+    <attr name="palOnPrimaryContainer" format="color" />
+    <attr name="palOnSurface" format="color" />
+    <attr name="palOnSurfaceVariant" format="color" />
+    <attr name="palOutline" format="color" />
+    <attr name="palHeroTop" format="color" />
+    <attr name="palHeroBase" format="color" />
+</resources>

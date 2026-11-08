@@ -1,0 +1,1959 @@
+package com.adhan.widget
+
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Shader
+import android.graphics.Typeface
+import android.os.Build
+import android.os.SystemClock
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.StyleSpan
+import android.text.style.TypefaceSpan
+import android.util.TypedValue
+import android.view.View
+import android.widget.RemoteViews
+import androidx.core.content.res.ResourcesCompat
+import androidx.core.graphics.ColorUtils
+import java.io.File
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.math.min
+
+/** Builds the RemoteViews for a widget of a given size and style. */
+object WidgetRenderer {
+    enum class SizeTarget { HEADER, NEXT, COUNTDOWN, PRAYER_NAMES, PRAYER_TIMES, IQAMA, DHIKR, CALENDAR }
+    enum class Kind(val label: String) {
+        STRIP(t("شريط")),
+        SMALL(t("صغير")),
+        ROW(t("عريض")),
+        LIST(t("قائمة")),
+        LARGE(t("كبير")),
+    }
+
+    private val CELL = intArrayOf(R.id.p0_cell, R.id.p1_cell, R.id.p2_cell, R.id.p3_cell, R.id.p4_cell, R.id.p5_cell)
+    private val NAME = intArrayOf(R.id.p0_name, R.id.p1_name, R.id.p2_name, R.id.p3_name, R.id.p4_name, R.id.p5_name)
+    private val TIME = intArrayOf(R.id.p0_time, R.id.p1_time, R.id.p2_time, R.id.p3_time, R.id.p4_time, R.id.p5_time)
+    private val MARKER = intArrayOf(R.id.p0_marker, R.id.p1_marker, R.id.p2_marker, R.id.p3_marker, R.id.p4_marker, R.id.p5_marker)
+    private val HIJRI_DAY_IDS = intArrayOf(
+        R.id.hijri_day_0, R.id.hijri_day_1, R.id.hijri_day_2, R.id.hijri_day_3,
+        R.id.hijri_day_4, R.id.hijri_day_5, R.id.hijri_day_6, R.id.hijri_day_7,
+        R.id.hijri_day_8, R.id.hijri_day_9, R.id.hijri_day_10, R.id.hijri_day_11,
+        R.id.hijri_day_12, R.id.hijri_day_13,
+    )
+
+    /** Picks the layout from the widget's size, so resizing it on the home screen changes the look. */
+    fun kindFor(style: WidgetStyle, wDp: Int, hDp: Int): Kind {
+        val forced = when (style.layout) {
+            WidgetStyle.LAYOUT_SMALL -> Kind.SMALL
+            WidgetStyle.LAYOUT_ROW -> Kind.ROW
+            WidgetStyle.LAYOUT_LIST -> Kind.LIST
+            WidgetStyle.LAYOUT_STRIP -> Kind.STRIP
+            WidgetStyle.LAYOUT_LARGE -> Kind.LARGE
+            else -> null
+        }
+        // A chosen layout that doesn't suit the current size falls back to the automatic one.
+        if (forced != null && suits(forced, wDp, hDp)) return forced
+        return when {
+            hDp < 75 -> Kind.STRIP                                // 1x1 / 2x1 / 4x1 / 5x1
+            hDp < 110 -> if (wDp < 200) Kind.STRIP else Kind.ROW  // short wide
+            wDp >= 270 && hDp >= 270 -> Kind.LARGE                // 4x4
+            wDp >= 130 && hDp >= 230 -> Kind.LIST                 // 2x4 tall column
+            wDp in 140..269 && hDp >= 170 -> Kind.LIST            // 3x3 / 4x3 / square
+            wDp < 200 -> Kind.SMALL                               // 2x2
+            else -> Kind.ROW                                      // 4x2 / 5x2
+        }
+    }
+
+    /** Sizes (dp) at which each layout looks right: readable and not lost in empty space. */
+    fun suits(kind: Kind, wDp: Int, hDp: Int) = when (kind) {
+        Kind.STRIP -> hDp < 130                          // one row high
+        Kind.SMALL -> wDp >= 90 && hDp >= 90
+        Kind.ROW -> wDp >= 200 && hDp < 260               // wide, not too tall
+        Kind.LIST -> wDp >= 100 && hDp >= 170
+        Kind.LARGE -> wDp >= 250 && hDp >= 250
+    }
+
+    /** Select the launcher size that best matches the screen orientation for the editor preview. */
+    fun previewSizeFor(
+        sizes: List<Pair<Int, Int>>,
+        screenWidthDp: Int,
+        screenHeightDp: Int,
+    ): Pair<Int, Int>? {
+        val valid = sizes.filter { it.first > 0 && it.second > 0 }
+        if (valid.isEmpty()) return null
+        val fitting = valid.filter { it.first <= screenWidthDp && it.second <= screenHeightDp }
+            .ifEmpty { valid }
+        return if (screenWidthDp >= screenHeightDp) {
+            fitting.maxWithOrNull(compareBy<Pair<Int, Int>> { it.first }.thenBy { it.second })
+        } else {
+            fitting.maxWithOrNull(compareBy<Pair<Int, Int>> { it.second }.thenBy { it.first })
+        }
+    }
+
+    /** Legacy launchers receive a single RemoteViews layout sized from the classic min/max options. */
+    fun supportsExactWidgetSizes(legacyCompatibility: Boolean, sdkInt: Int) =
+        !legacyCompatibility && sdkInt >= 31
+
+    /** Height (dp) of a dhikr shown as one short line, in widgets without room for more. */
+    const val DHIKR_LINE = 26
+
+    /**
+     * Height (dp) a dhikr takes in [kind] at this size: a share of a big widget (a few lines), one
+     * short line ([DHIKR_LINE]) in a smaller one, 0 where there is no room at all (a one-row widget).
+     * Samsung's 2x2 and 4x2 are shorter than other phones', so the one-line form matters there.
+     */
+    fun dhikrHeight(kind: Kind, wDp: Int, hDp: Int): Int = when (kind) {
+        Kind.LARGE -> when {
+            wDp < 200 -> 0
+            hDp >= 190 -> (hDp * 0.27f).toInt()
+            hDp >= 150 -> DHIKR_LINE
+            else -> 0
+        }
+        Kind.LIST -> when {
+            hDp >= 330 -> (hDp * 0.22f).toInt()
+            hDp >= 230 -> DHIKR_LINE
+            else -> 0
+        }
+        Kind.ROW -> when {
+            wDp < 250 -> 0
+            hDp >= 170 -> (hDp * 0.38f).toInt()
+            hDp >= 125 -> DHIKR_LINE
+            else -> 0
+        }
+        Kind.SMALL -> when {
+            wDp < 140 -> 0
+            hDp >= 200 -> (hDp * 0.36f).toInt()
+            hDp >= 150 -> DHIKR_LINE
+            else -> 0
+        }
+        Kind.STRIP -> 0
+    }
+
+    /** Whether a widget of this style and size shows a dhikr (so it needs the 3-minute refresh). */
+    private val NO_EXTRAS = setOf(
+        WidgetStyle.LAYOUT_RAMADAN,
+        WidgetStyle.LAYOUT_FRIDAY, WidgetStyle.LAYOUT_QIBLA,
+        WidgetStyle.LAYOUT_AYAH, WidgetStyle.LAYOUT_WEEK,
+        WidgetStyle.LAYOUT_DAY_PROGRESS, WidgetStyle.LAYOUT_SEASON,
+        WidgetStyle.LAYOUT_PARENTS, WidgetStyle.LAYOUT_QURAN_PROGRESS,
+        WidgetStyle.LAYOUT_DHIKR_COUNTER,
+        WidgetStyle.LAYOUT_PRAYER_LOG, WidgetStyle.LAYOUT_WEEK_STATS, WidgetStyle.LAYOUT_SUNNAH,
+        WidgetStyle.LAYOUT_DAILY_SUNNAH,
+        WidgetStyle.LAYOUT_WORLD,
+        WidgetStyle.LAYOUT_TRAVEL, WidgetStyle.LAYOUT_WEATHER,
+        WidgetStyle.LAYOUT_MOSQUE, WidgetStyle.LAYOUT_HORIZONTAL,
+        WidgetStyle.LAYOUT_ROOFA,
+    )
+
+    fun showsDhikr(style: WidgetStyle, wDp: Int, hDp: Int) =
+        style.layout !in NO_EXTRAS &&
+            (style.showDhikr || style.footer != WidgetStyle.FOOTER_NONE) &&
+            dhikrHeight(kindFor(style, wDp, hDp), wDp, hDp) > 0
+
+    /** Whether a widget of this style and size shows the bar between an adhan and its iqama. */
+    fun showsIqamaBar(style: WidgetStyle, wDp: Int, hDp: Int): Boolean {
+        if (style.layout in NO_EXTRAS) return false
+        if (!style.showIqamaBar) return false
+        val kind = kindFor(style, wDp, hDp)
+        return kind != Kind.STRIP && (kind != Kind.SMALL || hDp >= 150)
+    }
+
+    /** The layout setting that forces each kind. */
+    val LAYOUT_OF = linkedMapOf(
+        Kind.STRIP to WidgetStyle.LAYOUT_STRIP,
+        Kind.SMALL to WidgetStyle.LAYOUT_SMALL,
+        Kind.ROW to WidgetStyle.LAYOUT_ROW,
+        Kind.LIST to WidgetStyle.LAYOUT_LIST,
+        Kind.LARGE to WidgetStyle.LAYOUT_LARGE,
+    )
+
+    val EXTRA_LAYOUTS = linkedMapOf(
+        WidgetStyle.LAYOUT_TIMELINE to t("خط زمني"),
+        WidgetStyle.LAYOUT_FOCUS to t("الصلاة القادمة أولاً"),
+        WidgetStyle.LAYOUT_CARDS to t("بطاقات الصلوات"),
+        WidgetStyle.LAYOUT_SPLIT to t("تقسيم جانبي"),
+        WidgetStyle.LAYOUT_DHIKR to t("الذكر أولاً"),
+        WidgetStyle.LAYOUT_MINIMAL to t("موجز بلا ترويسة"),
+        WidgetStyle.LAYOUT_HIJRI_CALENDAR to t("تقويم الشهر"),
+        WidgetStyle.LAYOUT_CALENDAR_SUMMARY to t("موجز وتقويم الشهر"),
+        WidgetStyle.LAYOUT_SUN to t("الشروق والغروب"),
+        WidgetStyle.LAYOUT_RAMADAN to t("رمضان — السحور والإفطار"),
+        WidgetStyle.LAYOUT_FRIDAY to t("الجمعة"),
+        WidgetStyle.LAYOUT_QIBLA to t("القبلة المصغرة"),
+        WidgetStyle.LAYOUT_AYAH to t("آية اليوم"),
+        WidgetStyle.LAYOUT_WEEK to t("الجدول الأسبوعي"),
+        WidgetStyle.LAYOUT_DAY_PROGRESS to t("تقدم اليوم"),
+        WidgetStyle.LAYOUT_SEASON to t("بطاقة الموسم"),
+        WidgetStyle.LAYOUT_PARENTS to t("دعاء الوالدين"),
+        WidgetStyle.LAYOUT_QURAN_PROGRESS to t("تقدم المصحف"),
+        WidgetStyle.LAYOUT_DHIKR_COUNTER to t("عدّاد الأذكار"),
+        WidgetStyle.LAYOUT_PRAYER_LOG to t("سجل الصلوات"),
+        WidgetStyle.LAYOUT_WEEK_STATS to t("إحصاء الأسبوع"),
+        WidgetStyle.LAYOUT_SUNNAH to t("السنن الرواتب"),
+        WidgetStyle.LAYOUT_DAILY_SUNNAH to t("من هدي النبي ﷺ"),
+        WidgetStyle.LAYOUT_WORLD to t("الساعة العالمية"),
+        WidgetStyle.LAYOUT_TRAVEL to t("مدينتان"),
+        WidgetStyle.LAYOUT_WEATHER to t("الطقس"),
+        WidgetStyle.LAYOUT_MOSQUE to t("المسجد"),
+        WidgetStyle.LAYOUT_HORIZONTAL to t("خط زمني أفقي"),
+        WidgetStyle.LAYOUT_ROOFA to t("نقش"),
+    )
+
+    /** One short sentence for the layout menu, so a name is not the only clue. */
+    fun layoutDescription(layout: Int): String? = when (layout) {
+        WidgetStyle.LAYOUT_AUTO -> t("يتغيّر الشكل تلقائياً مع مقاس الويدجت.")
+        WidgetStyle.LAYOUT_SMALL -> t("الصلاة القادمة والعد التنازلي في مساحة صغيرة.")
+        WidgetStyle.LAYOUT_ROW -> t("كل الأوقات في صف واحد مع الصلاة القادمة.")
+        WidgetStyle.LAYOUT_LIST -> t("قائمة عمودية مريحة للقراءة.")
+        WidgetStyle.LAYOUT_STRIP -> t("سطر واحد: الصلاة القادمة ووقتها والعد.")
+        WidgetStyle.LAYOUT_LARGE -> t("عد تنازلي كبير فوق أوقات اليوم.")
+        WidgetStyle.LAYOUT_TIMELINE -> t("أوقات اليوم كخط زمني واضح.")
+        WidgetStyle.LAYOUT_FOCUS -> t("الصلاة القادمة أولاً، ثم بقية الأوقات.")
+        WidgetStyle.LAYOUT_CARDS -> t("بطاقة منفصلة لكل صلاة.")
+        WidgetStyle.LAYOUT_SPLIT -> t("الصلاة القادمة جانباً والأوقات جانباً.")
+        WidgetStyle.LAYOUT_DHIKR -> t("ذكر أو دعاء يتغيّر كل ثلاث دقائق.")
+        WidgetStyle.LAYOUT_MINIMAL -> t("بدون ترويسة: الأوقات فقط.")
+        WidgetStyle.LAYOUT_HIJRI_CALENDAR -> t("تقويم الشهر الهجري كاملاً.")
+        WidgetStyle.LAYOUT_CALENDAR_SUMMARY -> t("موجز الصلاة مع تقويم الشهر.")
+        WidgetStyle.LAYOUT_SUN -> t("الشروق والغروب مع الصلاة القادمة.")
+        WidgetStyle.LAYOUT_RAMADAN -> t("عدّاد السحور والإفطار وشريط تقدم اليوم في رمضان.")
+        WidgetStyle.LAYOUT_FRIDAY -> t("عدّاد الجمعة ووقت الخطبة وتذكير بسورة الكهف.")
+        WidgetStyle.LAYOUT_QIBLA -> t("اتجاه القبلة والمسافة إلى مكة مع الصلاة القادمة.")
+        WidgetStyle.LAYOUT_AYAH -> t("آية قصيرة تتغير يومياً مع اسم السورة ورقم الآية.")
+        WidgetStyle.LAYOUT_WEEK -> t("سبعة أيام مع الفجر والمغرب وتمييز اليوم.")
+        WidgetStyle.LAYOUT_DAY_PROGRESS -> t("شريط تقدم بين الصلاة السابقة والقادمة مع العد التنازلي.")
+        WidgetStyle.LAYOUT_SEASON -> t("بطاقة تتغير مع الموسم: ليلة القدر، العيد، أذكار النوم، الثلث الأخير، والساعة الذهبية.")
+        WidgetStyle.LAYOUT_PARENTS -> t("دعاء للوالدين مع تذكير بصدقة اليوم.")
+        WidgetStyle.LAYOUT_QURAN_PROGRESS -> t("نسبة الختمة وآخر سورة وصلت إليها، أو ورد اليوم إذا بدأت خطة ختمة، وتضغط لتفتح المصحف عند الورد.")
+        WidgetStyle.LAYOUT_DHIKR_COUNTER -> t("عدّاد تسبيح بضغطة واحدة داخل الويدجت.")
+        WidgetStyle.LAYOUT_PRAYER_LOG -> t("خمسة مربعات لصلوات اليوم، تضغط لتسجيل ما صلّيت.")
+        WidgetStyle.LAYOUT_WEEK_STATS -> t("عدد الصلوات المسجلة هذا الأسبوع مع شريط تقدم.")
+        WidgetStyle.LAYOUT_SUNNAH -> t("السنة اللي وقتها الآن، وتضغط على كل راتبة لتسجيلها.")
+        WidgetStyle.LAYOUT_DAILY_SUNNAH -> t("سنة من سنن النبي ﷺ في يومه كل يوم، بحديثها من البخاري أو مسلم.")
+        WidgetStyle.LAYOUT_WORLD -> t("مكة والمدينة ومدينتك في ثلاث ساعات.")
+        WidgetStyle.LAYOUT_TRAVEL -> t("مدينتك ومدينة السفر مع الصلاة القادمة، واضغط للتبديل.")
+        WidgetStyle.LAYOUT_WEATHER -> t("حرارة وسماء مدينتك بجانب الصلاة القادمة.")
+        WidgetStyle.LAYOUT_MOSQUE -> t("الصلاة القادمة والإقامة واسم المسجد، والخطبة يوم الجمعة.")
+        WidgetStyle.LAYOUT_HORIZONTAL -> t("الصلوات الست على خط واحد مع مؤشر تقدم اليوم.")
+        WidgetStyle.LAYOUT_ROOFA -> t("تصميم نقش: ساعة كبيرة تتلاشى للأسفل، اسم اليوم بخط عربي فوقها، والصلاة القادمة والطقس والتاريخ والمدينة. كل جزء قابل للتخصيص.")
+        else -> null
+    }
+
+    fun extraLayoutSuits(layout: Int, wDp: Int, hDp: Int) = when (layout) {
+        WidgetStyle.LAYOUT_TIMELINE -> wDp >= 160 && hDp >= 200
+        WidgetStyle.LAYOUT_FOCUS, WidgetStyle.LAYOUT_CARDS -> wDp >= 250 && hDp >= 250
+        WidgetStyle.LAYOUT_SPLIT -> wDp >= 300 && hDp >= 250
+        WidgetStyle.LAYOUT_DHIKR -> wDp >= 250 && hDp >= 250
+        WidgetStyle.LAYOUT_MINIMAL -> wDp >= 250 && hDp >= 120
+        WidgetStyle.LAYOUT_HIJRI_CALENDAR -> wDp >= 250 && hDp >= 125
+        WidgetStyle.LAYOUT_CALENDAR_SUMMARY -> wDp >= 250 && hDp >= 250
+        WidgetStyle.LAYOUT_SUN -> wDp >= 250 && hDp in 110..259
+        WidgetStyle.LAYOUT_RAMADAN -> wDp >= 250 && hDp >= 110
+        WidgetStyle.LAYOUT_FRIDAY -> wDp >= 250 && hDp >= 110
+        WidgetStyle.LAYOUT_QIBLA -> wDp >= 140 && hDp >= 140
+        WidgetStyle.LAYOUT_AYAH -> wDp >= 250 && hDp >= 110
+        WidgetStyle.LAYOUT_WEEK -> wDp >= 250 && hDp >= 170
+        WidgetStyle.LAYOUT_DAY_PROGRESS -> wDp >= 250 && hDp >= 110
+        WidgetStyle.LAYOUT_SEASON -> wDp >= 250 && hDp >= 110
+        WidgetStyle.LAYOUT_PARENTS -> wDp >= 250 && hDp >= 110
+        WidgetStyle.LAYOUT_QURAN_PROGRESS -> wDp >= 140 && hDp >= 140
+        WidgetStyle.LAYOUT_DHIKR_COUNTER -> wDp >= 140 && hDp >= 140
+        WidgetStyle.LAYOUT_PRAYER_LOG -> wDp >= 250 && hDp >= 110
+        WidgetStyle.LAYOUT_WEEK_STATS -> wDp >= 140 && hDp >= 140
+        WidgetStyle.LAYOUT_SUNNAH -> wDp >= 250 && hDp >= 110
+        WidgetStyle.LAYOUT_DAILY_SUNNAH -> wDp >= 250 && hDp >= 110
+        WidgetStyle.LAYOUT_WORLD -> wDp >= 250 && hDp >= 110
+        WidgetStyle.LAYOUT_TRAVEL -> wDp >= 250 && hDp >= 110
+        WidgetStyle.LAYOUT_WEATHER -> wDp >= 250 && hDp >= 110
+        WidgetStyle.LAYOUT_MOSQUE -> wDp >= 250 && hDp >= 110
+        WidgetStyle.LAYOUT_HORIZONTAL -> wDp >= 280 && hDp >= 110
+        WidgetStyle.LAYOUT_ROOFA -> wDp >= 200 && hDp >= 100
+        else -> false
+    }
+
+    /** Text controls that correspond to content actually rendered in this layout and size. */
+    fun visibleSizeTargets(style: WidgetStyle, wDp: Int, hDp: Int): Set<SizeTarget> {
+        val layout = style.layout.takeIf { extraLayoutSuits(it, wDp, hDp) } ?: WidgetStyle.LAYOUT_AUTO
+        if (layout == WidgetStyle.LAYOUT_HIJRI_CALENDAR) return setOf(SizeTarget.CALENDAR)
+        if (layout == WidgetStyle.LAYOUT_CALENDAR_SUMMARY) return setOf(SizeTarget.CALENDAR, SizeTarget.PRAYER_NAMES, SizeTarget.PRAYER_TIMES)
+        if (layout == WidgetStyle.LAYOUT_RAMADAN || layout == WidgetStyle.LAYOUT_FRIDAY ||
+            layout == WidgetStyle.LAYOUT_QIBLA || layout == WidgetStyle.LAYOUT_AYAH ||
+            layout == WidgetStyle.LAYOUT_WEEK || layout == WidgetStyle.LAYOUT_DAY_PROGRESS ||
+            layout == WidgetStyle.LAYOUT_SEASON || layout == WidgetStyle.LAYOUT_PARENTS ||
+            layout == WidgetStyle.LAYOUT_QURAN_PROGRESS || layout == WidgetStyle.LAYOUT_DHIKR_COUNTER ||
+            layout == WidgetStyle.LAYOUT_PRAYER_LOG || layout == WidgetStyle.LAYOUT_WEEK_STATS ||
+            layout == WidgetStyle.LAYOUT_SUNNAH || layout == WidgetStyle.LAYOUT_DAILY_SUNNAH ||
+            layout == WidgetStyle.LAYOUT_WORLD || layout == WidgetStyle.LAYOUT_TRAVEL ||
+            layout == WidgetStyle.LAYOUT_WEATHER || layout == WidgetStyle.LAYOUT_MOSQUE ||
+            layout == WidgetStyle.LAYOUT_HORIZONTAL || layout == WidgetStyle.LAYOUT_ROOFA
+        ) return emptySet()
+        val kind = when (layout) {
+            WidgetStyle.LAYOUT_TIMELINE -> Kind.LIST
+            WidgetStyle.LAYOUT_FOCUS, WidgetStyle.LAYOUT_CARDS, WidgetStyle.LAYOUT_SPLIT, WidgetStyle.LAYOUT_DHIKR -> Kind.LARGE
+            WidgetStyle.LAYOUT_MINIMAL, WidgetStyle.LAYOUT_SUN -> Kind.ROW
+            else -> kindFor(style, wDp, hDp)
+        }
+        val result = mutableSetOf(SizeTarget.NEXT, SizeTarget.PRAYER_NAMES, SizeTarget.PRAYER_TIMES)
+        if (style.showCountdown) result += SizeTarget.COUNTDOWN
+        val headerFits = when (kind) {
+            Kind.STRIP -> false
+            Kind.SMALL -> true
+            Kind.ROW -> hDp >= 105
+            Kind.LIST, Kind.LARGE -> true
+        }
+        if (layout != WidgetStyle.LAYOUT_MINIMAL && headerFits && (style.showCity || style.showHijri || style.showGregorian)) result += SizeTarget.HEADER
+        if (showsIqamaBar(style, wDp, hDp)) result += SizeTarget.IQAMA
+        if (style.showDhikr && dhikrHeight(kind, wDp, hDp) > 0) result += SizeTarget.DHIKR
+        return result
+    }
+
+    fun monthStripStart(day: Int, monthLength: Int): Int =
+        (day - 6).coerceIn(1, (monthLength - 13).coerceAtLeast(1))
+
+    fun isNextPrayerCell(cellIndex: Int, nextIndex: Int, highlight: Int) =
+        cellIndex == nextIndex && highlight != WidgetStyle.HIGHLIGHT_NONE
+
+    /** Rough rendered height of one line of text, in dp per sp. */
+    private const val LINE = 1.3f
+
+    /** Rough width of a time like "11:38" (or "11:38 م") in dp per sp. */
+    private fun timeWidth(style: WidgetStyle) = if (style.showAmPm) 4.4f else 3.1f
+
+    /**
+     * The widget for this size. Its direction is set here from the app's language: the home
+     * screen would otherwise lay it out in the phone's language (left to right on an English
+     * phone, putting Fajr on the wrong side).
+     */
+    fun build(
+        ctx: Context,
+        style: WidgetStyle,
+        wDp: Int,
+        hDp: Int,
+        imageFile: File,
+        /** false for previews inside the app, where the fonts work without drawing a picture. */
+        forHomeScreen: Boolean = true,
+    ): RemoteViews = buildViews(ctx, style, wDp, hDp, imageFile, forHomeScreen).apply {
+        setInt(android.R.id.background, "setLayoutDirection", L.direction)
+    }
+
+    private fun buildViews(
+        ctx: Context,
+        style: WidgetStyle,
+        wDp: Int,
+        hDp: Int,
+        imageFile: File,
+        forHomeScreen: Boolean,
+    ): RemoteViews {
+        val kind = kindFor(style, wDp, hDp)
+        val visualLayout = style.layout.takeIf { extraLayoutSuits(it, wDp, hDp) } ?: WidgetStyle.LAYOUT_AUTO
+        if (visualLayout == WidgetStyle.LAYOUT_HIJRI_CALENDAR || visualLayout == WidgetStyle.LAYOUT_CALENDAR_SUMMARY) {
+            return buildMonthStrip(ctx, style, wDp, hDp, imageFile)
+        }
+        if (visualLayout == WidgetStyle.LAYOUT_RAMADAN) return buildRamadan(ctx, style, wDp, hDp, imageFile)
+        if (visualLayout == WidgetStyle.LAYOUT_FRIDAY) return buildFriday(ctx, style, wDp, hDp, imageFile)
+        if (visualLayout == WidgetStyle.LAYOUT_QIBLA) return buildQibla(ctx, style, wDp, hDp, imageFile)
+        if (visualLayout == WidgetStyle.LAYOUT_AYAH) return buildAyah(ctx, style, wDp, hDp, imageFile)
+        if (visualLayout == WidgetStyle.LAYOUT_WEEK) return buildWeek(ctx, style, wDp, hDp, imageFile)
+        if (visualLayout == WidgetStyle.LAYOUT_DAY_PROGRESS) return buildDayProgress(ctx, style, wDp, hDp, imageFile)
+        if (visualLayout == WidgetStyle.LAYOUT_SEASON) return buildSeason(ctx, style, wDp, hDp, imageFile)
+        if (visualLayout == WidgetStyle.LAYOUT_PARENTS) return buildParents(ctx, style, wDp, hDp, imageFile)
+        if (visualLayout == WidgetStyle.LAYOUT_QURAN_PROGRESS) return buildQuranProgress(ctx, style, wDp, hDp, imageFile)
+        if (visualLayout == WidgetStyle.LAYOUT_DHIKR_COUNTER) return buildDhikrCounter(ctx, style, wDp, hDp, imageFile)
+        if (visualLayout == WidgetStyle.LAYOUT_PRAYER_LOG) return buildPrayerLog(ctx, style, wDp, hDp, imageFile)
+        if (visualLayout == WidgetStyle.LAYOUT_WEEK_STATS) return buildWeekStats(ctx, style, wDp, hDp, imageFile)
+        if (visualLayout == WidgetStyle.LAYOUT_SUNNAH) return buildSunnah(ctx, style, wDp, hDp, imageFile)
+        if (visualLayout == WidgetStyle.LAYOUT_DAILY_SUNNAH) return buildDailySunnah(ctx, style, wDp, hDp, imageFile)
+        if (visualLayout == WidgetStyle.LAYOUT_WORLD) return buildWorld(ctx, style, wDp, hDp, imageFile)
+        if (visualLayout == WidgetStyle.LAYOUT_TRAVEL) return buildTravel(ctx, style, wDp, hDp, imageFile)
+        if (visualLayout == WidgetStyle.LAYOUT_WEATHER) return buildWeather(ctx, style, wDp, hDp, imageFile)
+        if (visualLayout == WidgetStyle.LAYOUT_MOSQUE) return buildMosque(ctx, style, wDp, hDp, imageFile)
+        if (visualLayout == WidgetStyle.LAYOUT_HORIZONTAL) return buildHorizontal(ctx, style, wDp, hDp, imageFile)
+        if (visualLayout == WidgetStyle.LAYOUT_ROOFA) return buildRoofa(ctx, style, wDp, hDp, imageFile)
+        // The timeline is a vertical composition even when the available widget is very large.
+        val renderKind = when (visualLayout) {
+            WidgetStyle.LAYOUT_TIMELINE -> Kind.LIST
+            WidgetStyle.LAYOUT_FOCUS, WidgetStyle.LAYOUT_CARDS, WidgetStyle.LAYOUT_SPLIT, WidgetStyle.LAYOUT_DHIKR -> Kind.LARGE
+            WidgetStyle.LAYOUT_MINIMAL, WidgetStyle.LAYOUT_SUN -> Kind.ROW
+            else -> kind
+        }
+        val systemFont = when (renderKind) {
+            Kind.STRIP -> R.layout.widget_strip
+            Kind.SMALL -> R.layout.widget_small
+            Kind.ROW -> R.layout.widget_row
+            Kind.LIST -> R.layout.widget_list
+            Kind.LARGE -> R.layout.widget_large
+        }
+        // A widget can't be handed a font, so each font has its own copy of the layouts.
+        val font = FontCatalog.byKey(fontKey(ctx, style))
+        val extraIndex = when (visualLayout) {
+            WidgetStyle.LAYOUT_TIMELINE -> 5
+            WidgetStyle.LAYOUT_FOCUS -> 6
+            WidgetStyle.LAYOUT_CARDS -> 7
+            WidgetStyle.LAYOUT_SPLIT -> 8
+            WidgetStyle.LAYOUT_DHIKR -> 9
+            WidgetStyle.LAYOUT_MINIMAL -> 10
+            else -> renderKind.ordinal
+        }
+        val layout = when (visualLayout) {
+            WidgetStyle.LAYOUT_TIMELINE -> if (font == null) R.layout.widget_timeline else font.layouts.getOrNull(extraIndex) ?: R.layout.widget_timeline
+            WidgetStyle.LAYOUT_FOCUS -> if (font == null) R.layout.widget_focus else font.layouts.getOrNull(extraIndex) ?: R.layout.widget_focus
+            WidgetStyle.LAYOUT_CARDS -> if (font == null) R.layout.widget_cards else font.layouts.getOrNull(extraIndex) ?: R.layout.widget_cards
+            WidgetStyle.LAYOUT_SPLIT -> if (font == null) R.layout.widget_split else font.layouts.getOrNull(extraIndex) ?: R.layout.widget_split
+            WidgetStyle.LAYOUT_DHIKR -> if (font == null) R.layout.widget_dhikr else font.layouts.getOrNull(extraIndex) ?: R.layout.widget_dhikr
+            WidgetStyle.LAYOUT_MINIMAL -> if (font == null) R.layout.widget_minimal else font.layouts.getOrNull(extraIndex) ?: R.layout.widget_minimal
+            else -> font?.layouts?.getOrNull(extraIndex) ?: systemFont
+        }
+        val rv = RemoteViews(ctx.packageName, layout)
+        rv.setImageViewBitmap(R.id.bg, BackgroundRenderer.render(ctx, style, imageFile, wDp, hDp))
+
+        val loc = AppPrefs.location(ctx)
+        val today = LocalDate.now(loc.zoneId)
+        val next = PrayerRepo.next(ctx)
+        val now = System.currentTimeMillis()
+
+        val text = style.textColor
+        val subText = ColorUtils.setAlphaComponent(text, 0xB3)
+        val accent = style.accentColor
+
+        fun setText(id: Int, raw: String, emphasis: Boolean = false) =
+            rv.setTextViewText(id, styled(convertDigits(raw, style.digits), style, emphasis, phoneFont = font == null))
+        fun visible(id: Int, show: Boolean) = rv.setViewVisibility(id, if (show) View.VISIBLE else View.GONE)
+        fun time(millis: Long) = PrayerRepo.formatTime(ctx, millis, style.showAmPm)
+
+        // Chronometer counts down live on the home screen without waking the app every second.
+        rv.setChronometer(R.id.next_countdown, SystemClock.elapsedRealtime() + (next.millis - now), null, style.showCountdown)
+        rv.setChronometerCountDown(R.id.next_countdown, true)
+        rv.setTextColor(R.id.next_countdown, accent)
+        visible(R.id.next_countdown, style.showCountdown)
+
+        setText(R.id.header_title, loc.name, emphasis = true)
+        rv.setTextColor(R.id.header_title, text)
+        rv.setTextColor(R.id.header_date, subText)
+        rv.setTextColor(R.id.next_label, subText)
+
+        val nextName = PrayerRepo.name(next.index, next.date)
+        val numbers = style.numbersColor()
+        val sizes = mutableMapOf<Int, Float>()
+        val userScale = style.textScale / 100f
+        val cellCount = if (style.showSunrise) 6 else 5
+        val tw = timeWidth(style)
+
+        // A dhikr where the widget has room for one; it takes this share of the height, and the
+        // rest of the text is fitted to what is left ([hT]).
+        var dhikrH = if (style.showDhikr || style.footer != WidgetStyle.FOOTER_NONE)
+            dhikrHeight(renderKind, wDp, hDp) else 0
+        // The optional bottom line can be a dhikr, the Hijri date, or the next prayer.
+        val maxDhikr = if (dhikrH == DHIKR_LINE) WidgetDhikr.SHORT else Int.MAX_VALUE
+        var dhikr = when {
+            dhikrH <= 0 -> null
+            style.footer == WidgetStyle.FOOTER_HIJRI ->
+                WidgetDhikr.Dhikr(Hijri.format(today, loc.zoneId, withYear = false), t("التاريخ الهجري"))
+            style.footer == WidgetStyle.FOOTER_NEXT ->
+                WidgetDhikr.Dhikr("${nextName} ${time(next.millis)}", t("الصلاة القادمة"))
+            style.footer == WidgetStyle.FOOTER_WEATHER ->
+                WidgetDhikr.Dhikr(weatherText(ctx, style) ?: "🌡️ —", t("الطقس"))
+            style.footer == WidgetStyle.FOOTER_DHIKR || style.showDhikr ->
+                WidgetDhikr.at(ctx, now, maxDhikr, style.dhikrIndex)
+            else -> null
+        }
+        // Between an adhan and its iqama (not on the one-line strip, nor a very small widget).
+        val window = if (showsIqamaBar(style, wDp, hDp)) PrayerRepo.currentIqama(ctx, now) else null
+        // The wide layout keeps its countdown in the header line: when the iqama bar would leave
+        // no room for that line, the dhikr waits until the iqama instead.
+        if (kind == Kind.ROW && dhikr != null && window != null && hDp - dhikrH - 26 < ROW_HEADER_MIN) dhikr = null
+        if (dhikr == null) dhikrH = 0
+        visible(R.id.iqama_box, window != null)
+        if (window != null) {
+            val mins = ((window.iqama - now + 59_999) / 60_000).toInt().coerceAtLeast(1)
+            setText(
+                R.id.iqama_text,
+                t("إقامة {0} {1} · باقي {2}", PrayerRepo.name(window.index, today), time(window.iqama), AlertPrefs.minutesText(mins)),
+            )
+            rv.setTextColor(R.id.iqama_text, subText)
+            rv.setTextViewTextSize(R.id.iqama_text, TypedValue.COMPLEX_UNIT_SP, 12f * style.sizeIqama / 100f)
+            val done = ((now - window.adhan).toFloat() / (window.iqama - window.adhan).coerceAtLeast(1)).coerceIn(0f, 1f)
+            rv.setImageViewBitmap(R.id.iqama_bar, iqamaBar(ctx, wDp, done, accent, text))
+        }
+        val hT = (hDp - dhikrH - if (window != null) 26 else 0)
+            .coerceAtLeast(40)
+        visible(R.id.dhikr_box, dhikr != null)
+        var dhikrTap: PendingIntent? = null
+        if (dhikr != null) {
+            setText(R.id.dhikr, dhikr.text)
+            rv.setInt(R.id.dhikr, "setMaxLines", if (dhikrH == DHIKR_LINE) 1 else 4)
+            rv.setTextColor(R.id.dhikr, text)
+            rv.setTextViewTextSize(R.id.dhikr, TypedValue.COMPLEX_UNIT_SP, 14f * style.sizeDhikr / 100f)
+            val nextDua = PendingIntent.getBroadcast(
+                ctx, style.widgetId * 100 + 2,
+                Intent(ctx, PrayerWidgetProvider::class.java)
+                    .setAction(PrayerWidgetProvider.ACTION_NEXT_DHIKR)
+                    .putExtra(PrayerWidgetProvider.EXTRA_ID, style.widgetId),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            if (style.footer == WidgetStyle.FOOTER_NONE || style.footer == WidgetStyle.FOOTER_DHIKR) {
+                rv.setOnClickPendingIntent(R.id.dhikr, nextDua)
+                rv.setOnClickPendingIntent(R.id.dhikr_box, nextDua)
+                dhikrTap = nextDua
+            }
+        }
+
+        /**
+         * Each layout lists its text at base size; then one scale is picked that is the
+         * user's choice but never bigger than what fits the widget's height and width.
+         */
+        fun applyScale(base: Map<Int, Float>, natural: Float, fitH: Float, fitW: Float) {
+            val scale = min(natural * userScale, min(fitH, fitW)).coerceAtLeast(0.4f)
+            base.forEach { (id, sp) -> sizes[id] = sp * scale }
+        }
+
+        when (renderKind) {
+            Kind.SMALL -> {
+                // Keep enabled information visible; the final fit pass shrinks it for this size.
+                val showCity = style.showCity
+                val showLabel = true
+                val dateParts = buildList {
+                    if (style.showHijri) add(Hijri.format(today, loc.zoneId, withYear = false))
+                    if (style.showGregorian) add(PrayerRepo.gregorian(today))
+                    if (style.showWeather) weatherText(ctx, style)?.let { add(it) }
+                }
+                val showDate = dateParts.isNotEmpty()
+
+                visible(R.id.header_title, showCity)
+                visible(R.id.next_label, showLabel)
+                visible(R.id.header_date, showDate)
+                setText(R.id.next_label, t("الصلاة القادمة"))
+                setText(R.id.next_name, nextName, emphasis = true)
+                setText(R.id.next_time, time(next.millis))
+                setText(R.id.header_date, dateParts.joinToString(" · "))
+                rv.setTextColor(R.id.next_name, text)
+                rv.setTextColor(R.id.next_time, numbers)
+
+                val base = buildMap {
+                    if (showCity) put(R.id.header_title, 12f)
+                    if (showLabel) put(R.id.next_label, 11f)
+                    put(R.id.next_name, 24f)
+                    put(R.id.next_time, 16f)
+                    if (style.showCountdown) put(R.id.next_countdown, 14f)
+                    if (showDate) put(R.id.header_date, 10f)
+                }
+                val room = hT - 16f - 3f * (base.size - 1)
+                val widest = maxOf(24f * 3.6f, 16f * tw, 14f * 4.4f)
+                applyScale(
+                    base,
+                    natural = (min(wDp, hT) / 150f).coerceIn(0.6f, 1.35f),
+                    fitH = room / (base.values.sum() * LINE),
+                    fitW = (wDp - 20f) / widest,
+                )
+            }
+            Kind.STRIP -> {
+                setText(R.id.next_name, nextName, emphasis = true)
+                setText(R.id.next_time, time(next.millis))
+                rv.setTextColor(R.id.next_name, text)
+                rv.setTextColor(R.id.next_time, numbers)
+                val lineW = 16f * 3.6f + 8f + 14f * tw + if (style.showCountdown) 12f + 14f * 4.4f else 0f
+                applyScale(
+                    mapOf(R.id.next_name to 16f, R.id.next_time to 14f, R.id.next_countdown to 14f),
+                    natural = min(hT / 70f, wDp / 220f).coerceIn(0.6f, 1.3f),
+                    fitH = (hT - 8f) / (16f * LINE),
+                    fitW = (wDp - 28f) / lineW,
+                )
+            }
+            Kind.LARGE -> {
+                fillHeader(rv, style, loc, today, ::setText, ::visible, weatherText(ctx, style), fastNote(ctx, loc, today)?.let { (evening, names) -> if (evening) t("صيام غدًا: {0}", names) else t("صيام اليوم: {0}", names) })
+                val hasHeader = style.showCity || style.showHijri || style.showGregorian || style.showWeather
+                val showHeader = hasHeader
+                val showLabel = true
+                visible(R.id.header, showHeader)
+                visible(R.id.next_label, showLabel)
+                setText(R.id.next_label, t("الصلاة القادمة"))
+                setText(R.id.next_name, nextName, emphasis = true)
+                setText(R.id.next_time, time(next.millis))
+                rv.setTextColor(R.id.next_name, text)
+                rv.setTextColor(R.id.next_time, accent)
+
+                val base = buildMap {
+                    put(R.id.header_title, 15f)
+                    put(R.id.header_date, 11f)
+                    put(R.id.next_label, 11f)
+                    put(R.id.next_name, 26f)
+                    put(R.id.next_time, 16f)
+                    put(R.id.next_countdown, 24f)
+                    put(NAME[0], 12f)
+                    put(TIME[0], 15f)
+                }
+                // Height at scale 1: header + label + name row (the countdown is beside it) + two grid rows.
+                val textH = (if (showHeader) 26f else 0f) + (if (showLabel) 11f else 0f) + 26f + 2 * (12f + 15f)
+                val gaps = 26f + 14f + 3f * 3
+                val cellW = (wDp - 32f) / 3
+                val nextW = 26f * 3.6f + 8f + 16f * tw + if (style.showCountdown) 8f + 24f * 4.4f else 0f
+                applyScale(
+                    base,
+                    natural = min(wDp / 330f, hT / 300f).coerceIn(0.75f, 1.35f),
+                    fitH = (hT - gaps) / (textH * LINE),
+                    fitW = min((wDp - 36f) / nextW, cellW / maxOf(15f * tw, 12f * 3.6f)),
+                )
+                val s = sizes.getValue(NAME[0]) / 12f
+                fillCells(ctx, rv, style, today, next, sizes, 12f * s, 15f * s, ::setText, ::time, visualLayout)
+            }
+            Kind.ROW, Kind.LIST -> {
+                val list = kind == Kind.LIST
+                if (visualLayout == WidgetStyle.LAYOUT_MINIMAL) {
+                    visible(R.id.header_title, false)
+                    visible(R.id.header_date, false)
+                } else {
+                    fillHeader(rv, style, loc, today, ::setText, ::visible, weatherText(ctx, style), fastNote(ctx, loc, today)?.let { (evening, names) -> if (evening) t("صيام غدًا: {0}", names) else t("صيام اليوم: {0}", names) })
+                }
+
+                if (style.showCountdown) {
+                    setText(R.id.next_label, t("{0} بعد", nextName))
+                } else {
+                    setText(R.id.next_label, t("القادمة: {0} {1}", nextName, time(next.millis)), emphasis = true)
+                    rv.setTextColor(R.id.next_label, accent)
+                }
+                // A 1-row-high widget only has room for the times.
+                val showHeader = list || hDp >= ROW_HEADER_MIN
+                if (!list) visible(R.id.header, showHeader)
+
+                val nameSp = if (list) 14f else 12f
+                val timeSp = if (list) 15f else 14f
+                val base = mapOf(
+                    R.id.header_title to if (list) 15f else 14f,
+                    R.id.header_date to 11f,
+                    R.id.next_label to if (style.showCountdown) 11f else 13f,
+                    R.id.next_countdown to 16f,
+                    NAME[0] to nameSp,
+                    TIME[0] to timeSp,
+                )
+                val headerH = if (showHeader) 26f else 0f
+                val fitH = if (list) {
+                    (hT - 24f) / ((headerH + cellCount * timeSp) * LINE)
+                } else {
+                    (hT - 20f - 12f - if (showHeader) 6f else 0f) / ((headerH + nameSp + timeSp) * LINE)
+                }
+                val fitW = if (list) {
+                    (wDp - 44f) / (nameSp * 3.6f + 12f + timeSp * tw)
+                } else {
+                    ((wDp - 28f) / cellCount) / maxOf(timeSp * tw, nameSp * 3.6f)
+                }
+                applyScale(
+                    base,
+                    natural = (if (list) min(hT / 300f, wDp / 220f) else min(wDp / 330f, hT / 110f))
+                        .coerceIn(0.7f, 1.35f),
+                    fitH = fitH,
+                    fitW = fitW,
+                )
+                val s = sizes.getValue(NAME[0]) / nameSp
+                fillCells(ctx, rv, style, today, next, sizes, nameSp * s, timeSp * s, ::setText, ::time, visualLayout)
+            }
+        }
+        // A focused sun row: keep only sunrise and sunset from the six cells.
+        if (visualLayout == WidgetStyle.LAYOUT_SUN) {
+            val times = PrayerRepo.timesFor(ctx, today)
+            listOf(0, 2, 3, 5).forEach { visible(CELL[it], false) }
+            visible(CELL[1], true)
+            visible(CELL[4], true)
+            setText(NAME[1], t("الشروق"), next.index == 1)
+            setText(TIME[1], time(times[1]), true)
+            setText(NAME[4], t("الغروب"), next.index == 4)
+            setText(TIME[4], time(times[4]), true)
+            rv.setTextColor(NAME[1], if (next.index == 1) accent else subText)
+            rv.setTextColor(TIME[1], if (next.index == 1) accent else numbers)
+            rv.setTextColor(NAME[4], if (next.index == 4) accent else subText)
+            rv.setTextColor(TIME[4], if (next.index == 4) accent else numbers)
+            val nameSize = sizes[NAME[0]] ?: 12f
+            val timeSize = sizes[TIME[0]] ?: 14f
+            sizes[NAME[1]] = nameSize
+            sizes[TIME[1]] = timeSize
+            sizes[NAME[4]] = nameSize
+            sizes[TIME[4]] = timeSize
+        }
+        // The user's size for each part comes on top of the fitted size.
+        val part = buildMap {
+            listOf(R.id.header_title, R.id.header_date).forEach { put(it, style.sizeHeader) }
+            listOf(R.id.next_label, R.id.next_name, R.id.next_time).forEach { put(it, style.sizeNext) }
+            put(R.id.next_countdown, style.sizeCountdown)
+            NAME.forEach { put(it, style.sizeNames) }
+            TIME.forEach { put(it, style.sizeTimes) }
+        }
+        sizes.forEach { (id, sp) ->
+            rv.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, sp * (part[id] ?: 100) / 100f)
+        }
+
+        val open = homeTap(ctx, style)
+        rv.setOnClickPendingIntent(android.R.id.background, open)
+        // Preserve every enabled item if a user enlarges a text part; shrink text to fit instead.
+        val stillTooBig = fitContentToHeight(ctx, rv, wDp, hDp)
+        // And no text runs past the widget's sides (a big part on a narrow widget).
+        fitWidths(
+            ctx, rv, wDp, hDp,
+            sameLine = (renderKind == Kind.LARGE && visualLayout != WidgetStyle.LAYOUT_SPLIT) || renderKind == Kind.STRIP,
+        )
+        // Drawn as a picture, the dhikr keeps its tap through an invisible area laid over it; that
+        // needs Android 12 to place it, so older phones keep the live views (and the phone's font).
+        if (dhikrTap != null && Build.VERSION.SDK_INT < 31) return rv
+        if (!forHomeScreen || (font == null && !stillTooBig)) return rv
+        return flatten(ctx, rv, wDp, hDp, next.millis - now, accent, open, dhikrTap) ?: rv
+    }
+
+    /** Height (dp) the wide layout needs to show its header line, with the countdown. */
+    private const val ROW_HEADER_MIN = 105
+
+    /**
+     * The wait from adhan to iqama as a thin rounded bar: [done] (0..1) filled in [fill] from the
+     * start side (the right, in Arabic), the rest a faint track of [ink].
+     */
+    private fun iqamaBar(ctx: Context, wDp: Int, done: Float, fill: Int, ink: Int): android.graphics.Bitmap {
+        val d = ctx.resources.displayMetrics.density
+        val w = ((wDp - 32) * d).toInt().coerceAtLeast(8)
+        val h = (5 * d).toInt().coerceAtLeast(2)
+        val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(bmp)
+        val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        val r = h / 2f
+        p.color = ColorUtils.setAlphaComponent(ink, 0x40)
+        c.drawRoundRect(0f, 0f, w.toFloat(), h.toFloat(), r, r, p)
+        p.color = fill
+        val filled = (w * done).coerceAtLeast(h.toFloat())
+        c.drawRoundRect(w - filled, 0f, w.toFloat(), h.toFloat(), r, r, p)
+        return bmp
+    }
+
+    /** The smallest height a shown dhikr needs (two short lines), in dp. */
+    private const val DHIKR_MIN = DHIKR_LINE - 4
+
+    /**
+     * Height the widget's content needs at width [wPx]. The dhikr fills what the rest leaves, so
+     * it counts at its smallest height.
+     */
+    private fun neededHeight(root: View, wPx: Int, density: Float): Int {
+        if (root !is android.view.ViewGroup) return 0
+        val dhikr = root.findViewById<View>(R.id.dhikr_box)
+        val dhikrShown = dhikr != null && dhikr.visibility == View.VISIBLE
+        if (dhikrShown) dhikr.visibility = View.GONE
+        var most = 0
+        for (i in 0 until root.childCount) {
+            val child = root.getChildAt(i)
+            if (child is android.widget.ImageView) continue
+            child.measure(
+                View.MeasureSpec.makeMeasureSpec(wPx, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+            )
+            most = maxOf(most, child.measuredHeight + root.paddingTop + root.paddingBottom)
+        }
+        if (dhikrShown) {
+            dhikr.visibility = View.VISIBLE
+            most += ((DHIKR_MIN + 6) * density).toInt()
+        }
+        return most
+    }
+
+    /**
+     * Shrinks text uniformly until all visible content fits. Returns true if the final drawing
+     * still needs proportional scaling in [flatten].
+     */
+    private fun fitContentToHeight(ctx: Context, rv: RemoteViews, wDp: Int, hDp: Int): Boolean = runCatching {
+        val density = ctx.resources.displayMetrics.density
+        val wPx = (wDp * density).toInt().coerceAtLeast(1)
+        val hPx = (hDp * density).toInt().coerceAtLeast(1)
+        // Laid out in the app's language, like the home screen will show it (see [build]).
+        val root = rv.apply(ctx.applicationContext, android.widget.FrameLayout(ctx.applicationContext)).also { it.layoutDirection = L.direction }
+        fun needed() = neededHeight(root, wPx, density)
+        // A custom size should never make a different enabled part disappear.
+        var tries = 0
+        while (needed() > hPx && tries++ < 4) {
+            val k = hPx.toFloat() / needed() * 0.97f
+            val texts = ArrayList<android.widget.TextView>()
+            fun collect(v: View) {
+                if (v is android.widget.TextView) texts += v
+                if (v is android.view.ViewGroup) for (i in 0 until v.childCount) collect(v.getChildAt(i))
+            }
+            collect(root)
+            for (t in texts) {
+                if (t.id == View.NO_ID || t.id == R.id.dhikr) continue
+                val px = t.textSize * k
+                t.setTextSize(TypedValue.COMPLEX_UNIT_PX, px)
+                rv.setTextViewTextSize(t.id, TypedValue.COMPLEX_UNIT_PX, px)
+            }
+        }
+        needed() > hPx
+    }.getOrDefault(false)
+
+    /** Texts that sit side by side on one line: they shrink together, so they stay in proportion. */
+    private val SAME_LINE = intArrayOf(R.id.next_name, R.id.next_time, R.id.next_countdown)
+
+    /**
+     * Lays the widget out at its real size and shrinks any text wider than its place: the next
+     * prayer's line as one when [sameLine], every other text on its own. The dhikr fits itself.
+     */
+    private fun fitWidths(ctx: Context, rv: RemoteViews, wDp: Int, hDp: Int, sameLine: Boolean) = runCatching {
+        val density = ctx.resources.displayMetrics.density
+        val wPx = (wDp * density).toInt().coerceAtLeast(1)
+        val hPx = (hDp * density).toInt().coerceAtLeast(1)
+        // Laid out in the app's language, like the home screen will show it (see [build]).
+        val root = rv.apply(ctx.applicationContext, android.widget.FrameLayout(ctx.applicationContext)).also { it.layoutDirection = L.direction }
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(wPx, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(hPx, View.MeasureSpec.EXACTLY),
+        )
+        root.layout(0, 0, wPx, hPx)
+        val inner = wPx - (8 * density).toInt()  // the widget's own edge, at least
+        fun shown(v: View): Boolean {
+            var p: View? = v
+            while (p != null && p !== root) {
+                if (p.visibility != View.VISIBLE) return false
+                p = p.parent as? View
+            }
+            return true
+        }
+        fun need(t: android.widget.TextView) =
+            t.paint.measureText(t.text.toString()) + t.totalPaddingLeft + t.totalPaddingRight
+        // The next prayer's line (large and strip layouts): name, time and countdown share the width.
+        val line = SAME_LINE.toList().mapNotNull { root.findViewById<android.widget.TextView>(it) }.filter(::shown)
+        if (sameLine && line.size > 1) {
+            val total = line.sumOf { need(it).toDouble() }.toFloat() + 24 * density
+            val room = inner - (28 * density)
+            if (total > room) {
+                val k = room / total
+                line.forEach { rv.setTextViewTextSize(it.id, TypedValue.COMPLEX_UNIT_PX, it.textSize * k) }
+            }
+        }
+        // Everything else on its own.
+        val all = ArrayList<android.widget.TextView>()
+        fun collect(v: View) {
+            if (v is android.widget.TextView) all += v
+            if (v is android.view.ViewGroup) for (i in 0 until v.childCount) collect(v.getChildAt(i))
+        }
+        collect(root)
+        for (t in all) {
+            if (t.id == R.id.dhikr || t.id in SAME_LINE || t.id == View.NO_ID || !shown(t) || t.width <= 0) continue
+            val n = need(t)
+            if (n > t.width + 1) {
+                rv.setTextViewTextSize(t.id, TypedValue.COMPLEX_UNIT_PX, t.textSize * (t.width / n) * 0.98f)
+            }
+        }
+    }
+
+    /**
+     * Home screens build widgets in a restricted context where text ignores the app's own
+     * fonts, so a widget with a chosen font is drawn here as one picture. The countdown is laid
+     * over it live (in the phone's font) at the same place.
+     */
+    /** The visible words of a laid-out widget, in reading order, for a screen reader. */
+    private fun spoken(v: View): String {
+        if (v.visibility != View.VISIBLE) return ""
+        if (v is android.widget.TextView) return v.text?.toString()?.trim().orEmpty()
+        if (v !is android.view.ViewGroup) return ""
+        return (0 until v.childCount).map { spoken(v.getChildAt(it)) }.filter { it.isNotEmpty() }.joinToString("، ")
+    }
+
+    private fun flatten(
+        ctx: Context,
+        rv: RemoteViews,
+        wDp: Int,
+        hDp: Int,
+        untilNext: Long,
+        accent: Int,
+        open: PendingIntent,
+        /** The dhikr's "next" tap, kept over its place in the picture (Android 12+). */
+        dhikrTap: PendingIntent? = null,
+    ): RemoteViews? = runCatching {
+        val density = ctx.resources.displayMetrics.density
+        val wPx = (wDp * density).toInt().coerceAtLeast(1)
+        val hPx = (hDp * density).toInt().coerceAtLeast(1)
+        // Laid out in the app's language, like the home screen will show it (see [build]).
+        val root = rv.apply(ctx.applicationContext, android.widget.FrameLayout(ctx.applicationContext)).also { it.layoutDirection = L.direction }
+        // Fonts with tall lines can need more height than the sizes were fitted for: then the
+        // widget is drawn on a proportionally bigger canvas, which the home screen shrinks to fit.
+        val needed = maxOf(hPx, neededHeight(root, wPx, density))
+        val k = (needed.toFloat() / hPx).coerceIn(1f, 1.6f)
+        val canvasW = (wPx * k).toInt()
+        val canvasH = (hPx * k).toInt()
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(canvasW, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(canvasH, View.MeasureSpec.EXACTLY),
+        )
+        root.layout(0, 0, canvasW, canvasH)
+
+        val out = RemoteViews(ctx.packageName, R.layout.widget_bitmap)
+        val cd = root.findViewById<android.widget.TextView>(R.id.next_countdown)
+        // isShown would be false here (the views aren't on screen), so check each parent instead.
+        var countdownVisible = cd != null
+        var p: View? = cd
+        while (countdownVisible && p != null && p !== root) {
+            countdownVisible = p.visibility == View.VISIBLE
+            p = p.parent as? View
+        }
+        if (cd != null && countdownVisible) {
+            var x = 0
+            var y = 0
+            var v: View = cd
+            while (v !== root) {
+                x += v.left
+                y += v.top
+                v = v.parent as View
+            }
+            val textLeft = (cd.layout?.getLineLeft(0)?.toInt() ?: 0) + cd.compoundPaddingLeft
+            val top = y + ((cd.height - cd.lineHeight) / 2).coerceAtLeast(0)
+            cd.visibility = View.INVISIBLE
+            out.setViewVisibility(R.id.countdown, View.VISIBLE)
+            out.setChronometer(R.id.countdown, SystemClock.elapsedRealtime() + untilNext, null, true)
+            out.setChronometerCountDown(R.id.countdown, true)
+            out.setTextColor(R.id.countdown, accent)
+            out.setTextViewTextSize(R.id.countdown, TypedValue.COMPLEX_UNIT_PX, cd.textSize / k)
+            out.setViewPadding(R.id.countdownBox, ((x + textLeft) / k).toInt(), (top / k).toInt(), 0, 0)
+        } else {
+            // Said every time: a home screen may reuse the previous drawing's views, and an
+            // overlay left on from it would show an old countdown over the picture.
+            out.setViewVisibility(R.id.countdown, View.GONE)
+        }
+        val box = root.findViewById<View>(R.id.dhikr_box)
+        if (dhikrTap != null && box != null && box.visibility == View.VISIBLE && Build.VERSION.SDK_INT >= 31) {
+            var x = 0
+            var y = 0
+            var v: View = box
+            while (v !== root) {
+                x += v.left
+                y += v.top
+                v = v.parent as View
+            }
+            // The picture is shrunk by [k] to the widget; the tap area is placed in dp.
+            fun dp(px: Int) = px / k / density
+            out.setViewVisibility(R.id.dhikrTap, View.VISIBLE)
+            out.setViewLayoutWidth(R.id.dhikrTap, dp(box.width), TypedValue.COMPLEX_UNIT_DIP)
+            out.setViewLayoutHeight(R.id.dhikrTap, dp(box.height), TypedValue.COMPLEX_UNIT_DIP)
+            out.setViewLayoutMargin(R.id.dhikrTap, RemoteViews.MARGIN_LEFT, dp(x), TypedValue.COMPLEX_UNIT_DIP)
+            out.setViewLayoutMargin(R.id.dhikrTap, RemoteViews.MARGIN_TOP, dp(y), TypedValue.COMPLEX_UNIT_DIP)
+            out.setOnClickPendingIntent(R.id.dhikrTap, dhikrTap)
+        } else {
+            out.setViewVisibility(R.id.dhikrTap, View.GONE)
+        }
+        val bmp = android.graphics.Bitmap.createBitmap(canvasW, canvasH, android.graphics.Bitmap.Config.ARGB_8888)
+        root.draw(android.graphics.Canvas(bmp))
+        out.setImageViewBitmap(R.id.image, bmp)
+        out.setContentDescription(R.id.image, spoken(root).take(400))
+        out.setOnClickPendingIntent(android.R.id.background, open)
+        out
+    }.getOrNull()
+
+    /** Date focused widget inspired by a compact Hijri month calendar. */
+    /**
+     * The «الأذان» identity composition: the wordmark over a light-blue geometric field and the
+     * five prayers in one row. It is intentionally independent of the normal six-cell layouts.
+     */
+    private fun buildAthan(ctx: Context, style: WidgetStyle, wDp: Int, hDp: Int): RemoteViews {
+        val rv = RemoteViews(ctx.packageName, R.layout.widget_athan)
+        val loc = AppPrefs.location(ctx)
+        val today = LocalDate.now(loc.zoneId)
+        val times = PrayerRepo.timesFor(ctx, today)
+        val next = PrayerRepo.next(ctx)
+        val open = homeTap(ctx, style)
+        val order = intArrayOf(
+            PrayerCalculator.FAJR, PrayerCalculator.DHUHR, PrayerCalculator.ASR,
+            PrayerCalculator.MAGHRIB, PrayerCalculator.ISHA,
+        )
+        val nameIds = intArrayOf(
+            R.id.athan_p0_name, R.id.athan_p1_name, R.id.athan_p2_name,
+            R.id.athan_p3_name, R.id.athan_p4_name,
+        )
+        val timeIds = intArrayOf(
+            R.id.athan_p0_time, R.id.athan_p1_time, R.id.athan_p2_time,
+            R.id.athan_p3_time, R.id.athan_p4_time,
+        )
+        val logoSize = (hDp * 0.35f).coerceIn(27f, 52f)
+        val nameSize = (wDp / 34f).coerceIn(8.5f, 13f)
+        val timeSize = (wDp / 23f).coerceIn(11f, 18f)
+        val dateSize = (wDp / 32f).coerceIn(8.5f, 12f)
+        rv.setTextViewTextSize(R.id.athan_logo, TypedValue.COMPLEX_UNIT_SP, logoSize)
+        rv.setTextViewTextSize(R.id.athan_date, TypedValue.COMPLEX_UNIT_SP, dateSize)
+        rv.setTextColor(R.id.athan_date, ctx.getColor(R.color.athan_gold))
+
+        order.forEachIndexed { column, prayer ->
+            val isNext = prayer == next.index && next.date == today
+            val name = PrayerRepo.name(prayer, today)
+            val time = convertDigits(
+                PrayerRepo.formatTime(ctx, times[prayer], withAmPm = style.showAmPm),
+                style.digits,
+            )
+            rv.setTextViewText(nameIds[column], name)
+            rv.setTextViewText(timeIds[column], time)
+            rv.setTextViewTextSize(nameIds[column], TypedValue.COMPLEX_UNIT_SP, nameSize)
+            rv.setTextViewTextSize(timeIds[column], TypedValue.COMPLEX_UNIT_SP, timeSize)
+            val nameColor = ctx.getColor(if (isNext) R.color.athan_gold else R.color.athan_ink_dim)
+            val timeColor = ctx.getColor(if (isNext) R.color.athan_gold else R.color.athan_ink)
+            rv.setTextColor(nameIds[column], nameColor)
+            rv.setTextColor(timeIds[column], timeColor)
+        }
+        val nextText = "${PrayerRepo.name(next.index, next.date)} ${convertDigits(PrayerRepo.formatTime(ctx, next.millis, withAmPm = style.showAmPm), style.digits)}"
+        rv.setTextViewText(
+            R.id.athan_date,
+            "${PrayerRepo.dayName(today)} · ${nextText}",
+        )
+        rv.setOnClickPendingIntent(android.R.id.background, open)
+        return rv
+    }
+
+    private fun buildRamadan(ctx: Context, style: WidgetStyle, wDp: Int, hDp: Int, imageFile: File): RemoteViews {
+        val rv = RemoteViews(ctx.packageName, R.layout.widget_ramadan)
+        rv.setImageViewBitmap(R.id.bg, BackgroundRenderer.render(ctx, style, imageFile, wDp, hDp))
+        val loc = AppPrefs.location(ctx)
+        val today = LocalDate.now(loc.zoneId)
+        val now = System.currentTimeMillis()
+        val times = PrayerRepo.timesFor(ctx, today)
+        val ramadan = Hijri.isRamadan(today, loc.zoneId)
+        val open = homeTap(ctx, style)
+        val fajr = times[PrayerCalculator.FAJR]
+        val maghrib = times[PrayerCalculator.MAGHRIB]
+        var target = maghrib
+        var label = t("باقي للإفطار")
+        var suhoor = fajr
+        var iftar = maghrib
+        var progress = 0
+        if (ramadan) {
+            if (now < maghrib) {
+                progress = (((now - fajr).toDouble() / (maghrib - fajr).coerceAtLeast(1)) * 1000).toInt().coerceIn(0, 1000)
+            } else {
+                val tomorrow = PrayerRepo.timesFor(ctx, today.plusDays(1))
+                target = tomorrow[PrayerCalculator.FAJR]
+                suhoor = target
+                iftar = tomorrow[PrayerCalculator.MAGHRIB]
+                label = t("باقي للسحور")
+                progress = (((now - maghrib).toDouble() / (target - maghrib).coerceAtLeast(1)) * 1000).toInt().coerceIn(0, 1000)
+            }
+        } else {
+            val next = PrayerRepo.next(ctx)
+            target = next.millis
+            label = t("الصلاة القادمة")
+            progress = 0
+        }
+        if (target <= now) target = now + 1000
+        rv.setChronometer(R.id.ramadan_countdown, SystemClock.elapsedRealtime() + (target - now), null, true)
+        rv.setChronometerCountDown(R.id.ramadan_countdown, true)
+        rv.setTextViewText(R.id.ramadan_city, loc.name + weatherSuffix(ctx, style))
+        rv.setTextViewText(R.id.ramadan_title, t("رمضان"))
+        rv.setTextViewText(R.id.ramadan_sub, if (ramadan) t("السحور والإفطار") else t("ليس اليوم من رمضان"))
+        rv.setTextViewText(R.id.ramadan_suhoor, convertDigits(PrayerRepo.formatTime(ctx, suhoor, style.showAmPm), style.digits))
+        rv.setTextViewText(R.id.ramadan_iftar, convertDigits(PrayerRepo.formatTime(ctx, iftar, style.showAmPm), style.digits))
+        rv.setTextViewText(R.id.ramadan_label, label)
+        rv.setTextViewText(R.id.ramadan_hint, Hijri.format(today, loc.zoneId, withYear = false))
+        rv.setTextColor(R.id.ramadan_title, style.textColor)
+        rv.setInt(R.id.ramadan_moon, "setColorFilter", style.accentColor)
+        rv.setTextColor(R.id.ramadan_city, style.textColor)
+        rv.setTextColor(R.id.ramadan_sub, style.textColor)
+        rv.setTextColor(R.id.ramadan_label, style.textColor)
+        rv.setTextColor(R.id.ramadan_countdown, style.numbersColor())
+        rv.setTextColor(R.id.ramadan_suhoor, style.accentColor)
+        rv.setTextColor(R.id.ramadan_iftar, style.accentColor)
+        rv.setTextColor(R.id.ramadan_hint, style.textColor)
+        rv.setProgressBar(R.id.ramadan_progress, 1000, progress, false)
+        rv.setViewVisibility(R.id.ramadan_city, if (hDp >= 135) View.VISIBLE else View.GONE)
+        rv.setViewVisibility(R.id.ramadan_progress, if (hDp >= 130) View.VISIBLE else View.GONE)
+        rv.setViewVisibility(R.id.ramadan_hint, if (hDp >= 125) View.VISIBLE else View.GONE)
+        val countFits = ramadan || hDp >= 160
+        rv.setViewVisibility(R.id.ramadan_label, if (countFits) View.VISIBLE else View.GONE)
+        rv.setViewVisibility(R.id.ramadan_countdown, if (countFits) View.VISIBLE else View.GONE)
+        rv.setOnClickPendingIntent(android.R.id.background, open)
+        return rv
+    }
+
+    private fun buildFriday(ctx: Context, style: WidgetStyle, wDp: Int, hDp: Int, imageFile: File): RemoteViews {
+        val rv = RemoteViews(ctx.packageName, R.layout.widget_friday)
+        rv.setImageViewBitmap(R.id.bg, BackgroundRenderer.render(ctx, style, imageFile, wDp, hDp))
+        val loc = AppPrefs.location(ctx)
+        val today = LocalDate.now(loc.zoneId)
+        val now = System.currentTimeMillis()
+        var days = (5 - today.dayOfWeek.value + 7) % 7
+        var targetDate = today.plusDays(days.toLong())
+        var targetTimes = PrayerRepo.timesFor(ctx, targetDate)
+        if (days == 0 && now >= targetTimes[PrayerCalculator.DHUHR]) {
+            targetDate = today.plusDays(7)
+            targetTimes = PrayerRepo.timesFor(ctx, targetDate)
+            days = 7
+        }
+        val dhuhr = targetTimes[PrayerCalculator.DHUHR]
+        val target = if (dhuhr <= now) now + 1000 else dhuhr
+        val open = homeTap(ctx, style)
+        rv.setChronometer(R.id.friday_countdown, SystemClock.elapsedRealtime() + (target - now), null, true)
+        rv.setChronometerCountDown(R.id.friday_countdown, true)
+        rv.setTextViewText(R.id.friday_title, if (days == 0) t("الجمعة") else t("الجمعة القادمة"))
+        rv.setTextViewText(R.id.friday_date, Hijri.format(targetDate, loc.zoneId, withYear = false) + weatherSuffix(ctx, style))
+        rv.setTextViewText(
+            R.id.friday_label,
+            when {
+                days == 0 || target - now <= 24 * 3_600_000L -> t("باقي للجمعة")
+                days == 1 -> t("الجمعة غداً")
+                days == 2 -> t("باقي يومان")
+                else -> t("باقي {0} أيام", days)
+            },
+        )
+        rv.setTextViewText(
+            R.id.friday_time,
+            t("الخطبة {0}", convertDigits(PrayerRepo.formatTime(ctx, dhuhr, style.showAmPm), style.digits)),
+        )
+        rv.setTextViewText(R.id.friday_hint, t("سورة الكهف · {0}", PrayerRepo.dayName(targetDate)))
+        rv.setTextColor(R.id.friday_title, style.textColor)
+        rv.setTextColor(R.id.friday_date, style.textColor)
+        rv.setTextColor(R.id.friday_label, style.textColor)
+        rv.setTextColor(R.id.friday_countdown, style.accentColor)
+        rv.setTextColor(R.id.friday_time, style.numbersColor())
+        rv.setTextColor(R.id.friday_hint, style.textColor)
+        rv.setViewVisibility(R.id.friday_hint, if (hDp >= 130) View.VISIBLE else View.GONE)
+        rv.setViewVisibility(R.id.friday_countdown, if (target - now <= 24 * 3_600_000L) View.VISIBLE else View.GONE)
+        rv.setOnClickPendingIntent(android.R.id.background, open)
+        return rv
+    }
+
+    private fun buildQibla(ctx: Context, style: WidgetStyle, wDp: Int, hDp: Int, imageFile: File): RemoteViews {
+        val rv = RemoteViews(ctx.packageName, R.layout.widget_qibla)
+        rv.setImageViewBitmap(R.id.bg, BackgroundRenderer.render(ctx, style, imageFile, wDp, hDp))
+        val loc = AppPrefs.location(ctx)
+        val bearing = QiblaFragment.bearingTo(loc.lat, loc.lng, QiblaFragment.KAABA_LAT, QiblaFragment.KAABA_LNG)
+        val km = QiblaFragment.distanceKm(loc.lat, loc.lng, QiblaFragment.KAABA_LAT, QiblaFragment.KAABA_LNG)
+        val next = PrayerRepo.next(ctx)
+        val open = homeTap(ctx, style)
+        rv.setTextViewText(R.id.qibla_bearing, "\u2066${Math.round(bearing)}°\u2069")
+        rv.setTextViewText(R.id.qibla_city, loc.name + weatherSuffix(ctx, style))
+        rv.setTextViewText(R.id.qibla_distance, t("{0} كم إلى مكة", "%,d".format(Math.round(km))))
+        rv.setTextViewText(
+            R.id.qibla_next,
+            "${PrayerRepo.name(next.index, next.date)} ${PrayerRepo.formatTime(ctx, next.millis, style.showAmPm)}",
+        )
+        rv.setTextColor(R.id.qibla_bearing, style.accentColor)
+        rv.setTextColor(R.id.qibla_city, style.textColor)
+        rv.setTextColor(R.id.qibla_distance, style.textColor)
+        rv.setTextColor(R.id.qibla_next, style.textColor)
+        rv.setInt(R.id.qibla_icon, "setColorFilter", style.accentColor)
+        rv.setOnClickPendingIntent(android.R.id.background, open)
+        return rv
+    }
+
+    private fun buildAyah(ctx: Context, style: WidgetStyle, wDp: Int, hDp: Int, imageFile: File): RemoteViews {
+        val rv = RemoteViews(ctx.packageName, R.layout.widget_ayah)
+        rv.setImageViewBitmap(R.id.bg, BackgroundRenderer.render(ctx, style, imageFile, wDp, hDp))
+        val loc = AppPrefs.location(ctx)
+        val entry = AyahOfDay.at(ctx, LocalDate.now(loc.zoneId))
+        val open = homeTap(ctx, style)
+        rv.setTextViewText(R.id.ayah_label, t("آية اليوم") + weatherSuffix(ctx, style))
+        rv.setTextViewText(R.id.ayah_text, entry?.text ?: t("افتح التطبيق لتحميل آية اليوم"))
+        rv.setTextViewText(
+            R.id.ayah_ref,
+            entry?.let { "${it.sura} · ${convertDigits(it.ayah.toString(), style.digits)}" }.orEmpty(),
+        )
+        rv.setTextColor(R.id.ayah_label, style.accentColor)
+        rv.setTextColor(R.id.ayah_text, style.textColor)
+        rv.setTextColor(R.id.ayah_ref, style.textColor)
+        rv.setOnClickPendingIntent(android.R.id.background, open)
+        return rv
+    }
+
+    private fun buildWeek(ctx: Context, style: WidgetStyle, wDp: Int, hDp: Int, imageFile: File): RemoteViews {
+        val rv = RemoteViews(ctx.packageName, R.layout.widget_week)
+        rv.setImageViewBitmap(R.id.bg, BackgroundRenderer.render(ctx, style, imageFile, wDp, hDp))
+        val loc = AppPrefs.location(ctx)
+        val today = LocalDate.now(loc.zoneId)
+        val open = homeTap(ctx, style)
+        val dayIds = intArrayOf(
+            R.id.week_d0, R.id.week_d1, R.id.week_d2, R.id.week_d3,
+            R.id.week_d4, R.id.week_d5, R.id.week_d6,
+        )
+        val fajrIds = intArrayOf(
+            R.id.week_f0, R.id.week_f1, R.id.week_f2, R.id.week_f3,
+            R.id.week_f4, R.id.week_f5, R.id.week_f6,
+        )
+        val maghribIds = intArrayOf(
+            R.id.week_m0, R.id.week_m1, R.id.week_m2, R.id.week_m3,
+            R.id.week_m4, R.id.week_m5, R.id.week_m6,
+        )
+        rv.setTextViewText(R.id.week_title, t("هذا الأسبوع") + weatherSuffix(ctx, style))
+        rv.setTextColor(R.id.week_title, style.accentColor)
+        listOf(R.id.week_h0, R.id.week_h1, R.id.week_h2).forEach {
+            rv.setTextColor(it, style.textColor)
+        }
+        for (i in 0..6) {
+            val date = today.plusDays(i.toLong())
+            val times = PrayerRepo.timesFor(ctx, date)
+            val isToday = i == 0
+            val isFriday = date.dayOfWeek == java.time.DayOfWeek.FRIDAY
+            rv.setTextViewText(dayIds[i], PrayerRepo.dayName(date))
+            rv.setTextViewText(fajrIds[i], convertDigits(PrayerRepo.formatTime(ctx, times[PrayerCalculator.FAJR], style.showAmPm), style.digits))
+            rv.setTextViewText(maghribIds[i], convertDigits(PrayerRepo.formatTime(ctx, times[PrayerCalculator.MAGHRIB], style.showAmPm), style.digits))
+            val color = when {
+                isToday -> style.accentColor
+                isFriday -> style.accentColor
+                else -> style.textColor
+            }
+            rv.setTextColor(dayIds[i], color)
+            rv.setTextColor(fajrIds[i], if (isToday || isFriday) color else style.numbersColor())
+            rv.setTextColor(maghribIds[i], if (isToday || isFriday) color else style.numbersColor())
+        }
+        rv.setOnClickPendingIntent(android.R.id.background, open)
+        return rv
+    }
+
+    private fun buildDayProgress(ctx: Context, style: WidgetStyle, wDp: Int, hDp: Int, imageFile: File): RemoteViews {
+        val rv = RemoteViews(ctx.packageName, R.layout.widget_day_progress)
+        rv.setImageViewBitmap(R.id.bg, BackgroundRenderer.render(ctx, style, imageFile, wDp, hDp))
+        val now = System.currentTimeMillis()
+        val next = PrayerRepo.next(ctx)
+        val start = PrayerRepo.previousMillis(ctx, next)
+        val target = next.millis
+        val progress = (((now - start).toDouble() / (target - start).coerceAtLeast(1)) * 1000).toInt().coerceIn(0, 1000)
+        val open = homeTap(ctx, style)
+        rv.setTextViewText(R.id.day_label, t("باقي على {0}", PrayerRepo.name(next.index, next.date)))
+        rv.setTextViewText(R.id.day_next, PrayerRepo.name(next.index, next.date))
+        rv.setTextViewText(R.id.day_time, convertDigits(PrayerRepo.formatTime(ctx, target, style.showAmPm), style.digits))
+        rv.setTextViewText(R.id.day_city, AppPrefs.location(ctx).name + weatherSuffix(ctx, style))
+        rv.setTextColor(R.id.day_label, style.textColor)
+        rv.setTextColor(R.id.day_next, style.textColor)
+        rv.setTextColor(R.id.day_time, style.accentColor)
+        rv.setTextColor(R.id.day_countdown, style.numbersColor())
+        rv.setTextColor(R.id.day_city, style.textColor)
+        rv.setChronometer(R.id.day_countdown, SystemClock.elapsedRealtime() + (target - now), null, true)
+        rv.setChronometerCountDown(R.id.day_countdown, true)
+        rv.setProgressBar(R.id.day_progress, 1000, progress, false)
+        rv.setOnClickPendingIntent(android.R.id.background, open)
+        return rv
+    }
+
+    private fun buildSeason(ctx: Context, style: WidgetStyle, wDp: Int, hDp: Int, imageFile: File): RemoteViews {
+        val rv = RemoteViews(ctx.packageName, R.layout.widget_season)
+        rv.setImageViewBitmap(R.id.bg, BackgroundRenderer.render(ctx, style, imageFile, wDp, hDp))
+        val loc = AppPrefs.location(ctx)
+        val today = LocalDate.now(loc.zoneId)
+        val now = System.currentTimeMillis()
+        val times = PrayerRepo.timesFor(ctx, today)
+        val parts = Hijri.parts(today, loc.zoneId)
+        var title = t("دعاء اليوم")
+        var sub = t("دعاء قصير")
+        var body = t("اللهم أعني على ذكرك وشكرك وحسن عبادتك")
+        var hint = Hijri.format(today, loc.zoneId, withYear = false)
+        val eid = (parts.month == 10 && parts.day == 1) || (parts.month == 12 && parts.day == 10)
+        val laylat = parts.month == 9 && parts.day >= 21
+        val nextFajr = if (now < times[PrayerCalculator.FAJR]) times[PrayerCalculator.FAJR]
+            else PrayerRepo.timesFor(ctx, today.plusDays(1))[PrayerCalculator.FAJR]
+        val nightStart = if (now >= times[PrayerCalculator.MAGHRIB]) times[PrayerCalculator.MAGHRIB]
+            else PrayerRepo.timesFor(ctx, today.minusDays(1))[PrayerCalculator.MAGHRIB]
+        val lastThird = nextFajr - (nextFajr - nightStart) / 3
+        val fast = fastNote(ctx, loc, today)
+        val golden = now in (times[PrayerCalculator.MAGHRIB] - 3_600_000) until times[PrayerCalculator.MAGHRIB]
+        when {
+            eid -> {
+                title = t("عيد مبارك")
+                sub = t("تقبل الله منا ومنكم")
+                body = t("الله أكبر الله أكبر، لا إله إلا الله، والله أكبر الله أكبر، ولله الحمد")
+                hint = t("كل عام وأنتم بخير")
+            }
+            laylat -> {
+                title = t("ليلة القدر")
+                sub = t("العشر الأواخر")
+                body = t("اللهم إنك عفو تحب العفو فاعف عنا")
+                hint = t("اللهم بلغنا ليلة القدر")
+            }
+            now >= lastThird && now < nextFajr -> {
+                title = t("الثلث الأخير")
+                sub = t("وقت الدعاء والاستغفار")
+                body = t("اللهم أنت ربي لا إله إلا أنت، خلقتني وأنا عبدك")
+                hint = t("ينتهي بالفجر")
+            }
+            golden -> {
+                title = t("الساعة الذهبية")
+                sub = t("قبل المغرب")
+                body = t("دعاء قبل المغرب: اللهم إني أسألك من فضلك ورحمتك")
+                hint = PrayerRepo.formatTime(ctx, times[PrayerCalculator.MAGHRIB], style.showAmPm)
+            }
+            fast != null -> {
+                val evening = fast.first
+                title = if (evening) t("صيام غدًا") else t("صيام اليوم")
+                sub = fast.second
+                body = if (evening) t("تذكّر نيّة الصيام والسحور") else t("تقبّل الله صيامك")
+                hint = Hijri.format(if (evening) today.plusDays(1) else today, loc.zoneId, withYear = false)
+            }
+            now >= times[PrayerCalculator.ISHA] || now < times[PrayerCalculator.FAJR] -> {
+                title = t("أذكار النوم")
+                sub = t("قبل النوم")
+                body = t("آية الكرسي · المعوذات · أذكار النوم")
+                hint = t("نومًا هنيئًا")
+            }
+        }
+        rv.setTextViewText(R.id.season_title, title)
+        rv.setTextViewText(R.id.season_sub, sub + weatherSuffix(ctx, style))
+        rv.setTextViewText(R.id.season_body, body)
+        rv.setTextViewText(R.id.season_hint, hint)
+        rv.setTextColor(R.id.season_title, style.accentColor)
+        rv.setTextColor(R.id.season_sub, style.textColor)
+        rv.setTextColor(R.id.season_body, style.textColor)
+        rv.setTextColor(R.id.season_hint, style.textColor)
+        val open = homeTap(ctx, style)
+        rv.setOnClickPendingIntent(android.R.id.background, open)
+        return rv
+    }
+
+    private fun buildParents(ctx: Context, style: WidgetStyle, wDp: Int, hDp: Int, imageFile: File): RemoteViews {
+        val rv = RemoteViews(ctx.packageName, R.layout.widget_parents)
+        rv.setImageViewBitmap(R.id.bg, BackgroundRenderer.render(ctx, style, imageFile, wDp, hDp))
+        rv.setTextViewText(R.id.parents_hint, t("صدقة اليوم · دعوة لهما") + weatherSuffix(ctx, style))
+        rv.setTextColor(R.id.parents_title, style.accentColor)
+        rv.setTextColor(R.id.parents_body, style.textColor)
+        rv.setTextColor(R.id.parents_hint, style.textColor)
+        rv.setOnClickPendingIntent(
+            android.R.id.background,
+            homeTap(ctx, style),
+        )
+        return rv
+    }
+
+    private fun buildQuranProgress(ctx: Context, style: WidgetStyle, wDp: Int, hDp: Int, imageFile: File): RemoteViews {
+        val rv = RemoteViews(ctx.packageName, R.layout.widget_quran_progress)
+        rv.setImageViewBitmap(R.id.bg, BackgroundRenderer.render(ctx, style, imageFile, wDp, hDp))
+        val prefs = ctx.getSharedPreferences("quran", Context.MODE_PRIVATE)
+        val last = prefs.getInt("lastAyah", -1)
+        val total = 6236
+        val read = (last + 1).coerceIn(0, total)
+        val permille = (read * 1000L / total).toInt()
+        val percent = read * 100 / total
+        val sura = if (last >= 0) QuranIndex.suraOf(ctx, last)?.name else null
+        val today = PrayerRepo.today(ctx)
+        val wird = Khatma.today(ctx, today)
+        if (wird != null) {
+            // A khatma plan: today's pages and what is left of them; the tap opens the Mushaf there.
+            val reached = Khatma.reached(ctx)
+            val left = (wird.to - maxOf(reached, wird.from - 1)).coerceAtLeast(0)
+            val done = (reached + 1).coerceIn(0, Khatma.PAGES)
+            rv.setTextViewText(R.id.quran_title, convertDigits(t("ورد اليوم ({0} من {1})", wird.day, wird.days), style.digits) + weatherSuffix(ctx, style))
+            rv.setTextViewText(
+                R.id.quran_percent,
+                if (left == 0) "✓" else "\u2066" + convertDigits("${wird.from + 1}–${wird.to + 1}", style.digits) + "\u2069",
+            )
+            rv.setTextViewText(
+                R.id.quran_sura,
+                if (left == 0) t("تم ورد اليوم · تقبّل الله") else convertDigits(t("باقي {0} صفحة · اضغط لتكمل", left), style.digits),
+            )
+            rv.setProgressBar(R.id.quran_progress, 1000, (done * 1000 / Khatma.PAGES), false)
+        } else {
+            rv.setTextViewText(R.id.quran_title, t("الختمة") + weatherSuffix(ctx, style))
+            rv.setTextViewText(R.id.quran_percent, "$percent٪")
+            rv.setTextViewText(R.id.quran_sura, sura?.let { t("وصلت إلى {0}", it) } ?: t("لم تبدأ بعد"))
+            rv.setProgressBar(R.id.quran_progress, 1000, permille, false)
+        }
+        rv.setTextColor(R.id.quran_title, style.accentColor)
+        rv.setTextColor(R.id.quran_percent, style.numbersColor())
+        rv.setTextColor(R.id.quran_sura, style.textColor)
+        rv.setOnClickPendingIntent(
+            android.R.id.background,
+            PendingIntent.getActivity(
+                ctx, 8,
+                Intent(ctx, MainActivity::class.java)
+                    .putExtra(MainActivity.EXTRA_TAB, if (wird != null) MainActivity.TAB_WIRD else MainActivity.TAB_QURAN),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            ),
+        )
+        return rv
+    }
+
+    private fun buildDhikrCounter(ctx: Context, style: WidgetStyle, wDp: Int, hDp: Int, imageFile: File): RemoteViews {
+        val rv = RemoteViews(ctx.packageName, R.layout.widget_dhikr_counter)
+        rv.setImageViewBitmap(R.id.bg, BackgroundRenderer.render(ctx, style, imageFile, wDp, hDp))
+        rv.setTextViewText(R.id.counter_count, convertDigits(style.dhikrCount.toString(), style.digits))
+        rv.setTextViewText(R.id.counter_hint, t("اضغط للتسبيح") + weatherSuffix(ctx, style))
+        rv.setTextColor(R.id.counter_title, style.accentColor)
+        rv.setTextColor(R.id.counter_count, style.numbersColor())
+        rv.setTextColor(R.id.counter_hint, style.textColor)
+        val intent = Intent(ctx, PrayerWidgetProvider::class.java)
+            .setAction(PrayerWidgetProvider.ACTION_DHIKR_COUNT)
+            .putExtra(PrayerWidgetProvider.EXTRA_ID, style.widgetId)
+        val pi = PendingIntent.getBroadcast(
+            ctx, style.widgetId, intent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        rv.setOnClickPendingIntent(R.id.counter_inc, pi)
+        rv.setOnClickPendingIntent(
+            android.R.id.background,
+            homeTap(ctx, style),
+        )
+        return rv
+    }
+
+    private fun buildPrayerLog(ctx: Context, style: WidgetStyle, wDp: Int, hDp: Int, imageFile: File): RemoteViews {
+        val rv = RemoteViews(ctx.packageName, R.layout.widget_prayer_log)
+        rv.setImageViewBitmap(R.id.bg, BackgroundRenderer.render(ctx, style, imageFile, wDp, hDp))
+        val today = PrayerRepo.today(ctx)
+        val ids = intArrayOf(R.id.plog0, R.id.plog1, R.id.plog2, R.id.plog3, R.id.plog4)
+        val indices = intArrayOf(
+            PrayerCalculator.FAJR, PrayerCalculator.DHUHR, PrayerCalculator.ASR,
+            PrayerCalculator.MAGHRIB, PrayerCalculator.ISHA,
+        )
+        rv.setTextViewText(R.id.plog_title, t("سجل الصلوات"))
+        rv.setTextColor(R.id.plog_title, style.accentColor)
+        rv.setTextViewText(R.id.plog_date, Hijri.format(today, AppPrefs.location(ctx).zoneId, withYear = false))
+        rv.setTextColor(R.id.plog_date, style.textColor)
+        rv.setTextViewText(R.id.plog_hint, t("اضغط على الصلاة لتسجيلها") + weatherSuffix(ctx, style))
+        rv.setTextColor(R.id.plog_hint, style.textColor)
+        for (i in indices.indices) {
+            val idx = indices[i]
+            val checked = PrayerLog.isChecked(ctx, today, idx)
+            rv.setTextViewText(ids[i], (if (checked) "✓ " else "") + PrayerRepo.name(idx, today))
+            rv.setTextColor(ids[i], if (checked) style.textColor else style.textColor)
+            rv.setInt(ids[i], "setBackgroundResource", if (checked) R.drawable.cell_highlight else R.drawable.widget_chip_bg)
+            val pi = PendingIntent.getBroadcast(
+                ctx, style.widgetId * 10 + i,
+                Intent(ctx, PrayerWidgetProvider::class.java)
+                    .setAction(PrayerWidgetProvider.ACTION_TOGGLE_PRAYER)
+                    .putExtra(PrayerWidgetProvider.EXTRA_ID, style.widgetId)
+                    .putExtra(PrayerWidgetProvider.EXTRA_PRAYER, idx),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            rv.setOnClickPendingIntent(ids[i], pi)
+        }
+        rv.setOnClickPendingIntent(
+            android.R.id.background,
+            homeTap(ctx, style),
+        )
+        return rv
+    }
+
+    private fun buildSunnah(ctx: Context, style: WidgetStyle, wDp: Int, hDp: Int, imageFile: File): RemoteViews {
+        val rv = RemoteViews(ctx.packageName, R.layout.widget_sunnah)
+        rv.setImageViewBitmap(R.id.bg, BackgroundRenderer.render(ctx, style, imageFile, wDp, hDp))
+        val today = Sunnah.day(ctx)
+        val current = Sunnah.current(ctx)
+        rv.setTextViewText(R.id.sunnah_title, t("السنن الرواتب"))
+        rv.setTextColor(R.id.sunnah_title, style.accentColor)
+        rv.setTextViewText(
+            R.id.sunnah_count,
+            convertDigits(Sunnah.progressText(ctx, today), style.digits),
+        )
+        rv.setTextColor(R.id.sunnah_count, style.numbersColor())
+        rv.setTextViewText(
+            R.id.sunnah_now,
+            when {
+                current == null -> t("صلّيت رواتب اليوم كلها")
+                current.now -> t("الآن: {0} · {1}", Sunnah.name(current.item, current.date), Sunnah.detail(current.item))
+                else -> t("التالية: {0} · {1}", Sunnah.name(current.item, current.date),
+                    convertDigits(PrayerRepo.formatTime(ctx, current.startsAt, style.showAmPm), style.digits))
+            } + weatherSuffix(ctx, style),
+        )
+        rv.setTextColor(R.id.sunnah_now, style.textColor)
+        val ids = intArrayOf(R.id.sunnah0, R.id.sunnah1, R.id.sunnah2, R.id.sunnah3, R.id.sunnah4, R.id.sunnah5)
+        // The rawatib, then the other sunnah of the hour (Duha, before Maghrib, Witr).
+        val items = Sunnah.items(today) + Sunnah.currentExtra(ctx)
+        for (i in ids.indices) {
+            val item = items.getOrNull(i)
+            if (item == null) {
+                rv.setViewVisibility(ids[i], View.GONE)
+                continue
+            }
+            val done = Sunnah.isDone(ctx, today, item)
+            val due = current?.now == true && current.item === item
+            rv.setViewVisibility(ids[i], View.VISIBLE)
+            rv.setTextViewText(ids[i], (if (done) "✓ " else "") + convertDigits(Sunnah.short(item, today), style.digits))
+            rv.setTextColor(ids[i], if (due) style.accentColor else style.textColor)
+            rv.setInt(ids[i], "setBackgroundResource", if (done) R.drawable.cell_highlight else R.drawable.widget_chip_bg)
+            rv.setOnClickPendingIntent(
+                ids[i],
+                PendingIntent.getBroadcast(
+                    ctx, style.widgetId * 10 + i,
+                    Intent(ctx, PrayerWidgetProvider::class.java)
+                        .setAction(PrayerWidgetProvider.ACTION_TOGGLE_SUNNAH)
+                        .putExtra(PrayerWidgetProvider.EXTRA_ID, style.widgetId)
+                        .putExtra(PrayerWidgetProvider.EXTRA_PRAYER, item.key),
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                ),
+            )
+        }
+        rv.setOnClickPendingIntent(
+            android.R.id.background,
+            homeTap(ctx, style),
+        )
+        return rv
+    }
+
+    private fun buildDailySunnah(ctx: Context, style: WidgetStyle, wDp: Int, hDp: Int, imageFile: File): RemoteViews {
+        val rv = RemoteViews(ctx.packageName, R.layout.widget_daily_sunnah)
+        rv.setImageViewBitmap(R.id.bg, BackgroundRenderer.render(ctx, style, imageFile, wDp, hDp))
+        val s = runCatching { SunnahGuide.ofDay(ctx, PrayerRepo.today(ctx)) }.getOrNull()
+        rv.setTextViewText(R.id.daily_label, t("من هدي النبي ﷺ") + weatherSuffix(ctx, style))
+        rv.setTextViewText(R.id.daily_title, s?.let { t(it.title) }.orEmpty())
+        rv.setTextViewText(R.id.daily_text, s?.hadith?.text.orEmpty())
+        rv.setTextViewText(
+            R.id.daily_ref,
+            s?.let { convertDigits(Hadiths.narratorLine(it.hadith) + " · " + Hadiths.reference(it.hadith), style.digits) }.orEmpty(),
+        )
+        rv.setTextColor(R.id.daily_label, style.accentColor)
+        rv.setTextColor(R.id.daily_title, style.textColor)
+        rv.setTextColor(R.id.daily_text, style.textColor)
+        rv.setTextColor(R.id.daily_ref, style.textColor)
+        rv.setOnClickPendingIntent(
+            android.R.id.background,
+            PendingIntent.getActivity(
+                ctx, 7, Intent(ctx, MainActivity::class.java).putExtra(MainActivity.EXTRA_TAB, MainActivity.TAB_SUNAN),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            ),
+        )
+        return rv
+    }
+
+    private fun buildWeekStats(ctx: Context, style: WidgetStyle, wDp: Int, hDp: Int, imageFile: File): RemoteViews {
+        val rv = RemoteViews(ctx.packageName, R.layout.widget_week_stats)
+        rv.setImageViewBitmap(R.id.bg, BackgroundRenderer.render(ctx, style, imageFile, wDp, hDp))
+        val today = PrayerRepo.today(ctx)
+        val count = PrayerLog.weekCount(ctx, today)
+        val total = 35
+        rv.setTextViewText(R.id.stats_count, "\u2066${convertDigits(count.toString(), style.digits)} / ${convertDigits(total.toString(), style.digits)}\u2069")
+        rv.setTextViewText(R.id.stats_hint, t("سجّل صلواتك من ويدجت السجل") + weatherSuffix(ctx, style))
+        rv.setTextColor(R.id.stats_title, style.accentColor)
+        rv.setTextColor(R.id.stats_count, style.numbersColor())
+        rv.setTextColor(R.id.stats_hint, style.textColor)
+        rv.setProgressBar(R.id.stats_progress, 1000, (count * 1000 / total).coerceIn(0, 1000), false)
+        rv.setOnClickPendingIntent(
+            android.R.id.background,
+            homeTap(ctx, style),
+        )
+        return rv
+    }
+
+    private fun buildWorld(ctx: Context, style: WidgetStyle, wDp: Int, hDp: Int, imageFile: File): RemoteViews {
+        val rv = RemoteViews(ctx.packageName, R.layout.widget_world)
+        rv.setImageViewBitmap(R.id.bg, BackgroundRenderer.render(ctx, style, imageFile, wDp, hDp))
+        val loc = AppPrefs.location(ctx)
+        val pattern = DateTimeFormatter.ofPattern(if (style.showAmPm) "h:mm a" else "HH:mm", L.locale)
+        fun clock(zone: java.time.ZoneId): String =
+            convertDigits(java.time.LocalTime.now(zone).format(pattern), style.digits)
+        rv.setTextViewText(R.id.world_title, t("الساعة العالمية") + weatherSuffix(ctx, style))
+        rv.setTextViewText(R.id.world_makkah, clock(java.time.ZoneId.of("Asia/Riyadh")))
+        rv.setTextViewText(R.id.world_madinah, clock(java.time.ZoneId.of("Asia/Riyadh")))
+        rv.setTextViewText(R.id.world_local_label, loc.name)
+        rv.setTextViewText(R.id.world_local, clock(loc.zoneId))
+        rv.setTextColor(R.id.world_title, style.accentColor)
+        rv.setTextColor(R.id.world_makkah_label, style.textColor)
+        rv.setTextColor(R.id.world_madinah_label, style.textColor)
+        rv.setTextColor(R.id.world_local_label, style.textColor)
+        rv.setTextColor(R.id.world_makkah, style.numbersColor())
+        rv.setTextColor(R.id.world_madinah, style.numbersColor())
+        rv.setTextColor(R.id.world_local, style.accentColor)
+        rv.setOnClickPendingIntent(
+            android.R.id.background,
+            homeTap(ctx, style),
+        )
+        return rv
+    }
+
+    fun showsWorldClock(style: WidgetStyle, wDp: Int, hDp: Int): Boolean =
+        style.layout == WidgetStyle.LAYOUT_WORLD && extraLayoutSuits(style.layout, wDp, hDp)
+
+    fun showsWeather(style: WidgetStyle, wDp: Int, hDp: Int): Boolean =
+        style.showWeather ||
+            (style.layout == WidgetStyle.LAYOUT_WEATHER && extraLayoutSuits(style.layout, wDp, hDp)) ||
+            (style.layout == WidgetStyle.LAYOUT_ROOFA && extraLayoutSuits(style.layout, wDp, hDp))
+
+    fun showsRoofaClock(style: WidgetStyle, wDp: Int, hDp: Int): Boolean =
+        style.layout == WidgetStyle.LAYOUT_ROOFA && extraLayoutSuits(style.layout, wDp, hDp)
+
+    /** The compact weather string shown by the optional weather line/header. */
+    private fun weatherText(ctx: Context, style: WidgetStyle): String? {
+        val report = WeatherRepo.cached(ctx) ?: return null
+        return "${WeatherRepo.emoji(ctx, report.code)} \u2066${convertDigits(report.temp.toString(), style.digits)}°\u2069"
+    }
+
+    private fun weatherSuffix(ctx: Context, style: WidgetStyle): String =
+        if (style.showWeather) weatherText(ctx, style)?.let { " · $it" }.orEmpty() else ""
+
+    private fun buildTravel(ctx: Context, style: WidgetStyle, wDp: Int, hDp: Int, imageFile: File): RemoteViews {
+        val rv = RemoteViews(ctx.packageName, R.layout.widget_travel)
+        rv.setImageViewBitmap(R.id.bg, BackgroundRenderer.render(ctx, style, imageFile, wDp, hDp))
+        val now = System.currentTimeMillis()
+        val home = AppPrefs.location(ctx)
+        val away = AppPrefs.travel(ctx)
+        val nh = PrayerRepo.next(ctx, now, home)
+        rv.setTextViewText(R.id.travel_title, t("مدينتان"))
+        rv.setTextViewText(R.id.travel_home, home.name)
+        rv.setTextViewText(R.id.travel_home_prayer, PrayerRepo.name(nh.index, nh.date))
+        rv.setTextViewText(R.id.travel_home_time, convertDigits(PrayerRepo.formatTime(ctx, nh.millis, home.zoneId, style.showAmPm), style.digits))
+        if (away == null) {
+            rv.setTextViewText(R.id.travel_away, t("أضف مدينة السفر من الإعدادات"))
+            rv.setTextViewText(R.id.travel_away_prayer, "")
+            rv.setTextViewText(R.id.travel_away_time, "")
+            rv.setTextViewText(R.id.travel_hint, t("الإعدادات ← مدينة السفر") + weatherSuffix(ctx, style))
+            rv.setOnClickPendingIntent(
+                android.R.id.background,
+                homeTap(ctx, style),
+            )
+        } else {
+            val na = PrayerRepo.next(ctx, now, away)
+            rv.setTextViewText(R.id.travel_away, away.name)
+            rv.setTextViewText(R.id.travel_away_prayer, PrayerRepo.name(na.index, na.date))
+            rv.setTextViewText(R.id.travel_away_time, convertDigits(PrayerRepo.formatTime(ctx, na.millis, away.zoneId, style.showAmPm), style.digits))
+            rv.setTextViewText(R.id.travel_hint, t("اضغط للتبديل بين المدينتين") + weatherSuffix(ctx, style))
+            val pi = PendingIntent.getBroadcast(
+                ctx, style.widgetId * 100 + 3,
+                Intent(ctx, PrayerWidgetProvider::class.java)
+                    .setAction(PrayerWidgetProvider.ACTION_SWAP_TRAVEL)
+                    .putExtra(PrayerWidgetProvider.EXTRA_ID, style.widgetId),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            rv.setOnClickPendingIntent(android.R.id.background, pi)
+        }
+        rv.setTextColor(R.id.travel_title, style.accentColor)
+        rv.setTextColor(R.id.travel_home, style.textColor)
+        rv.setTextColor(R.id.travel_away, style.textColor)
+        rv.setTextColor(R.id.travel_home_prayer, style.textColor)
+        rv.setTextColor(R.id.travel_away_prayer, style.textColor)
+        rv.setTextColor(R.id.travel_home_time, style.numbersColor())
+        rv.setTextColor(R.id.travel_away_time, style.numbersColor())
+        rv.setTextColor(R.id.travel_hint, style.textColor)
+        return rv
+    }
+
+    private fun buildWeather(ctx: Context, style: WidgetStyle, wDp: Int, hDp: Int, imageFile: File): RemoteViews {
+        val report = WeatherRepo.cached(ctx)
+        val wstyle = if (report != null) style.copy(accentColor = WeatherRepo.accent(report.code, report.temp)) else style
+        val rv = RemoteViews(ctx.packageName, R.layout.widget_weather)
+        rv.setImageViewBitmap(R.id.bg, BackgroundRenderer.render(ctx, wstyle, imageFile, wDp, hDp))
+        val loc = AppPrefs.location(ctx)
+        val next = PrayerRepo.next(ctx)
+        rv.setTextViewText(R.id.weather_title, t("الطقس"))
+        rv.setTextViewText(R.id.weather_temp, report?.let { "${convertDigits(it.temp.toString(), style.digits)}°" } ?: "—°")
+        rv.setTextViewText(R.id.weather_label, report?.label ?: t("جارٍ التحديث"))
+        if (report != null) rv.setImageViewResource(R.id.weather_icon, WeatherRepo.icon(ctx, report.code))
+        rv.setViewVisibility(R.id.weather_icon, if (report != null) View.VISIBLE else View.GONE)
+        rv.setTextViewText(R.id.weather_city, loc.name)
+        rv.setTextViewText(
+            R.id.weather_next,
+            "${PrayerRepo.name(next.index, next.date)} ${convertDigits(PrayerRepo.formatTime(ctx, next.millis, style.showAmPm), style.digits)}",
+        )
+        rv.setTextColor(R.id.weather_title, wstyle.accentColor)
+        rv.setTextColor(R.id.weather_temp, wstyle.numbersColor())
+        rv.setTextColor(R.id.weather_label, wstyle.textColor)
+        rv.setTextColor(R.id.weather_city, wstyle.textColor)
+        rv.setTextColor(R.id.weather_next, wstyle.textColor)
+        rv.setOnClickPendingIntent(
+            android.R.id.background,
+            homeTap(ctx, style),
+        )
+        return rv
+    }
+
+    private fun buildMosque(ctx: Context, style: WidgetStyle, wDp: Int, hDp: Int, imageFile: File): RemoteViews {
+        val rv = RemoteViews(ctx.packageName, R.layout.widget_mosque)
+        // One of the two Holy Mosques: its photo behind, and who leads the next prayer there.
+        val haram = Imams.haramOf(AppPrefs.mosqueName(ctx))
+        rv.setImageViewBitmap(
+            R.id.bg,
+            if (haram != null) BackgroundRenderer.photo(ctx, style, Imams.photo(haram), wDp, hDp)
+            else BackgroundRenderer.render(ctx, style, imageFile, wDp, hDp),
+        )
+        val loc = AppPrefs.location(ctx)
+        val today = LocalDate.now(loc.zoneId)
+        val times = PrayerRepo.timesFor(ctx, today)
+        val next = PrayerRepo.next(ctx)
+        val nextTimes = PrayerRepo.timesFor(ctx, next.date)
+        val iqama = PrayerRepo.iqamaMillis(
+            next.index, nextTimes[next.index], next.date,
+            PrayerRepo.iqamaMinutes(ctx),
+        )
+        val name = AppPrefs.mosqueName(ctx)
+        val friday = today.dayOfWeek == java.time.DayOfWeek.FRIDAY
+        rv.setTextViewText(R.id.mosque_title, name.ifBlank { t("المسجد") })
+        rv.setTextViewText(R.id.mosque_next, PrayerRepo.name(next.index, next.date))
+        rv.setTextViewText(R.id.mosque_time, convertDigits(PrayerRepo.formatTime(ctx, next.millis, style.showAmPm), style.digits))
+        rv.setTextViewText(
+            R.id.mosque_iqama,
+            iqama?.let { t("الإقامة {0}", convertDigits(PrayerRepo.formatTime(ctx, it, style.showAmPm), style.digits)) }
+                ?: t("لا إقامة لهذه الصلاة"),
+        )
+        if (haram != null) Imams.refreshIfNeeded(ctx)  // the widget and its previews alike
+        val imam = haram?.let { Imams.imam(ctx, it, next.date, next.index) }
+        rv.setTextViewText(
+            R.id.mosque_hint,
+            when {
+                imam != null -> t("الإمام: {0}", imam)
+                name.isBlank() -> t("أضف اسم المسجد من الإعدادات")
+                friday -> t("الخطبة {0}", convertDigits(PrayerRepo.formatTime(ctx, times[PrayerCalculator.DHUHR], style.showAmPm), style.digits))
+                else -> t("أوقات الإقامة من إعدادات التنبيهات")
+            } + weatherSuffix(ctx, style),
+        )
+        // The whole day's imams under it, the next prayer's marked.
+        val imams = if (haram != null && style.showImams && hDp >= 170) {
+            listOf(PrayerCalculator.FAJR, PrayerCalculator.DHUHR, PrayerCalculator.ASR, PrayerCalculator.MAGHRIB, PrayerCalculator.ISHA)
+                .mapNotNull { i ->
+                    Imams.imam(ctx, haram, next.date, i)?.let { (if (i == next.index) "◂ " else "") + PrayerRepo.name(i, next.date) + "  " + it }
+                }
+        } else emptyList()
+        rv.setViewVisibility(R.id.mosque_imams, if (imams.isEmpty()) View.GONE else View.VISIBLE)
+        // The list already names the next prayer's imam: the line above keeps only the weather.
+        if (imams.isNotEmpty()) {
+            val weather = if (style.showWeather) weatherText(ctx, style) else null
+            rv.setViewVisibility(R.id.mosque_hint, if (weather == null) View.GONE else View.VISIBLE)
+            rv.setTextViewText(R.id.mosque_hint, weather.orEmpty())
+        }
+        rv.setTextViewText(R.id.mosque_imams, imams.joinToString("\n"))
+        rv.setTextColor(R.id.mosque_imams, if (haram != null) 0xFFFFFFFF.toInt() else style.textColor)
+        // On the darkened photo the text is light whatever the chosen colours.
+        val light = 0xFFFFFFFF.toInt()
+        rv.setTextColor(R.id.mosque_title, if (haram != null) 0xFFF3D9A4.toInt() else style.accentColor)
+        rv.setTextColor(R.id.mosque_next, if (haram != null) light else style.textColor)
+        rv.setTextColor(R.id.mosque_time, if (haram != null) light else style.numbersColor())
+        rv.setTextColor(R.id.mosque_iqama, if (haram != null) light else style.textColor)
+        rv.setTextColor(R.id.mosque_hint, if (haram != null) light else style.textColor)
+        rv.setOnClickPendingIntent(
+            android.R.id.background,
+            homeTap(ctx, style),
+        )
+        return rv
+    }
+
+    private fun buildHorizontal(ctx: Context, style: WidgetStyle, wDp: Int, hDp: Int, imageFile: File): RemoteViews {
+        val rv = RemoteViews(ctx.packageName, R.layout.widget_horizontal)
+        rv.setImageViewBitmap(R.id.bg, BackgroundRenderer.render(ctx, style, imageFile, wDp, hDp))
+        val loc = AppPrefs.location(ctx)
+        val today = LocalDate.now(loc.zoneId)
+        val times = PrayerRepo.timesFor(ctx, today)
+        val next = PrayerRepo.next(ctx)
+        val now = System.currentTimeMillis()
+        val nameIds = intArrayOf(R.id.h0_name, R.id.h1_name, R.id.h2_name, R.id.h3_name, R.id.h4_name, R.id.h5_name)
+        val timeIds = intArrayOf(R.id.h0_time, R.id.h1_time, R.id.h2_time, R.id.h3_time, R.id.h4_time, R.id.h5_time)
+        rv.setTextViewText(R.id.h_title, t("اليوم · {0}", Hijri.format(today, loc.zoneId, withYear = false)) + weatherSuffix(ctx, style))
+        rv.setTextColor(R.id.h_title, style.accentColor)
+        for (i in 0..5) {
+            rv.setTextViewText(nameIds[i], PrayerRepo.name(i, today))
+            rv.setTextViewText(timeIds[i], convertDigits(PrayerRepo.formatTime(ctx, times[i], style.showAmPm), style.digits))
+            val highlight = i == next.index
+            rv.setTextColor(nameIds[i], if (highlight) style.accentColor else style.textColor)
+            rv.setTextColor(timeIds[i], if (highlight) style.numbersColor() else style.textColor)
+        }
+        val from = times[PrayerCalculator.FAJR]
+        val to = times[PrayerCalculator.ISHA]
+        val progress = (((now - from).toDouble() / (to - from).coerceAtLeast(1)) * 1000).toInt().coerceIn(0, 1000)
+        rv.setProgressBar(R.id.h_progress, 1000, progress, false)
+        rv.setOnClickPendingIntent(
+            android.R.id.background,
+            homeTap(ctx, style),
+        )
+        return rv
+    }
+
+    /** Roofa is one picture over the widget's background, drawn by [RoofaRenderer]. */
+    private fun buildRoofa(ctx: Context, style: WidgetStyle, wDp: Int, hDp: Int, imageFile: File): RemoteViews {
+        val rv = RemoteViews(ctx.packageName, R.layout.widget_roofa)
+        rv.setImageViewBitmap(R.id.bg, BackgroundRenderer.render(ctx, style, imageFile, wDp, hDp))
+        rv.setImageViewBitmap(R.id.roofa_canvas, RoofaRenderer.render(ctx, style, wDp, hDp))
+        rv.setContentDescription(
+            R.id.roofa_canvas,
+            "${PrayerRepo.dayName(LocalDate.now(AppPrefs.location(ctx).zoneId))} · " +
+                t("الصلاة القادمة {0}", PrayerRepo.name(PrayerRepo.next(ctx).index, PrayerRepo.next(ctx).date)),
+        )
+        rv.setOnClickPendingIntent(
+            android.R.id.background,
+            homeTap(ctx, style),
+        )
+        return rv
+    }
+
+    private fun buildMonthStrip(ctx: Context, style: WidgetStyle, wDp: Int, hDp: Int, imageFile: File): RemoteViews {
+        val font = FontCatalog.byKey(fontKey(ctx, style))
+        val layout = if (style.layout == WidgetStyle.LAYOUT_CALENDAR_SUMMARY) R.layout.widget_calendar_summary
+            else font?.layouts?.getOrNull(11) ?: R.layout.widget_hijri_calendar
+        val rv = RemoteViews(ctx.packageName, layout)
+        rv.setImageViewBitmap(R.id.bg, BackgroundRenderer.render(ctx, style, imageFile, wDp, hDp))
+
+        val loc = AppPrefs.location(ctx)
+        val today = LocalDate.now(loc.zoneId)
+        val position = if (style.showHijri) Hijri.monthPosition(today, loc.zoneId) else null
+        val day = position?.day ?: today.dayOfMonth
+        val monthLength = position?.length ?: today.lengthOfMonth()
+        val monthName = position?.monthName ?: DateTimeFormatter.ofPattern("MMMM", L.locale).format(today)
+        val startDay = monthStripStart(day, monthLength)
+        val scale = min(style.textScale / 100f, min((wDp - 24f) / 280f, (hDp - 30f) / 90f))
+            .coerceIn(0.68f, 1.25f)
+        val calendarScale = scale * style.sizeCalendar / 100f
+
+        fun setText(id: Int, value: String, emphasis: Boolean = false) = rv.setTextViewText(
+            id, styled(convertDigits(value, style.digits), style, emphasis, phoneFont = font == null),
+        )
+        fun textSize(id: Int, size: Float) = rv.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, size * calendarScale)
+
+        setText(R.id.hijri_weekday, PrayerRepo.dayName(today) + weatherSuffix(ctx, style), emphasis = true)
+        setText(R.id.hijri_month, monthName, emphasis = true)
+        rv.setTextColor(R.id.hijri_weekday, style.textColor)
+        rv.setTextColor(R.id.hijri_month, style.textColor)
+        textSize(R.id.hijri_weekday, 24f)
+        textSize(R.id.hijri_month, 19f)
+
+        val showGregorian = style.showGregorian && style.showHijri
+        rv.setViewVisibility(R.id.hijri_gregorian, if (showGregorian) View.VISIBLE else View.GONE)
+        if (showGregorian) {
+            setText(R.id.hijri_gregorian, PrayerRepo.gregorian(today))
+            rv.setTextColor(R.id.hijri_gregorian, ColorUtils.setAlphaComponent(style.textColor, 0xB3))
+            textSize(R.id.hijri_gregorian, 11f)
+        }
+
+        for (i in HIJRI_DAY_IDS.indices) {
+            val id = HIJRI_DAY_IDS[i]
+            val dateNumber = startDay + i
+            val current = dateNumber == day
+            setText(id, dateNumber.toString(), emphasis = current)
+            rv.setTextColor(id, if (current) style.accentColor else ColorUtils.setAlphaComponent(style.textColor, 0xCC))
+            rv.setInt(id, "setBackgroundResource", if (current) R.drawable.widget_calendar_today else 0)
+            textSize(id, 13f)
+        }
+        if (style.layout == WidgetStyle.LAYOUT_CALENDAR_SUMMARY) {
+            val times = PrayerRepo.timesFor(ctx, today)
+            val ids = intArrayOf(R.id.summary_fajr_name, R.id.summary_sunrise_name, R.id.summary_dhuhr_name, R.id.summary_asr_name, R.id.summary_maghrib_name, R.id.summary_isha_name)
+            val timeIds = intArrayOf(R.id.summary_fajr_time, R.id.summary_sunrise_time, R.id.summary_dhuhr_time, R.id.summary_asr_time, R.id.summary_maghrib_time, R.id.summary_isha_time)
+            val next = PrayerRepo.next(ctx, System.currentTimeMillis())
+            ids.forEachIndexed { i, id ->
+                setText(id, PrayerRepo.name(i, today))
+                setText(timeIds[i], PrayerRepo.formatTime(ctx, times[i], style.showAmPm))
+                val active = i == next.index
+                rv.setTextColor(id, if (active) style.accentColor else style.textColor)
+                rv.setTextColor(timeIds[i], if (active) style.accentColor else style.numbersColor())
+                rv.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, 10f * style.sizeNames / 100f)
+                rv.setTextViewTextSize(timeIds[i], TypedValue.COMPLEX_UNIT_SP, 11f * style.sizeTimes / 100f)
+            }
+        }
+        return rv
+    }
+
+    /**
+     * A reminder of a recommended fast: today's before Maghrib, tomorrow's after it (the night to
+     * intend it). Only the special days (Arafah, Tasu'a, Ashura, the white days…), not every
+     * Monday and Thursday.
+     */
+    private fun fastNote(ctx: Context, loc: LocationInfo, today: LocalDate): Pair<Boolean, String>? {
+        val maghrib = runCatching { PrayerRepo.timesFor(ctx, today)[PrayerCalculator.MAGHRIB] }.getOrNull() ?: return null
+        val evening = System.currentTimeMillis() >= maghrib
+        val day = if (evening) today.plusDays(1) else today
+        val weekly = setOf(t("الاثنين"), t("الخميس"))
+        val names = Fasting.reasons(day, loc.zoneId).filter { it !in weekly }
+        if (names.isEmpty()) return null
+        return evening to names.joinToString(" · ")
+    }
+
+    /** A tap on the widget: the app's home page, or this widget's own settings when chosen so (Widgets tab). */
+    private fun homeTap(ctx: Context, style: WidgetStyle): PendingIntent {
+        val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        if (AppPrefs.widgetTap(ctx) == AppPrefs.TAP_WIDGET && style.widgetId > 0) {
+            val intent = Intent(ctx, WidgetConfigActivity::class.java)
+                .putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, style.widgetId)
+                // One pending intent per widget.
+                .setData(android.net.Uri.parse("mithana://widget/${style.widgetId}"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            return PendingIntent.getActivity(ctx, 40_000 + style.widgetId, intent, flags)
+        }
+        return PendingIntent.getActivity(ctx, 0, Intent(ctx, MainActivity::class.java), flags)
+    }
+
+    /** City + "day · Hijri · Gregorian" line used by the bigger layouts. */
+    private fun fillHeader(
+        rv: RemoteViews,
+        style: WidgetStyle,
+        loc: LocationInfo,
+        today: LocalDate,
+        setText: (Int, String, Boolean) -> Unit,
+        visible: (Int, Boolean) -> Unit,
+        weather: String?,
+        fast: String? = null,
+    ) {
+        visible(R.id.header_title, style.showCity)
+        // The weather beside the city, where there is room; the date line under it stays short
+        // enough not to run into the countdown.
+        val weatherByCity = style.showCity && style.showWeather && weather != null
+        if (weatherByCity) setText(R.id.header_title, loc.name + " · " + weather, true)
+        val dateParts = buildList {
+            if (style.showHijri) add(Hijri.format(today, loc.zoneId))
+            if (style.showGregorian) add(PrayerRepo.gregorian(today))
+            if (style.showWeather && weather != null && !weatherByCity) add(weather)
+            if (style.showHijri && fast != null) add(fast)
+        }
+        visible(R.id.header_date, dateParts.isNotEmpty())
+        setText(R.id.header_date, (listOf(PrayerRepo.dayName(today)) + dateParts).joinToString(" · "), false)
+    }
+
+    /** The six prayer cells (same ids in the row, list and large layouts). */
+    private fun fillCells(
+        ctx: Context,
+        rv: RemoteViews,
+        style: WidgetStyle,
+        today: LocalDate,
+        next: PrayerRepo.Next,
+        sizes: MutableMap<Int, Float>,
+        nameSp: Float,
+        timeSp: Float,
+        setText: (Int, String, Boolean) -> Unit,
+        time: (Long) -> String,
+        visualLayout: Int,
+    ) {
+        val subText = ColorUtils.setAlphaComponent(style.textColor, 0xB3)
+        val times = PrayerRepo.timesFor(ctx, today)
+        for (i in times.indices) {
+            // After Isha, keep tomorrow's Fajr visibly marked and show its actual time.
+            val nextCell = i == next.index
+            val tomorrow = nextCell && next.date != today
+            val isNext = isNextPrayerCell(i, next.index, style.highlight)
+            val prayerName = PrayerRepo.name(i, today) + if (tomorrow) t(" غدًا").replaceFirst(' ', '\u2002') else ""
+            setText(NAME[i], prayerName, isNext)
+            setText(TIME[i], time(if (tomorrow) next.millis else times[i]), true)
+            rv.setTextColor(NAME[i], if (isNext) style.accentColor else subText)
+            rv.setTextColor(TIME[i], if (isNext) style.accentColor else style.numbersColor())
+            sizes[NAME[i]] = nameSp
+            sizes[TIME[i]] = timeSp
+            val box = isNext && style.highlight == WidgetStyle.HIGHLIGHT_BOX
+            val background = when {
+                box -> R.drawable.cell_highlight
+                visualLayout == WidgetStyle.LAYOUT_CARDS -> R.drawable.widget_prayer_card
+                visualLayout == WidgetStyle.LAYOUT_TIMELINE -> R.drawable.widget_timeline_row
+                else -> 0
+            }
+            rv.setInt(CELL[i], "setBackgroundResource", background)
+            if (visualLayout == WidgetStyle.LAYOUT_TIMELINE) {
+                rv.setTextColor(MARKER[i], if (isNext) style.accentColor else subText)
+            }
+        }
+        rv.setViewVisibility(CELL[PrayerCalculator.SUNRISE], if (style.showSunrise) View.VISIBLE else View.GONE)
+    }
+
+    /**
+     * Applies the chosen font style; [emphasis] marks text that is bold in the normal style.
+     * Light and condensed are variants of the phone's font; a chosen font only goes bold.
+     */
+    private fun styled(text: String, style: WidgetStyle, emphasis: Boolean, phoneFont: Boolean): CharSequence {
+        val family = when {
+            !phoneFont -> null
+            style.fontStyle == WidgetStyle.FONT_LIGHT -> "sans-serif-light"
+            style.fontStyle == WidgetStyle.FONT_CONDENSED -> "sans-serif-condensed"
+            else -> null
+        }
+        val bold = when (style.fontStyle) {
+            WidgetStyle.FONT_BOLD -> true
+            WidgetStyle.FONT_LIGHT -> false
+            else -> emphasis
+        }
+        if (family == null && !bold) return text
+        val s = SpannableString(text)
+        if (family != null) s.setSpan(TypefaceSpan(family), 0, s.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        if (bold) s.setSpan(StyleSpan(Typeface.BOLD), 0, s.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        return s
+    }
+
+    /** The widget's own font, or the app's font when it has none of its own. */
+    fun fontKey(ctx: Context, style: WidgetStyle): String =
+        style.fontKey.ifEmpty { AppFonts.key(ctx) }
+
+    /** Latin 123 ⇄ Arabic-Indic ١٢٣ */
+    fun convertDigits(s: String, digits: Int): String = buildString(s.length) {
+        for (c in s) {
+            append(
+                when {
+                    digits == WidgetStyle.DIGITS_ARABIC && c in '0'..'9' -> '٠' + (c - '0')
+                    digits == WidgetStyle.DIGITS_LATIN && c in '٠'..'٩' -> '0' + (c - '٠')
+                    else -> c
+                },
+            )
+        }
+    }
+}

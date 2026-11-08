@@ -1,0 +1,14 @@
+<resources>
+    <color name="app_bg">#F6F1E7</color>
+    <color name="app_surface">#FFFCF7</color>
+    <color name="app_surface_variant">#EFE7D9</color>
+    <color name="app_primary">#81611F</color>
+    <color name="app_on_primary">#FFFFFF</color>
+    <color name="app_primary_container">#F3E4C2</color>
+    <color name="app_on_primary_container">#4A3810</color>
+    <color name="app_on_surface">#211D17</color>
+    <color name="app_on_surface_variant">#6F6659</color>
+    <color name="app_outline">#DED3C2</color>
+    <color name="app_hero_top">#3C2C1C</color>
+    <color name="app_hero_base">#21180F</color>
+</resources>

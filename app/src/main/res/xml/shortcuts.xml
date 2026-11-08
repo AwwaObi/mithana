@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app icon's long-press menu. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="quran"
+        android:enabled="true"
+        android:icon="@drawable/sc_quran"
+        android:shortcutShortLabel="@string/ui_084">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="io.github.awwaobi.mithana"
+            android:targetClass="com.adhan.widget.MainActivity">
+            <extra android:name="tab" android:value="quran" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="adhkar"
+        android:enabled="true"
+        android:icon="@drawable/sc_adhkar"
+        android:shortcutShortLabel="@string/ui_086">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="io.github.awwaobi.mithana"
+            android:targetClass="com.adhan.widget.MainActivity">
+            <extra android:name="tab" android:value="adhkar" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="qibla"
+        android:enabled="true"
+        android:icon="@drawable/sc_qibla"
+        android:shortcutShortLabel="@string/ui_088">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="io.github.awwaobi.mithana"
+            android:targetClass="com.adhan.widget.MainActivity">
+            <extra android:name="tab" android:value="qibla" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="tasbih"
+        android:enabled="true"
+        android:icon="@drawable/sc_tasbih"
+        android:shortcutShortLabel="@string/ui_tasbih">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="io.github.awwaobi.mithana"
+            android:targetClass="com.adhan.widget.MainActivity">
+            <extra android:name="tab" android:value="tasbih" />
+        </intent>
+    </shortcut>
+</shortcuts>

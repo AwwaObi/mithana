@@ -1,0 +1,101 @@
+package com.adhan.widget
+
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.os.PowerManager
+import java.time.LocalDate
+import kotlin.math.min
+
+/**
+ * Wakes the widget at the next prayer time (to move the highlight and restart the countdown),
+ * at midnight (new day's times and Hijri date), when a widget shows adhkar every 3 minutes for
+ * the next one, and each minute between an adhan and its iqama for the iqama bar. Uses a non-wakeup alarm: if the screen is off the update simply happens as
+ * soon as the phone wakes up, so nothing runs while the phone sleeps.
+ */
+object UpdateScheduler {
+    private fun pending(ctx: Context): PendingIntent = PendingIntent.getBroadcast(
+        ctx, 1,
+        Intent(ctx, PrayerWidgetProvider::class.java).setAction(PrayerWidgetProvider.ACTION_REFRESH),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    fun canExact(ctx: Context): Boolean =
+        Build.VERSION.SDK_INT < 31 || ctx.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
+
+    /** Battery optimisation is on for the app: on many phones it holds alarms back or skips them. */
+    fun batteryRestricted(ctx: Context): Boolean =
+        !ctx.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(ctx.packageName)
+
+    fun scheduleNext(ctx: Context) {
+        if (PrayerWidgetProvider.ids(ctx).isEmpty()) {
+            cancel(ctx)
+            return
+        }
+        val zone = AppPrefs.location(ctx).zoneId
+        val nextPrayer = PrayerRepo.next(ctx).millis
+        val midnight = LocalDate.now(zone).plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        val now = System.currentTimeMillis()
+        // Only for what a placed widget really shows at its size (a strip or 2x2 has no dhikr).
+        val dhikr = PrayerWidgetProvider.anyShows(ctx, WidgetRenderer::showsDhikr)
+        val waiting = PrayerRepo.currentIqama(ctx, now)
+            ?.takeIf { PrayerWidgetProvider.anyShows(ctx, WidgetRenderer::showsIqamaBar) }
+        val world = PrayerWidgetProvider.anyShows(ctx, WidgetRenderer::showsWorldClock)
+        val weather = PrayerWidgetProvider.anyShows(ctx, WidgetRenderer::showsWeather)
+        val roofa = PrayerWidgetProvider.anyShows(ctx, WidgetRenderer::showsRoofaClock)
+        val at = nextAt(now, nextPrayer, midnight, dhikr, waiting?.iqama, world, weather, roofa)
+
+        val am = ctx.getSystemService(AlarmManager::class.java)
+        if (canExact(ctx)) {
+            am.setExactAndAllowWhileIdle(AlarmManager.RTC, at, pending(ctx))
+        } else {
+            am.setAndAllowWhileIdle(AlarmManager.RTC, at, pending(ctx))
+        }
+    }
+
+    /**
+     * When the widgets are next redrawn: at the next prayer or midnight; every 3 minutes when a
+     * widget shows a dhikr; every minute until [iqamaAt] while a widget shows the wait for an iqama.
+     */
+    fun nextAt(
+        now: Long,
+        nextPrayer: Long,
+        midnight: Long,
+        dhikr: Boolean,
+        iqamaAt: Long?,
+        worldClock: Boolean = false,
+        weather: Boolean = false,
+        roofaClock: Boolean = false,
+    ): Long {
+        var at = min(nextPrayer, midnight)
+        if (dhikr) at = min(at, WidgetDhikr.nextChange(now))
+        if (iqamaAt != null && iqamaAt > now) at = min(at, min((now / 60_000 + 1) * 60_000, iqamaAt))
+        if (worldClock) at = min(at, (now / 60_000 + 1) * 60_000)
+        if (weather) at = min(at, (now / 1_800_000 + 1) * 1_800_000)
+        if (roofaClock) at = min(at, (now / 60_000 + 1) * 60_000)
+        return at + 1_000
+    }
+
+    fun cancel(ctx: Context) {
+        ctx.getSystemService(AlarmManager::class.java).cancel(pending(ctx))
+    }
+}
+
+/** Reboot, clock or time-zone change → recompute everything. */
+class SystemEventsReceiver : BroadcastReceiver() {
+    private val actions = setOf(
+        Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED,
+        Intent.ACTION_LOCALE_CHANGED, Intent.ACTION_MY_PACKAGE_REPLACED,
+        "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED",
+    )
+
+    override fun onReceive(ctx: Context, intent: Intent) {
+        if (intent.action !in actions) return
+        if (intent.action == Intent.ACTION_TIMEZONE_CHANGED) AutoLocation.onZoneChanged(ctx)
+        PrayerWidgetProvider.updateAll(ctx)
+        AlertScheduler.scheduleNext(ctx)  // alarms are cleared on reboot
+    }
+}

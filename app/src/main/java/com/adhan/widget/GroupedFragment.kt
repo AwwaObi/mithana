@@ -1,0 +1,304 @@
+package com.adhan.widget
+
+import android.content.Intent
+import android.os.Bundle
+import android.view.View
+import android.view.ViewGroup
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.Fragment
+import com.google.android.material.card.MaterialCardView
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.materialswitch.MaterialSwitch
+
+/**
+ * A screen made of grouped rounded cards with rows, like modern Android settings.
+ * Subclasses rebuild their groups in [refresh].
+ */
+abstract class GroupedFragment : Fragment(R.layout.fragment_settings), Refreshable {
+    protected lateinit var groups: LinearLayout
+    private var firstGroupIndex = 0
+    private val expandedGroups = mutableSetOf<String>()
+    private val initializedGroups = mutableSetOf<String>()
+
+    /** Denser cards and rows for long operational screens such as alerts. */
+    protected open val dense: Boolean get() = false
+
+    protected val main get() = requireActivity() as MainActivity
+
+    abstract val screenTitle: String
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        view.findViewById<TextView>(R.id.screenTitle).let {
+            it.text = screenTitle
+            backOnTitle(it)
+        }
+        if (this is AlertsFragment) {
+            view.findViewById<View>(R.id.btnAppSettings).apply {
+                visibility = View.VISIBLE
+                setOnClickListener { main.openSettings() }
+            }
+        }
+        groups = view.findViewById(R.id.groups)
+        firstGroupIndex = groups.childCount
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refresh()  // permissions may have changed in system settings
+    }
+
+    /** Removes the old groups; call first in [refresh]. */
+    protected fun clearGroups() {
+        groups.removeViews(firstGroupIndex, groups.childCount - firstGroupIndex)
+    }
+
+    /** Keeps a screen-specific control above the cards when [refresh] rebuilds them. */
+    protected fun keepHeaderControls() {
+        firstGroupIndex = groups.childCount
+    }
+
+    protected fun group(title: String, rows: LinearLayout.() -> Unit) {
+        val ctx = requireContext()
+        groups.addView(TextView(ctx).apply {
+            text = title
+            setTextAppearance(R.style.Text_LabelLarge)
+            setTextColor(ContextCompat.getColor(ctx, R.color.primary))
+            letterSpacing = 0.02f
+            setPadding(dp(8), dp(if (dense) 18 else 24), dp(8), dp(if (dense) 6 else 8))
+        })
+        val card = MaterialCardView(ctx, null, com.google.android.material.R.attr.materialCardViewFilledStyle).apply {
+            setCardBackgroundColor(ContextCompat.getColor(ctx, R.color.surface))
+            radius = dp(if (dense) 20 else 24).toFloat()
+            cardElevation = 0f
+            strokeColor = ContextCompat.getColor(ctx, R.color.outline)
+            strokeWidth = dp(1)
+        }
+        val inner = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        inner.rows()
+        card.addView(inner)
+        groups.addView(card, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+        ).apply { bottomMargin = dp(2) })
+    }
+
+    protected fun LinearLayout.row(
+        icon: Int,
+        title: String,
+        summary: String?,
+        chevron: Boolean = true,
+        onClick: () -> Unit,
+    ): View {
+        if (childCount > 0) addDivider()
+        val row = layoutInflater.inflate(R.layout.item_setting_row, this, false)
+        row.findViewById<ImageView>(R.id.icon).setImageResource(icon)
+        row.findViewById<TextView>(R.id.title).text = title
+        row.findViewById<TextView>(R.id.summary).apply {
+            text = summary
+            visibility = if (summary.isNullOrEmpty()) View.GONE else View.VISIBLE
+        }
+        row.findViewById<View>(R.id.chevron).visibility = if (chevron) View.VISIBLE else View.GONE
+        row.setOnClickListener { onClick() }
+        if (dense) {
+            row.minimumHeight = dp(62)
+            row.setPadding(row.paddingLeft, dp(9), row.paddingRight, dp(9))
+        }
+        addView(row)
+        return row
+    }
+
+    /**
+     * A row inside a group that folds its own rows open below it (starting folded, or open), and
+     * keeps the user's choice while the screen refreshes: part of the same card, not a card apart.
+     */
+    protected fun LinearLayout.expandableRow(
+        key: String,
+        icon: Int,
+        title: String,
+        summary: String,
+        initiallyExpanded: Boolean = false,
+        rows: LinearLayout.() -> Unit,
+    ) {
+        if (initializedGroups.add(key) && initiallyExpanded) expandedGroups += key
+        var expanded = key in expandedGroups
+        val content = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = if (expanded) View.VISIBLE else View.GONE
+        }
+        lateinit var chevron: View
+        val header = row(icon, title, summary) {
+            expanded = !expanded
+            if (expanded) expandedGroups += key else expandedGroups -= key
+            content.visibility = if (expanded) View.VISIBLE else View.GONE
+            chevron.animate().rotation(if (expanded) 90f else 0f).setDuration(160).start()
+        }
+        chevron = header.findViewById(R.id.chevron)
+        chevron.rotation = if (expanded) 90f else 0f
+        addDivider()
+        content.rows()
+        addView(content)
+    }
+
+    protected fun LinearLayout.switchRow(
+        icon: Int,
+        title: String,
+        checked: Boolean,
+        summary: String? = null,
+        enabled: Boolean = true,
+        /** Shorter row, for lists of several similar items. */
+        compact: Boolean = false,
+        onChange: (Boolean) -> Unit,
+    ) {
+        val row = row(icon, title, summary, chevron = false) {}
+        if (compact) compactRow(row)
+        val toggle = row.findViewById<MaterialSwitch>(R.id.toggle)
+        toggle.visibility = View.VISIBLE
+        toggle.isChecked = checked
+        row.isEnabled = enabled
+        row.alpha = if (enabled) 1f else 0.45f
+        row.setOnClickListener {
+            if (!enabled) return@setOnClickListener
+            toggle.isChecked = !toggle.isChecked
+            onChange(toggle.isChecked)
+        }
+    }
+
+    /**
+     * The row and its switch toggle the alert. A separate button opens its timing options.
+     */
+    protected fun LinearLayout.switchActionRow(
+        icon: Int,
+        title: String,
+        checked: Boolean,
+        summary: String?,
+        enabled: Boolean = true,
+        /** Shorter row, for lists of several similar items. */
+        compact: Boolean = false,
+        onToggle: (Boolean) -> Unit,
+        onClick: () -> Unit,
+    ) {
+        val row = row(icon, title, summary, chevron = false) {}
+        if (compact) compactRow(row)
+        val toggle = row.findViewById<MaterialSwitch>(R.id.toggle)
+        toggle.visibility = View.VISIBLE
+        toggle.isChecked = checked
+        toggle.isEnabled = enabled
+        toggle.isClickable = enabled
+        toggle.isFocusable = enabled
+        toggle.contentDescription = title
+        toggle.setOnCheckedChangeListener { _, v -> onToggle(v) }
+        row.isEnabled = enabled
+        row.setOnClickListener { if (enabled) toggle.isChecked = !toggle.isChecked }
+        row.findViewById<ImageView>(R.id.chevron).apply {
+            visibility = View.VISIBLE
+            layoutParams = layoutParams.apply { width = dp(48); height = dp(48) }
+            setPadding(dp(13), dp(13), dp(13), dp(13))
+            setImageResource(R.drawable.ic_nav_settings)
+            setBackgroundResource(R.drawable.row_ripple)
+            contentDescription = "$title · ${t("الإعدادات")}"
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+            isFocusable = enabled
+            isEnabled = enabled
+            setOnClickListener { if (enabled) onClick() }
+        }
+        row.alpha = if (enabled) 1f else 0.45f
+    }
+
+    private fun compactRow(row: View) {
+        row.minimumHeight = dp(52)
+        row.setPadding(row.paddingLeft, dp(6), row.paddingRight, dp(6))
+    }
+
+    /** A slider row; [onChange] is called when the user lets go. */
+    protected fun LinearLayout.sliderRow(
+        icon: Int,
+        title: String,
+        value: Int,
+        range: IntRange,
+        label: (Int) -> String,
+        onChange: (Int) -> Unit,
+    ) {
+        if (childCount > 0) addDivider()
+        val row = layoutInflater.inflate(R.layout.item_slider_row, this, false)
+        row.findViewById<ImageView>(R.id.icon).setImageResource(icon)
+        row.findViewById<TextView>(R.id.title).text = title
+        val valueText = row.findViewById<TextView>(R.id.value)
+        val slider = row.findViewById<com.google.android.material.slider.Slider>(R.id.slider)
+        slider.valueFrom = range.first.toFloat()
+        slider.valueTo = range.last.toFloat()
+        slider.value = value.coerceIn(range).toFloat()
+        valueText.text = label(value)
+        slider.addOnChangeListener { _, v, _ -> valueText.text = label(v.toInt()) }
+        slider.addOnSliderTouchListener(object : com.google.android.material.slider.Slider.OnSliderTouchListener {
+            override fun onStartTrackingTouch(s: com.google.android.material.slider.Slider) = Unit
+            override fun onStopTrackingTouch(s: com.google.android.material.slider.Slider) = onChange(s.value.toInt())
+        })
+        addView(row)
+    }
+
+    protected fun LinearLayout.addDivider() {
+        addView(
+            View(context).apply {
+                setBackgroundColor(ContextCompat.getColor(context, R.color.outline))
+                alpha = 0.55f
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            },
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1).coerceAtLeast(1)).apply {
+                marginStart = dp(72)
+                marginEnd = dp(20)
+            },
+        )
+    }
+
+    protected fun footer(text: String) {
+        groups.addView(TextView(requireContext()).apply {
+            this.text = text
+            gravity = android.view.Gravity.CENTER
+            setTextAppearance(R.style.Text_BodySmall)
+            setTextColor(ContextCompat.getColor(context, R.color.on_surface_variant))
+            setPadding(dp(8), dp(24), dp(8), dp(12))
+        })
+    }
+
+    /** [always] also reports picking the current item (e.g. to choose a different file). */
+    protected fun choose(
+        title: String,
+        items: List<String>,
+        selected: Int,
+        always: Boolean = false,
+        onPick: (Int) -> Unit,
+    ) {
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(title)
+            .setSingleChoiceItems(items.toTypedArray(), selected) { d, which ->
+                d.dismiss()
+                // A dialog can outlive its screen (e.g. after switching tabs): then it does nothing.
+                if (isAdded && (always || which != selected)) onPick(which)
+            }
+            .setNegativeButton(t("إلغاء"), null)
+            .show()
+    }
+
+    protected fun open(intent: Intent) {
+        runCatching { startActivity(intent) }.onFailure { main.toast(t("تعذّر فتح الإعدادات")) }
+    }
+
+    /**
+     * The phone's list of battery-optimised apps, where the user turns it off for this one (asking
+     * directly needs a permission Google Play keeps for few apps). Phones without it: the app's page.
+     */
+    protected fun openBatterySettings() {
+        main.toast(t("اختر «مِئذنة» واجعلها «غير محسّنة» أو «غير مقيّدة»"))
+        runCatching {
+            startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        }.onFailure {
+            open(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                android.net.Uri.parse("package:${requireContext().packageName}")))
+        }
+    }
+
+    protected fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+}

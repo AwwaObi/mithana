@@ -1,0 +1,138 @@
+package com.adhan.widget
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * Who leads each prayer in the two Holy Mosques, for the mosque widget: from the Presidency of
+ * Religious Affairs' own schedule (the data behind prh.gov.sa's imam pages), today's and
+ * tomorrow's, read at most every few hours and kept.
+ *
+ * Kept as {"makkah": {"2026-11-01": {"fajr": "…", "dhuhr": "…", …}}, "madinah": {…}}.
+ */
+object Imams {
+    /** [api]: the mosque's name in the Presidency's schedule. */
+    enum class Haram(val key: String, val photo: String, val api: String) {
+        MAKKAH("makkah", "haram/makkah.jpg", "mecca"),
+        MADINAH("madinah", "haram/madinah.jpg", "madinah"),
+    }
+
+    private const val API = "https://haramainflagsapi.prh.gov.sa/prayers"
+    private const val TTL = 3 * 3_600_000L
+    private const val RETRY = 30 * 60_000L
+    private val RIYADH: ZoneId = ZoneId.of("Asia/Riyadh")
+    private val PRAYERS = setOf("fajr", "dhuhr", "asr", "maghrib", "isha")
+    private val inFlight = AtomicBoolean(false)
+
+    /** The Haram a mosque name means («المسجد الحرام», «الحرم المكي», «المسجد النبوي»…), if any. */
+    fun haramOf(name: String): Haram? {
+        val n = Cities.normalize(name)
+        return when {
+            n.contains("النبوي") || n.contains("الحرم المدني") || n.contains("prophet") || n.contains("nabawi") -> Haram.MADINAH
+            n.contains("الحرام") || n.contains("الحرم المكي") || n.contains("haram") -> Haram.MAKKAH
+            else -> null
+        }
+    }
+
+    fun photo(h: Haram) = h.photo
+
+    private fun sp(ctx: Context) = ctx.getSharedPreferences("imams", Context.MODE_PRIVATE)
+
+    /** The imam of prayer [index] on [date], when the schedule has it. */
+    fun imam(ctx: Context, h: Haram, date: LocalDate, index: Int): String? {
+        val key = when (index) {
+            PrayerCalculator.FAJR -> "fajr"
+            PrayerCalculator.DHUHR -> "dhuhr"
+            PrayerCalculator.ASR -> "asr"
+            PrayerCalculator.MAGHRIB -> "maghrib"
+            PrayerCalculator.ISHA -> "isha"
+            else -> return null
+        }
+        val json = sp(ctx).getString("json", null) ?: return null
+        return runCatching {
+            JSONObject(json).optJSONObject(h.key)?.optJSONObject(date.toString())?.optString(key)
+        }.getOrNull()?.takeIf { it.isNotBlank() }
+    }
+
+    /** Fetches today's and tomorrow's schedule of the mosque set in the settings, if it is a Haram. */
+    fun refreshIfNeeded(ctx: Context) {
+        val h = haramOf(AppPrefs.mosqueName(ctx)) ?: return
+        val p = sp(ctx)
+        val now = System.currentTimeMillis()
+        val today = LocalDate.now(RIYADH)
+        // Kept long only while it has today for this Haram.
+        val hasToday = runCatching {
+            JSONObject(p.getString("json", null) ?: "{}").optJSONObject(h.key)?.has(today.toString()) == true
+        }.getOrDefault(false)
+        if (hasToday && now - p.getLong("at", 0) < TTL) return
+        if (now - p.getLong("tried", 0) < RETRY) return
+        if (!inFlight.compareAndSet(false, true)) return
+        p.edit().putLong("tried", now).apply()
+        val app = ctx.applicationContext
+        Thread {
+            try {
+                val days = listOfNotNull(fetchDay(h, today), fetchDay(h, today.plusDays(1)))
+                if (days.isNotEmpty()) {
+                    val byDate = JSONObject()
+                    days.forEach { d -> d.keys().forEach { k -> byDate.put(k, d.getJSONObject(k)) } }
+                    val all = runCatching { JSONObject(sp(app).getString("json", null) ?: "{}") }.getOrDefault(JSONObject())
+                    all.put(h.key, byDate)
+                    sp(app).edit().putString("json", all.toString()).putLong("at", System.currentTimeMillis()).apply()
+                    PrayerWidgetProvider.updateAll(app)
+                }
+            } finally {
+                inFlight.set(false)
+            }
+        }.apply { isDaemon = true }.start()
+    }
+
+    /** One Hijri day of the Presidency's schedule, as {date: {prayer: imam}}; null if unreachable. */
+    private fun fetchDay(h: Haram, date: LocalDate): JSONObject? = runCatching {
+        val (y, m, d) = hijri(date)
+        val url = URL("$API?mosque=${h.api}&take=50&hijriYear=$y&hijriMonth=$m&hijriDay=$d")
+        val c = (url.openConnection() as HttpURLConnection).apply {
+            connectTimeout = 8_000
+            readTimeout = 8_000
+            setRequestProperty("Accept", "application/json")
+        }
+        try {
+            if (c.responseCode !in 200..299) return null
+            parse(c.inputStream.bufferedReader().use { it.readText() })
+        } finally {
+            c.disconnect()
+        }
+    }.getOrNull()
+
+    /** The schedule's rows as {date: {prayer: imam}}, by the prayer's day in Makkah's time (pure, tested). */
+    fun parse(text: String): JSONObject {
+        val out = JSONObject()
+        val rows = JSONArray(text)
+        for (i in 0 until rows.length()) {
+            val r = rows.getJSONObject(i)
+            val prayer = r.optString("prayer")
+            if (prayer !in PRAYERS || r.optBoolean("isExtra")) continue
+            val imam = r.optJSONObject("imam") ?: continue
+            val name = listOf(imam.optString("firstName"), imam.optString("lastName")).filter { it.isNotBlank() }.joinToString(" ").trim()
+            if (name.isEmpty()) continue
+            val day = Instant.parse(r.getString("datetimestampz")).atZone(RIYADH).toLocalDate().toString()
+            val forDay = out.optJSONObject(day) ?: JSONObject().also { out.put(day, it) }
+            forDay.put(prayer, name)
+        }
+        return out
+    }
+
+    /** Year, month and day by the Umm al-Qura calendar, as the schedule counts them. */
+    private fun hijri(date: LocalDate): Triple<Int, Int, Int> {
+        val cal = android.icu.util.Calendar.getInstance(android.icu.util.ULocale("en@calendar=islamic-umalqura"))
+        cal.timeZone = android.icu.util.TimeZone.getTimeZone(RIYADH.id)
+        cal.timeInMillis = date.atTime(12, 0).atZone(RIYADH).toInstant().toEpochMilli()
+        return Triple(cal.get(android.icu.util.Calendar.YEAR), cal.get(android.icu.util.Calendar.MONTH) + 1, cal.get(android.icu.util.Calendar.DAY_OF_MONTH))
+    }
+}

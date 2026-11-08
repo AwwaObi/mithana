@@ -1,0 +1,213 @@
+package com.adhan.widget
+
+import android.content.Context
+import java.time.ZoneId
+
+data class City(val name: String, val lat: Double, val lng: Double, val zone: String, val region: String = "", val pop: Int = 0)
+
+data class LocationInfo(val name: String, val lat: Double, val lng: Double, val zoneId: ZoneId)
+
+object Cities {
+    /** The main cities, listed first. */
+    private val main = listOf(
+        City(t("الرياض"), 24.7136, 46.6753, "Asia/Riyadh"),
+        City(t("الخرج"), 24.1556, 47.3120, "Asia/Riyadh"),
+        City(t("مكة المكرمة"), 21.4225, 39.8262, "Asia/Riyadh"),
+        City(t("المدينة المنورة"), 24.4672, 39.6024, "Asia/Riyadh"),
+        City(t("جدة"), 21.5433, 39.1728, "Asia/Riyadh"),
+        City(t("الدمام"), 26.4207, 50.0888, "Asia/Riyadh"),
+        City(t("الخبر"), 26.2172, 50.1971, "Asia/Riyadh"),
+        City(t("الأحساء"), 25.3833, 49.5833, "Asia/Riyadh"),
+        City(t("الجبيل"), 27.0046, 49.6460, "Asia/Riyadh"),
+        City(t("الجبيل الصناعية"), 27.0300, 49.5800, "Asia/Riyadh"),
+        City(t("رأس تنورة"), 26.6436, 50.1594, "Asia/Riyadh"),
+        City(t("الطائف"), 21.2703, 40.4158, "Asia/Riyadh"),
+        City(t("أبها"), 18.2164, 42.5053, "Asia/Riyadh"),
+        City(t("خميس مشيط"), 18.3000, 42.7333, "Asia/Riyadh"),
+        City(t("الباحة"), 20.0129, 41.4677, "Asia/Riyadh"),
+        City(t("جيزان"), 16.8892, 42.5511, "Asia/Riyadh"),
+        City(t("فيفاء"), 17.2500, 43.1000, "Asia/Riyadh"),
+        City(t("نجران"), 17.5656, 44.2289, "Asia/Riyadh"),
+        City(t("تبوك"), 28.3835, 36.5662, "Asia/Riyadh"),
+        City(t("ينبع"), 24.0895, 38.0618, "Asia/Riyadh"),
+        City(t("بريدة"), 26.3260, 43.9750, "Asia/Riyadh"),
+        City(t("حائل"), 27.5114, 41.7208, "Asia/Riyadh"),
+        City(t("عرعر"), 30.9753, 41.0381, "Asia/Riyadh"),
+        City(t("سكاكا"), 29.9697, 40.2064, "Asia/Riyadh"),
+    )
+
+    /** Region of each main city (some are spelled differently in the governorate list). */
+    private val mainRegions = mapOf(
+        t("الرياض") to t("منطقة الرياض"), t("الخرج") to t("منطقة الرياض"),
+        t("مكة المكرمة") to t("منطقة مكة المكرمة"), t("جدة") to t("منطقة مكة المكرمة"), t("الطائف") to t("منطقة مكة المكرمة"),
+        t("المدينة المنورة") to t("منطقة المدينة المنورة"), t("ينبع") to t("منطقة المدينة المنورة"),
+        t("الدمام") to t("المنطقة الشرقية"), t("الخبر") to t("المنطقة الشرقية"), t("الأحساء") to t("المنطقة الشرقية"),
+        t("الجبيل") to t("المنطقة الشرقية"), t("الجبيل الصناعية") to t("المنطقة الشرقية"), t("رأس تنورة") to t("المنطقة الشرقية"),
+        t("أبها") to t("منطقة عسير"), t("خميس مشيط") to t("منطقة عسير"), t("الباحة") to t("منطقة الباحة"),
+        t("جيزان") to t("منطقة جازان"), t("فيفاء") to t("منطقة جازان"), t("نجران") to t("منطقة نجران"), t("تبوك") to t("منطقة تبوك"),
+        t("بريدة") to t("منطقة القصيم"), t("حائل") to t("منطقة حائل"), t("عرعر") to t("منطقة الحدود الشمالية"), t("سكاكا") to t("منطقة الجوف"),
+    )
+
+    /** Governorate names already in the main list under another spelling. */
+    private val sameAsMain = setOf(t("جازان"))
+
+    /** Main cities first, then every other governorate by region. Each knows its region. */
+    private val saudi: List<City> = run {
+        val byName = Governorates.all.associateBy { it.name }
+        val mains = main.map { c -> c.copy(region = mainRegions[c.name] ?: byName[c.name]?.region.orEmpty()) }
+        mains + Governorates.all.filter { g -> g.name !in sameAsMain && mains.none { it.name == g.name } }
+    }
+
+    /** The Saudi list, then the cities of the other countries once [loadWorld] has read them. */
+    @Volatile
+    var list: List<City> = saudi
+        private set
+
+    @Volatile
+    private var world: List<City> = emptyList()
+
+    /**
+     * Reads the world cities (assets/places/world.json, made by art/make_world_places.py from
+     * Wikidata): their names in the app's language, English where Wikidata has none, and the
+     * country as the region, by country.
+     */
+    fun loadWorld(ctx: Context) {
+        val cities = runCatching {
+            val arr = org.json.JSONArray(ctx.assets.open("places/world.json").bufferedReader(Charsets.UTF_8).use { it.readText() })
+            fun label(o: org.json.JSONObject) = o.optString(L.lang).ifEmpty { o.optString("en") }
+            List(arr.length()) { i ->
+                val o = arr.getJSONObject(i)
+                City(label(o.getJSONObject("name")), o.getDouble("lat"), o.getDouble("lng"), o.getString("zone"),
+                    label(o.getJSONObject("country")), o.optInt("pop"))
+            }
+        }.getOrDefault(emptyList()).filter { c -> runCatching { ZoneId.of(c.zone) }.isSuccess }
+        val collator = java.text.Collator.getInstance(L.locale)
+        world = cities.sortedWith(compareBy<City, String>(collator) { it.region }.thenByDescending { it.pop })
+        list = saudi + world
+    }
+
+    /**
+     * Where the app starts before a city is chosen: Riyadh in Saudi Arabia, elsewhere the
+     * biggest listed city in the phone's time zone (so the method, Asr and times are that
+     * country's from the first launch), or Riyadh when none is.
+     */
+    /** The list with the cities of the phone's country first (outside Saudi Arabia). */
+    fun forPicker(zone: String = java.time.ZoneId.systemDefault().id): List<City> {
+        val country = startCity(zone)?.region ?: return list
+        val home = world.filter { it.region == country }
+        return home + list.filter { it.region != country }
+    }
+
+    fun startCity(zone: String): City? =
+        if (zone == "Asia/Riyadh") null else world.filter { it.zone == zone }.maxByOrNull { it.pop }
+
+    /** Letters that are often typed either way (أ/ا, ة/ه, ى/ي), for search. */
+    fun normalize(t: String) = t.replace(Regex("[أإآٱ]"), "ا").replace('ة', 'ه').replace('ى', 'ي').trim().lowercase()
+
+    /** Cities whose name or region contains [query]. */
+    fun search(query: String): List<City> {
+        val q = normalize(query)
+        return list.filter { normalize(it.name).contains(q) || normalize(it.region).contains(q) }
+    }
+}
+
+/** App-wide settings shared by every widget. */
+object AppPrefs {
+    private fun sp(ctx: Context) = ctx.getSharedPreferences("global", Context.MODE_PRIVATE)
+
+    fun hasChosenLocation(ctx: Context): Boolean {
+        val p = sp(ctx)
+        return p.getString("lat", null)?.toDoubleOrNull() != null &&
+            p.getString("lng", null)?.toDoubleOrNull() != null
+    }
+
+    fun location(ctx: Context): LocationInfo {
+        val p = sp(ctx)
+        val zone = p.getString("zone", null)
+            ?.let { runCatching { ZoneId.of(it) }.getOrNull() }
+            ?: ZoneId.systemDefault()
+        if (p.getString("lat", null) == null) {
+            Cities.startCity(zone.id)?.let { c -> return LocationInfo(c.name, c.lat, c.lng, ZoneId.of(c.zone)) }
+        }
+        val lat = p.getString("lat", null)?.toDoubleOrNull() ?: 24.7136
+        val lng = p.getString("lng", null)?.toDoubleOrNull() ?: 46.6753
+        return LocationInfo(
+            name = listedName(lat, lng) ?: p.getString("city", null) ?: t("الرياض"),
+            lat = lat,
+            lng = lng,
+            zoneId = zone,
+        )
+    }
+
+    /**
+     * A city from the app's lists is shown in the app's current language (it was saved in the
+     * language of the day it was picked); a place found by GPS keeps the name it was given.
+     */
+    private fun listedName(lat: Double, lng: Double): String? =
+        Cities.list.firstOrNull { kotlin.math.abs(it.lat - lat) < 1e-4 && kotlin.math.abs(it.lng - lng) < 1e-4 }?.name
+
+    /** [zone] null = follow the phone's time zone (used for GPS locations). */
+    fun setLocation(ctx: Context, name: String, lat: Double, lng: Double, zone: String?) {
+        sp(ctx).edit()
+            .putString("city", name)
+            .putString("lat", lat.toString())
+            .putString("lng", lng.toString())
+            .apply { if (zone == null) remove("zone") else putString("zone", zone) }
+            .apply()
+    }
+
+    // ---- second, travel city (multi-city and travel-mode widgets) ----
+
+    fun travel(ctx: Context): LocationInfo? {
+        val p = sp(ctx)
+        val name = p.getString("travel_city", null) ?: return null
+        return LocationInfo(
+            name = name,
+            lat = p.getString("travel_lat", null)?.toDoubleOrNull() ?: return null,
+            lng = p.getString("travel_lng", null)?.toDoubleOrNull() ?: return null,
+            zoneId = p.getString("travel_zone", null)?.let { runCatching { ZoneId.of(it) }.getOrNull() }
+                ?: ZoneId.systemDefault(),
+        )
+    }
+
+    fun setTravel(ctx: Context, city: City) {
+        sp(ctx).edit()
+            .putString("travel_city", city.name)
+            .putString("travel_lat", city.lat.toString())
+            .putString("travel_lng", city.lng.toString())
+            .putString("travel_zone", city.zone)
+            .apply()
+    }
+
+    fun clearTravel(ctx: Context) {
+        sp(ctx).edit()
+            .remove("travel_city").remove("travel_lat").remove("travel_lng").remove("travel_zone")
+            .apply()
+    }
+
+    fun mosqueName(ctx: Context): String = sp(ctx).getString("mosque_name", "").orEmpty()
+    fun setMosqueName(ctx: Context, name: String) =
+        sp(ctx).edit().putString("mosque_name", name.trim().take(60)).apply()
+
+    fun use24h(ctx: Context) = sp(ctx).getBoolean("24h", false)
+    fun setUse24h(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("24h", v).apply()
+
+    /** What a tap on a widget opens: [TAP_HOME] the app's home page, [TAP_WIDGET] that widget's settings. */
+    fun widgetTap(ctx: Context) = sp(ctx).getInt("widget_tap", TAP_HOME)
+    fun setWidgetTap(ctx: Context, v: Int) = sp(ctx).edit().putInt("widget_tap", v).apply()
+    const val TAP_HOME = 0
+    const val TAP_WIDGET = 1
+
+    fun legacyWidgetCompatibility(ctx: Context) = sp(ctx).getBoolean("legacy_widget_compatibility", false)
+    fun setLegacyWidgetCompatibility(ctx: Context, enabled: Boolean) =
+        sp(ctx).edit().putBoolean("legacy_widget_compatibility", enabled).apply()
+
+    const val THEME_SYSTEM = 0
+    const val THEME_LIGHT = 1
+    const val THEME_DARK = 2
+
+    fun theme(ctx: Context) = sp(ctx).getInt("theme", THEME_SYSTEM)
+    fun setTheme(ctx: Context, v: Int) = sp(ctx).edit().putInt("theme", v).apply()
+    fun darkGold(ctx: Context) = sp(ctx).getBoolean("dark_gold", true)
+    fun setDarkGold(ctx: Context, gold: Boolean) = sp(ctx).edit().putBoolean("dark_gold", gold).apply()
+}

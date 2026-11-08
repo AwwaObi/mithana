@@ -1,0 +1,710 @@
+{
+  "versions": [
+    {
+      "version": "2.18",
+      "items": [
+        "اختيار الذهبي أو البنفسجي للوضع الداكن، مع رسم أوضح للكعبة في بطاقة الصلاة.",
+        "التقليب الجانبي للمصحف يحافظ على حجم الخط، ويوزّع الآيات حسب المساحة. ويمكن تغيير الحجم في ملء الشاشة.",
+        "أزرار مباشرة لأقسام المتشابهات اللفظية، وسهم لطي أدوات القراءة والمعاينة وإظهارها."
+      ],
+      "items_en": [
+        "Choose gold or purple for dark mode, with a clearer Kaaba illustration on the prayer card.",
+        "Sideways Quran pages keep the selected text size and reflow as needed. Text size is also adjustable in full screen.",
+        "Open similar-wording sections directly, and collapse or restore reading and preview controls."
+      ],
+      "items_ur": [
+        "گہرے موڈ کے لیے سنہری یا جامنی رنگ منتخب کریں۔ قرآن کے افقی صفحات منتخب متن کے سائز کے مطابق ترتیب پاتے ہیں۔"
+      ],
+      "items_in": [
+        "Pilih emas atau ungu untuk mode gelap. Halaman Al-Qur’an horizontal mengikuti ukuran teks yang dipilih."
+      ],
+      "items_tr": [
+        "Koyu mod için altın veya mor renk seçin. Yatay Kur’an sayfaları seçilen yazı boyutuna göre düzenlenir."
+      ],
+      "items_fr": [
+        "Choisissez le doré ou le violet en mode sombre. Les pages horizontales du Coran s’adaptent à la taille de texte choisie."
+      ],
+      "items_ms": [
+        "Pilih emas atau ungu untuk mod gelap. Halaman al-Quran mendatar mengikut saiz teks yang dipilih."
+      ]
+    },
+    {
+      "version": "2.17",
+      "items": ["إزالة ثلاث صيغ متكررة من الأدعية الجامعة مع إبقاء الصيغ الأتم.", "قسم لسنن يوم الجمعة ببطاقات موثقة: الغسل، التبكير، السواك والطيب، الإنصات، الدعاء، الصلاة بعد الجمعة، والصلاة على النبي ﷺ، مع زر لفتح سورة الكهف."],
+      "items_en": ["Removed three repeated supplications while retaining their fuller versions.", "Added a sourced Friday practices section with a direct button to Surat al-Kahf."],
+      "items_ur": ["جامع دعاؤں میں تین مکرر عبارتیں ہٹائیں اور جمعہ کی سنتوں کا حصہ شامل کیا۔"],
+      "items_in": ["Tiga doa yang berulang dihapus dan bagian amalan Jumat ditambahkan."],
+      "items_tr": ["Üç tekrar eden dua kaldırıldı ve Cuma uygulamaları bölümü eklendi."],
+      "items_fr": ["Trois invocations répétées ont été retirées et une section sur les pratiques du vendredi a été ajoutée."],
+      "items_ms": ["Tiga doa yang berulang dibuang dan bahagian amalan Jumaat ditambah."]
+    },
+    {
+      "version": "2.16",
+      "items": ["إعادة حجم بطاقة الصلاة القادمة ورسم السماء والعداد والزخرفة إلى التصميم الواسع السابق.", "تحسين عرض المصحف والويدجت والخط الكبير على الشاشات الصغيرة، واستكمال ترجمة صفحة المتشابهات للإنجليزية."],
+      "items_en": ["Restored the spacious next-prayer card, sky artwork, countdown, and decorative icon.", "Improved the Quran and widget layouts on small screens and with large text, and completed the Similar wording screen in English."],
+      "items_ur": ["اگلی نماز کا بڑا کارڈ اور نمایاں کاؤنٹ ڈاؤن بحال کیا گیا۔"],
+      "items_in": ["Kartu salat berikutnya dan hitung mundur besar dipulihkan."],
+      "items_tr": ["Sonraki namaz kartı ve büyük geri sayım geri getirildi."],
+      "items_fr": ["La grande carte de la prochaine prière et son compte à rebours ont été rétablis."],
+      "items_ms": ["Kad solat seterusnya dan kiraan detik besar dipulihkan."]
+    },
+    {
+      "version": "2.15",
+      "items": ["صفحة مستقلة للمتشابهات اللفظية داخل القرآن: اختر السورة والآية، وقارن مواضع الاختلاف، وانتقل مباشرة لأي نتيجة أو لآيتها في المصحف.", "بحث عن السورة داخل الصفحة، ومعاينة للمظهر قبل تطبيقه، والجولة التفاعلية لا تعود تلقائيًا بعد كل تحديث."],
+      "items_en": ["A dedicated Quran similarities screen lets you choose a surah and verse, compare wording differences, pick any match, and jump to its place in the Mushaf.", "Find a surah within the screen, preview themes before applying them, and avoid repeating the long tour automatically after updates."],
+      "items_ur": ["قرآن میں ملتے جلتے الفاظ والی آیات کے لیے الگ صفحہ: سورت اور آیت منتخب کریں، فرق دیکھیں اور مصحف میں جائیں۔"],
+      "items_in": ["Halaman khusus ayat serupa di Quran untuk memilih surah dan ayat, membandingkan perbedaan, dan kembali ke Mushaf."],
+      "items_tr": ["Kur’an’da benzer ayetler için ayrı sayfa: sure ve ayeti seçin, farkları karşılaştırın ve Mushaf’a dönün."],
+      "items_fr": ["Une page dédiée aux versets similaires permet de choisir la sourate et le verset, de comparer les différences et de revenir au Moushaf."],
+      "items_ms": ["Halaman khas ayat serupa dalam al-Quran untuk memilih surah dan ayat, membandingkan perbezaan dan kembali ke Mushaf."]
+    },
+    {
+      "version": "2.14",
+      "items": ["بحث مباشر داخل الإعدادات مع إظهار القسم والخيار المطابقين.", "سرعات للقراءة الموجهة وزر تشغيلها من أدوات المصحف، مع حركة أفقية لطيفة تتبع السطور.", "تكبير وتصغير خط الأذكار من نفس الشاشة مع حفظ الحجم."],
+      "items_en": ["Search settings directly and see matching sections and options.", "Choose guided reading speed and start it from Quran tools, with gentle horizontal movement across lines.", "Resize Adhkar text directly on its screen and keep the chosen size."],
+      "items_ur": ["ترتیبات میں براہِ راست تلاش اور متعلقہ اختیار تک رسائی۔", "رہنمائی کے ساتھ مطالعے کی رفتار منتخب کریں اور قرآن کے اوزار سے شروع کریں۔"],
+      "items_in": ["Cari pengaturan secara langsung dan lihat opsi yang sesuai.", "Pilih kecepatan baca terpandu dan mulai dari alat Quran."],
+      "items_tr": ["Ayarlarda doğrudan arama ve eşleşen seçenekleri görüntüleme.", "Rehberli okuma hızını seçin ve Kur’an araçlarından başlatın."],
+      "items_fr": ["Recherchez directement un réglage et affichez les options correspondantes.", "Choisissez la vitesse de lecture guidée et lancez-la depuis les outils du Coran."],
+      "items_ms": ["Cari tetapan secara terus dan lihat pilihan yang sepadan.", "Pilih kelajuan bacaan berpandu dan mulakannya dari alat al-Quran."]
+    },
+    {
+      "version": "2.13",
+      "items": ["قراءة موجهة للمصحف: تقريب تدريجي يتابع الصفحة الورقية مع ألوان التجويد، وإيقاف مؤقت وتنقل بين الصفحات.", "عنوان مختصر لتنبيه الأذان مع عرض الحديث أو الآية كاملة عند توسيع الإشعار."],
+      "items_en": ["Guided Quran reading follows the paper page with gradual zoom and tajweed colors, pause, and page controls.", "Adhan alerts use a short title and show the complete hadith or verse when expanded."],
+      "items_ur": ["رہنمائی کے ساتھ قرآنی مطالعہ: صفحے کی تدریجی زوم، تجوید کے رنگ، وقفہ اور صفحہ کنٹرول۔"],
+      "items_in": ["Baca Quran terpandu dengan pembesaran halaman bertahap, warna tajwid, jeda, dan navigasi halaman."],
+      "items_tr": ["Kademeli yakınlaştırma, tecvit renkleri, duraklatma ve sayfa kontrolleriyle rehberli Kur’an okuma."],
+      "items_fr": ["Lecture guidée du Coran avec zoom progressif, couleurs du tajwid, pause et navigation entre les pages."],
+      "items_ms": ["Bacaan al-Quran berpandu dengan zum beransur, warna tajwid, jeda dan kawalan halaman."]
+    },
+    {
+      "version": "2.12",
+      "items": ["وصول مباشر للقرآن والأذكار من شريط التنقل، والإعدادات من أعلى الأقسام الرئيسية.", "عرض مواقيت اليوم وسجل الصلاة قبل البطاقات الإضافية، مع بطاقة أقصر للصلاة القادمة.", "دعاء بعد الأذان يظهر بعد تنبيهه بدقيقة بصمت ودون اهتزاز."],
+      "items_en": ["Open Quran and Adhkar directly from the bottom navigation, and settings from the top of each main section.", "See today's prayer times and prayer log before extra cards, with a shorter next-prayer card.", "The post-adhan dua appears one minute after the adhan alert without sound or vibration."],
+      "items_ur": ["نیچے کی فہرست سے قرآن اور اذکار براہِ راست کھولیں، اور مرکزی صفحات کے اوپر سے ترتیبات تک پہنچیں۔", "آج کے اوقات اور نماز کا ریکارڈ اضافی کارڈز سے پہلے دیکھیں، اگلی نماز کے مختصر کارڈ کے ساتھ۔", "اذان کے بعد کی دعا اطلاع کے ایک منٹ بعد بغیر آواز اور وائبریشن کے آئے گی۔"],
+      "items_in": ["Buka Quran dan zikir langsung dari navigasi bawah, serta pengaturan dari bagian atas halaman utama.", "Lihat waktu salat hari ini dan catatan salat sebelum kartu tambahan, dengan kartu salat berikutnya yang lebih ringkas.", "Doa setelah azan muncul satu menit setelah notifikasi azan tanpa suara atau getaran."],
+      "items_tr": ["Kur’an ve zikirleri alt menüden, ayarları ana bölümlerin üstünden açın.", "Bugünün namaz vakitleri ve namaz kaydı ek kartlardan önce görünür; sonraki namaz kartı daha kısadır.", "Ezan sonrası dua bildirimi bir dakika sonra sessiz ve titreşimsiz görünür."],
+      "items_fr": ["Accédez directement au Coran et aux adhkar depuis la navigation du bas, et aux réglages en haut des sections principales.", "Consultez les horaires et le suivi des prières avant les autres cartes, avec une carte de prochaine prière plus compacte.", "L'invocation après l'adhan apparaît une minute après l'alerte, sans son ni vibration."],
+      "items_ms": ["Buka al-Quran dan zikir terus dari navigasi bawah, dan tetapan dari bahagian atas setiap halaman utama.", "Lihat waktu solat hari ini dan rekod solat sebelum kad tambahan, dengan kad solat seterusnya yang lebih ringkas.", "Doa selepas azan muncul seminit selepas pemberitahuannya tanpa bunyi atau getaran."]
+    },
+    {
+      "version": "2.11",
+      "items": ["المتشابهات اللفظية في المصحف: قارن الآيات القريبة في الألفاظ، وشاهد مواضع الاختلاف، وانتقل مباشرةً إلى موضع الآية."],
+      "items_en": ["Compare verses with similar wording in the Mushaf, see the differences, and jump straight to the other verse."],
+      "items_ur": ["مصحف میں ملتے جلتے الفاظ والی آیات کا موازنہ کریں، فرق دیکھیں اور متعلقہ آیت پر جائیں۔"],
+      "items_in": ["Bandingkan ayat dengan lafaz yang mirip, lihat perbedaannya, dan langsung buka ayat pembanding."],
+      "items_tr": ["Mushaf’ta benzer ifadeli ayetleri karşılaştırın, farkları görün ve diğer ayete doğrudan gidin."],
+      "items_fr": ["Comparez les versets aux mots proches, repérez les différences et accédez directement à l’autre verset."],
+      "items_ms": ["Bandingkan ayat yang serupa lafaznya, lihat perbezaannya dan terus buka ayat perbandingan."]
+    },
+    {
+      "version": "2.10",
+      "items": [
+        "حماية سجل الصلاة وأوامر الويدجت",
+        "تأكيد المدينة عند إعداد الأذان وتوضيح حالة التنبيهات التقريبية",
+        "تمييز الإقامة التقديرية واختصار صلواتي بجوار مواقيت اليوم",
+        "ترجمة تبويبات الأذكار وتحديث سياسة الخصوصية"
+      ],
+      "items_en": [
+        "Protected the prayer log and widget actions",
+        "City confirmation for the adhan and clearer approximate alert status",
+        "Estimated iqama labels and a My Prayers shortcut next to today's times",
+        "Translated adhkar tabs and updated the privacy policy"
+      ]
+    },
+    {
+      "version": "2.9",
+      "items": [
+        "خيار «تحديث الموقع تلقائيًا»: يتحدّث موقعك كل ما تفتح التطبيق، وينبّهك لما تسافر وتتغير المنطقة الزمنية",
+        "حديث أو آية عن كل صلاة تحت إشعار الأذان، تتبدّل مع كل أذان، ويتبعه إشعار بدعاء بعد الأذان",
+        "تذكير قيام الليل وتذكير الضحى صار معهما حديث أو آية عن وقتهما",
+        "خط «المدينة» للتطبيق، بخطه الإنجليزي في اللغات الأخرى",
+        "تختار وش يفتح الضغط على الويدجت: الصفحة الرئيسية أو تخصيصه",
+        "إصلاحات وتحسينات"
+      ],
+      "items_en": [
+        "\"Update location automatically\": your location updates when you open the app, and you get a notice when you travel and the time zone changes",
+        "A hadith or verse about each prayer under the adhan notification, changing with every adhan, followed by the dua after the adhan",
+        "The night prayer and Duha reminders now carry a hadith or verse about their time",
+        "The «Almadinah» app font, with its English cut for the other languages",
+        "Choose what a tap on the widget opens: the home page or its settings",
+        "Fixes and improvements"
+      ],
+      "items_ur": [
+        "«مقام خود بخود اپ ڈیٹ کریں»: ایپ کھولنے پر آپ کا مقام اپ ڈیٹ ہوتا ہے، اور سفر میں ٹائم زون بدلنے پر اطلاع ملتی ہے",
+        "اذان کی اطلاع کے نیچے ہر نماز سے متعلق حدیث یا آیت، ہر اذان پر بدلتی ہوئی، اور اس کے بعد اذان کے بعد کی دعا",
+        "قیام اللیل اور چاشت کی یاد دہانیوں میں اب ان کے وقت سے متعلق حدیث یا آیت",
+        "ایپ کے لیے «المدینہ» فونٹ، دوسری زبانوں میں اس کے انگریزی حروف کے ساتھ",
+        "ویجیٹ پر ٹیپ سے کیا کھلے، خود چنیں: ہوم پیج یا اس کی ترتیبات",
+        "اصلاحات اور بہتریاں"
+      ],
+      "items_in": [
+        "\"Perbarui lokasi otomatis\": lokasi diperbarui saat membuka aplikasi, dan ada pemberitahuan saat bepergian dan zona waktu berubah",
+        "Hadis atau ayat tentang setiap salat di bawah notifikasi azan, berganti tiap azan, lalu doa setelah azan",
+        "Pengingat salat malam dan duha kini disertai hadis atau ayat tentang waktunya",
+        "Fon aplikasi «Almadinah», dengan versi Inggrisnya untuk bahasa lain",
+        "Pilih apa yang dibuka saat widget diketuk: beranda atau pengaturannya",
+        "Perbaikan dan peningkatan"
+      ],
+      "items_tr": [
+        "\"Konumu otomatik güncelle\": uygulamayı açınca konumunuz güncellenir, yolculukta saat dilimi değişince bildirim alırsınız",
+        "Ezan bildiriminin altında her namazla ilgili, her ezanda değişen bir hadis veya ayet; ardından ezandan sonra okunan dua",
+        "Gece namazı ve kuşluk hatırlatmaları artık vakitleriyle ilgili bir hadis veya ayet içeriyor",
+        "Uygulama için «Almadinah» yazı tipi, diğer dillerde İngilizce kesimiyle",
+        "Widget'a dokununca ne açılacağını seçin: ana sayfa veya ayarları",
+        "Düzeltmeler ve iyileştirmeler"
+      ],
+      "items_fr": [
+        "« Mettre à jour la position automatiquement » : la position se met à jour à l’ouverture de l’appli, avec un avis quand le fuseau horaire change en voyage",
+        "Un hadith ou un verset sur chaque prière sous la notification de l’adhan, qui change à chaque adhan, suivi de l’invocation après l’adhan",
+        "Les rappels de la prière de nuit et du Duha contiennent maintenant un hadith ou un verset sur leur moment",
+        "La police « Almadinah » pour l’appli, avec sa version anglaise pour les autres langues",
+        "Choisissez ce qu’ouvre un appui sur le widget : la page d’accueil ou ses réglages",
+        "Corrections et améliorations"
+      ],
+      "items_ms": [
+        "\"Kemas kini lokasi secara automatik\": lokasi dikemas kini apabila membuka aplikasi, dan anda dimaklumkan apabila zon waktu berubah semasa bermusafir",
+        "Hadis atau ayat tentang setiap solat di bawah pemberitahuan azan, berubah setiap azan, diikuti doa selepas azan",
+        "Peringatan qiamullail dan duha kini disertai hadis atau ayat tentang waktunya",
+        "Fon aplikasi «Almadinah», dengan versi Inggerisnya untuk bahasa lain",
+        "Pilih apa yang dibuka apabila widget diketik: halaman utama atau tetapannya",
+        "Pembaikan dan penambahbaikan"
+      ]
+    },
+    {
+      "version": "2.8",
+      "items": [
+        "قائمة المدن صارت فيها مدن العالم الكبيرة بأسمائها بلغتك، وتبحث باسم المدينة أو الدولة",
+        "أول تشغيل خارج المملكة يبدأ بمدينة بلدك، وطريقة الحساب ووقت العصر يتبعون بلدك تلقائيًا"
+      ],
+      "items_en": [
+        "The city list now has the world's big cities, named in your language; search by city or country",
+        "Outside Saudi Arabia the first launch starts in your country's city, with its calculation method and Asr rule"
+      ],
+      "items_ur": [
+        "شہروں کی فہرست میں اب دنیا کے بڑے شہر آپ کی زبان میں ہیں؛ شہر یا ملک کے نام سے تلاش کریں",
+        "سعودی عرب سے باہر پہلی بار ایپ آپ کے ملک کے شہر سے شروع ہوتی ہے، اسی کے حساب کے طریقے اور عصر کے ساتھ"
+      ],
+      "items_in": [
+        "Daftar kota kini berisi kota-kota besar dunia dengan nama dalam bahasa Anda; cari dengan nama kota atau negara",
+        "Di luar Arab Saudi, peluncuran pertama dimulai di kota negara Anda, dengan metode perhitungan dan waktu Asar negara itu"
+      ],
+      "items_tr": [
+        "Şehir listesinde artık dünyanın büyük şehirleri dilinizdeki adlarıyla var; şehir veya ülke adıyla arayın",
+        "Suudi Arabistan dışında ilk açılış ülkenizin şehriyle, onun hesaplama yöntemi ve ikindi kuralıyla başlar"
+      ],
+      "items_fr": [
+        "La liste des villes contient maintenant les grandes villes du monde, nommées dans votre langue ; recherche par ville ou pays",
+        "Hors d'Arabie saoudite, le premier lancement démarre dans une ville de votre pays, avec sa méthode de calcul et sa règle pour l'Asr"
+      ],
+      "items_ms": [
+        "Senarai bandar kini mengandungi bandar-bandar besar dunia dengan nama dalam bahasa anda; cari mengikut bandar atau negara",
+        "Di luar Arab Saudi, pelancaran pertama bermula di bandar negara anda, dengan kaedah pengiraan dan waktu Asar negara itu"
+      ]
+    },
+    {
+      "version": "2.7",
+      "items": [
+        "ويدجت «تقدم المصحف» يعرض ورد اليوم من الختمة وكم باقي، وتضغطه يفتح المصحف عند الورد",
+        "تذكير بصيام الأيام البيض وتاسوعاء وعاشوراء وعرفة في سطر التاريخ وفي بطاقة الموسم، وبعد المغرب يذكّرك بصيام الغد",
+        "الجولة التفاعلية تشرح الجديد: صلواتي، ومن هدي النبي ﷺ، والتنقّل السريع، والمسبحة، وأقرب المساجد"
+      ],
+      "items_en": [
+        "The \"Mushaf progress\" widget shows today's khatma wird and what is left; tap it to open the Mushaf at the wird",
+        "A reminder of the white days, Tasu'a, Ashura and Arafah fasts in the date line and the season card; after Maghrib it reminds you of tomorrow's fast",
+        "The guided tour covers what's new: My prayers, The Prophet's way ﷺ, quick scroll, the tasbih and nearby mosques"
+      ],
+      "items_ur": [
+        "«مصحف کی پیش رفت» ویجیٹ ختم کا آج کا ورد اور باقی صفحات دکھاتا ہے، ٹیپ کریں تو مصحف ورد پر کھلتا ہے",
+        "ایامِ بیض، تاسوعا، عاشورا اور عرفہ کے روزوں کی یاد دہانی تاریخ کی سطر اور موسم کارڈ میں؛ مغرب کے بعد کل کے روزے کی یاد دہانی",
+        "رہنما دورہ نئی چیزیں بتاتا ہے: میری نمازیں، ہدیِ نبوی ﷺ، تیز نیویگیشن، تسبیح اور قریبی مساجد"
+      ],
+      "items_in": [
+        "Widget \"Kemajuan Mushaf\" menampilkan wirid khatam hari ini dan sisanya; ketuk untuk membuka Mushaf di wirid",
+        "Pengingat puasa hari putih, Tasu'a, Asyura dan Arafah di baris tanggal dan kartu musim; setelah Magrib mengingatkan puasa besok",
+        "Tur panduan menjelaskan yang baru: Salatku, Petunjuk Nabi ﷺ, navigasi cepat, tasbih dan masjid terdekat"
+      ],
+      "items_tr": [
+        "\"Mushaf ilerlemesi\" widget'ı bugünün hatim virdini ve kalanını gösterir; dokununca Mushaf virdde açılır",
+        "Eyyâm-ı bîd, Tâsûâ, Âşûrâ ve Arefe oruçları için tarih satırında ve mevsim kartında hatırlatma; akşamdan sonra yarınki orucu hatırlatır",
+        "Rehberli tur yenilikleri anlatır: Namazlarım, Peygamber'in ﷺ yolu, hızlı gezinme, tesbih ve yakındaki camiler"
+      ],
+      "items_fr": [
+        "Le widget « Progression du Mushaf » affiche la lecture du jour de la khatma et ce qui reste ; touchez-le pour ouvrir le Mushaf à cet endroit",
+        "Rappel des jeûnes des jours blancs, de Tasu'a, d'Achoura et d'Arafat dans la ligne de date et la carte de saison ; après le Maghrib, rappel du jeûne du lendemain",
+        "La visite guidée présente les nouveautés : Mes prières, La voie du Prophète ﷺ, navigation rapide, tasbih et mosquées proches"
+      ],
+      "items_ms": [
+        "Widget \"Kemajuan Mushaf\" memaparkan wirid khatam hari ini dan bakinya; ketik untuk membuka Mushaf pada wirid",
+        "Peringatan puasa hari putih, Tasu'a, Asyura dan Arafah dalam baris tarikh dan kad musim; selepas Maghrib ia mengingatkan puasa esok",
+        "Lawatan berpandu menerangkan yang baharu: Solatku, Petunjuk Nabi ﷺ, navigasi pantas, tasbih dan masjid berhampiran"
+      ]
+    },
+    {
+      "version": "2.6",
+      "items": [
+        "الضغط على آية يحددها فقط، وقائمة الفواصل تظهر بالضغط المطوّل فعلًا",
+        "إصلاحات وتحسينات"
+      ],
+      "items_en": [
+        "Tapping an ayah only selects it; the bookmark menu needs a real long press",
+        "Fixes and improvements"
+      ],
+      "items_ur": [
+        "آیت پر ٹیپ صرف اسے منتخب کرتا ہے؛ نشانات کا مینو واقعی دیر تک دبانے سے کھلتا ہے",
+        "اصلاحات اور بہتریاں"
+      ],
+      "items_in": [
+        "Mengetuk ayat hanya memilihnya; menu penanda butuh tekan lama yang sungguhan",
+        "Perbaikan dan peningkatan"
+      ],
+      "items_tr": [
+        "Bir ayete dokunmak yalnızca onu seçer; yer imi menüsü gerçek bir uzun basış ister",
+        "Düzeltmeler ve iyileştirmeler"
+      ],
+      "items_fr": [
+        "Toucher un verset le sélectionne seulement ; le menu des signets demande un vrai appui long",
+        "Corrections et améliorations"
+      ],
+      "items_ms": [
+        "Mengetik ayat hanya memilihnya; menu penanda perlu tekan lama yang sebenar",
+        "Pembaikan dan penambahbaikan"
+      ]
+    },
+    {
+      "version": "2.5",
+      "items": [
+        "مشاركة السنن في «من هدي النبي ﷺ» والأذكار، مع حديثها ومصدرها",
+        "إصلاحات وتحسينات"
+      ],
+      "items_en": [
+        "Share the sunnahs in \"The Prophet's way ﷺ\" and the adhkar, with their hadith and source",
+        "Fixes and improvements"
+      ],
+      "items_ur": [
+        "«ہدیِ نبوی ﷺ» کی سنتیں اور اذکار ان کی حدیث اور ماخذ کے ساتھ شیئر کریں",
+        "اصلاحات اور بہتریاں"
+      ],
+      "items_in": [
+        "Bagikan sunah di \"Petunjuk Nabi ﷺ\" dan zikir, bersama hadis dan sumbernya",
+        "Perbaikan dan peningkatan"
+      ],
+      "items_tr": [
+        "\"Peygamber'in ﷺ yolu\"ndaki sünnetleri ve zikirleri hadisi ve kaynağıyla paylaşın",
+        "Düzeltmeler ve iyileştirmeler"
+      ],
+      "items_fr": [
+        "Partagez les sunnas de « La voie du Prophète ﷺ » et les invocations, avec leur hadith et leur source",
+        "Corrections et améliorations"
+      ],
+      "items_ms": [
+        "Kongsi sunnah dalam \"Petunjuk Nabi ﷺ\" dan zikir, bersama hadis dan sumbernya",
+        "Pembaikan dan penambahbaikan"
+      ]
+    },
+    {
+      "version": "2.4",
+      "items": [
+        "زر مشاركة لكل حديث، يرسله مع راويه ومصدره",
+        "إصلاحات وتحسينات"
+      ],
+      "items_en": [
+        "A share button on every hadith, sent with its narrator and source",
+        "Fixes and improvements"
+      ],
+      "items_ur": [
+        "ہر حدیث پر شیئر کا بٹن، راوی اور ماخذ کے ساتھ بھیجتا ہے",
+        "اصلاحات اور بہتریاں"
+      ],
+      "items_in": [
+        "Tombol bagikan di setiap hadis, dikirim bersama perawi dan sumbernya",
+        "Perbaikan dan peningkatan"
+      ],
+      "items_tr": [
+        "Her hadiste ravisi ve kaynağıyla birlikte gönderen bir paylaş düğmesi",
+        "Düzeltmeler ve iyileştirmeler"
+      ],
+      "items_fr": [
+        "Un bouton de partage sur chaque hadith, envoyé avec son rapporteur et sa source",
+        "Corrections et améliorations"
+      ],
+      "items_ms": [
+        "Butang kongsi pada setiap hadis, dihantar bersama perawi dan sumbernya",
+        "Pembaikan dan penambahbaikan"
+      ]
+    },
+    {
+      "version": "2.3",
+      "items": [
+        "اضغط مطولاً على أيقونة التطبيق: اختصارات مباشرة للقرآن والأذكار والقبلة والمسبحة",
+        "إصلاحات وتحسينات"
+      ],
+      "items_en": [
+        "Long-press the app icon: shortcuts straight to the Quran, the adhkar, the qibla and the tasbih",
+        "Fixes and improvements"
+      ],
+      "items_ur": [
+        "ایپ کے آئیکن پر دیر تک دبائیں: قرآن، اذکار، قبلہ اور تسبیح کے سیدھے شارٹ کٹ",
+        "اصلاحات اور بہتریاں"
+      ],
+      "items_in": [
+        "Tekan lama ikon aplikasi: pintasan langsung ke Al-Qur’an, zikir, kiblat, dan tasbih",
+        "Perbaikan dan peningkatan"
+      ],
+      "items_tr": [
+        "Uygulama simgesine uzun basın: Kur'an, zikirler, kıble ve tesbihe doğrudan kısayollar",
+        "Düzeltmeler ve iyileştirmeler"
+      ],
+      "items_fr": [
+        "Appui long sur l’icône de l’application : des raccourcis directs vers le Coran, les invocations, la qibla et le tasbih",
+        "Corrections et améliorations"
+      ],
+      "items_ms": [
+        "Tekan lama ikon aplikasi: pintasan terus ke Al-Quran, zikir, kiblat dan tasbih",
+        "Pembaikan dan penambahbaikan"
+      ]
+    },
+    {
+      "version": "2.2",
+      "items": [
+        "«المسبحة» من صفحة الأذكار: عدّاد تسبيح بضغطة أو بزر الصوت، بهدف ٣٣ أو ١٠٠ أو بلا حد، ويهتز الجوال عند تمامه",
+        "إصلاحات وتحسينات"
+      ],
+      "items_en": [
+        "\"Tasbih\" from the adhkar page: count with a tap or a volume button, to 33, 100 or no limit, with a buzz when a round is complete",
+        "Fixes and improvements"
+      ],
+      "items_ur": [
+        "اذکار کے صفحے سے «تسبیح»: ایک ٹیپ یا آواز کے بٹن سے گنیں، 33، 100 یا بغیر حد، چکر مکمل ہونے پر فون وائبریٹ کرتا ہے",
+        "اصلاحات اور بہتریاں"
+      ],
+      "items_in": [
+        "\"Tasbih\" dari halaman zikir: hitung dengan ketukan atau tombol volume, sampai 33, 100, atau tanpa batas, dengan getaran saat satu putaran selesai",
+        "Perbaikan dan peningkatan"
+      ],
+      "items_tr": [
+        "Zikirler sayfasından \"Tesbih\": dokunarak veya ses tuşuyla 33, 100 ya da sınırsız sayın; bir tur tamamlanınca telefon titrer",
+        "Düzeltmeler ve iyileştirmeler"
+      ],
+      "items_fr": [
+        "« Tasbih » depuis la page des invocations : comptez d’un geste ou avec un bouton de volume, jusqu’à 33, 100 ou sans limite, avec une vibration à chaque tour complet",
+        "Corrections et améliorations"
+      ],
+      "items_ms": [
+        "\"Tasbih\" dari halaman zikir: kira dengan ketikan atau butang kelantangan, hingga 33, 100 atau tanpa had, dengan getaran apabila satu pusingan selesai",
+        "Pembaikan dan penambahbaikan"
+      ]
+    },
+    {
+      "version": "2.1",
+      "items": [
+        "تعديل التاريخ الهجري يوم أو يومين، للبلاد اللي تبدأ الشهر قبل أم القرى أو بعدها",
+        "تذكير اختياري بعد الأذان بنصف ساعة: «هل صلّيت؟» مع زر يسجّلها في «صلواتي»",
+        "إصلاحات وتحسينات"
+      ],
+      "items_en": [
+        "Adjust the Hijri date by a day or two, for countries whose month starts before or after Umm al-Qura",
+        "An optional nudge half an hour after the adhan: \"Have you prayed?\" with a button that logs it in \"My prayers\"",
+        "Fixes and improvements"
+      ],
+      "items_ur": [
+        "ہجری تاریخ ایک یا دو دن آگے پیچھے کریں، ان ممالک کے لیے جہاں مہینہ ام القریٰ سے پہلے یا بعد شروع ہوتا ہے",
+        "اذان کے آدھے گھنٹے بعد اختیاری یاد دہانی: «کیا آپ نے نماز پڑھ لی؟» اور ایک بٹن جو اسے «میری نمازیں» میں درج کرتا ہے",
+        "اصلاحات اور بہتریاں"
+      ],
+      "items_in": [
+        "Sesuaikan tanggal Hijriah satu atau dua hari, untuk negara yang memulai bulan sebelum atau sesudah Umm al-Qura",
+        "Pengingat opsional setengah jam setelah azan: \"Sudah salat?\" dengan tombol yang mencatatnya di \"Salat saya\"",
+        "Perbaikan dan peningkatan"
+      ],
+      "items_tr": [
+        "Ayı Ümmü'l-Kura'dan önce veya sonra başlatan ülkeler için Hicri tarihi bir iki gün kaydırın",
+        "Ezandan yarım saat sonra isteğe bağlı hatırlatma: \"Kıldınız mı?\" ve \"Namazlarım\"a kaydeden bir düğme",
+        "Düzeltmeler ve iyileştirmeler"
+      ],
+      "items_fr": [
+        "Ajustez la date hégirienne d’un ou deux jours, pour les pays où le mois commence avant ou après Umm al-Qura",
+        "Un rappel facultatif une demi-heure après l’adhan : « Avez-vous prié ? » avec un bouton qui l’enregistre dans « Mes prières »",
+        "Corrections et améliorations"
+      ],
+      "items_ms": [
+        "Laraskan tarikh Hijrah sehari atau dua, untuk negara yang memulakan bulan sebelum atau selepas Umm al-Qura",
+        "Peringatan pilihan setengah jam selepas azan: \"Sudah solat?\" dengan butang yang merekodnya dalam \"Solat saya\"",
+        "Pembaikan dan penambahbaikan"
+      ]
+    },
+    {
+      "version": "2.0",
+      "items": [
+        "«صلواتي»: سجّل صلوات اليوم من التطبيق، وشوف آخر سبعة أيام، والأيام المتتالية بالصلوات الخمس، ونسبة كل صلاة في الشهر",
+        "«أقرب المساجد» من صفحة القبلة: المساجد حولك بالمسافة والاتجاه، وتفتح أي مسجد في الخرائط",
+        "شريط التنقل في المصحف تقدر تطفيه من إعدادات القراءة",
+        "الإشعار الدائم يرجع لو انسحب بالغلط",
+        "إصلاحات وتحسينات"
+      ],
+      "items_en": [
+        "\"My prayers\": log today's prayers in the app, and see the last seven days, your streak of days with all five, and each prayer's month",
+        "\"Nearby mosques\" from the qibla page: the mosques around you with distance and direction, each opening in your maps",
+        "The mushaf's page bar can be turned off in the reading settings",
+        "The persistent countdown comes back if it's swiped away by mistake",
+        "Fixes and improvements"
+      ],
+      "items_ur": [
+        "«میری نمازیں»: ایپ سے آج کی نمازیں درج کریں، اور آخری سات دن، پانچوں نمازوں والے مسلسل دن اور ہر نماز کا مہینہ دیکھیں",
+        "قبلہ کے صفحے سے «قریبی مساجد»: آپ کے آس پاس کی مساجد فاصلے اور سمت کے ساتھ، ہر ایک نقشے میں کھلتی ہے",
+        "مصحف کی صفحات والی پٹی مطالعے کی ترتیبات سے بند کی جا سکتی ہے",
+        "مستقل الٹی گنتی غلطی سے ہٹ جائے تو واپس آ جاتی ہے",
+        "اصلاحات اور بہتریاں"
+      ],
+      "items_in": [
+        "\"Salat saya\": catat salat hari ini dari aplikasi, dan lihat tujuh hari terakhir, hari berturut-turut dengan kelima salat, dan bulan setiap salat",
+        "\"Masjid terdekat\" dari halaman kiblat: masjid di sekitar Anda dengan jarak dan arah, masing-masing terbuka di peta",
+        "Bilah halaman mushaf bisa dimatikan di pengaturan membaca",
+        "Hitung mundur tetap muncul kembali jika tergeser tanpa sengaja",
+        "Perbaikan dan peningkatan"
+      ],
+      "items_tr": [
+        "\"Namazlarım\": bugünün namazlarını uygulamadan kaydedin; son yedi günü, beş vaktin tamam olduğu ardışık günleri ve her namazın ayını görün",
+        "Kıble sayfasından \"Yakındaki camiler\": çevrenizdeki camiler uzaklık ve yönüyle, her biri haritada açılır",
+        "Mushafın sayfa çubuğu okuma ayarlarından kapatılabilir",
+        "Kalıcı geri sayım yanlışlıkla kaydırılırsa geri gelir",
+        "Düzeltmeler ve iyileştirmeler"
+      ],
+      "items_fr": [
+        "« Mes prières » : enregistrez les prières du jour dans l’application, et voyez les sept derniers jours, votre série de jours avec les cinq prières et le mois de chaque prière",
+        "« Mosquées à proximité » depuis la page de la qibla : les mosquées autour de vous avec distance et direction, chacune s’ouvrant dans vos cartes",
+        "La barre des pages du mushaf peut être désactivée dans les réglages de lecture",
+        "Le compte à rebours permanent revient s’il est balayé par erreur",
+        "Corrections et améliorations"
+      ],
+      "items_ms": [
+        "\"Solat saya\": rekod solat hari ini dalam aplikasi, dan lihat tujuh hari terakhir, hari berturut-turut dengan kelima-lima solat, dan bulan setiap solat",
+        "\"Masjid berdekatan\" dari halaman kiblat: masjid di sekitar anda dengan jarak dan arah, setiap satu dibuka dalam peta",
+        "Bar halaman mushaf boleh dimatikan dalam tetapan bacaan",
+        "Kiraan detik berterusan kembali jika terleret secara tidak sengaja",
+        "Pembaikan dan penambahbaikan"
+      ]
+    },
+    {
+      "version": "1.9",
+      "items": [
+        "خمس لغات جديدة: الأردية، الإندونيسية، التركية، الفرنسية والملايوية، والتطبيق يختار لغة جوالك تلقائياً",
+        "التاريخ الهجري وأسماء الأيام والشهور بلغة التطبيق",
+        "إصلاحات وتحسينات"
+      ],
+      "items_en": [
+        "Five new languages: Urdu, Indonesian, Turkish, French and Malay, picked automatically from your phone's language",
+        "Hijri dates, day and month names in the app's language",
+        "Fixes and improvements"
+      ],
+      "items_ur": [
+        "پانچ نئی زبانیں: اردو، انڈونیشیائی، ترکی، فرانسیسی اور مالے، جو آپ کے فون کی زبان سے خود منتخب ہوتی ہیں",
+        "ہجری تاریخیں، دنوں اور مہینوں کے نام ایپ کی زبان میں",
+        "اصلاحات اور بہتریاں"
+      ],
+      "items_in": [
+        "Lima bahasa baru: Urdu, Indonesia, Turki, Prancis, dan Melayu, dipilih otomatis dari bahasa ponsel Anda",
+        "Tanggal Hijriah serta nama hari dan bulan dalam bahasa aplikasi",
+        "Perbaikan dan peningkatan"
+      ],
+      "items_tr": [
+        "Beş yeni dil: Urduca, Endonezce, Türkçe, Fransızca ve Malayca; telefonunuzun dilinden otomatik seçilir",
+        "Hicri tarihler, gün ve ay adları uygulamanın dilinde",
+        "Düzeltmeler ve iyileştirmeler"
+      ],
+      "items_fr": [
+        "Cinq nouvelles langues : ourdou, indonésien, turc, français et malais, choisies automatiquement selon la langue de votre téléphone",
+        "Dates hégiriennes, noms des jours et des mois dans la langue de l’application",
+        "Corrections et améliorations"
+      ],
+      "items_ms": [
+        "Lima bahasa baharu: Urdu, Indonesia, Turki, Perancis dan Melayu, dipilih secara automatik daripada bahasa telefon anda",
+        "Tarikh Hijrah serta nama hari dan bulan dalam bahasa aplikasi",
+        "Pembaikan dan penambahbaikan"
+      ]
+    },
+    {
+      "version": "1.8",
+      "items": [
+        "الويدجت بألوان خلفية جوالك (Material You) مع «حسب الجوال»، فاتح وداكن تلقائياً",
+        "تقدر تضيف الويدجت للشاشة على طول بالشكل الافتراضي، وتخصّصه بعدين متى ما بغيت",
+        "قارئ الشاشة يقرأ محتوى الويدجت كاملاً للمكفوفين وضعاف البصر",
+        "الطقس صار جنب اسم المدينة في الويدجت عشان ما يزحم سطر التاريخ",
+        "إصلاحات وتحسينات"
+      ],
+      "items_en": [
+        "Widgets in your wallpaper's colours (Material You) with \"Follow phone\", light and dark automatically",
+        "Add a widget straight to the home screen with the default look, and customise it later whenever you like",
+        "Screen readers read the whole widget aloud for blind and low-vision users",
+        "The weather now sits beside the city in widgets, so the date line isn't crowded",
+        "Fixes and improvements"
+      ]
+    },
+    {
+      "version": "1.7",
+      "items": [
+        "اضغط مطولاً على أي سنة تعرف كيف تُصلّى مع حديثها، و«من هدي النبي ﷺ»: سننه في الصلاة والأكل والنوم واللباس والصيام والسفر، مع اختصارات لكل باب وويدجت",
+        "جدول أئمة الحرمين لليوم كامل في ويدجت المسجد، يتحدث تلقائياً من رئاسة الشؤون الدينية، مع صور جديدة للحرمين",
+        "إضافة ويدجت: تختار التصميم أولاً ثم المقاس",
+        "شريط على يسار المصحف تسحبه للتنقل بسرعة بين الصفحات",
+        "تصفير الأذكار تلقائياً: الصباح والمساء في وقتها وأذكار الصلاة بعد كل صلاة (تقدر توقفه)",
+        "درجة الحرارة وأيقونة الطقس في الرئيسية والويدجت",
+        "إشعار دائم اختياري بالوقت المتبقي للصلاة القادمة أو الإقامة",
+        "إصلاحات وتحسينات"
+      ],
+      "items_en": [
+        "Long-press any sunnah to see how it is prayed with its hadith, and «The Prophet's way ﷺ»: his sunnahs in prayer, eating, sleep, dress, fasting and travel, with a shortcut to each and a widget",
+        "The Haramain imams for the whole day in the mosque widget, updated by itself from the Presidency of Religious Affairs, with new photos of the two mosques",
+        "Add a widget: pick the design first, then the size",
+        "A bar on the left of the mushaf to drag through the pages quickly",
+        "Adhkar counts reset by themselves: morning and evening at their time, after-prayer adhkar at every prayer (can be turned off)",
+        "The temperature and a weather icon on the home screen and in widgets",
+        "An optional persistent notification counting down to the next prayer or the iqama",
+        "Fixes and improvements"
+      ]
+    },
+    {
+      "version": "1.6",
+      "items": [
+        "طرق حساب لكل الدول (رابطة العالم الإسلامي، المصرية، ISNA، كراتشي، الخليج وغيرها) تُختار تلقائياً حسب بلدك، مع وقت العصر الحنفي",
+        "السنن الرواتب والمؤكدة: بطاقة تحت أوقات اليوم وويدجت، تسجّل فيها الـ١٢ ركعة والضحى وقيام الليل والوتر وقبل المغرب وتحية المسجد وركعتي الوضوء",
+        "صحيح البخاري وصحيح مسلم كاملين (أكثر من ١٤ ألف حديث) بكتبهما وأرقامهما مع البحث فيهما، ومختارات بالراوي، وحديث اليوم في الرئيسية",
+        "«محفوظاتي»: احفظ أي حديث أو ذكر بالنجمة وارجع له بسرعة",
+        "خطة الختمة: تختار المدة ويظهر لك ورد كل يوم فوق المصحف، مع تذكير اختياري",
+        "وضع الحفظ في المصحف: تختفي الآيات وتظهر كلمة كلمة",
+        "تذكيرات: أذكار الصباح والمساء، الكهف وساعة الإجابة يوم الجمعة، الضحى، الوتر، الثلث الأخير، صيام التطوع، الاثنين والخميس، والسحور والإفطار في رمضان",
+        "المناسبات: اضغط على التاريخ تشوف مناسبات السنة الهجرية وكم باقي على كل وحدة، وأقرب صيام تطوع",
+        "قضاء الفوائت: عدّاد للصلوات الفائتة",
+        "زر «تصميت الصلاة» في الإعدادات السريعة",
+        "صفحة ورقية للمصحف بلون دافئ يريح العين",
+        "نسخة احتياطية للإعدادات في ملف تسترجعها على أي جوال",
+        "الآيات في الأذكار بنص المصحف مع علامات الوقف، وبلون تختاره يميّزها عن الدعاء",
+        "الأذان يوقف الصوت والفيديو في التطبيقات الثانية (يوتيوب والموسيقى وغيرها)",
+        "إصلاحات وتحسينات"
+      ],
+      "items_en": [
+        "Calculation methods for every country (Muslim World League, Egyptian, ISNA, Karachi, Gulf and more), picked by your country, with Hanafi Asr",
+        "Sunnah prayers: a card under today's times and a widget to log the 12 rawatib, Duha, night prayer, Witr, before Maghrib, greeting the mosque and after wudu",
+        "The whole of Sahih al-Bukhari and Sahih Muslim (over 14,000 hadiths) by book and number, searchable, plus a selection with narrators and a hadith of the day",
+        "\"My saved\": star any hadith or dhikr and come back to it quickly",
+        "Khatma plan: choose how long, and each day's portion shows above the mushaf, with an optional reminder",
+        "Memorisation mode in the mushaf: ayahs hidden, revealed word by word",
+        "Reminders: morning and evening adhkar, Kahf and the hour of response on Friday, Duha, Witr, the last third of the night, voluntary fasts, Monday and Thursday, and suhoor and iftar in Ramadan",
+        "Occasions: tap the date to see the Hijri year's occasions with the days left to each, and the next voluntary fast",
+        "Missed prayers: a counter to make them up",
+        "A \"Quiet for prayer\" quick-settings tile",
+        "A warm paper page for the mushaf",
+        "Back up your settings to a file and restore them on any phone",
+        "Verses in the adhkar in the mushaf text with its pause marks, in a colour you choose to set them apart from the supplications",
+        "The adhan stops sound and video in other apps (YouTube, music and more)",
+        "Fixes and improvements"
+      ]
+    },
+    {
+      "version": "1.4",
+      "items": [
+        "مصحف التجويد (اختياري من إعدادات القراءة): ألوان أحكام التجويد، وفي ملء الشاشة يظهر تحت المصحف وش يعني كل لون",
+        "بحث متقدم في المصحف: ابحث بكلمة من أي آية أو باسم السورة أو في فواصلك، والكلمات مظللة في النتائج",
+        "زر الصوت يوقف الأذان وهو يشتغل، حتى والشاشة مطفأة (تقدر توقفه من خيارات صوت الأذان)",
+        "الويدجت يطابق المعاينة: الاتجاه من اليمين لليسار والخط اللي اخترته، حتى لو كانت لغة الجوال إنجليزية",
+        "وضع ملء الشاشة في المصحف: يخفي كل الأزرار ويبقى المصحف وحده",
+        "صفحة تخصيص الويدجت أرتب: المعاينة ما يغطيها شيء، وكل مجموعة خيارات في بطاقة لحالها",
+        "الإقامة والصلاة القادمة صار لكل وحدة شكل، فما يختلط عليك وقت الإقامة",
+        "تقدر تختار ما تظهر لك الجولة التفاعلية بعد التحديثات",
+        "إصلاحات وتحسينات"
+      ],
+      "items_en": [
+        "Tajweed mushaf (optional, in reading settings): colour-coded tajweed rules, and in full screen a guide to the colours under the mushaf",
+        "Advanced Quran search: find any ayah by a word, a surah by name, or your bookmarks, with the words highlighted",
+        "A volume button stops the adhan while it plays, even with the screen off (can be turned off in the adhan sound options)",
+        "Widgets match the preview: right-to-left in Arabic and your chosen font, whatever the phone’s language",
+        "Full-screen Quran: hides every button so only the mushaf shows",
+        "A tidier widget editor: nothing covers the preview, and each group of options has its own card",
+        "During the iqama wait, the current and next prayers no longer look the same",
+        "You can choose not to see the guided tour after updates",
+        "Fixes and improvements"
+      ]
+    },
+    {
+      "version": "1.3",
+      "items": [
+        "الويدجت يحتفظ بألوانه دائماً، حتى لو كان الجوال صامتاً",
+        "إصلاحات وتحسينات"
+      ],
+      "items_en": [
+        "Widgets always keep their colours, even when the phone is on silent",
+        "Fixes and improvements"
+      ]
+    },
+    {
+      "version": "1.2",
+      "items": [
+        "«نقش»: اسم اليوم بخط مِئذنة المرسوم يدوياً، ويتلوّن ويتحجّم مثل باقي الخطوط",
+        "اللغة الإنجليزية: التطبيق يتبع لغة جوالك، أو اختر اللغة من الإعدادات وتصير كل الشاشات بها",
+        "اختيار الأرقام: إنجليزية (123) أو عربية (١٢٣) في كل التطبيق والويدجت",
+        "البحث في المصحف يأخذ عرض الشاشة كاملاً لما تفتحه",
+        "البحث في المصحف صار عدسة تفتح عند الضغط عليها",
+        "الأذكار: «متبقي من المرات» بدل العدد الكامل",
+        "إصلاح عنوان شاشة تخصيص الويدجت اللي كان ينقص تحت المعاينة",
+        "نص الأذكار في الويدجت يكبر ليملأ مساحته على الشاشات الطويلة"
+      ],
+      "items_en": [
+        "Naqsh: the day’s name in Mithana’s own hand-drawn calligraphy, coloured and sized like the other fonts",
+        "English: the app follows your phone’s language, or choose the language in Settings and every screen switches to it",
+        "Digits: English (123) or Arabic (١٢٣) across the app and widgets",
+        "Quran search takes the full width when you open it",
+        "Quran search is now a magnifier that opens when you tap it",
+        "Adhkar: “Times remaining” instead of the full count",
+        "Fixed the widget editor’s subtitle hiding under the preview",
+        "Dhikr text in widgets grows to fill its space on tall screens"
+      ]
+    },
+    {
+      "version": "1.1",
+      "items": [
+        "الشمس والقمر في الرئيسية بتصميم جديد: سماء تتغير ألوانها من الشروق للظهر والغروب، والقمر بطوره الحقيقي بين النجوم في الليل، ووقتا الشروق والغروب تحت طرفي القوس",
+        "«نقش»: خط الساعة قابل للتغيير، وسماكة الخط وعرض الأرقام والمسافة بينها، وعرض كلمة اليوم وسماكتها، ومكان كل جزء يميناً ويساراً، وعرض الفاصل وظل خفيف",
+        "صوت خاص للإقامة: ثلاث نغمات جديدة أو أي نغمة من جوالك، مع اهتزاز وزر للتجربة",
+        "شاشة التنبيهات أبسط: كل قسم يظهر بزر واحد ويفتح خياراته لما تفعّله، والصلوات تُختار من قائمة واحدة",
+        "الإعدادات مرتبة من جديد بأقسام أوضح",
+        "أيقونات جديدة: لكل صلاة شكلها (الفجر، الشروق، الظهر، العصر، المغرب، العشاء)، وأيقونة مسجد حقيقية",
+        "الشمس المتحركة في الشاشة الرئيسية بشكل أجمل",
+        "الأذكار: الضغط على ذكر تحت يحسب كل ما فوقه (مع زر تراجع)، ويمكن إيقافه من القائمة",
+        "يظهر تنبيه داخل التطبيق إذا نزل تحديث جديد على Google Play، وتشوف «ما الجديد» بعد كل تحديث"
+      ],
+      "items_en": [
+        "A new home banner: a sky that changes from sunrise to noon and sunset, the moon in its real phase among the stars at night, and sunrise and sunset times under the arc",
+        "Naqsh: clock font, weight, digit width and spacing; day-word width and weight; position of every part; gap width and a soft shadow",
+        "Its own iqama sound: three new tones or any tone from your phone, with vibration and a test button",
+        "A simpler Alerts screen: each section is one switch that opens its options when turned on, and prayers are chosen from one list",
+        "Settings reorganised into clearer sections",
+        "New icons: each prayer has its own (Fajr, sunrise, Dhuhr, Asr, Maghrib, Isha), and a real mosque icon",
+        "A nicer moving sun on the home screen",
+        "Adhkar: tapping a dhikr further down counts everything above it (with undo); turn it off from the menu",
+        "An in-app notice when a new update is on Google Play, and “What’s new” after each update"
+      ]
+    },
+    {
+      "version": "1.0",
+      "items": [
+        "مواقيت الصلاة بتقويم أم القرى على جوالك بدون إنترنت، لكل محافظات المملكة أو موقعك الحالي",
+        "الأذان بأصوات مختارة، قصير أو كامل، وصوت خاص للفجر، والتذكير قبل الأذان وتنبيه الإقامة",
+        "تصميت الجوال من الأذان حتى بعد الإقامة، ثم يرجع الصوت كما كان",
+        "المصحف كاملاً بالرسم العثماني، مع التلاوة بعدة قرّاء والتفسير",
+        "أذكار حصن المسلم بعدّاد، وأدعية جامعة، والقبلة ببوصلة",
+        "ويدجتات كثيرة بأحجام مختلفة، وكل ويدجت قابل للتخصيص بمعاينة حيّة",
+        "ألوان تتبع وقت اليوم في كل الشاشات، وجولة تعريفية تشرح كل شيء"
+      ],
+      "items_en": [
+        "Prayer times on your phone, offline, with the Umm al-Qura calendar, for every governorate in Saudi Arabia or your location",
+        "The adhan in chosen voices, short or full, a separate Fajr sound, reminders before the adhan and an iqama alert",
+        "Silences the phone from the adhan until after the iqama, then restores the sound",
+        "The whole Quran in Uthmani script with recitation and tafsir",
+        "Hisn al-Muslim adhkar with a counter, comprehensive duas and a qibla compass",
+        "Many widgets in different sizes, each customisable with a live preview",
+        "Colours that follow the time of day on every screen, and a tour that explains everything"
+      ]
+    }
+  ]
+}

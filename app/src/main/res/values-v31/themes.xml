@@ -1,0 +1,6 @@
+<resources>
+    <!-- Android 12+ splash screen: the Kaaba icon on the night-sky colour. -->
+    <style name="Theme.AdhanWidget.Splash" parent="Theme.AdhanWidget">
+        <item name="android:windowSplashScreenBackground">@color/icon_bg</item>
+    </style>
+</resources>

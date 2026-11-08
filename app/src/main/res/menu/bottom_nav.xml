@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The five destinations used most often; settings is one tap from each main screen. -->
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:id="@+id/nav_times"
+        android:icon="@drawable/ic_home"
+        android:title="@string/nav_home" />
+    <item
+        android:id="@+id/nav_quran"
+        android:icon="@drawable/ic_nav_quran"
+        android:title="@string/nav_quran" />
+    <item
+        android:id="@+id/nav_adhkar"
+        android:icon="@drawable/ic_nav_adhkar"
+        android:title="@string/nav_adhkar" />
+    <item
+        android:id="@+id/nav_widgets"
+        android:icon="@drawable/ic_nav_widgets"
+        android:title="@string/nav_widgets" />
+    <item
+        android:id="@+id/nav_alerts"
+        android:icon="@drawable/ic_nav_alerts"
+        android:title="@string/nav_alerts" />
+</menu>

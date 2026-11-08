@@ -1,0 +1,11 @@
+# Text files are kept with LF line endings, whatever the computer (the Quran and hadith
+# assets are compared byte for byte).
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.webp binary
+*.ttf binary
+*.otf binary
+*.mp3 binary
+*.jks binary
+*.keystore binary

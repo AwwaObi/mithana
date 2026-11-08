@@ -1,0 +1,15 @@
+Photos of the two Holy Mosques, from Wikimedia Commons (resized and cropped in the app):
+
+assets/haram/makkah.jpg
+  "Abraj-al-Bait largest clock tower ever.jpg" by saudipics
+  https://commons.wikimedia.org/wiki/File:Abraj-al-Bait_largest_clock_tower_ever.jpg
+  License: Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)
+  https://creativecommons.org/licenses/by-sa/4.0/
+  Changes: cropped and resized. This cropped version is shared under the same licence.
+
+assets/haram/madinah.jpg
+  "Medium shot of the Green Dome at The Prophet's Mosque (Al Masjid-e-Nabawi).jpg" by TheHadiRahim
+  https://commons.wikimedia.org/wiki/File:Medium_shot_of_the_Green_Dome_at_The_Prophet%27s_Mosque_(Al_Masjid-e-Nabawi).jpg
+  License: CC0 1.0 Universal (public domain dedication)
+
+The imams of the mosque widget come from the Presidency of Religious Affairs at the Two Holy Mosques' public schedule (haramainflagsapi.prh.gov.sa, the data behind prh.gov.sa's imam pages).

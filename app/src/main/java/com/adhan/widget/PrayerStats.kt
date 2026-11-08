@@ -1,0 +1,210 @@
+package com.adhan.widget
+
+import android.os.Bundle
+import android.view.Gravity
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.graphics.drawable.GradientDrawable
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import androidx.fragment.app.Fragment
+import com.google.android.material.appbar.MaterialToolbar
+import com.google.android.material.button.MaterialButton
+import java.time.LocalDate
+
+/** What the prayer log says about the last weeks (pure, tested). */
+object PrayerStats {
+    /** The five prayers, as [PrayerLog] numbers them. */
+    val PRAYERS = intArrayOf(
+        PrayerCalculator.FAJR, PrayerCalculator.DHUHR, PrayerCalculator.ASR, PrayerCalculator.MAGHRIB, PrayerCalculator.ISHA,
+    )
+
+    class Summary(
+        /** Prayers logged on each of the last 7 days, oldest first. */
+        val week: List<Int>,
+        /** Of the last [days] days, on how many each prayer was logged (same order as [PRAYERS]). */
+        val perPrayer: List<Int>,
+        val days: Int,
+        /** Days in a row with all five, ending today (or yesterday while today isn't complete). */
+        val streak: Int,
+        val total: Int,
+    )
+
+    fun summarise(today: LocalDate, days: Int = 30, logged: (LocalDate, Int) -> Boolean): Summary {
+        fun count(d: LocalDate) = PRAYERS.count { logged(d, it) }
+        val week = (6 downTo 0).map { count(today.minusDays(it.toLong())) }
+        val perPrayer = PRAYERS.map { p -> (0 until days).count { logged(today.minusDays(it.toLong()), p) } }
+        var day = if (count(today) == 5) today else today.minusDays(1)
+        var streak = 0
+        while (streak < 366 && count(day) == 5) {
+            streak++
+            day = day.minusDays(1)
+        }
+        val total = (0 until days).sumOf { count(today.minusDays(it.toLong())) }
+        return Summary(week, perPrayer, days, streak, total)
+    }
+}
+
+/** «صلواتي»: today's prayers to log, the last week, the streak and each prayer's month. */
+class PrayerStatsFragment : Fragment() {
+    private lateinit var box: LinearLayout
+
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
+        val ctx = requireContext()
+        val toolbar = MaterialToolbar(ctx).apply {
+            title = t("صلواتي")
+            subtitle = t("سجّل صلواتك وتابع التزامك")
+            setTitleTextAppearance(ctx, R.style.Text_TitleLarge)
+        }
+        backOnToolbar(toolbar)
+        val d = resources.displayMetrics.density
+        box = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding((16 * d).toInt(), (4 * d).toInt(), (16 * d).toInt(), (24 * d).toInt())
+        }
+        bind()
+        return LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = L.direction
+            setBackgroundColor(ctx.getColor(R.color.bg))
+            addView(toolbar)
+            addView(ScrollView(ctx).apply { addView(box) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        }
+    }
+
+    private fun card(): LinearLayout {
+        val ctx = requireContext()
+        val d = resources.displayMetrics.density
+        return LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding((16 * d).toInt(), (14 * d).toInt(), (16 * d).toInt(), (14 * d).toInt())
+            background = GradientDrawable().apply {
+                cornerRadius = 22 * d
+                setColor(ctx.getColor(R.color.surface))
+                setStroke(d.toInt().coerceAtLeast(1), ctx.getColor(R.color.outline))
+            }
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = (12 * d).toInt()
+            }
+        }
+    }
+
+    private fun label(text: String, style: Int = R.style.Text_LabelLarge, color: Int = R.color.primary) =
+        TextView(requireContext()).apply {
+            this.text = text
+            setTextAppearance(style)
+            setTextColor(requireContext().getColor(color))
+        }
+
+    private fun bind() {
+        val ctx = requireContext()
+        val d = resources.displayMetrics.density
+        fun dp(v: Int) = (v * d).toInt()
+        box.removeAllViews()
+        val today = PrayerRepo.today(ctx)
+        val s = PrayerStats.summarise(today) { date, i -> PrayerLog.isChecked(ctx, date, i) }
+
+        // Today: a button per prayer.
+        box.addView(card().apply {
+            addView(label(t("صلوات اليوم")))
+            addView(LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(0, dp(10), 0, 0)
+                for (p in PrayerStats.PRAYERS) {
+                    val on = PrayerLog.isChecked(ctx, today, p)
+                    addView(MaterialButton(ctx, null, if (on) com.google.android.material.R.attr.materialButtonStyle else com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+                        text = (if (on) "✓ " else "") + PrayerRepo.name(p, today)
+                        textSize = 12f
+                        minWidth = 0
+                        minimumWidth = 0
+                        setPadding(dp(2), 0, dp(2), 0)
+                        insetTop = 0
+                        insetBottom = 0
+                        contentDescription = PrayerRepo.name(p, today) + if (on) t("، مسجّلة") else ""
+                        setOnClickListener {
+                            PrayerLog.toggle(ctx, today, p)
+                            PrayerWidgetProvider.updateAll(ctx)
+                            bind()
+                        }
+                    }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(4) })
+                }
+            })
+        })
+
+        // The streak and the month in two numbers.
+        box.addView(card().apply {
+            addView(LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                fun stat(value: String, caption: String) = LinearLayout(ctx).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    addView(TextView(ctx).apply {
+                        text = value
+                        setTextAppearance(R.style.Text_TitleLarge)
+                        textSize = 30f
+                        setTextColor(ctx.getColor(R.color.primary))
+                    })
+                    addView(label(caption, R.style.Text_BodySmall, R.color.on_surface_variant).apply { gravity = Gravity.CENTER })
+                }
+                addView(stat(L.digits(s.streak.toString()), t("أيام متتالية بالصلوات الخمس")), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(stat(L.digits("${s.total}/${s.days * 5}"), t("صلاة مسجّلة في آخر {0} يوماً", s.days)), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            })
+        })
+
+        // The last 7 days as bars.
+        box.addView(card().apply {
+            addView(label(t("آخر سبعة أيام")))
+            addView(LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.BOTTOM
+                setPadding(0, dp(12), 0, 0)
+                s.week.forEachIndexed { i, n ->
+                    val date = today.minusDays((6 - i).toLong())
+                    addView(LinearLayout(ctx).apply {
+                        orientation = LinearLayout.VERTICAL
+                        gravity = Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM
+                        contentDescription = t("{0}: {1} من 5", PrayerRepo.dayName(date), n)
+                        addView(label(L.digits(n.toString()), R.style.Text_BodySmall, R.color.on_surface_variant))
+                        addView(View(ctx).apply {
+                            background = GradientDrawable().apply {
+                                cornerRadius = 6 * d
+                                setColor(ctx.getColor(if (n == 5) R.color.primary else R.color.outline))
+                            }
+                        }, LinearLayout.LayoutParams(dp(18), dp(8 + n * 18)).apply { topMargin = dp(4) })
+                        addView(label(java.time.format.DateTimeFormatter.ofPattern("EEE", L.locale).format(date), R.style.Text_BodySmall, if (i == 6) R.color.primary else R.color.on_surface_variant).apply {
+                            setPadding(0, dp(4), 0, 0)
+                        })
+                    }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                }
+            })
+        })
+
+        // Each prayer over the month.
+        box.addView(card().apply {
+            addView(label(t("كل صلاة في آخر {0} يوماً", s.days)))
+            PrayerStats.PRAYERS.forEachIndexed { i, p ->
+                val n = s.perPrayer[i]
+                addView(LinearLayout(ctx).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(0, dp(10), 0, 0)
+                    addView(label(PrayerRepo.name(p, today), R.style.Text_BodyLarge, R.color.on_surface), LinearLayout.LayoutParams(dp(84), ViewGroup.LayoutParams.WRAP_CONTENT))
+                    addView(android.widget.ProgressBar(ctx, null, android.R.attr.progressBarStyleHorizontal).apply {
+                        max = s.days
+                        progress = n
+                        progressTintList = android.content.res.ColorStateList.valueOf(ctx.getColor(R.color.primary))
+                    }, LinearLayout.LayoutParams(0, dp(10), 1f))
+                    addView(label(L.digits("$n/${s.days}"), R.style.Text_BodySmall, R.color.on_surface_variant).apply {
+                        gravity = Gravity.END
+                    }, LinearLayout.LayoutParams(dp(56), ViewGroup.LayoutParams.WRAP_CONTENT))
+                })
+            }
+        })
+        box.addView(label(t("السجل محفوظ على جوالك فقط، ويُحفظ لآخر 10 أسابيع."), R.style.Text_BodySmall, R.color.on_surface_variant).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(14), dp(8), 0)
+        })
+    }
+}

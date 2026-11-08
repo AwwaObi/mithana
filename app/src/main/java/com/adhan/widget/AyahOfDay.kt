@@ -1,0 +1,36 @@
+package com.adhan.widget
+
+import android.content.Context
+import org.json.JSONArray
+import java.time.LocalDate
+
+/** A small curated set of short ayahs for the daily widget; read from a bundled asset. */
+object AyahOfDay {
+    data class Entry(val text: String, val sura: String, val suraNo: Int, val ayah: Int)
+
+    @Volatile
+    private var cache: List<Entry>? = null
+
+    fun at(ctx: Context, date: LocalDate): Entry? {
+        val list = entries(ctx)
+        if (list.isEmpty()) return null
+        val i = ((date.toEpochDay() % list.size) + list.size).toInt() % list.size
+        return list[i]
+    }
+
+    private fun entries(ctx: Context): List<Entry> {
+        cache?.let { return it }
+        return synchronized(this) {
+            cache?.let { return it }
+            val list = runCatching {
+                val a = JSONArray(ctx.assets.open("widget_ayahs.json").bufferedReader().use { it.readText() })
+                (0 until a.length()).map {
+                    val o = a.getJSONObject(it)
+                    Entry(o.getString("text"), o.getString("sura"), o.getInt("suraNo"), o.getInt("ayah"))
+                }
+            }.getOrDefault(emptyList())
+            cache = list
+            list
+        }
+    }
+}

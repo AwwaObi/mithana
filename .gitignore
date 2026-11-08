@@ -1,0 +1,8 @@
+# Built and local files; the signing key stays out of git.
+/build/
+/app/build/
+/.gradle/
+/.kotlin/
+/local.properties
+/keystore/
+/ios/build/

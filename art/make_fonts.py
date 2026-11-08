@@ -1,0 +1,146 @@
+"""Adds the Arabic font collection to the Android app.
+
+Fonts come from Google Fonts (github.com/google/fonts, all SIL Open Font License); download the
+files listed in FONTS into one folder, then run from the project root:
+
+    python art/make_fonts.py <downloaded fonts folder>
+
+It writes:
+  res/font/<key>_regular.ttf (+ _bold.ttf) and res/font/<key>.xml  a family with a real bold
+  res/values/font_overlays.xml   one theme overlay per font, to switch the app's font
+  res/layout/widget_<kind>__<key>.xml   each widget layout with the font set on every text
+      (a home-screen widget can't receive a font at run time, so each font gets its layouts)
+  java/.../FontCatalog.kt        the list the app uses
+The Quran font (Amiri Quran) is copied as res/font/amiri_quran.ttf.
+Then run art/make_thmanyah.py, which adds the Thmanyah fonts (their own license) to that list.
+"""
+import os
+import re
+import shutil
+import sys
+
+SRC = sys.argv[1]
+APP = os.path.join(os.path.dirname(__file__), "..", "app", "src", "main")
+RES = os.path.join(APP, "res")
+
+# key, Arabic name, regular file, bold file (None = faked), variable (bold via the wght axis)
+FONTS = [
+    ("amiri", "أميري", "Amiri-Regular.ttf", "Amiri-Bold.ttf", False),
+    ("tajawal", "تجوّل", "Tajawal-Regular.ttf", "Tajawal-Bold.ttf", False),
+    ("almarai", "المراعي", "Almarai-Regular.ttf", "Almarai-Bold.ttf", False),
+    ("cairo", "القاهرة", "Cairo[slnt,wght].ttf", None, True),
+    ("notokufi", "نوتو كوفي", "NotoKufiArabic[wght].ttf", None, True),
+    ("notonaskh", "نوتو نسخ", "NotoNaskhArabic[wght].ttf", None, True),
+    ("readex", "ريدكس", "ReadexPro[HEXP,wght].ttf", None, True),
+    ("changa", "تشانجا", "Changa[wght].ttf", None, True),
+    ("elmessiri", "المسيري", "ElMessiri[wght].ttf", None, True),
+    ("mada", "مدى", "Mada[wght].ttf", None, True),
+    ("baloo", "بالو", "BalooBhaijaan2[wght].ttf", None, True),
+    ("lemonada", "ليمونادة", "Lemonada[wght].ttf", None, True),
+    ("reemkufi", "ريم كوفي", "ReemKufi[wght].ttf", None, True),
+    ("kufam", "كوفام", "Kufam[wght].ttf", None, True),
+    ("qahiri", "قاهري", "Qahiri-Regular.ttf", None, False),
+    ("markazi", "مركزي", "MarkaziText[wght].ttf", None, True),
+    ("lateef", "لطيف", "Lateef-Regular.ttf", "Lateef-Bold.ttf", False),
+    ("scheherazade", "شهرزاد", "ScheherazadeNew-Regular.ttf", None, False),
+    ("mirza", "ميرزا", "Mirza-Regular.ttf", "Mirza-Bold.ttf", False),
+    ("ruwudu", "رُوُدو", "Ruwudu-Regular.ttf", "Ruwudu-Bold.ttf", False),
+    ("arefruqaa", "رقعة", "ArefRuqaa-Regular.ttf", "ArefRuqaa-Bold.ttf", False),
+    ("alkalami", "القلمي", "Alkalami-Regular.ttf", None, False),
+    ("katibeh", "كاتبة", "Katibeh-Regular.ttf", None, False),
+    ("marhey", "مرحي", "Marhey[wght].ttf", None, True),
+    ("lalezar", "لاله زار", "Lalezar-Regular.ttf", None, False),
+    ("rakkas", "رقّاص", "Rakkas-Regular.ttf", None, False),
+    ("jomhuria", "جمهورية", "Jomhuria-Regular.ttf", None, False),
+    ("vibes", "فايبز", "Vibes-Regular.ttf", None, False),
+    ("blaka", "بلاكا", "Blaka-Regular.ttf", None, False),
+    ("alexandria", "الإسكندرية", "Alexandria[wght].ttf", None, True),
+    ("rubik", "روبيك", "Rubik[wght].ttf", None, True),
+    ("notosansarabic", "نوتو سانس", "NotoSansArabic[wdth,wght].ttf", None, True),
+    ("cairoplay", "القاهرة بلاي", "CairoPlay[slnt,wght].ttf", None, True),
+]
+# Already in the app (IBM Plex Sans Arabic, family res/font/plex_arabic.xml).
+PLEX = ("plex", "بلكس", "plex_arabic")
+
+WIDGET_KINDS = ["strip", "small", "row", "list", "large"]  # = WidgetRenderer.Kind order
+WIDGET_LAYOUTS = WIDGET_KINDS + ["timeline", "focus", "cards", "split", "dhikr", "minimal", "hijri_calendar"]  # additional selectable compositions
+
+NS = ('xmlns:android="http://schemas.android.com/apk/res/android"\n'
+      '    xmlns:app="http://schemas.android.com/apk/res-auto"')
+
+
+def font_entry(file, weight, variation=None):
+    var = (f'\n        android:fontVariationSettings="\'wght\' {weight}"'
+           f'\n        app:fontVariationSettings="\'wght\' {weight}"') if variation else ""
+    return (f'    <font\n        android:font="@font/{file}"\n        android:fontStyle="normal"\n'
+            f'        android:fontWeight="{weight}"{var}\n        app:font="@font/{file}"\n'
+            f'        app:fontStyle="normal"\n        app:fontWeight="{weight}" />\n')
+
+
+font_dir = os.path.join(RES, "font")
+for key, _, regular, bold, variable in FONTS:
+    shutil.copyfile(os.path.join(SRC, regular), os.path.join(font_dir, f"{key}_regular.ttf"))
+    entries = font_entry(f"{key}_regular", 400, variable)
+    if bold:
+        shutil.copyfile(os.path.join(SRC, bold), os.path.join(font_dir, f"{key}_bold.ttf"))
+        entries += font_entry(f"{key}_bold", 700)
+    elif variable:
+        entries += font_entry(f"{key}_regular", 700, variable)
+    with open(os.path.join(font_dir, f"{key}.xml"), "w", encoding="utf-8", newline="\n") as f:
+        f.write(f'<?xml version="1.0" encoding="utf-8"?>\n<!-- Generated by art/make_fonts.py -->\n'
+                f'<font-family {NS}>\n{entries}</font-family>\n')
+shutil.copyfile(os.path.join(SRC, "AmiriQuran-Regular.ttf"), os.path.join(font_dir, "amiri_quran.ttf"))
+
+catalog = [PLEX] + [(k, label, k) for k, label, *_ in FONTS]
+
+# Theme overlays for the app font ("system" uses the phone's own font).
+with open(os.path.join(RES, "values", "font_overlays.xml"), "w", encoding="utf-8", newline="\n") as f:
+    f.write('<?xml version="1.0" encoding="utf-8"?>\n<!-- Generated by art/make_fonts.py -->\n<resources>\n')
+    f.write('    <style name="FontOverlay.system" parent="">\n'
+            '        <item name="appFont">sans-serif</item>\n    </style>\n')
+    for key, _, res in catalog:
+        f.write(f'    <style name="FontOverlay.{key}" parent="">\n'
+                f'        <item name="appFont">@font/{res}</item>\n    </style>\n')
+    f.write("</resources>\n")
+
+# Widget layouts per font.
+layout_dir = os.path.join(RES, "layout")
+for name in os.listdir(layout_dir):
+    if re.fullmatch(r"widget_[a-z_]+__\w+\.xml", name):
+        os.remove(os.path.join(layout_dir, name))
+for kind in WIDGET_LAYOUTS:
+    with open(os.path.join(layout_dir, f"widget_{kind}.xml"), encoding="utf-8") as f:
+        base = f.read()
+    for key, _, res in catalog:
+        text = re.sub(r"<(TextView|Chronometer)(\s)",
+                      lambda m: f'<{m.group(1)}\n        android:fontFamily="@font/{res}"{m.group(2)}', base)
+        text = text.replace("<?xml version=\"1.0\" encoding=\"utf-8\"?>",
+                            "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
+                            f"<!-- Generated by art/make_fonts.py from widget_{kind}.xml: edit that, then rerun. -->", 1)
+        with open(os.path.join(layout_dir, f"widget_{kind}__{key}.xml"), "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+
+# Kotlin catalog.
+rows = []
+for key, label, res in catalog:
+    layouts = ", ".join(f"R.layout.widget_{k}__{key}" for k in WIDGET_LAYOUTS)
+    rows.append(f'        Font("{key}", "{label}", R.font.{res}, R.style.FontOverlay_{key}, intArrayOf({layouts})),')
+kt = f"""package com.adhan.widget
+
+// Generated by art/make_fonts.py — edit the list there and rerun.
+
+/** Arabic fonts for the app and the widgets (SIL Open Font License; Thmanyah under thmanyah's Font License). */
+object FontCatalog {{
+    /** [layouts]: the widget layouts with this font, in [WidgetRenderer.Kind] order. */
+    class Font(val key: String, val label: String, val font: Int, val overlay: Int, val layouts: IntArray)
+
+    val all = listOf(
+{chr(10).join(rows)}
+    )
+
+    fun byKey(key: String?) = all.firstOrNull {{ it.key == key }}
+}}
+"""
+with open(os.path.join(APP, "java", "com", "adhan", "widget", "FontCatalog.kt"), "w", encoding="utf-8", newline="\n") as f:
+    f.write(kt)
+print(len(catalog), "fonts,", len(catalog) * len(WIDGET_KINDS), "widget layouts")

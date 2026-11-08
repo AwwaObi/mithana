@@ -1,0 +1,819 @@
+package com.adhan.widget
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.ColorStateList
+import android.location.Geocoder
+import android.location.Location
+import android.location.LocationManager
+import android.media.RingtoneManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.CancellationSignal
+import android.view.HapticFeedbackConstants
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.core.content.IntentCompat
+import androidx.core.location.LocationManagerCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.fragment.app.Fragment
+import androidx.fragment.app.FragmentManager
+import com.google.android.material.bottomnavigation.BottomNavigationView
+import java.util.Locale
+import kotlin.concurrent.thread
+
+/** Screens that show data from settings and need to redraw when settings change. */
+interface Refreshable {
+    fun refresh()
+}
+
+/**
+ * Hosts the five daily destinations and owns location lookup. Settings opens from any main
+ * destination, and qibla and other secondary screens open over their current tab.
+ */
+class MainActivity : AppCompatActivity() {
+
+    private val locationPermission =
+        registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+            when {
+                result[Manifest.permission.ACCESS_FINE_LOCATION] == true -> fetchLocation()
+                result[Manifest.permission.ACCESS_COARSE_LOCATION] == true -> {
+                    toast(t("اخترت الموقع التقريبي، للدقة اختر «الموقع الدقيق»"))
+                    fetchLocation()
+                }
+                else -> toast(t("لم يتم منح إذن الموقع"))
+            }
+        }
+
+    // Results are handed back to whichever screen asked (only one request is open at a time).
+    private var notificationsCallback: ((Boolean) -> Unit)? = null
+    private val notificationsPermission =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            notificationsCallback?.invoke(granted)
+            notificationsCallback = null
+        }
+
+    private var toneCallback: ((Uri?, String?) -> Unit)? = null
+    private val tonePicker =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            val uri = if (result.resultCode == RESULT_OK && result.data != null) {
+                IntentCompat.getParcelableExtra(result.data!!, RingtoneManager.EXTRA_RINGTONE_PICKED_URI, Uri::class.java)
+            } else {
+                null
+            }
+            val name = uri?.let { runCatching { RingtoneManager.getRingtone(this, it)?.getTitle(this) }.getOrNull() }
+            toneCallback?.invoke(uri, name)
+            toneCallback = null
+        }
+
+    private var fileCallback: ((List<Uri>) -> Unit)? = null
+    private val audioPicker =
+        registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+            fileCallback?.invoke(uris)
+            fileCallback = null
+        }
+
+    /** One or more audio files on the phone (long-press in the picker to select several). */
+    fun pickAudioFiles(onPicked: (List<Uri>) -> Unit) {
+        fileCallback = onPicked
+        runCatching { audioPicker.launch(arrayOf("audio/*")) }.onFailure {
+            fileCallback = null
+            toast(t("ما فيه تطبيق ملفات لاختيار الصوت"))
+        }
+    }
+
+    fun requestNotifications(onResult: (Boolean) -> Unit) {
+        val granted = Build.VERSION.SDK_INT < 33 ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            onResult(true)
+        } else {
+            notificationsCallback = onResult
+            notificationsPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    /** System tone picker (ringtones, notification and alarm sounds). */
+    fun pickTone(current: Uri?, onPicked: (Uri?, String?) -> Unit) {
+        toneCallback = onPicked
+        tonePicker.launch(
+            Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
+                .putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALL)
+                .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
+                .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+                .putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, t("اختر صوت الأذان"))
+                .putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, current),
+        )
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        AppFonts.applyTo(this)
+        super.onCreate(savedInstanceState)
+        AdhanApp.applyDarkAccent(this)
+        enableEdgeToEdge()
+        setContentView(R.layout.activity_main)
+        AppFonts.enlargeTexts(window.decorView)
+
+        val content = findViewById<View>(R.id.content)
+        ViewCompat.setOnApplyWindowInsetsListener(content) { v, insets ->
+            // The camera cutout too: full-screen reading hides the status bar, and its buttons must stay clear of the camera.
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            v.setPadding(bars.left, bars.top, bars.right, 0)
+            insets
+        }
+
+        nav = findViewById(R.id.bottomNav)
+        val defaultIndicator = nav.itemActiveIndicatorColor
+        supportFragmentManager.registerFragmentLifecycleCallbacks(object : FragmentManager.FragmentLifecycleCallbacks() {
+            override fun onFragmentStarted(fm: FragmentManager, fragment: Fragment) {
+                if (fm.findFragmentById(R.id.content) !== fragment) return
+                val gold = fragment is QuranThemedFragment && isDarkAppearance()
+                val tint = getColorStateList(if (gold) R.color.quran_navigation_tint else R.color.main_navigation_tint)
+                nav.itemIconTintList = tint
+                nav.itemTextColor = tint
+                nav.itemActiveIndicatorColor = if (gold) ColorStateList.valueOf(getColor(R.color.quran_gold_container))
+                    else defaultIndicator
+            }
+        }, false)
+        // Back on another main destination returns to today's prayer times.
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (supportFragmentManager.backStackEntryCount == 0 && nav.selectedItemId != R.id.nav_times) {
+                    goHome()
+                } else {
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
+                    isEnabled = true
+                }
+            }
+        })
+        ViewCompat.setOnApplyWindowInsetsListener(nav) { v, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight, bars.bottom)
+            insets
+        }
+        nav.setOnItemSelectedListener { item ->
+            nav.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+            show(
+                when (item.itemId) {
+                    R.id.nav_quran -> QuranFragment()
+                    R.id.nav_adhkar -> AdhkarFragment()
+                    R.id.nav_widgets -> WidgetsFragment()
+                    R.id.nav_alerts -> AlertsFragment()
+                    else -> TimesFragment()
+                },
+            )
+            true
+        }
+        // Tapping the current destination again returns from a secondary screen.
+        nav.setOnItemReselectedListener {
+            if (supportFragmentManager.backStackEntryCount > 0) supportFragmentManager.popBackStack()
+        }
+        // Prayer times is always the first screen; the Quran player's notification opens the Quran.
+        if (savedInstanceState == null) {
+            show(TimesFragment())
+            if (intent?.getStringExtra(EXTRA_TAB) in setOf(TAB_QURAN, TAB_ADHKAR, TAB_WAKE, TAB_KAHF, TAB_WIRD, TAB_SUNAN, TAB_QIBLA, TAB_TASBIH)) {
+                openFrom(intent)
+            } else if (GuideFragment.shouldShow(this)) {
+                // A real spotlight tour over the controls, not a slide deck.
+                content.post { startTour() }
+            }
+        }
+        AlertScheduler.scheduleNext(this)
+        if (savedInstanceState == null) {
+            AppUpdates.showWhatsNew(this)
+            AppUpdates.check(this)
+            if (!GuideFragment.shouldShow(this)) AppUpdates.maybeAskReview(this)
+        }
+    }
+
+    private lateinit var nav: BottomNavigationView
+
+    override fun onResume() {
+        super.onResume()
+        if (intent?.getBooleanExtra(AutoLocation.EXTRA_REFRESH, false) == true) {
+            intent.removeExtra(AutoLocation.EXTRA_REFRESH)
+            useCurrentLocation()
+        } else if (AutoLocation.due(this) && hasAnyLocation()) {
+            AutoLocation.checked(this)
+            quietLocation = true
+            fetchLocation()
+        }
+    }
+
+    /** A lookup started by «تحديث الموقع تلقائيًا»: no messages, and only a real move changes the place. */
+    private var quietLocation = false
+
+    private fun hasAnyLocation() = hasFineLocation() ||
+        ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+    private fun say(msg: String) {
+        if (!quietLocation) toast(msg)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)  // onResume reads the travel notification's request
+        val tab = intent.getStringExtra(EXTRA_TAB)
+        val shown = supportFragmentManager.findFragmentById(R.id.content)
+        if (tab == TAB_WAKE && shown is AdhkarFragment) shown.showWakeChapter()
+        if ((tab == TAB_QURAN && shown !is QuranFragment) || tab == TAB_KAHF || tab == TAB_WIRD || (tab == TAB_ADHKAR && shown !is AdhkarFragment) ||
+            (tab == TAB_WAKE && shown !is AdhkarFragment) ||
+            (tab == TAB_SUNAN && shown !is DailySunanFragment) ||
+            (tab == TAB_QIBLA && shown !is QiblaFragment) || (tab == TAB_TASBIH && shown !is TasbihFragment)) {
+            if (nav.selectedItemId != R.id.nav_times) nav.selectedItemId = R.id.nav_times
+            openFrom(intent)
+        }
+    }
+
+    /** The Quran, the adhkar, or Surat al-Kahf, as a notification asks. */
+    private fun openFrom(intent: Intent) = when (intent.getStringExtra(EXTRA_TAB)) {
+        TAB_ADHKAR -> openAdhkar()
+        TAB_WAKE -> run { AdhkarFragment.openWake = true; openAdhkar() }
+        TAB_KAHF -> openQuranDestination(Bundle().apply { putInt(QuranFragment.ARG_SURA, 17) })
+        TAB_WIRD -> openQuranDestination(Bundle().apply { putBoolean(QuranFragment.ARG_WIRD, true) })
+        TAB_SUNAN -> push(DailySunanFragment())
+        TAB_QIBLA -> openQibla()
+        TAB_TASBIH -> push(TasbihFragment())
+        else -> openQuran()
+    }
+
+    /** The home tab (the back arrow of the other tabs). */
+    fun goHome() {
+        tourOpenTab(R.id.nav_times)
+    }
+
+    /** Main destinations are always reachable in one tap, even from a secondary screen. */
+    fun openQuran() = tourOpenTab(R.id.nav_quran)
+
+    fun openKahf() = openQuranDestination(Bundle().apply { putInt(QuranFragment.ARG_SURA, 17) })
+
+    fun openAdhkar() = tourOpenTab(R.id.nav_adhkar)
+
+    fun openSettings() {
+        if (supportFragmentManager.findFragmentById(R.id.content) !is SettingsFragment) push(SettingsFragment())
+    }
+
+    private fun openQuranDestination(args: Bundle) {
+        openQuran()
+        supportFragmentManager.executePendingTransactions()
+        push(QuranFragment().apply { arguments = args })
+    }
+
+    /** [saved]: straight to «محفوظاتي». */
+    fun openHadith(saved: Boolean = false) =
+        push(HadithFragment().apply { arguments = Bundle().apply { putBoolean(HadithFragment.ARG_SAVED, saved) } })
+
+    fun openQibla() = push(QiblaFragment())
+
+    /** [pick]: to add a widget, choosing its design first. */
+    fun openGallery(pick: Boolean = false) =
+        push(WidgetShowcaseFragment().apply { arguments = Bundle().apply { putBoolean(WidgetShowcaseFragment.ARG_PICK, pick) } })
+
+
+    /** Opens the Roofa editor from Settings, or explains how to add the widget first. */
+    fun openRoofaConfig() {
+        val ids = PrayerWidgetProvider.ids(this)
+            .filter { WidgetStyle.load(this, it).layout == WidgetStyle.LAYOUT_ROOFA }
+        when {
+            ids.isEmpty() -> toast(t("أضف ويدجت أولاً، ثم اختر تخطيط «نقش» من تخصيص الويدجت"))
+            ids.size == 1 -> startActivity(
+                Intent(this, WidgetConfigActivity::class.java)
+                    .putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, ids.first())
+                    .putExtra(WidgetConfigActivity.EXTRA_OPEN_ROOFA, true),
+            )
+            else -> {
+                val labels = ids.mapIndexed { i, _ -> t("ويدجت {0}", i + 1) }.toTypedArray()
+                androidx.appcompat.app.AlertDialog.Builder(this)
+                    .setTitle(t("أي ويدجت نقش تريد تخصيصه؟"))
+                    .setItems(labels) { _, which ->
+                        startActivity(
+                            Intent(this, WidgetConfigActivity::class.java)
+                                .putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, ids[which])
+                                .putExtra(WidgetConfigActivity.EXTRA_OPEN_ROOFA, true),
+                        )
+                    }
+                    .show()
+            }
+        }
+    }
+
+    /**
+     * Opens the real tab root, even when the same tab is already selected but a sub-screen
+     * (Quran, gallery, …) is on top. Used by the guided tour.
+     */
+    fun tourOpenTab(id: Int) {
+        val root = when (id) {
+            R.id.nav_quran -> QuranFragment()
+            R.id.nav_adhkar -> AdhkarFragment()
+            R.id.nav_widgets -> WidgetsFragment()
+            R.id.nav_alerts -> AlertsFragment()
+            else -> TimesFragment()
+        }
+        if (nav.selectedItemId == id) {
+            if (supportFragmentManager.findFragmentById(R.id.content)?.javaClass != root.javaClass) {
+                show(root)
+            }
+        } else {
+            nav.selectedItemId = id
+        }
+    }
+
+    /** Called at launch (new install/update) and from Settings. */
+    fun startTour() {
+        CoachTour.start(this, tourSteps()) {
+            GuideFragment.seen(this)
+            tourOpenTab(R.id.nav_times)
+        }
+    }
+
+    private fun tourSteps(): List<CoachTour.Step> {
+        fun home(id: Int): View? = findViewById(id)
+        fun screen(): View? = supportFragmentManager.findFragmentById(R.id.content)?.view
+        fun current(id: Int): View? = screen()?.findViewById(id)
+        fun cardOf(v: View?): View? {
+            var p: View? = v
+            while (p != null && p !is com.google.android.material.card.MaterialCardView) p = p.parent as? View
+            return p ?: v
+        }
+        /** The settings-style card (grouped screens) that holds a row with this exact title. */
+        fun cardTitled(title: String): View? = cardOf(screen()?.findText(title))
+        /** One row of a grouped screen, by its title. */
+        fun rowTitled(title: String): View? = screen()?.findText(title)?.parent?.parent as? View
+        fun first(type: Class<out View>): View? = screen()?.findFirst(type)
+        fun listItem(list: View?, i: Int): View? = (list as? ViewGroup)?.getChildAt(i)
+        return listOf(
+            // ---- Home ----
+            CoachTour.Step(
+                t("أهلاً بك في مِئذنة"),
+                t("جولة سريعة على كل شيء في التطبيق: نمرّ على كل جزء ونشرح فائدته. اضغط «التالي» للمتابعة، أو «تخطي» متى ما بغيت؛ وتقدر تعيدها من الإعدادات."),
+                navigate = { tourOpenTab(R.id.nav_times) },
+            ),
+            CoachTour.Step(
+                t("الصلاة القادمة"),
+                t("أهم بطاقة: اسم الصلاة القادمة ووقت أذانها، وتحته وقت الإقامة. العداد الكبير يحسب الوقت الباقي على الأذان، وبعد الأذان يتحوّل تلقائياً لعدّ الوقت الباقي على الإقامة."),
+                navigate = { tourOpenTab(R.id.nav_times) },
+            ) { home(R.id.hero) },
+            CoachTour.Step(
+                t("شريط التقدّم"),
+                t("يمتلئ من أذان الصلاة السابقة حتى أذان القادمة، فتعرف بنظرة كم مضى من الوقت بين الصلاتين."),
+            ) { home(R.id.progress) },
+            CoachTour.Step(
+                t("مدينتك"),
+                t("اضغط هنا لتختار مدينتك من القائمة (كل محافظات المملكة ومدن العالم الكبيرة، وتبحث باسم المدينة أو الدولة) أو تستخدم موقعك الحالي. الأوقات تُحسب على جوالك بطريقة بلدك (أم القرى في المملكة)، فتشتغل حتى بدون إنترنت."),
+            ) { home(R.id.cityPill) },
+            CoachTour.Step(
+                t("التاريخ"),
+                t("تاريخ اليوم بالهجري (تقويم أم القرى) وتحته الميلادي. اضغط عليه تفتح المناسبات القادمة: رمضان والعيدين وعرفة وعاشوراء، وأقرب صيام تطوع."),
+            ) { home(R.id.tvDate) },
+            CoachTour.Step(
+                t("مسار الشمس"),
+                t("القوس يوضح مكان الشمس الآن بين الشروق والغروب، مع وقت كل منهما."),
+            ) { home(R.id.sunTrack) },
+            CoachTour.Step(
+                t("اختصارات سريعة"),
+                t("بطاقات تفتح بضغطة: المصحف مع التلاوة والتفسير، والأذكار بعدّاد، والقبلة ببوصلة، والأحاديث، ومحفوظاتي، والمناسبات."),
+            ) { home(R.id.quranPill)?.parent as? View },
+            CoachTour.Step(
+                t("حديث اليوم"),
+                t("حديث كل يوم من صحيح البخاري وصحيح مسلم مع راويه ورقمه. اضغط عليه تفتح قائمة الأحاديث، واحفظ ما يعجبك بالنجمة في «محفوظاتي»."),
+            ) { home(R.id.hadithCard) },
+            CoachTour.Step(
+                t("مواقيت اليوم"),
+                t("كل صلوات اليوم بوقت الأذان والإقامة. الصلاة القادمة مظلّلة، واللي فاتت باهتة. مدة الإقامة تعدّلها لمسجدك من «التنبيهات»."),
+            ) { home(R.id.todayCard) },
+            CoachTour.Step(
+                t("السنن"),
+                t("الرواتب والسنن: السطر الأعلى يقولك سنة الوقت، واضغط على السنة لما تصليها. وتحتها عدّاد «قضاء الفوائت»."),
+            ) { home(R.id.sunnahCard) },
+            CoachTour.Step(
+                t("صلواتي"),
+                t("سجل صلواتك اليومية مع إحصائيات آخر الأيام وعدد أيامك المتتالية. ويسألك التطبيق بعد الأذان بنصف ساعة «هل صلّيت؟» وتسجّل من الإشعار."),
+            ) { home(R.id.prayerLogShortcut) },
+            CoachTour.Step(
+                t("من هدي النبي ﷺ"),
+                t("سنة من سنن النبي ﷺ كل يوم بحديثها من البخاري أو مسلم. اضغطها تفتح كل السنن مرتبة: الأكل والصلاة واللباس والنوم والسفر وغيرها، وتقدر تشاركها."),
+            ) { home(R.id.dailySunnahCard) },
+            CoachTour.Step(
+                t("طريقة الحساب"),
+                t("يوضح طريقة الحساب (أم القرى في المملكة، وطريقة بلدك خارجها، وتغيّرها من الإعدادات)، وينبّهك إذا كان وقت تقريبياً في المدن البعيدة شمالاً، وهل مدة الإقامة افتراضية أو من ضبطك."),
+            ) { home(R.id.tvMethod) },
+            CoachTour.Step(
+                t("الأقسام"),
+                t("التبويبات الرئيسية أمامك: الرئيسية، القرآن، الأذكار، الويدجت، والتنبيهات. الإعدادات من زر الترس أعلى الشاشة."),
+            ) { home(R.id.bottomNav) },
+            // ---- Widgets ----
+            CoachTour.Step(
+                t("أضف ويدجت"),
+                t("يضيف ويدجت المواقيت لشاشة جوالك الرئيسية مباشرة، فتشوف الصلاة القادمة والعداد بدون ما تفتح التطبيق. بعد الإضافة يفتح لك التخصيص."),
+                navigate = { tourOpenTab(R.id.nav_widgets) },
+            ) { current(R.id.btnAdd) },
+            CoachTour.Step(
+                t("معرض التصاميم"),
+                t("كل تصاميم الويدجت بمعاينة حيّة: الأساسية (شريط، صغير، عريض، قائمة، كبير) والإضافية مثل الهجري، ورمضان، والجمعة، والقبلة، وآية اليوم، والطقس، والمسجد."),
+            ) { current(R.id.btnGallery) },
+            CoachTour.Step(
+                t("نقش"),
+                t("تصميم نقش: ساعة كبيرة تتلاشى للأسفل واسم اليوم بخط عربي كبير فوقها، وكل جزء فيه قابل للتخصيص. هذا الزر يفتح إعداداته مباشرة."),
+            ) { current(R.id.btnRoofa) },
+            CoachTour.Step(
+                t("ويدجتاتك"),
+                t("كل ويدجت على شاشتك يظهر هنا بمعاينة حيّة، وتحته زر «تخصيص» لتغيير الألوان والخلفية والخط والحجم وما يظهر فيه. اضغط على أي جزء في المعاينة لتعديله."),
+            ) { listItem(current(R.id.list), 0) ?: current(R.id.listEmpty) },
+            CoachTour.Step(
+                t("نصائح"),
+                t("طرق تغيير حجم الويدجت وشكله، وكيف تخليه يتحدّث في وقته."),
+            ) { cardOf(current(R.id.tips)) },
+            CoachTour.Step(
+                t("إذا ظهر الويدجت غلط"),
+                t("في بعض اللانشرات القديمة يظهر الويدجت مقصوصاً أو بمقاس غلط: فعّل هذا الخيار ليُرسم بمقاس واحد يناسب أغلب الشاشات."),
+            ) { cardOf(current(R.id.swLegacy)) },
+            // ---- Alerts ----
+            CoachTour.Step(
+                t("حالة التنبيهات"),
+                t("موعد التنبيه القادم (أذان أو تذكير أو إقامة). وإذا فيه شيء يمنع وصول الأذان، مثل الإشعارات الموقوفة أو تحسين البطارية، يظهر هنا مع زر لإصلاحه."),
+                navigate = { tourOpenTab(R.id.nav_alerts) },
+            ) { cardTitled(t("التنبيه القادم")) },
+            CoachTour.Step(
+                t("تنبيه الأذان"),
+                t("المفتاح يشغّل الأذان عند دخول الوقت. لما تفعّله تظهر تحته: الصلوات اللي لها أذان، وصوت الأذان وصوت الفجر (الحرم، النبوي، الأقصى، أو صوت من جوالك، قصير أو كامل)، وزر لتجربته."),
+            ) { cardTitled(t("تنبيه الأذان")) },
+            CoachTour.Step(
+                t("خيارات صوت الأذان"),
+                t("تظهر بعد تفعيل الأذان، واضغطها لتفتح: مستوى الصوت، والاهتزاز، واحترام الوضع الصامت، ومكان توقف الأذان القصير."),
+            ) { cardTitled(t("خيارات صوت الأذان")) ?: cardTitled(t("تنبيه الأذان")) },
+            CoachTour.Step(
+                t("التذكير قبل الأذان"),
+                t("تنبيه مبكر قبل الأذان بالمدة اللي تختارها لكل صلاة لحالها (مثلاً 10 دقائق قبل الفجر)، بصوت واهتزاز تختارهم. يشتغل حتى لو الأذان موقوف."),
+            ) { cardTitled(t("التذكير قبل الأذان")) },
+            CoachTour.Step(
+                t("الإقامة"),
+                t("مدة الإقامة لكل صلاة حسب مسجدك (تظهر في الرئيسية والويدجت)، وتنبيه عند وقت الإقامة بصوت تختاره."),
+            ) { cardTitled(t("تنبيه وقت الإقامة")) },
+            CoachTour.Step(
+                t("تصميت الجوال"),
+                t("يصمت الجوال (هزاز أو صامت) من الأذان حتى بعد الإقامة بالمدة اللي تختارها، ثم يرجع كما كان. وللجمعة مدة خاصة."),
+            ) { cardTitled(t("تصميت الجوال")) },
+            // ---- Settings ----
+            CoachTour.Step(
+                t("الموقع"),
+                t("مدينتك أو موقعك الحالي، ومدينة سفر لويدجت «مدينتان»، وطريقة الحساب (ووقت العصر يتبعها)، واسم مسجدك لويدجت «المسجد» (اختر أحد الحرمين تظهر صورته وأئمته)."),
+                navigate = { openSettings() },
+            ) { cardTitled(t("المدينة")) },
+            CoachTour.Step(
+                t("الشكل"),
+                t("المظهر فاتح أو داكن أو حسب الجوال، وخط التطبيق (أكثر من 30 خطاً عربياً)، ونظام 24 ساعة."),
+            ) { cardTitled(t("المظهر")) },
+            CoachTour.Step(
+                t("حتى يصل الأذان في وقته"),
+                t("إذا ظهر هنا شيء غير مسموح، اضغطه: بعض الجوالات تؤخّر التنبيهات أو تتخطاها لتوفير البطارية."),
+            ) { cardTitled(t("كل شيء جاهز")) ?: cardTitled(t("تحسين البطارية")) ?: cardTitled(t("التنبيهات الدقيقة")) },
+            CoachTour.Step(
+                t("المساعدة"),
+                t("هذه الجولة تعيدها متى ما احتجتها، ودليل مكتوب مختصر. وتحتها: البحث عن تحديث، وسجل التحديثات بكل ما تغيّر في كل إصدار."),
+            ) { cardTitled(t("الجولة التفاعلية")) },
+            // ---- Quran ----
+            CoachTour.Step(
+                t("البحث في المصحف"),
+                t("اضغط العدسة واكتب اسم السورة (أو جزءاً منه) للانتقال لها مباشرة."),
+                navigate = { openQuran() },
+            ) { current(R.id.btnSearch) },
+            CoachTour.Step(
+                t("حجم الخط"),
+                t("كبّر أو صغّر خط المصحف بضغطة، والرقم في الوسط هو الحجم الحالي. ومن زر الإعدادات: ألوان التجويد، والصفحة الورقية، ووضع الحفظ، وخطة الختمة."),
+            ) { current(R.id.lblQuickFontSize)?.parent as? View },
+            CoachTour.Step(
+                t("شريط السور"),
+                t("السور بالترتيب، ويتحرك مع مكان قراءتك. اسحبه واضغط أي سورة للانتقال لها."),
+            ) { current(R.id.tabs) },
+            CoachTour.Step(
+                t("التنقّل"),
+                t("الصفحة والجزء الحاليين، ثم: قائمة السور، والأجزاء، والانتقال لآية برقمها، والعلامة ترجعك لآخر موضع حفظته، وآخر زر لطريقة العرض (تمرير أو صفحات) وحجم الخط."),
+            ) { current(R.id.btnSuras)?.parent as? View },
+            CoachTour.Step(
+                t("التنقّل السريع"),
+                t("اسحب الشريط على طرف الشاشة لتتنقّل بين صفحات المصحف بسرعة، ويظهر لك رقم الصفحة. وتطفيه من إعدادات المصحف."),
+            ) { current(R.id.scrubber) },
+            CoachTour.Step(
+                t("الاستماع للسورة"),
+                t("«استماع للسورة» يشغّل التلاوة آية آية بصوت القارئ اللي تختاره، وتكمل حتى والتطبيق مغلق مع أزرار في الإشعار. حمّل القارئ كاملاً للاستماع بدون إنترنت."),
+            ) { listItem(current(R.id.list), 0) },
+            CoachTour.Step(
+                t("أدوات الآية"),
+                t("اضغط على أي آية فيظهر شريط فيه: تشغيلها، وتفسيرها (الميسر وابن كثير والسعدي والطبري والقرطبي)، ونسخها، وحفظ علامة عندها، والانتقال للآية السابقة والتالية."),
+            ) { listItem(current(R.id.list), 1) ?: listItem(current(R.id.list), 0) },
+            // ---- Adhkar ----
+            CoachTour.Step(
+                t("أقسام الأذكار"),
+                t("من حصن المسلم: الصباح والمساء، وبعد الصلاة، والنوم، والاستيقاظ وغيرها، وقسم «أدعية جامعة». القسم المناسب لوقتك يُفتح تلقائياً."),
+                navigate = { openAdhkar() },
+            ) { first(com.google.android.material.tabs.TabLayout::class.java) },
+            CoachTour.Step(
+                t("العدّاد"),
+                t("اضغط على الذكر كل ما قلته والرقم ينقص، وتقدر تعدّ بأزرار الصوت في جانب الجوال بدون ما تنظر للشاشة. لما يكتمل يتحوّل لـ«تم»، وأزرار الصوت تنتقل للذكر اللي بعده."),
+            ) { listItem(first(androidx.recyclerview.widget.RecyclerView::class.java), 0) },
+            CoachTour.Step(
+                t("إعادة العد"),
+                t("من القائمة أعلى الشاشة: «إعادة العد» يرجّع كل أذكار القسم من البداية."),
+            ) { first(com.google.android.material.appbar.MaterialToolbar::class.java) },
+            CoachTour.Step(
+                t("المسبحة"),
+                t("من أعلى الشاشة نفسها افتح «المسبحة»: عدّاد حر تضغط عليه أو تعدّ بأزرار الصوت."),
+            ) { first(com.google.android.material.appbar.MaterialToolbar::class.java) },
+            // ---- Qibla ----
+            CoachTour.Step(
+                t("القبلة"),
+                t("امسك الجوال مسطّحاً وأدِره حتى يتطابق المؤشر مع اتجاه الكعبة، ويهتز الجوال لما يضبط الاتجاه."),
+                navigate = { openQibla() },
+            ) { current(R.id.compass) },
+            CoachTour.Step(
+                t("دقة البوصلة"),
+                t("إذا ظهرت الدقة ضعيفة، حرّك الجوال في الهواء على شكل رقم 8 مرتين أو ثلاث، وابتعد عن المعادن والمغناطيس."),
+            ) { current(R.id.lblAccuracy) },
+            CoachTour.Step(
+                t("الزاوية والمسافة"),
+                t("زاوية القبلة من الشمال بالدرجات (تنفعك مع أي بوصلة ثانية)، والمسافة من مدينتك إلى الكعبة."),
+            ) { current(R.id.lblBearing)?.parent?.parent as? View },  // the row with both
+            CoachTour.Step(
+                t("أقرب المساجد"),
+                t("المساجد القريبة منك مع المسافة، من خرائط OpenStreetMap. اضغط على المسجد تفتحه في الخرائط."),
+            ) { screen()?.findText(t("أقرب المساجد")) },
+            CoachTour.Step(
+                t("انتهت الجولة"),
+                t("هذا كل شيء. تقبّل الله منك. تقدر تعيد الجولة من الإعدادات ← «الجولة التفاعلية» متى ما بغيت."),
+            ),
+        )
+    }
+
+    /** Switches tab: the sub-screens of the old tab are dropped. */
+    private fun show(fragment: Fragment) {
+        val fm = supportFragmentManager
+        if (fm.backStackEntryCount > 0) {
+            fm.popBackStackImmediate(null, androidx.fragment.app.FragmentManager.POP_BACK_STACK_INCLUSIVE)
+        }
+        fm.beginTransaction()
+            .setCustomAnimations(R.anim.tab_enter, R.anim.tab_exit)
+            .replace(R.id.content, fragment)
+            .commit()
+    }
+
+    /** Opens a screen inside the current tab (e.g. alerts from settings); back returns. */
+    fun push(fragment: Fragment) {
+        fragment.arguments = (fragment.arguments ?: Bundle()).apply { putBoolean(ARG_SUB, true) }
+        supportFragmentManager.beginTransaction()
+            .setCustomAnimations(R.anim.sub_enter, R.anim.sub_exit, R.anim.sub_pop_enter, R.anim.sub_pop_exit)
+            .replace(R.id.content, fragment)
+            .addToBackStack(null)
+            .commit()
+    }
+
+    /** Switches to a main tab from inside the app (e.g. the alerts card on the times screen). */
+    fun openTab(id: Int) {
+        nav.selectedItemId = id
+    }
+
+    /** The screen on show may use the volume buttons (the adhkar counter). */
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean {
+        // While the adhan sounds, a volume button stops it first (the adhkar counter included).
+        if (AdhanService.playing && AlertPrefs.volumeStops(this) &&
+            (keyCode == android.view.KeyEvent.KEYCODE_VOLUME_UP || keyCode == android.view.KeyEvent.KEYCODE_VOLUME_DOWN)
+        ) {
+            AdhanService.stop(this)
+            return true
+        }
+        val handler = supportFragmentManager.findFragmentById(R.id.content) as? KeyHandler
+        if (handler != null && handler.onKey(keyCode)) return true
+        return super.onKeyDown(keyCode, event)
+    }
+
+    /** Saves the change everywhere: current screen and every widget. */
+    fun onSettingsChanged() {
+        (supportFragmentManager.findFragmentById(R.id.content) as? Refreshable)?.refresh()
+        PrayerWidgetProvider.updateAll(this)
+        AlertScheduler.scheduleNext(this)  // new city → new times
+    }
+
+    fun setCity(city: City) {
+        AppPrefs.setLocation(this, city.name, city.lat, city.lng, city.zone)
+        onSettingsChanged()
+    }
+
+    // ---- current location ----
+
+    private fun hasFineLocation() =
+        ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
+
+    fun useCurrentLocation() {
+        quietLocation = false
+        if (hasFineLocation()) {
+            fetchLocation()
+        } else {
+            locationPermission.launch(
+                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+            )
+        }
+    }
+
+    /** The location request in progress (cancelled when a fallback starts and when the screen goes). */
+    private var locationCancel: CancellationSignal? = null
+    private var locationTimeout: Runnable? = null
+
+    private fun stopLocationRequest() {
+        locationCancel?.cancel()
+        locationCancel = null
+        locationTimeout?.let { window.decorView.removeCallbacks(it) }
+        locationTimeout = null
+    }
+
+    override fun onDestroy() {
+        stopLocationRequest()
+        super.onDestroy()
+    }
+
+    /**
+     * Takes a fresh satellite (GPS) fix so times are computed for the exact spot, not the
+     * nearest town. When GPS is off, or gives no fix in time (indoors), the network provider is
+     * asked; last of all a recent known fix (see [lastIsUsable]). Called once permission is granted.
+     */
+    @SuppressLint("MissingPermission")
+    private fun fetchLocation() {
+        val lm = getSystemService(LocationManager::class.java)
+        val fine = hasFineLocation()
+        val last = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER)
+            .mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }
+            .maxByOrNull { it.time }
+        // A recent, accurate GPS fix is as good as a new one.
+        if (last != null && last.provider == LocationManager.GPS_PROVIDER &&
+            System.currentTimeMillis() - last.time < 2 * 60_000L && last.accuracy <= 100f
+        ) {
+            applyLocation(last)
+            return
+        }
+        // GPS first (when allowed), then the network; each has its own time limit.
+        val providers = buildList {
+            if (fine && lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) add(LocationManager.GPS_PROVIDER)
+            if (lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) add(LocationManager.NETWORK_PROVIDER)
+        }
+        if (providers.isEmpty()) {
+            if (last != null && lastIsUsable(System.currentTimeMillis(), last)) applyLocation(last)
+            else say(t("فعّل خدمة الموقع (GPS) أولاً"))
+            return
+        }
+        say(if (providers[0] == LocationManager.GPS_PROVIDER) t("جارٍ تحديد موقعك بالأقمار الصناعية…") else t("جارٍ تحديد موقعك…"))
+        requestFrom(lm, providers, 0, last)
+    }
+
+    /** Asks [providers] in turn; when the last one fails or times out, a usable last fix or a message. */
+    @SuppressLint("MissingPermission")  // only reached from fetchLocation(), after permission
+    private fun requestFrom(lm: LocationManager, providers: List<String>, i: Int, last: Location?) {
+        stopLocationRequest()
+        if (i >= providers.size) {
+            if (last != null && lastIsUsable(System.currentTimeMillis(), last)) applyLocation(last)
+            else say(t("تعذّر تحديد الموقع، جرّب في مكان مفتوح أو اختر مدينتك"))
+            quietLocation = false
+            return
+        }
+        val provider = providers[i]
+        val cancel = CancellationSignal()
+        var answered = false
+        val timeout = Runnable {
+            if (answered || isDestroyed) return@Runnable
+            answered = true
+            requestFrom(lm, providers, i + 1, last)  // e.g. no GPS fix indoors: try the network
+        }
+        locationCancel = cancel
+        locationTimeout = timeout
+        window.decorView.postDelayed(timeout, if (provider == LocationManager.GPS_PROVIDER) 25_000L else 15_000L)
+        LocationManagerCompat.getCurrentLocation(
+            lm, provider, cancel, ContextCompat.getMainExecutor(this),
+        ) { loc: Location? ->
+            if (answered || isDestroyed || isFinishing) return@getCurrentLocation
+            answered = true
+            if (loc != null) {
+                stopLocationRequest()
+                applyLocation(loc)
+            } else {
+                requestFrom(lm, providers, i + 1, last)
+            }
+        }
+    }
+
+    private fun applyLocation(loc: Location) {
+        val quiet = quietLocation
+        quietLocation = false
+        if (quiet && !AutoLocation.moved(AppPrefs.location(this), loc.latitude, loc.longitude)) return
+        thread {
+            val name = cityName(loc) ?: t("موقعي")
+            runOnUiThread {
+                AppPrefs.setLocation(this, name, loc.latitude, loc.longitude, null)
+                onSettingsChanged()
+                toast(if (quiet) t("تم تحديث الموقع: {0}", name) else t("تم تحديد الموقع: {0}", name))
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun cityName(loc: Location): String? = runCatching {
+        if (!Geocoder.isPresent()) return null
+        val a = Geocoder(this, L.locale)
+            .getFromLocation(loc.latitude, loc.longitude, 1)?.firstOrNull()
+        a?.subLocality ?: a?.locality ?: a?.subAdminArea ?: a?.adminArea
+    }.getOrNull()
+
+    /** Starts the app again from scratch, so every text is read again in the new language. */
+    fun restartApp() {
+        val intent = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        startActivity(intent)
+        PrayerWidgetProvider.updateAll(this)
+        Runtime.getRuntime().exit(0)
+    }
+
+    fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+
+    companion object {
+        /**
+         * A last known fix still worth using when no new one comes: from the last day and within
+         * 10 km (prayer times barely change over that distance).
+         */
+        fun lastIsUsable(now: Long, loc: Location) = lastIsUsable(now, loc.time, if (loc.hasAccuracy()) loc.accuracy else null)
+
+        fun lastIsUsable(now: Long, time: Long, accuracy: Float?) =
+            now - time in 0..24 * 3_600_000L && (accuracy == null || accuracy <= 10_000f)
+
+        const val EXTRA_TAB = "tab"
+        const val TAB_QURAN = "quran"
+        const val TAB_ADHKAR = "adhkar"
+        const val TAB_WAKE = "adhkar_wake"
+        const val TAB_KAHF = "kahf"
+        const val TAB_WIRD = "wird"
+        const val TAB_SUNAN = "sunan"
+        const val TAB_QIBLA = "qibla"
+        const val TAB_TASBIH = "tasbih"
+        const val ARG_SUB = "sub"
+    }
+}
+
+/** A screen's toolbar gets a back arrow when it was opened with [MainActivity.push]. */
+fun Fragment.backOnToolbar(toolbar: com.google.android.material.appbar.MaterialToolbar) {
+    if (arguments?.getBoolean(MainActivity.ARG_SUB) != true) return
+    toolbar.setNavigationIcon(R.drawable.ic_arrow_back)
+    toolbar.setNavigationContentDescription(t("رجوع"))
+    toolbar.setNavigationOnClickListener { parentFragmentManager.popBackStack() }
+}
+
+/**
+ * The title gets a back arrow: on a screen opened with [MainActivity.push] it goes back, on the
+ * widgets, alerts and settings tabs it goes to the home tab.
+ */
+fun Fragment.backOnTitle(title: android.widget.TextView) {
+    val sub = arguments?.getBoolean(MainActivity.ARG_SUB) == true
+    if (!sub && activity !is MainActivity) return
+    val ctx = requireContext()
+    title.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_arrow_back, 0, 0, 0)
+    title.compoundDrawablePadding = (12 * resources.displayMetrics.density).toInt()
+    title.compoundDrawableTintList = android.content.res.ColorStateList.valueOf(ctx.getColor(R.color.on_surface))
+    title.gravity = android.view.Gravity.CENTER_VERTICAL
+    title.contentDescription = t("رجوع، {0}", title.text)
+    title.setOnClickListener { if (sub) parentFragmentManager.popBackStack() else (activity as? MainActivity)?.goHome() }
+}
+
+/** A sheet's title with a back arrow that closes the sheet. */
+fun android.widget.TextView.backClosing(dialog: android.app.Dialog) {
+    setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_arrow_back, 0, 0, 0)
+    compoundDrawablePadding = (12 * resources.displayMetrics.density).toInt()
+    compoundDrawableTintList = android.content.res.ColorStateList.valueOf(context.getColor(R.color.on_surface))
+    gravity = android.view.Gravity.CENTER_VERTICAL
+    contentDescription = t("رجوع، {0}", text)
+    setOnClickListener { dialog.dismiss() }
+}
+
+/** The first TextView below this view whose text is exactly [text] (the tour finds rows by title). */
+fun View.findText(text: String): TextView? {
+    if (this is TextView && this.text?.toString() == text) return this
+    if (this is ViewGroup) for (i in 0 until childCount) getChildAt(i).findText(text)?.let { return it }
+    return null
+}
+
+/** The first view of [type] below this view, itself included. */
+fun View.findFirst(type: Class<out View>): View? {
+    if (type.isInstance(this)) return this
+    if (this is ViewGroup) for (i in 0 until childCount) getChildAt(i).findFirst(type)?.let { return it }
+    return null
+}
+
+/** A screen that handles hardware keys itself; returns true when it used the key. */
+interface KeyHandler {
+    fun onKey(keyCode: Int): Boolean
+}

@@ -1,0 +1,3 @@
+Tajweed annotations: quran-tajweed by Collin Fair, https://github.com/cpfair/quran-tajweed
+Licensed under Creative Commons Attribution 4.0 International, https://creativecommons.org/licenses/by/4.0/
+Changes: the character positions were re-aligned to this app's Tanzil Uthmani text, and the rules grouped into the colours of colour-coded masahif.

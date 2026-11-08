@@ -1,0 +1,364 @@
+package com.adhan.widget
+
+import android.app.WallpaperManager
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.Shader
+import android.graphics.Typeface
+import android.os.Build
+import androidx.core.content.ContextCompat
+import androidx.core.content.res.ResourcesCompat
+import androidx.core.graphics.ColorUtils
+import java.time.Instant
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import kotlin.math.min
+
+/**
+ * Draws the «نقش» widget as one picture: a huge clock that fades towards its foot, the day's name
+ * written large over its lower half (cut out of the clock by a thin margin so it always reads),
+ * and a small line near the top and the bottom edges. Its own design, in free fonts (Lalezar for
+ * the time, the chosen Arabic face for the day). Every part's colour, size, place and visibility
+ * comes from [WidgetStyle]; the 936 × 525 frame below is scaled to fit the widget.
+ */
+object RoofaRenderer {
+    private const val FRAME_W = 936f
+    private const val FRAME_H = 525f
+    private const val CLOCK_SIZE = 360f
+    private const val CLOCK_Y = -40f
+    private const val DAY_WIDTH = 740f
+    private const val DAY_Y = 88f
+    private const val LINE_Y = 239f
+    private const val LINE_SIZE = 34f
+
+    /**
+     * The colour everything follows unless given its own: the wallpaper's main colour (as the
+     * preset's «dynamic» switch), else the widget's text colour.
+     */
+    fun mainColor(ctx: Context, style: WidgetStyle): Int {
+        if (style.roofaDynamic && Build.VERSION.SDK_INT >= 27) {
+            runCatching {
+                WallpaperManager.getInstance(ctx).getWallpaperColors(WallpaperManager.FLAG_SYSTEM)?.primaryColor?.toArgb()
+            }.getOrNull()?.let { return it or 0xFF000000.toInt() }
+        }
+        return style.textColor
+    }
+
+    private fun withAlpha(color: Int, percent: Int) =
+        ColorUtils.setAlphaComponent(color, Color.alpha(color) * percent.coerceIn(0, 100) / 100)
+
+    fun render(ctx: Context, style: WidgetStyle, wDp: Int, hDp: Int, now: Long = System.currentTimeMillis()): Bitmap {
+        // Drawn at up to twice the dp size: sharp on any screen, and light enough for a widget.
+        val density = min(ctx.resources.displayMetrics.density, 2.5f)
+        val w = (wDp * density).toInt().coerceAtLeast(1)
+        val h = (hDp * density).toInt().coerceAtLeast(1)
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+
+        // The preset's frame, centred and scaled to fit, then the user's overall size.
+        val unit = min(w / FRAME_W, h / FRAME_H) * style.roofaScale.coerceIn(40, 160) / 100f
+        val cx = w / 2f
+        val cy = h / 2f
+        fun y(frameY: Float, offsetPercent: Int) = cy + (frameY + offsetPercent * FRAME_H / 100f) * unit
+        fun x(offsetPercent: Int) = cx + offsetPercent * FRAME_W / 100f * unit
+
+        val loc = AppPrefs.location(ctx)
+        val today = LocalDate.now(loc.zoneId)
+        val main = mainColor(ctx, style)
+        val clockColor = withAlpha(if (style.roofaClockColor != 0) style.roofaClockColor else main, style.roofaClockAlpha)
+        val dayColor = withAlpha(if (style.roofaDayColor != 0) style.roofaDayColor else main, style.roofaDayAlpha)
+        val lineColor = withAlpha(if (style.roofaLinesColor != 0) style.roofaLinesColor else main, style.roofaLinesAlpha)
+        val iconColor = if (style.roofaIconColor != 0) style.roofaIconColor else style.accentColor
+
+        val drawClock = { knock: Boolean -> if (style.roofaClockShow) drawClock(ctx, canvas, style, now, x(style.roofaClockX), y(CLOCK_Y, style.roofaClockOffset), unit, clockColor, knock) }
+        val drawDay = { knock: Boolean -> if (style.roofaDayShow) drawDay(ctx, canvas, style, today, x(style.roofaDayX), y(DAY_Y, style.roofaDayOffset), unit, dayColor, knock) }
+        // The day lies over the clock (or under it); whichever is on top is cut out of the other.
+        if (style.roofaDayOnTop) { drawClock(false); drawDay(style.roofaKnockout) } else { drawDay(false); drawClock(style.roofaKnockout) }
+
+        val lineSize = LINE_SIZE * unit * style.roofaLinesSize.coerceIn(40, 250) / 100f
+        val font = FontCatalog.byKey(WidgetRenderer.fontKey(ctx, style))
+            ?.let { runCatching { ResourcesCompat.getFont(ctx, it.font) }.getOrNull() }
+        val lineFace = Typeface.create(font ?: Typeface.DEFAULT, Typeface.BOLD)
+        if (style.showRoofaNext) {
+            drawLine(ctx, canvas, style, topLine(ctx, style, now), cx, y(-LINE_Y, style.roofaTopOffset), lineSize, lineFace, lineColor, iconColor)
+        }
+        if (style.showRoofaDetails) {
+            val parts = bottomLine(ctx, style, today)
+            if (parts.isNotEmpty()) {
+                drawLine(ctx, canvas, style, parts, cx, y(LINE_Y, style.roofaBottomOffset), lineSize, lineFace, lineColor, iconColor)
+            }
+        }
+        return bmp
+    }
+
+    /** The time in the chosen display face (Lalezar at first), narrowed into a tall poster figure, filled and/or outlined, fading towards its foot. */
+    private fun drawClock(ctx: Context, canvas: Canvas, style: WidgetStyle, now: Long, cx: Float, cy: Float, unit: Float, color: Int, knockout: Boolean) {
+        val pattern = when (style.roofaTimeFormat) {
+            WidgetStyle.ROOFA_TIME_12_SHORT -> "h:mm"
+            WidgetStyle.ROOFA_TIME_24 -> "HH:mm"
+            else -> "hh:mm"
+        }
+        val text = WidgetRenderer.convertDigits(
+            DateTimeFormatter.ofPattern(pattern, java.util.Locale.ROOT)
+                .format(Instant.ofEpochMilli(now).atZone(AppPrefs.location(ctx).zoneId)),
+            style.digits,
+        )
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = RoofaFonts.clockTypeface(ctx, style.roofaClockFont)
+            textAlign = Paint.Align.CENTER
+            textSize = CLOCK_SIZE * unit * style.roofaClockSize.coerceIn(30, 250) / 100f
+            textScaleX = style.roofaClockWidth.coerceIn(40, 250) / 100f
+            letterSpacing = style.roofaClockSpacing.coerceIn(-30, 60) / 100f
+        }
+        // Never wider than the widget.
+        val maxWidth = canvas.width * 0.98f
+        val width = paint.measureText(text) + weightPx(paint, style.roofaClockWeight)
+        if (width > maxWidth) paint.textSize *= maxWidth / width
+        val fm = paint.fontMetrics
+        val baseline = cy - (fm.ascent + fm.descent) / 2f
+        val top = baseline + fm.ascent * 0.72f  // digits sit below the font's full ascent
+        val bottom = baseline + fm.descent * 0.2f
+        val fade = style.roofaClockFade.coerceIn(0, 100) / 100f
+        paint.shader = if (fade <= 0f) null else LinearGradient(
+            0f, top, 0f, bottom,
+            intArrayOf(color, color, ColorUtils.setAlphaComponent(color, Color.alpha(color) / 12)),
+            floatArrayOf(0f, (1f - fade).coerceIn(0f, 0.95f), 1f),
+            Shader.TileMode.CLAMP,
+        )
+        paint.color = color
+        val weight = weightPx(paint, style.roofaClockWeight)
+        if (knockout) knockOut(canvas, text, cx, baseline, paint, style.roofaKnockGap, weight)
+        glow(canvas, text, cx, baseline, paint, style.roofaGlow, weight)
+        ink(canvas, text, cx, baseline, paint, style.roofaClockInk, style.roofaClockStroke, weight)
+    }
+
+    /** The day's name, written in the chosen Arabic face (bold), as wide as the clock above it. */
+    private fun drawDay(ctx: Context, canvas: Canvas, style: WidgetStyle, today: LocalDate, cx: Float, cy: Float, unit: Float, color: Int, knockout: Boolean) {
+        val scale = style.roofaDaySize.coerceIn(30, 250) / 100f
+        if (style.roofaDayFont == RoofaFonts.HAND) {
+            drawHandDay(ctx, canvas, style, today, cx, cy, unit, scale, color, knockout)
+            return
+        }
+        val text = PrayerRepo.dayName(today)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = Typeface.create(RoofaFonts.typeface(ctx, style.roofaDayFont), Typeface.BOLD)
+            textAlign = Paint.Align.CENTER
+            this.color = color
+            textSize = 220f * unit * scale
+            textScaleX = style.roofaDayWidth.coerceIn(40, 250) / 100f
+        }
+        val maxWidth = min(DAY_WIDTH * unit * scale * paint.textScaleX, canvas.width * 0.98f)
+        val width = paint.measureText(text) + weightPx(paint, style.roofaDayWeight)
+        if (width > maxWidth) paint.textSize *= maxWidth / width
+        val baseline = cy - (paint.ascent() + paint.descent()) / 2f
+        val weight = weightPx(paint, style.roofaDayWeight)
+        if (knockout) knockOut(canvas, text, cx, baseline, paint, style.roofaKnockGap, weight)
+        glow(canvas, text, cx, baseline, paint, style.roofaGlow, weight)
+        ink(canvas, text, cx, baseline, paint, style.roofaDayInk, style.roofaDayStroke, weight)
+    }
+
+    /**
+     * The day's name as drawn by hand for the app: the picture in the day's colour, as tall as the
+     * font would be and as wide as the width setting makes it (never wider than the widget). The
+     * cut from the clock follows the letters' own outline.
+     */
+    private fun drawHandDay(
+        ctx: Context, canvas: Canvas, style: WidgetStyle, today: LocalDate,
+        cx: Float, cy: Float, unit: Float, scale: Float, color: Int, knockout: Boolean,
+    ) {
+        val bmp = android.graphics.BitmapFactory.decodeResource(ctx.resources, RoofaFonts.handPicture(today.dayOfWeek)) ?: return
+        var h = 190f * unit * scale
+        var w = h * bmp.width / bmp.height * style.roofaDayWidth.coerceIn(40, 250) / 100f
+        val maxWidth = min(DAY_WIDTH * unit * scale * style.roofaDayWidth.coerceIn(40, 250) / 100f, canvas.width * 0.98f)
+        if (w > maxWidth) { h *= maxWidth / w; w = maxWidth }
+        val dst = android.graphics.RectF(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        if (knockout) {
+            // The letters' shape stamped round in a small circle clears a margin that follows them.
+            val gap = h * style.roofaKnockGap.coerceIn(1, 25) / 200f
+            val cut = Paint(paint).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT) }
+            for (i in 0 until 16) {
+                val a = Math.PI * 2 * i / 16
+                val r = android.graphics.RectF(dst)
+                r.offset((Math.cos(a) * gap).toFloat(), (Math.sin(a) * gap).toFloat())
+                canvas.drawBitmap(bmp, null, r, cut)
+            }
+            canvas.drawBitmap(bmp, null, dst, cut)
+        }
+        if (style.roofaGlow > 0) {
+            val shadow = Paint(paint).apply {
+                colorFilter = android.graphics.PorterDuffColorFilter(Color.argb(style.roofaGlow.coerceIn(0, 100) * 150 / 100, 0, 0, 0), PorterDuff.Mode.SRC_IN)
+                maskFilter = android.graphics.BlurMaskFilter(h * 0.05f, android.graphics.BlurMaskFilter.Blur.NORMAL)
+            }
+            val r = android.graphics.RectF(dst).apply { offset(0f, h * 0.025f) }
+            canvas.drawBitmap(bmp, null, r, shadow)
+        }
+        paint.colorFilter = android.graphics.PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN)
+        // Extra weight: the picture stamped round its own edge, like the fonts' extra stroke.
+        val weight = h * style.roofaDayWeight.coerceIn(0, 20) / 400f
+        if (weight > 0f) {
+            for (i in 0 until 12) {
+                val a = Math.PI * 2 * i / 12
+                val r = android.graphics.RectF(dst)
+                r.offset((Math.cos(a) * weight).toFloat(), (Math.sin(a) * weight).toFloat())
+                canvas.drawBitmap(bmp, null, r, paint)
+            }
+        }
+        canvas.drawBitmap(bmp, null, dst, paint)
+        bmp.recycle()
+    }
+
+    /** The extra stroke that makes a face heavier: [weight] 0–20, in two-hundredths of its size. */
+    private fun weightPx(paint: Paint, weight: Int) = paint.textSize * weight.coerceIn(0, 20) / 200f
+
+    /** A soft shadow under the big text, [percent] 0–100 of its strength; the text itself is drawn next. */
+    private fun glow(canvas: Canvas, text: String, x: Float, baseline: Float, paint: Paint, percent: Int, weight: Float) {
+        if (percent <= 0) return
+        val p = Paint(paint).apply {
+            shader = null
+            style = Paint.Style.FILL_AND_STROKE
+            strokeWidth = weight
+            // Nearly invisible ink: only its shadow shows.
+            color = Color.argb(1, 0, 0, 0)
+            setShadowLayer(textSize * 0.06f, 0f, textSize * 0.025f, Color.argb(percent.coerceIn(0, 100) * 200 / 100, 0, 0, 0))
+        }
+        canvas.drawText(text, x, baseline, p)
+    }
+
+    /**
+     * Clears a thin margin around [text] from what is already drawn, so a word laid over the other
+     * part stands apart from it instead of blending into it.
+     */
+    private fun knockOut(canvas: Canvas, text: String, x: Float, baseline: Float, paint: Paint, gap: Int, weight: Float) {
+        val cut = Paint(paint).apply {
+            shader = null
+            style = Paint.Style.FILL_AND_STROKE
+            strokeWidth = paint.textSize * gap.coerceIn(1, 25) / 100f + weight
+            strokeJoin = Paint.Join.ROUND
+            xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
+        }
+        canvas.drawText(text, x, baseline, cut)
+    }
+
+    private fun ink(canvas: Canvas, text: String, x: Float, baseline: Float, paint: Paint, ink: Int, strokePercent: Int, weight: Float = 0f) {
+        val stroke = (strokePercent * paint.textSize / 100f).coerceAtLeast(1f)
+        if (ink != WidgetStyle.INK_STROKE) {
+            // Extra weight: the fill grows by a stroke of the same ink round its edges.
+            paint.style = if (weight > 0f) Paint.Style.FILL_AND_STROKE else Paint.Style.FILL
+            paint.strokeWidth = weight
+            paint.strokeJoin = Paint.Join.ROUND
+            canvas.drawText(text, x, baseline, paint)
+        }
+        if (ink != WidgetStyle.INK_FILL) {
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = stroke + if (ink == WidgetStyle.INK_STROKE) weight else 0f
+            canvas.drawText(text, x, baseline, paint)
+        }
+    }
+
+    /** One piece of a line: text, an icon drawn in the icon colour, or an emoji in its own colours. */
+    private sealed class Piece {
+        class Text(val text: String) : Piece()
+        class Icon(val res: Int) : Piece()
+        /** A picture in its own colours (the weather icon). */
+        class Image(val res: Int) : Piece()
+        object Bar : Piece()
+    }
+
+    /** The line above the clock: the next prayer and its time (or what is left), where the alarm was. */
+    private fun topLine(ctx: Context, style: WidgetStyle, now: Long): List<Piece> {
+        val next = PrayerRepo.next(ctx, now)
+        val name = PrayerRepo.name(next.index, next.date)
+        val text = if (style.roofaNextMode == WidgetStyle.ROOFA_NEXT_LEFT) {
+            val minutes = ((next.millis - now) / 60_000L).coerceAtLeast(0)
+            val left = if (minutes >= 60) "%d:%02d".format(minutes / 60, minutes % 60) else t("{0} د", minutes)
+            t("{0} بعد {1}", name, left)
+        } else {
+            "${name} ${PrayerRepo.formatTime(ctx, next.millis, withAmPm = true)}"
+        }
+        return listOf(Piece.Icon(R.drawable.ic_nav_alerts), Piece.Text(WidgetRenderer.convertDigits(text, style.digits)))
+    }
+
+    /** The line under the clock, read right to left: weather, date | Hijri date, place. */
+    private fun bottomLine(ctx: Context, style: WidgetStyle, today: LocalDate): List<Piece> {
+        val loc = AppPrefs.location(ctx)
+        val out = mutableListOf<Piece>()
+        // Nothing until the first report: an empty «—°» says less than leaving it out.
+        if (style.showRoofaWeather) WeatherRepo.cached(ctx)?.let { w ->
+            out += Piece.Image(WeatherRepo.icon(ctx, w.code))
+            out += Piece.Text(WidgetRenderer.convertDigits("${w.temp}°", style.digits))
+        }
+        val dates = mutableListOf<String>()
+        if (style.showRoofaDate) dates += DateTimeFormatter.ofPattern("d MMMM yyyy", PrayerRepo.AR).format(today)
+        if (style.showRoofaHijri) {
+            val p = Hijri.parts(today, loc.zoneId)
+            val year = Hijri.year(today, loc.zoneId)
+            dates += "${p.day} ${p.monthName} ${year}"
+        }
+        dates.forEachIndexed { i, d ->
+            if (i > 0) out += Piece.Bar
+            out += Piece.Text(WidgetRenderer.convertDigits(d, style.digits))
+        }
+        if (style.showRoofaCity) {
+            out += Piece.Icon(R.drawable.ic_location)
+            out += Piece.Text(loc.name)
+        }
+        return out
+    }
+
+    /** Lays [pieces] out right to left, centred on [cx], each with a small gap like the preset's margin. */
+    private fun drawLine(
+        ctx: Context, canvas: Canvas, style: WidgetStyle, pieces: List<Piece>,
+        cx: Float, cy: Float, size: Float, face: Typeface, color: Int, iconColor: Int,
+    ) {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = face
+            textSize = size
+            this.color = color
+            if (style.roofaShadow) setShadowLayer(size * 0.45f, 0f, size * 0.06f, 0x6B000000)
+        }
+        val gap = size * 0.28f
+        fun widthOf(p: Piece) = when (p) {
+            is Piece.Text -> paint.measureText(p.text)
+            is Piece.Image -> size * 1.35f
+            is Piece.Icon -> size * 1.05f
+            Piece.Bar -> paint.measureText("|")
+        }
+        var total = pieces.sumOf { widthOf(it).toDouble() }.toFloat() + gap * (pieces.size - 1)
+        // Too long for the widget: shrink the whole line rather than cut it.
+        val maxWidth = canvas.width * 0.96f
+        if (total > maxWidth) {
+            val k = maxWidth / total
+            paint.textSize *= k
+            if (style.roofaShadow) paint.setShadowLayer(paint.textSize * 0.45f, 0f, paint.textSize * 0.06f, 0x6B000000)
+            total = pieces.sumOf { widthOf(it).toDouble() }.toFloat() + gap * k * (pieces.size - 1)
+        }
+        val k = paint.textSize / size
+        val baseline = cy - (paint.ascent() + paint.descent()) / 2f
+        var right = cx + total / 2f
+        for (p in pieces) {
+            val pw = widthOf(p)
+            when (p) {
+                is Piece.Text -> { paint.textAlign = Paint.Align.RIGHT; canvas.drawText(p.text, right, baseline, paint) }
+                is Piece.Image -> ContextCompat.getDrawable(ctx, p.res)?.let { d ->
+                    d.setBounds((right - pw).toInt(), (cy - pw / 2).toInt(), right.toInt(), (cy + pw / 2).toInt())
+                    d.draw(canvas)
+                }
+                Piece.Bar -> { paint.textAlign = Paint.Align.RIGHT; canvas.drawText("|", right, baseline, paint) }
+                is Piece.Icon -> ContextCompat.getDrawable(ctx, p.res)?.mutate()?.let { d ->
+                    val s = pw
+                    d.setBounds((right - s).toInt(), (cy - s / 2).toInt(), right.toInt(), (cy + s / 2).toInt())
+                    d.setTint(iconColor)
+                    d.draw(canvas)
+                }
+            }
+            right -= pw + gap * k
+        }
+    }
+}

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  resizeMode horizontal|vertical  → the user can resize freely on any launcher.
+  targetCell*                     → default 4x2 on Android 12+.
+  widgetFeatures reconfigurable   → launchers that support it show "Settings" on long-press.
+-->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="250dp"
+    android:minHeight="110dp"
+    android:minResizeWidth="80dp"
+    android:minResizeHeight="40dp"
+    android:targetCellWidth="4"
+    android:targetCellHeight="2"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="1800000"
+    android:initialLayout="@layout/widget_row"
+    android:previewImage="@drawable/widget_preview_img"
+    android:previewLayout="@layout/widget_preview"
+    android:description="@string/widget_description"
+    android:configure="com.adhan.widget.WidgetConfigActivity"
+    android:widgetFeatures="reconfigurable|configuration_optional"
+    android:widgetCategory="home_screen" />

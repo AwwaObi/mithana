@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <ImageView android:id="@+id/bg" android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no" android:scaleType="fitXY" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="12dp">
+        <TextView android:id="@+id/stats_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:text="@string/ui_142" android:textColor="@color/base_primary" android:textSize="12sp" android:textStyle="bold" />
+        <TextView android:id="@+id/stats_count" android:layout_width="match_parent" android:layout_height="wrap_content" android:fontFeatureSettings="tnum" android:gravity="center" android:text="٠ / ٣٥" android:textColor="@color/base_on_surface" android:textSize="28sp" android:textStyle="bold" />
+        <ProgressBar android:id="@+id/stats_progress" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="5dp" android:max="1000" android:progressBackgroundTint="@color/base_outline" android:progressTint="@color/base_primary" />
+        <TextView android:id="@+id/stats_hint" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:gravity="center" android:maxLines="1" android:text="@string/ui_143" android:textColor="@color/base_on_surface_variant" android:textSize="9sp" />
+    </LinearLayout>
+</FrameLayout>

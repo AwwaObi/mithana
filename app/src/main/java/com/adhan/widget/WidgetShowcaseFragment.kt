@@ -1,0 +1,187 @@
+package com.adhan.widget
+
+import android.os.Bundle
+import android.view.Gravity
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.Fragment
+import com.google.android.material.card.MaterialCardView
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import java.io.File
+import kotlin.math.min
+
+/**
+ * A visual hall of every widget composition, so a new user can see the designs before choosing
+ * one. Each card is a real [WidgetRenderer] preview, scaled to fit; the card opens a short note.
+ */
+class WidgetShowcaseFragment : Fragment(R.layout.fragment_widget_showcase) {
+
+    private data class Design(val title: String, val subtitle: String, val layout: Int, val w: Int, val h: Int)
+
+    private val designs: List<Design> = buildList {
+        add(Design(t("تلقائي — 4×2"), t("كل الأوقات"), WidgetStyle.LAYOUT_AUTO, 330, 110))
+        add(Design(t("تلقائي — 2×2"), t("الصلاة القادمة"), WidgetStyle.LAYOUT_AUTO, 180, 180))
+        add(Design(t("تلقائي — 4×4"), t("لوحة كبيرة"), WidgetStyle.LAYOUT_AUTO, 300, 300))
+        add(Design(t("خط زمني"), t("الأوقات كسلسلة"), WidgetStyle.LAYOUT_TIMELINE, 200, 260))
+        add(Design(t("الصلاة القادمة أولاً"), t("تركيز على القادمة"), WidgetStyle.LAYOUT_FOCUS, 280, 280))
+        add(Design(t("بطاقات الصلوات"), t("بطاقة لكل صلاة"), WidgetStyle.LAYOUT_CARDS, 280, 280))
+        add(Design(t("تقسيم جانبي"), t("عمودان"), WidgetStyle.LAYOUT_SPLIT, 330, 280))
+        add(Design(t("الذكر أولاً"), t("مساحة للذكر"), WidgetStyle.LAYOUT_DHIKR, 280, 280))
+        add(Design(t("موجز بلا ترويسة"), t("مختصر"), WidgetStyle.LAYOUT_MINIMAL, 280, 130))
+        add(Design(t("تقويم الشهر"), t("الهجري كاملاً"), WidgetStyle.LAYOUT_HIJRI_CALENDAR, 280, 140))
+        add(Design(t("موجز وتقويم"), t("تقويم + أوقات"), WidgetStyle.LAYOUT_CALENDAR_SUMMARY, 280, 280))
+        add(Design(t("الشروق والغروب"), t("الشمس والوقت"), WidgetStyle.LAYOUT_SUN, 280, 130))
+        add(Design(t("رمضان"), t("السحور والإفطار"), WidgetStyle.LAYOUT_RAMADAN, 300, 140))
+        add(Design(t("الجمعة"), t("الخطبة والعد"), WidgetStyle.LAYOUT_FRIDAY, 300, 140))
+        add(Design(t("القبلة المصغرة"), t("الاتجاه والمسافة"), WidgetStyle.LAYOUT_QIBLA, 190, 190))
+        add(Design(t("آية اليوم"), t("آية وسورة"), WidgetStyle.LAYOUT_AYAH, 300, 140))
+        add(Design(t("الجدول الأسبوعي"), t("سبعة أيام"), WidgetStyle.LAYOUT_WEEK, 300, 190))
+        add(Design(t("تقدم اليوم"), t("شريط بين الصلاتين"), WidgetStyle.LAYOUT_DAY_PROGRESS, 300, 140))
+        add(Design(t("بطاقة الموسم"), t("ليلة القدر والعيد"), WidgetStyle.LAYOUT_SEASON, 300, 140))
+        add(Design(t("دعاء الوالدين"), t("دعاء وصدقة"), WidgetStyle.LAYOUT_PARENTS, 300, 140))
+        add(Design(t("تقدم المصحف"), t("الختمة وورد اليوم"), WidgetStyle.LAYOUT_QURAN_PROGRESS, 180, 180))
+        add(Design(t("عدّاد الأذكار"), t("تسبيح بضغطة"), WidgetStyle.LAYOUT_DHIKR_COUNTER, 180, 180))
+        add(Design(t("سجل الصلوات"), t("صلوات اليوم"), WidgetStyle.LAYOUT_PRAYER_LOG, 300, 140))
+        add(Design(t("إحصاء الأسبوع"), t("عدّاد الصلوات"), WidgetStyle.LAYOUT_WEEK_STATS, 180, 180))
+        add(Design(t("السنن الرواتب"), t("راتبة الآن وتسجيلها"), WidgetStyle.LAYOUT_SUNNAH, 300, 140))
+        add(Design(t("من هدي النبي ﷺ"), t("سنة كل يوم بحديثها"), WidgetStyle.LAYOUT_DAILY_SUNNAH, 300, 170))
+        add(Design(t("الساعة العالمية"), t("مكة والمدينة ومدينتك"), WidgetStyle.LAYOUT_WORLD, 300, 140))
+        add(Design(t("مدينتان"), t("الوطن والسفر"), WidgetStyle.LAYOUT_TRAVEL, 300, 140))
+        add(Design(t("الطقس"), t("الحرارة والسماء"), WidgetStyle.LAYOUT_WEATHER, 300, 140))
+        add(Design(t("المسجد"), t("الإقامة والخطبة"), WidgetStyle.LAYOUT_MOSQUE, 300, 140))
+        add(Design(t("أئمة الحرمين اليوم"), t("إمام كل صلاة في الحرم المختار"), WidgetStyle.LAYOUT_MOSQUE, 300, 250))
+        add(Design(t("خط زمني أفقي"), t("الصلوات الست"), WidgetStyle.LAYOUT_HORIZONTAL, 300, 140))
+        add(Design(t("نقش"), t("ساعة كبيرة واسم اليوم بخط عربي"), WidgetStyle.LAYOUT_ROOFA, 300, 170))
+    }
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        backOnToolbar(view.findViewById(R.id.toolbar))
+        val gallery = view.findViewById<LinearLayout>(R.id.gallery)
+        view.findViewById<TextView>(R.id.galleryTitle).text =
+            if (pick) t("اختر تصميم الويدجت، وبعدها المقاس ({0} تصميماً)", designs.size) else t("التصاميم المتوفرة ({0})", designs.size)
+        // Build the live previews in small batches so opening the gallery stays smooth.
+        var index = 0
+        fun addBatch() {
+            repeat(3) {
+                if (index >= designs.size) return@repeat
+                when (index) {
+                    0 -> gallery.addView(sectionHeader(t("التصاميم الأساسية")))
+                    3 -> gallery.addView(sectionHeader(t("تخطيطات إضافية")))
+                }
+                gallery.addView(card(designs[index]))
+                index += 1
+            }
+            if (index < designs.size) gallery.post { if (isAdded) addBatch() }
+        }
+        addBatch()
+    }
+
+    private fun sectionHeader(title: String): View {
+        val ctx = requireContext()
+        return TextView(ctx).apply {
+            text = title
+            setTextAppearance(R.style.GroupTitle)
+            setTextColor(ContextCompat.getColor(ctx, R.color.primary))
+            setPadding(dp(8), dp(18), dp(8), dp(8))
+        }
+    }
+
+    private fun card(design: Design): View {
+        val ctx = requireContext()
+        val density = resources.displayMetrics.density
+        val card = MaterialCardView(ctx).apply {
+            radius = dp(22).toFloat()
+            cardElevation = 0f
+            setCardBackgroundColor(ContextCompat.getColor(ctx, R.color.surface))
+            strokeColor = ContextCompat.getColor(ctx, R.color.outline)
+            strokeWidth = dp(1)
+            setContentPadding(dp(12), dp(12), dp(12), dp(12))
+            isClickable = true
+            isFocusable = true
+            foreground = ContextCompat.getDrawable(ctx, R.drawable.row_ripple)
+        }
+        val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        val preview = FrameLayout(ctx).apply {
+            clipToOutline = true
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(16).toFloat()
+                setColor(ContextCompat.getColor(ctx, R.color.surface_variant))
+            }
+        }
+        val availDp = resources.displayMetrics.widthPixels / density - 64
+        val scale = min(1f, min(availDp / design.w, 210f / design.h))
+        preview.layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            ((design.h * scale + 16) * density).toInt(),
+        )
+        try {
+            val style = WidgetStyle.default(ctx).copy(layout = design.layout)
+            val rv = WidgetRenderer.build(
+                ctx, style, design.w, design.h,
+                File(ctx.cacheDir, "showcase_none.jpg"),
+                forHomeScreen = false,
+            )
+            val v = rv.apply(ctx.applicationContext, preview)
+            v.scaleX = scale
+            v.scaleY = scale
+            preview.addView(v, FrameLayout.LayoutParams(dp(design.w), dp(design.h), Gravity.CENTER))
+        } catch (_: Throwable) {
+            preview.addView(TextView(ctx).apply {
+                text = design.title
+                gravity = Gravity.CENTER
+                setTextColor(ContextCompat.getColor(ctx, R.color.on_surface_variant))
+            }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        }
+        box.addView(preview)
+        box.addView(TextView(ctx).apply {
+            text = design.title
+            setTextAppearance(R.style.Text_TitleMedium)
+            setTextColor(ContextCompat.getColor(ctx, R.color.on_surface))
+            setPadding(0, dp(8), 0, 0)
+        })
+        box.addView(TextView(ctx).apply {
+            text = "${design.subtitle} · ${design.w}×${design.h} dp"
+            setTextAppearance(R.style.Text_BodySmall)
+            setTextColor(ContextCompat.getColor(ctx, R.color.on_surface_variant))
+            setPadding(0, dp(2), 0, 0)
+        })
+        if (design.layout == WidgetStyle.LAYOUT_ROOFA) {
+            box.addView(com.google.android.material.button.MaterialButton(ctx).apply {
+                text = t("تخصيص نقش")
+                setOnClickListener { (activity as? MainActivity)?.openRoofaConfig() }
+            })
+        }
+        card.addView(box)
+        card.setOnClickListener {
+            if (pick) WidgetPin.chooseSize(requireActivity() as MainActivity, design.layout, design.title) else details(design)
+        }
+        card.layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+        ).apply { bottomMargin = dp(10) }
+        return card
+    }
+
+    private fun details(design: Design) {
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(design.title)
+            .setMessage(t("{0}.\n\nالحجم المقترح: {1}×{2} dp. تجده في «تخصيص الويدجت ← عرض تخطيطات إضافية»، ويمكنك تغيير الألوان والخط والحجم بعد الإضافة.", design.subtitle, design.w, design.h))
+            .setPositiveButton(t("أضفه للشاشة الرئيسية")) { _, _ ->
+                if (isAdded) WidgetPin.chooseSize(requireActivity() as MainActivity, design.layout, design.title)
+            }
+            .setNegativeButton(t("إغلاق"), null)
+            .show()
+    }
+
+    private val pick get() = arguments?.getBoolean(ARG_PICK) == true
+
+    companion object {
+        /** Opened to add a widget: tapping a design goes on to its sizes. */
+        const val ARG_PICK = "pick"
+    }
+
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+}
