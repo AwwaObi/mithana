@@ -97,6 +97,19 @@
                 android:resource="@xml/prayer_widget_info" />
         </receiver>
 
+        <!-- The khatma: today's Mushaf page, a tap for the next one. -->
+        <receiver
+            android:name=".KhatmaPageWidget"
+            android:exported="false"
+            android:label="@string/khatma_widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/khatma_widget_info" />
+        </receiver>
+
         <!-- Extra picker entries with other default sizes. -->
         <receiver
             android:name=".PrayerWidgetSmall"

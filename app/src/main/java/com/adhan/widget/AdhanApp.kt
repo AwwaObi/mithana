@@ -34,9 +34,16 @@ class AdhanApp : Application() {
 
     companion object {
         fun applyDarkAccent(activity: Activity) {
-            if (activity.isDarkAppearance() && AppPrefs.darkGold(activity)) {
-                activity.theme.applyStyle(R.style.ThemeOverlay_Adhan_DarkGold, true)
+            val overlay = if (activity.isDarkAppearance()) {
+                when (AppPrefs.darkStyle(activity)) {
+                    AppPrefs.DARK_GOLD -> R.style.ThemeOverlay_Adhan_DarkGold
+                    AppPrefs.DARK_NAVY -> R.style.ThemeOverlay_Adhan_DarkNavy
+                    else -> 0
+                }
+            } else {
+                if (AppPrefs.lightStyle(activity) == AppPrefs.LIGHT_IVORY) R.style.ThemeOverlay_Adhan_LightIvory else 0
             }
+            if (overlay != 0) activity.theme.applyStyle(overlay, true)
         }
 
         fun applyTheme(theme: Int) {

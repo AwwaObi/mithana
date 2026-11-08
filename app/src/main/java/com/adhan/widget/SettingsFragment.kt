@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.widget.doAfterTextChanged
 import com.google.android.material.card.MaterialCardView
@@ -117,8 +118,41 @@ class SettingsFragment : GroupedFragment() {
         val ctx = requireContext()
         clearGroups()
 
-        group(t("الموقع")) {
+        // Ordered by importance: what stops the adhan, then what the times depend on, then looks.
+        val exact = UpdateScheduler.canExact(ctx)
+        val battery = UpdateScheduler.batteryRestricted(ctx)
+        if (!exact || battery) {
+            group(t("حتى تصل التنبيهات في وقتها")) {
+                if (!exact) {
+                    row(R.drawable.ic_timer, t("التنبيهات الدقيقة"), t("غير مسموحة — اضغط للسماح")) {
+                        open(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${ctx.packageName}")))
+                    }
+                }
+                if (battery) {
+                    row(R.drawable.ic_battery, t("تحسين البطارية"), t("يعمل — اضغط لإيقافه للتطبيق")) { openBatterySettings() }
+                }
+                row(R.drawable.ic_list_check, t("فحص التنبيهات"), t("تأكد أن لا شيء يمنع الأذان، وشاهد آخر الأذانات")) {
+                    main.push(AlertsCheckFragment())
+                }
+            }
+        }
+
+        group(t("الموقع والأوقات")) {
             row(R.drawable.ic_location, t("المدينة"), AppPrefs.location(ctx).name) { CityPicker.show(main) }
+            val loc = AppPrefs.location(ctx)
+            val chosen = CalcPrefs.chosen(ctx)
+            row(
+                R.drawable.ic_compass, t("طريقة الحساب"),
+                chosen?.label ?: t("تلقائي ({0})", CalcMethod.forZone(loc.zoneId.id).label),
+            ) {
+                val methods = CalcMethod.entries
+                val labels = listOf(t("تلقائي (حسب البلد): {0}", CalcMethod.forZone(loc.zoneId.id).label)) + methods.map { it.label }
+                choose(t("طريقة الحساب"), labels, chosen?.let { methods.indexOf(it) + 1 } ?: 0) {
+                    CalcPrefs.setChosen(ctx, if (it == 0) null else methods[it - 1])
+                    AlertScheduler.scheduleNext(ctx)
+                    main.onSettingsChanged()
+                }
+            }
             row(R.drawable.ic_my_location, t("استخدم موقعي الحالي"), t("تحديد المدينة تلقائياً من الجوال")) {
                 main.useCurrentLocation()
             }
@@ -130,6 +164,21 @@ class SettingsFragment : GroupedFragment() {
                 if (on) {
                     AutoLocation.checked(ctx)
                     main.useCurrentLocation()
+                }
+            }
+            // Where the month starts a day apart from Umm al-Qura (moon sighting).
+            val offsets = listOf(-2, -1, 0, 1, 2)
+            fun offsetLabel(v: Int) = when {
+                v == 0 -> t("بدون تعديل (أم القرى)")
+                v > 0 -> t("+{0} يوم", v)
+                else -> t("−{0} يوم", -v)
+            }
+            row(R.drawable.ic_event, t("تعديل التاريخ الهجري"), offsetLabel(Hijri.offset) + " · " + Hijri.format(PrayerRepo.today(ctx), AppPrefs.location(ctx).zoneId)) {
+                choose(t("تعديل التاريخ الهجري"), offsets.map(::offsetLabel), offsets.indexOf(Hijri.offset)) {
+                    Hijri.setOffset(ctx, offsets[it])
+                    PrayerWidgetProvider.updateAll(ctx)
+                    AlertScheduler.scheduleNext(ctx)
+                    main.recreate()
                 }
             }
             val travel = AppPrefs.travel(ctx)
@@ -162,20 +211,6 @@ class SettingsFragment : GroupedFragment() {
                         }
                         .setNegativeButton(t("إلغاء"), null)
                         .show()
-                }
-            }
-            val loc = AppPrefs.location(ctx)
-            val chosen = CalcPrefs.chosen(ctx)
-            row(
-                R.drawable.ic_compass, t("طريقة الحساب"),
-                chosen?.label ?: t("تلقائي ({0})", CalcMethod.forZone(loc.zoneId.id).label),
-            ) {
-                val methods = CalcMethod.entries
-                val labels = listOf(t("تلقائي (حسب البلد): {0}", CalcMethod.forZone(loc.zoneId.id).label)) + methods.map { it.label }
-                choose(t("طريقة الحساب"), labels, chosen?.let { methods.indexOf(it) + 1 } ?: 0) {
-                    CalcPrefs.setChosen(ctx, if (it == 0) null else methods[it - 1])
-                    AlertScheduler.scheduleNext(ctx)
-                    main.onSettingsChanged()
                 }
             }
             row(
@@ -218,36 +253,27 @@ class SettingsFragment : GroupedFragment() {
             }
         }
 
-        group(t("الشكل")) {
-            val themes = listOf(t("تلقائي (حسب الجوال)"), t("فاتح"), t("داكن"))
-            val theme = AppPrefs.theme(ctx)
-            row(R.drawable.ic_theme, t("المظهر"), themes[theme]) {
-                chooseTheme(themes, theme)
-            }
-            val darkAccents = listOf(getString(R.string.dark_accent_purple), getString(R.string.dark_accent_gold))
-            val darkAccent = if (AppPrefs.darkGold(ctx)) 1 else 0
-            val darkAccentTitle = getString(R.string.dark_accent)
-            row(R.drawable.ic_palette, darkAccentTitle, darkAccents[darkAccent]) {
-                choose(darkAccentTitle, darkAccents, darkAccent) { selected ->
-                    if (selected != darkAccent) {
-                        AppPrefs.setDarkGold(ctx, selected == 1)
-                        main.recreate()
-                    }
-                }
-            }
-            row(R.drawable.ic_font, t("خط التطبيق"), AppFonts.label(AppFonts.key(ctx))) {
-                AppFonts.pick(main, AppFonts.key(ctx), title = t("خط التطبيق")) {
-                    AppFonts.setKey(ctx, it)
-                    PrayerWidgetProvider.updateAll(ctx)  // widgets follow the app's font unless given their own
-                    main.recreate()  // the font is part of the screen's theme
-                }
-            }
+        group(t("اللغة والشكل")) {
             val langs = listOf(t("تلقائي (حسب لغة الجوال)")) + L.NAMES
             val lang = L.languageChoice(ctx)
             row(R.drawable.ic_language, t("اللغة"), langs[lang]) {
                 choose(t("اللغة"), langs, lang) {
                     L.setLanguage(ctx, it)
                     main.restartApp()
+                }
+            }
+            val themes = themeLabels()
+            val theme = AppPrefs.theme(ctx)
+            // The mode and both colour styles (light and dark) are chosen in one place.
+            val styleNow = if (requireContext().isDarkAppearance()) darkStyleLabel(AppPrefs.darkStyle(ctx)) else lightStyleLabel(AppPrefs.lightStyle(ctx))
+            row(R.drawable.ic_theme, t("المظهر"), themes[theme] + " · " + styleNow) {
+                chooseTheme(themes, theme)
+            }
+            row(R.drawable.ic_font, t("خط التطبيق"), AppFonts.label(AppFonts.key(ctx))) {
+                AppFonts.pick(main, AppFonts.key(ctx), title = t("خط التطبيق")) {
+                    AppFonts.setKey(ctx, it)
+                    PrayerWidgetProvider.updateAll(ctx)  // widgets follow the app's font unless given their own
+                    main.recreate()  // the font is part of the screen's theme
                 }
             }
             val digitChoices = listOf(t("إنجليزية (123)"), t("عربية (١٢٣)"))
@@ -262,21 +288,6 @@ class SettingsFragment : GroupedFragment() {
                     main.recreate()
                 }
             }
-            // Where the month starts a day apart from Umm al-Qura (moon sighting).
-            val offsets = listOf(-2, -1, 0, 1, 2)
-            fun offsetLabel(v: Int) = when {
-                v == 0 -> t("بدون تعديل (أم القرى)")
-                v > 0 -> t("+{0} يوم", v)
-                else -> t("−{0} يوم", -v)
-            }
-            row(R.drawable.ic_event, t("تعديل التاريخ الهجري"), offsetLabel(Hijri.offset) + " · " + Hijri.format(PrayerRepo.today(ctx), AppPrefs.location(ctx).zoneId)) {
-                choose(t("تعديل التاريخ الهجري"), offsets.map(::offsetLabel), offsets.indexOf(Hijri.offset)) {
-                    Hijri.setOffset(ctx, offsets[it])
-                    PrayerWidgetProvider.updateAll(ctx)
-                    AlertScheduler.scheduleNext(ctx)
-                    main.recreate()
-                }
-            }
             switchRow(R.drawable.ic_nav_times, t("نظام 24 ساعة"), AppPrefs.use24h(ctx), summary = t("16:30 بدل 4:30 م")) {
                 AppPrefs.setUse24h(ctx, it)
                 main.onSettingsChanged()
@@ -284,42 +295,6 @@ class SettingsFragment : GroupedFragment() {
             switchRow(R.drawable.ic_nav_times, t("السنن الرواتب في الرئيسية"), Sunnah.shown(ctx), summary = t("بطاقة تحت أوقات اليوم تسجّل فيها ما صلّيت")) {
                 Sunnah.setShown(ctx, it)
             }
-        }
-
-        group(t("الويدجت")) {
-            switchRow(
-                R.drawable.ic_nav_widgets,
-                t("التوافق مع اللانشرات القديمة"),
-                AppPrefs.legacyWidgetCompatibility(ctx),
-                t("فعّله فقط إذا ظهر الويدجت مقصوصاً أو بمقاس غلط"),
-            ) { enabled ->
-                AppPrefs.setLegacyWidgetCompatibility(ctx, enabled)
-                PrayerWidgetProvider.updateAll(ctx)
-            }
-        }
-
-        // Only what needs attention; when all is well, one calm line.
-        val exact = UpdateScheduler.canExact(ctx)
-        val battery = UpdateScheduler.batteryRestricted(ctx)
-        group(t("حتى تصل التنبيهات في وقتها")) {
-            if (!exact) {
-                row(R.drawable.ic_timer, t("التنبيهات الدقيقة"), t("غير مسموحة — اضغط للسماح")) {
-                    open(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${ctx.packageName}")))
-                }
-            }
-            if (battery) {
-                row(R.drawable.ic_battery, t("تحسين البطارية"), t("يعمل — اضغط لإيقافه للتطبيق")) { openBatterySettings() }
-            }
-            if (exact && !battery) {
-                row(R.drawable.ic_shield, t("كل شيء جاهز"), t("في شاومي وهواوي وأوبو فعّل «التشغيل التلقائي» من صفحة التطبيق")) {
-                    open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")))
-                }
-            }
-        }
-
-        group(t("المساعدة")) {
-            row(R.drawable.ic_sparkle, t("الجولة التفاعلية"), t("يعرّفك على كل ميزة في مكانها")) { main.startTour() }
-            row(R.drawable.ic_help, t("الدليل"), t("ملخص سريع لأهم الميزات")) { main.push(GuideFragment()) }
         }
 
         group(t("النسخ الاحتياطي")) {
@@ -336,6 +311,28 @@ class SettingsFragment : GroupedFragment() {
             }
         }
 
+        group(t("المساعدة")) {
+            row(R.drawable.ic_sparkle, t("الجولة التفاعلية"), t("يعرّفك على كل ميزة في مكانها")) { main.startTour() }
+            row(R.drawable.ic_help, t("الدليل"), t("ملخص سريع لأهم الميزات")) { main.push(GuideFragment()) }
+            if (exact && !battery) {
+                row(R.drawable.ic_list_check, t("فحص التنبيهات"), t("تأكد أن لا شيء يمنع الأذان، وشاهد آخر الأذانات")) {
+                    main.push(AlertsCheckFragment())
+                }
+            }
+        }
+
+        group(t("الويدجت")) {
+            switchRow(
+                R.drawable.ic_nav_widgets,
+                t("التوافق مع اللانشرات القديمة"),
+                AppPrefs.legacyWidgetCompatibility(ctx),
+                t("فعّله فقط إذا ظهر الويدجت مقصوصاً أو بمقاس غلط"),
+            ) { enabled ->
+                AppPrefs.setLegacyWidgetCompatibility(ctx, enabled)
+                PrayerWidgetProvider.updateAll(ctx)
+            }
+        }
+
         group(t("حول التطبيق")) {
             val version = ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName
             row(R.drawable.ic_info, t("مِئذنة"), t("الإصدار {0} · يحسب الأوقات على جوالك بدون إنترنت", version), chevron = false) {}
@@ -348,18 +345,35 @@ class SettingsFragment : GroupedFragment() {
         filterSettings()
     }
 
-    /** Shows a small light/dark sample before a theme is applied. */
+    private fun themeLabels() = listOf(t("تلقائي (حسب الجوال)"), t("فاتح"), t("داكن"))
+
+    private fun lightStyleLabel(key: String) = if (key == AppPrefs.LIGHT_IVORY) t("أخضر زيتي") else t("كريمي ذهبي")
+
+    private fun darkStyleLabel(key: String) = when (key) {
+        AppPrefs.DARK_PURPLE -> getString(R.string.dark_accent_purple)
+        AppPrefs.DARK_NAVY -> t("كحلي ليلي")
+        else -> getString(R.string.dark_accent_gold)
+    }
+
+    /** Shows a small light/dark sample before a theme is applied, and the colours of each mode. */
     private fun chooseTheme(labels: List<String>, current: Int) {
         val ctx = requireContext()
         val list = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(8), dp(18), dp(8))
+            setPadding(dp(16), dp(8), dp(16), dp(8))
         }
-        lateinit var dialog: androidx.appcompat.app.AlertDialog
         val mask = Configuration.UI_MODE_NIGHT_MASK
         val systemMode = ctx.applicationContext.resources.configuration.uiMode and mask
         val currentMode = resources.configuration.uiMode and mask
+        // A pick only moves the ✓ here; the screen takes the new look once the dialog closes,
+        // so the dialog doesn't vanish and come back on every tap.
+        var changed = false
+        fun fill() {
+        list.removeAllViews()
+        val current = AppPrefs.theme(ctx)
         labels.forEachIndexed { i, label ->
+            // Light and dark have no card of their own: a colour card below picks its mode too.
+            if (i == AppPrefs.THEME_LIGHT || i == AppPrefs.THEME_DARK) return@forEachIndexed
             val mode = when (i) {
                 AppPrefs.THEME_LIGHT -> Configuration.UI_MODE_NIGHT_NO
                 AppPrefs.THEME_DARK -> Configuration.UI_MODE_NIGHT_YES
@@ -374,12 +388,12 @@ class SettingsFragment : GroupedFragment() {
                 strokeWidth = dp(if (i == current) 2 else 1)
                 strokeColor = previewContext.getColor(when {
                     i != current -> R.color.app_outline
-                    mode == Configuration.UI_MODE_NIGHT_YES && AppPrefs.darkGold(ctx) -> R.color.quran_gold
+                    mode == Configuration.UI_MODE_NIGHT_YES && AppPrefs.darkStyle(ctx) != AppPrefs.DARK_PURPLE -> R.color.quran_gold
                     else -> R.color.app_primary
                 })
                 addView(LinearLayout(ctx).apply {
                     orientation = LinearLayout.VERTICAL
-                    setPadding(dp(16), dp(12), dp(16), dp(14))
+                    setPadding(dp(16), dp(12), dp(16), dp(16))
                     addView(TextView(ctx).apply {
                         text = label + if (i == current) " ✓" else ""
                         setTextAppearance(R.style.Text_TitleMedium)
@@ -389,27 +403,119 @@ class SettingsFragment : GroupedFragment() {
                         text = t("الصلاة القادمة · الفجر ٥:١٠")
                         setTextAppearance(R.style.Text_BodyMedium)
                         setTextColor(foreground)
-                        setPadding(0, dp(6), 0, 0)
+                        setPadding(0, dp(8), 0, 0)
                     })
                 })
                 setOnClickListener {
-                    dialog.dismiss()
-                    if (i != current && isAdded) {
+                    if (i != current) {
                         AppPrefs.setTheme(ctx, i)
-                        AdhanApp.applyTheme(i)
-                        if (mode == currentMode) main.recreate()
+                        changed = true
+                        fill()
                     }
                 }
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 bottomMargin = dp(8)
             })
         }
-        dialog = MaterialAlertDialogBuilder(ctx)
+
+        // The colours of each mode: a small swatch of the ground, the card and the accent.
+        // (The Mushaf keeps its own colours in every style.)
+        // [theme]: the mode these colours belong to; a card is ticked when it is the colour in use
+        // (in that mode, or with «تلقائي», where both the light and the dark colour are used).
+        fun styles(title: String, theme: Int, options: List<Triple<String, String, IntArray>>, saved: String, save: (String) -> Unit) {
+            val chosen = if (current == theme || current == AppPrefs.THEME_SYSTEM) saved else ""
+            list.addView(TextView(ctx).apply {
+                text = title
+                setTextAppearance(R.style.Text_LabelLarge)
+                setTextColor(ctx.getColor(R.color.primary))
+                setPadding(dp(4), dp(16), dp(4), dp(8))
+            })
+            val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+            options.forEach { (key, label, c) ->
+                row.addView(MaterialCardView(ctx).apply {
+                    radius = dp(16).toFloat()
+                    setCardBackgroundColor(c[0])
+                    strokeWidth = dp(if (key == chosen) 2 else 1)
+                    strokeColor = if (key == chosen) c[2] else ctx.getColor(R.color.outline)
+                    addView(LinearLayout(ctx).apply {
+                        orientation = LinearLayout.VERTICAL
+                        gravity = android.view.Gravity.CENTER_HORIZONTAL
+                        setPadding(dp(8), dp(12), dp(8), dp(12))
+                        addView(View(ctx).apply {
+                            background = android.graphics.drawable.GradientDrawable().apply {
+                                cornerRadius = dp(8).toFloat()
+                                setColor(c[1])
+                                setStroke(dp(2), c[2])
+                            }
+                        }, LinearLayout.LayoutParams(dp(44), dp(24)))
+                        addView(TextView(ctx).apply {
+                            text = label + if (key == chosen) " ✓" else ""
+                            setTextAppearance(R.style.Text_LabelMedium)
+                            setTextColor(c[3])
+                            gravity = android.view.Gravity.CENTER
+                            setPadding(0, dp(8), 0, 0)
+                        })
+                    })
+                    setOnClickListener {
+                        if (key != chosen || current != theme) {
+                            save(key)
+                            AppPrefs.setTheme(ctx, theme)
+                            changed = true
+                            fill()
+                        }
+                    }
+                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginStart = dp(4)
+                    marginEnd = dp(4)
+                })
+            }
+            list.addView(row)
+        }
+        styles(
+            t("ألوان الفاتح"),
+            AppPrefs.THEME_LIGHT,
+            listOf(
+                Triple(AppPrefs.LIGHT_CLASSIC, lightStyleLabel(AppPrefs.LIGHT_CLASSIC), intArrayOf(0xFFF6F1E7.toInt(), 0xFFFFFCF7.toInt(), 0xFF81611F.toInt(), 0xFF211D17.toInt())),
+                Triple(AppPrefs.LIGHT_IVORY, lightStyleLabel(AppPrefs.LIGHT_IVORY), intArrayOf(0xFFEEF1E8.toInt(), 0xFFFBFCF8.toInt(), 0xFF4E6B3A.toInt(), 0xFF1E241A.toInt())),
+            ),
+            AppPrefs.lightStyle(ctx),
+        ) { AppPrefs.setLightStyle(ctx, it) }
+        styles(
+            t("ألوان الداكن"),
+            AppPrefs.THEME_DARK,
+            listOf(
+                Triple(AppPrefs.DARK_GOLD, darkStyleLabel(AppPrefs.DARK_GOLD), intArrayOf(0xFF000000.toInt(), 0xFF141414.toInt(), 0xFFE7C475.toInt(), 0xFFF3EDE4.toInt())),
+                Triple(AppPrefs.DARK_PURPLE, darkStyleLabel(AppPrefs.DARK_PURPLE), intArrayOf(0xFF000000.toInt(), 0xFF141414.toInt(), 0xFFD4BAF7.toInt(), 0xFFF4EDF9.toInt())),
+                Triple(AppPrefs.DARK_NAVY, darkStyleLabel(AppPrefs.DARK_NAVY), intArrayOf(0xFF0A1020.toInt(), 0xFF121A2B.toInt(), 0xFFE7C475.toInt(), 0xFFEEF1F8.toInt())),
+            ),
+            AppPrefs.darkStyle(ctx),
+        ) { AppPrefs.setDarkStyle(ctx, it) }
+        list.addView(TextView(ctx).apply {
+            text = t("ألوان المصحف تبقى كما هي في كل الأنماط.")
+            setTextAppearance(R.style.Text_BodySmall)
+            setTextColor(ctx.getColor(R.color.on_surface_variant))
+            setPadding(dp(4), dp(12), dp(4), 0)
+        })
+        }
+        fill()
+
+        MaterialAlertDialogBuilder(ctx)
             .setTitle(t("المظهر"))
-            .setView(list)
+            .setView(ScrollView(ctx).apply { addView(list) })
             .setNegativeButton(t("إغلاق"), null)
-            .create()
-        dialog.show()
+            .setOnDismissListener {
+                if (!changed || !isAdded) return@setOnDismissListener
+                val theme = AppPrefs.theme(ctx)
+                val mode = when (theme) {
+                    AppPrefs.THEME_LIGHT -> Configuration.UI_MODE_NIGHT_NO
+                    AppPrefs.THEME_DARK -> Configuration.UI_MODE_NIGHT_YES
+                    else -> systemMode
+                }
+                AdhanApp.applyTheme(theme)
+                // A new light/dark mode restarts the screen by itself; a new colour needs it here.
+                if (mode == currentMode) main.recreate()
+            }
+            .show()
     }
 }
 

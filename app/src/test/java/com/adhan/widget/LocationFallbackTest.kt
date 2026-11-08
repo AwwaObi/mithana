@@ -19,4 +19,10 @@ class LocationFallbackTest {
         assertFalse(MainActivity.lastIsUsable(now, now - hour, 25_000f))
         assertFalse(MainActivity.lastIsUsable(now, now + hour, 50f))
     }
+
+    @Test fun aFreshFixIsUsedWithoutAskingAgain() {
+        assertTrue(MainActivity.isFresh(now, now - 10 * 60_000L, 800f))
+        assertFalse("older than half an hour", MainActivity.isFresh(now, now - 45 * 60_000L, 50f))
+        assertFalse("too rough", MainActivity.isFresh(now, now - 60_000L, 5_000f))
+    }
 }

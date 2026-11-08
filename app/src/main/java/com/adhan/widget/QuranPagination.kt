@@ -54,6 +54,7 @@ internal class QuranPagination(
     private val height: Int,
     private val paragraphPadding: Int,
     private val headingHeights: IntArray,
+    private val lineSpacing: Float = QURAN_PAGE_LINE_SPACING,
 ) {
     fun build(paragraphAt: (Int) -> QuranReadingParagraph): List<QuranReaderPage> {
         val pages = ArrayList<QuranReaderPage>()
@@ -102,37 +103,60 @@ internal class QuranPagination(
         return pages
     }
 
+    // ---- fixed pages (the King Fahd mushaf): each page's text sized to fill the height ----
+
+    private val paragraphs = HashMap<Int, QuranReadingParagraph>()
+
+    /** The height [page] needs with its text at [scale] times the paint's size. */
+    private fun needed(page: QuranReaderPage, scale: Float, paragraphAt: (Int) -> QuranReadingParagraph, surahOf: (Int) -> Int): Int {
+        val p = if (scale == 1f) paint else TextPaint(paint).apply { textSize = paint.textSize * scale }
+        var total = 0
+        for (slice in page.slices) {
+            val surah = surahOf(slice.start.ayah)
+            val par = paragraphs.getOrPut(surah) { paragraphAt(surah) }
+            total += paragraphPadding + (slice.surahHeading?.let { headingHeights[it] } ?: 0)
+            total += layout(par.text, par.startOf(slice.start.ayah), par.startOf(slice.lastAyah + 1), p).height
+        }
+        return total
+    }
+
+    /** Text grows about with the square of its size: the scale at which [page] would just fill. */
+    private fun estimate(page: QuranReaderPage, paragraphAt: (Int) -> QuranReadingParagraph, surahOf: (Int) -> Int): Float {
+        var fixed = 0
+        for (slice in page.slices) fixed += paragraphPadding + (slice.surahHeading?.let { headingHeights[it] } ?: 0)
+        val text = needed(page, 1f, paragraphAt, surahOf) - fixed
+        return if (text <= 0) Float.MAX_VALUE else Math.sqrt(((height - fixed).coerceAtLeast(1)).toDouble() / text).toFloat()
+    }
+
+    /** The scale of a usual page, from a sample of [pages] (most hold about the same text). */
+    fun usualScale(pages: List<QuranReaderPage>, paragraphAt: (Int) -> QuranReadingParagraph, surahOf: (Int) -> Int): Float {
+        val sample = (pages.size / 10 until pages.size step (pages.size / 24).coerceAtLeast(1)).map { pages[it] }
+        return sample.map { estimate(it, paragraphAt, surahOf) }.sorted()[sample.size / 2]
+    }
+
     /**
-     * The text scale at which every one of [pages] fits: page text grows about with the square of
-     * the size, so each page gives an estimate; the tightest pages are then laid out to confirm.
+     * [page]'s own scale, so its text fills the height (a few layouts, quick enough while binding).
+     * Short pages (Al-Fatiha, surah openings) grow at most [maxGrowth] beyond [usual]; crowded
+     * ones shrink down to [minScale].
      */
-    fun fittingScale(pages: List<QuranReaderPage>, paragraphAt: (Int) -> QuranReadingParagraph, surahOf: (Int) -> Int): Float {
-        val paragraphs = HashMap<Int, QuranReadingParagraph>()
-        fun paragraph(surah: Int) = paragraphs.getOrPut(surah) { paragraphAt(surah) }
-        fun measure(page: QuranReaderPage, p: TextPaint): Pair<Int, Int> {
-            var fixed = 0
-            var text = 0
-            for (slice in page.slices) {
-                val par = paragraph(surahOf(slice.start.ayah))
-                fixed += paragraphPadding + (slice.surahHeading?.let { headingHeights[it] } ?: 0)
-                text += layout(par.text, par.startOf(slice.start.ayah), par.startOf(slice.lastAyah + 1), p).height
-            }
-            return fixed to text
+    fun pageScale(
+        page: QuranReaderPage, usual: Float,
+        paragraphAt: (Int) -> QuranReadingParagraph, surahOf: (Int) -> Int,
+        minScale: Float, maxGrowth: Float = 1.6f,
+    ): Float {
+        val cap = usual * maxGrowth
+        var s = minOf(estimate(page, paragraphAt, surahOf), cap).coerceAtLeast(minScale)
+        var shrunk = false
+        while (s > minScale && needed(page, s, paragraphAt, surahOf) > height) {
+            s = (s * 0.96f).coerceAtLeast(minScale)
+            shrunk = true
         }
-        val estimates = pages.map { page ->
-            if (Thread.currentThread().isInterrupted) return 1f
-            val (fixed, text) = measure(page, paint)
-            if (text <= 0) Float.MAX_VALUE else Math.sqrt(((height - fixed).coerceAtLeast(1)).toDouble() / text).toFloat()
+        // The estimate runs a little small: grow while the page still fits.
+        if (!shrunk) repeat(3) {
+            val bigger = s * 1.04f
+            if (bigger <= cap && needed(page, bigger, paragraphAt, surahOf) <= height) s = bigger else return s
         }
-        var scale = estimates.min()
-        val tightest = estimates.indices.sortedBy { estimates[it] }.take(24)
-        repeat(16) {
-            if (Thread.currentThread().isInterrupted) return scale
-            val p = TextPaint(paint).apply { textSize = paint.textSize * scale }
-            if (tightest.all { i -> measure(pages[i], p).let { (fixed, text) -> fixed + text <= height } }) return scale
-            scale *= 0.96f
-        }
-        return scale
+        return s
     }
 
     private data class Fit(val end: Int, val height: Int)
@@ -172,7 +196,7 @@ internal class QuranPagination(
             .setTextDirection(TextDirectionHeuristics.RTL)
             .setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE)
             .setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE)
-            .setLineSpacing(0f, QURAN_PAGE_LINE_SPACING)
+            .setLineSpacing(0f, lineSpacing)
             .apply {
                 if (Build.VERSION.SDK_INT >= 28) setUseLineSpacingFromFallbacks(true)
             }

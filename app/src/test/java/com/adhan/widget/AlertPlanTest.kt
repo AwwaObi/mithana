@@ -54,6 +54,14 @@ class AlertPlanTest {
         assertEquals(lateDelivery + min, AlertPlan.duaAt(lateDelivery))
     }
 
+    @Test fun duaAfterTheChosenMinutes() {
+        val delivered = times[2] + 3 * min
+        assertEquals(delivered + 12 * min, AlertPlan.duaAt(delivered, 12))
+        // «As soon as the adhan ends»: never later than the latest time, and soon without sound.
+        assertTrue(AlertPlan.DUA_SOON_MS < min)
+        assertTrue(AlertPlan.DUA_LATEST_MS >= 5 * min)
+    }
+
     @Test fun remindersWithoutAdhan() {
         val events = AlertPlan.events(days, adhan = { false }, iqama = false, reminderMinutes = { if (it == 2) 10 else 0 })
         assertEquals(1, events.size)

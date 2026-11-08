@@ -86,6 +86,14 @@ class AdhkarFragment : Fragment(), KeyHandler {
             }, c.optString("source").ifEmpty { t("حصن المسلم (hisnmuslim.com)") })
         }
         restoreCounts()
+        // The Quran's own supplications, from the mushaf text (read off the main thread when needed).
+        if (QuranData.loaded) addQuranDuas() else {
+            val app = ctx.applicationContext
+            Thread {
+                QuranData.load(app)
+                activity?.runOnUiThread { if (view != null) addQuranDuas() }
+            }.apply { isDaemon = true }.start()
+        }
         font = runCatching { ResourcesCompat.getFont(ctx, R.font.amiri) }.getOrNull()
         quranFont = runCatching { ResourcesCompat.getFont(ctx, R.font.amiri_quran) }.getOrNull()
 
@@ -141,16 +149,16 @@ class AdhkarFragment : Fragment(), KeyHandler {
             gravity = Gravity.CENTER
             setPadding(dp(12), dp(8), dp(12), dp(8))
             background = GradientDrawable().apply {
-                cornerRadius = dp(14).toFloat()
+                cornerRadius = dp(16).toFloat()
                 setColor(getColor(R.color.primary_container))
             }
         }
         val sectionRow = LinearLayout(ctx).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(14), 0, dp(14), 0)
+            setPadding(dp(16), 0, dp(16), 0)
             addView(sections, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(progress, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                marginStart = dp(10)
+                marginStart = dp(12)
             })
         }
         val readingTools = LinearLayout(ctx).apply {
@@ -378,11 +386,20 @@ class AdhkarFragment : Fragment(), KeyHandler {
         return AdhkarReset.since(c, PrayerRepo.timesFor(ctx, today), PrayerRepo.timesFor(ctx, today.minusDays(1)), now)
     }
 
+    /** «أدعية من القرآن» after the sections from the file, so their saved counts keep their places. */
+    private fun addQuranDuas() {
+        if (chapters.any { it.title == t(DUAS_TITLE) }) return
+        val items = QuranDuas.ALL.map { Dhikr(QuranDuas.text(it), 1, 1) }
+        chapters = chapters + Chapter(t(DUAS_TITLE), items, t("المصحف الشريف"))
+        restoreCounts(only = chapters.lastIndex)
+    }
+
     /** The counts come back, except a section whose time to start over has come. */
-    private fun restoreCounts() {
+    private fun restoreCounts(only: Int? = null) {
         val p = prefs()
         val today = PrayerRepo.today(requireContext()).toString()
         chapters.forEachIndexed { c, ch ->
+            if (only != null && c != only) return@forEachIndexed
             val saved = p.getString("c$c", null)?.split(',')?.mapNotNull { it.toIntOrNull() } ?: return@forEachIndexed
             if (saved.size != ch.items.size) return@forEachIndexed  // the list changed in an update
             // Saved by an older version: only the day was kept.
@@ -475,16 +492,16 @@ class AdhkarFragment : Fragment(), KeyHandler {
                     id = android.R.id.summary
                     textSize = 14f
                     setTextColor(getColor(R.color.on_surface_variant))
-                    setPadding(dp(10), 0, dp(10), 0)
+                    setPadding(dp(12), 0, dp(12), 0)
                 }
                 LinearLayout(parent.context).apply {
                     orientation = LinearLayout.VERTICAL
-                    setPadding(dp(18), dp(14), dp(18), dp(14))
+                    setPadding(dp(16), dp(16), dp(16), dp(16))
                     addView(text)
                     addView(LinearLayout(parent.context).apply {
                         orientation = LinearLayout.HORIZONTAL
                         gravity = Gravity.CENTER_VERTICAL
-                        setPadding(0, dp(10), 0, 0)
+                        setPadding(0, dp(12), 0, 0)
                         addView(count, LinearLayout.LayoutParams(dp(64), dp(40)))
                         addView(countLabel, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                         addView(com.google.android.material.button.MaterialButton(parent.context, null, com.google.android.material.R.attr.materialIconButtonStyle).apply {
@@ -574,6 +591,7 @@ class AdhkarFragment : Fragment(), KeyHandler {
 
     companion object {
         const val WAKE_TITLE = "أذكار الاستيقاظ"
+        const val DUAS_TITLE = "أدعية من القرآن"
         /** Set by [MainActivity] before opening this screen from the wake-up reminder. */
         var openWake = false
     }

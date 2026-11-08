@@ -16,9 +16,9 @@
         android:minHeight="68dp"
         android:orientation="horizontal"
         android:paddingStart="12dp"
-        android:paddingTop="10dp"
-        android:paddingEnd="14dp"
-        android:paddingBottom="10dp">
+        android:paddingTop="12dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="12dp">
 
         <FrameLayout
             android:id="@+id/iconWrap"
@@ -38,7 +38,7 @@
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="14dp"
+            android:layout_marginStart="16dp"
             android:layout_weight="1"
             android:orientation="vertical">
 
@@ -62,7 +62,7 @@
                 android:id="@+id/iqamaBar"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
+                android:layout_marginTop="8dp"
                 android:max="1000"
                 android:visibility="gone"
                 app:indicatorColor="@color/primary"
@@ -71,6 +71,30 @@
                 app:trackCornerRadius="4dp"
                 app:trackStopIndicatorSize="0dp"
                 app:trackThickness="5dp" />
+
+            <!-- From the adhan to the end of the prayer's time: how much is left, then «انتهى وقت الصلاة». -->
+            <TextView
+                android:id="@+id/windowLine"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:textAppearance="?attr/textAppearanceBodySmall"
+                android:textColor="@color/on_surface_variant"
+                android:visibility="gone" />
+
+            <com.google.android.material.progressindicator.LinearProgressIndicator
+                android:id="@+id/windowBar"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:max="1000"
+                android:visibility="gone"
+                app:indicatorColor="@color/primary"
+                app:indicatorTrackGapSize="0dp"
+                app:trackColor="@color/outline"
+                app:trackCornerRadius="3dp"
+                app:trackStopIndicatorSize="0dp"
+                app:trackThickness="3dp" />
         </LinearLayout>
 
         <TextView
@@ -79,10 +103,10 @@
             android:layout_height="wrap_content"
             android:layout_marginEnd="12dp"
             android:background="@drawable/pill_bg"
-            android:paddingStart="10dp"
-            android:paddingTop="3dp"
-            android:paddingEnd="10dp"
-            android:paddingBottom="3dp"
+            android:paddingStart="12dp"
+            android:paddingTop="4dp"
+            android:paddingEnd="12dp"
+            android:paddingBottom="4dp"
             android:textAppearance="?attr/textAppearanceLabelSmall"
             android:textColor="@color/on_primary"
             android:visibility="gone" />
@@ -91,7 +115,7 @@
             android:id="@+id/time"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="10dp"
+            android:layout_marginStart="12dp"
             android:fontFeatureSettings="tnum"
             android:textAppearance="?attr/textAppearanceTitleLarge"
             android:textColor="@color/on_surface" />

@@ -46,7 +46,8 @@ object UpdateScheduler {
         val world = PrayerWidgetProvider.anyShows(ctx, WidgetRenderer::showsWorldClock)
         val weather = PrayerWidgetProvider.anyShows(ctx, WidgetRenderer::showsWeather)
         val roofa = PrayerWidgetProvider.anyShows(ctx, WidgetRenderer::showsRoofaClock)
-        val at = nextAt(now, nextPrayer, midnight, dhikr, waiting?.iqama, world, weather, roofa)
+        val haram = PrayerWidgetProvider.anyShows(ctx) { s, w, h -> WidgetRenderer.showsHaramPhoto(ctx, s, w, h) }
+        val at = nextAt(now, nextPrayer, midnight, dhikr, waiting?.iqama, world, weather, roofa, haram)
 
         val am = ctx.getSystemService(AlarmManager::class.java)
         if (canExact(ctx)) {
@@ -58,7 +59,8 @@ object UpdateScheduler {
 
     /**
      * When the widgets are next redrawn: at the next prayer or midnight; every 3 minutes when a
-     * widget shows a dhikr; every minute until [iqamaAt] while a widget shows the wait for an iqama.
+     * widget shows a dhikr; every minute until [iqamaAt] while a widget shows the wait for an iqama;
+     * on the hour while a mosque widget shows a Haram photo (it changes every hour).
      */
     fun nextAt(
         now: Long,
@@ -69,6 +71,7 @@ object UpdateScheduler {
         worldClock: Boolean = false,
         weather: Boolean = false,
         roofaClock: Boolean = false,
+        haramPhoto: Boolean = false,
     ): Long {
         var at = min(nextPrayer, midnight)
         if (dhikr) at = min(at, WidgetDhikr.nextChange(now))
@@ -76,6 +79,14 @@ object UpdateScheduler {
         if (worldClock) at = min(at, (now / 60_000 + 1) * 60_000)
         if (weather) at = min(at, (now / 1_800_000 + 1) * 1_800_000)
         if (roofaClock) at = min(at, (now / 60_000 + 1) * 60_000)
+        if (haramPhoto) {
+            at = min(at, (now / 3_600_000 + 1) * 3_600_000)
+            // The Presidency names the imam close to the prayer: look again 40 and 10 minutes before it.
+            for (before in longArrayOf(40 * 60_000L, 10 * 60_000L)) {
+                val check = nextPrayer - before
+                if (check > now) at = min(at, check)
+            }
+        }
         return at + 1_000
     }
 

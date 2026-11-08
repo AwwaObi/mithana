@@ -130,7 +130,7 @@ object ColorPicker {
             this.text = text
             setTextAppearance(R.style.Text_LabelLarge)
             setTextColor(activity.getColor(R.color.on_surface_variant))
-            setPadding(0, dp(10), 0, 0)
+            setPadding(0, dp(12), 0, 0)
         }
 
         val compare = LinearLayout(activity).apply {
@@ -165,7 +165,7 @@ object ColorPicker {
                 addView(label(t("آخر الألوان")))
                 addView(android.widget.HorizontalScrollView(activity).apply {
                     isHorizontalScrollBarEnabled = false
-                    setPadding(0, dp(6), 0, 0)
+                    setPadding(0, dp(8), 0, 0)
                     addView(recentRow)
                 })
             }

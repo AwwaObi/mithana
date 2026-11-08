@@ -12,15 +12,16 @@ abstract class QuranThemedFragment : Fragment() {
 
     override fun getContext(): Context? {
         val host = super.getContext() ?: return null
-        if (!host.isDarkAppearance()) return host
-        return goldContext ?: ContextThemeWrapper(host, R.style.ThemeOverlay_Adhan_QuranGold)
+        // By night the gold palette; by day the plain paper, whatever colour style the app uses.
+        val overlay = if (host.isDarkAppearance()) R.style.ThemeOverlay_Adhan_QuranGold else R.style.ThemeOverlay_Adhan_QuranPaper
+        return goldContext ?: ContextThemeWrapper(host, overlay)
             .also { goldContext = it }
     }
 
     override fun onGetLayoutInflater(savedInstanceState: Bundle?): LayoutInflater {
         val inflater = super.onGetLayoutInflater(savedInstanceState)
         val ctx = requireContext()
-        return if (ctx.isDarkAppearance()) inflater.cloneInContext(ctx) else inflater
+        return inflater.cloneInContext(ctx)
     }
 
     override fun onDetach() {

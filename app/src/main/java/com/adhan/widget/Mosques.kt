@@ -140,7 +140,7 @@ class MosquesFragment : Fragment() {
             setTextAppearance(R.style.Text_BodySmall)
             setTextColor(ctx.getColor(R.color.on_surface_variant))
             gravity = Gravity.CENTER
-            setPadding(dp(8), dp(14), dp(8), 0)
+            setPadding(dp(8), dp(16), dp(8), 0)
         }
         fun load() {
             Mosques.fetch(ctx, loc.lat, loc.lng, L.lang) { list ->
@@ -214,7 +214,7 @@ class MosquesFragment : Fragment() {
                 text = L.digits("$distance · ${Mosques.direction(m.bearing)}")
                 setTextAppearance(R.style.Text_BodySmall)
                 setTextColor(ctx.getColor(R.color.on_surface_variant))
-                setPadding(0, dp(2), 0, 0)
+                setPadding(0, dp(4), 0, 0)
             })
             setOnClickListener {
                 val label = Uri.encode(name)

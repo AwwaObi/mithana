@@ -478,7 +478,7 @@ class MainActivity : AppCompatActivity() {
             CoachTour.Step(
                 t("حتى يصل الأذان في وقته"),
                 t("إذا ظهر هنا شيء غير مسموح، اضغطه: بعض الجوالات تؤخّر التنبيهات أو تتخطاها لتوفير البطارية."),
-            ) { cardTitled(t("كل شيء جاهز")) ?: cardTitled(t("تحسين البطارية")) ?: cardTitled(t("التنبيهات الدقيقة")) },
+            ) { cardTitled(t("التنبيهات الدقيقة")) ?: cardTitled(t("تحسين البطارية")) ?: cardTitled(t("فحص التنبيهات")) },
             CoachTour.Step(
                 t("المساعدة"),
                 t("هذه الجولة تعيدها متى ما احتجتها، ودليل مكتوب مختصر. وتحتها: البحث عن تحديث، وسجل التحديثات بكل ما تغيّر في كل إصدار."),
@@ -643,35 +643,40 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * Takes a fresh satellite (GPS) fix so times are computed for the exact spot, not the
-     * nearest town. When GPS is off, or gives no fix in time (indoors), the network provider is
-     * asked; last of all a recent known fix (see [lastIsUsable]). Called once permission is granted.
+     * Finds where the phone is, quickly: prayer times hardly move with a few hundred metres (well
+     * under a second), so a satellite-exact fix is not worth waiting for. A recent known fix is
+     * used at once; otherwise the fused provider (Wi-Fi, cell towers and GPS together, Android 12+)
+     * or the network answers in a second or two, and GPS is only the last resort (indoors it may
+     * never answer). Called once permission is granted.
      */
     @SuppressLint("MissingPermission")
     private fun fetchLocation() {
         val lm = getSystemService(LocationManager::class.java)
         val fine = hasFineLocation()
-        val last = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER)
+        val known = buildList {
+            if (Build.VERSION.SDK_INT >= 31) add(LocationManager.FUSED_PROVIDER)
+            addAll(listOf(LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER, LocationManager.PASSIVE_PROVIDER))
+        }
+        val last = known
             .mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }
             .maxByOrNull { it.time }
-        // A recent, accurate GPS fix is as good as a new one.
-        if (last != null && last.provider == LocationManager.GPS_PROVIDER &&
-            System.currentTimeMillis() - last.time < 2 * 60_000L && last.accuracy <= 100f
-        ) {
+        if (last != null && isFresh(System.currentTimeMillis(), last.time, if (last.hasAccuracy()) last.accuracy else null)) {
             applyLocation(last)
             return
         }
-        // GPS first (when allowed), then the network; each has its own time limit.
         val providers = buildList {
-            if (fine && lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) add(LocationManager.GPS_PROVIDER)
+            if (Build.VERSION.SDK_INT >= 31 && LocationManager.FUSED_PROVIDER in lm.allProviders &&
+                runCatching { lm.isProviderEnabled(LocationManager.FUSED_PROVIDER) }.getOrDefault(false)
+            ) add(LocationManager.FUSED_PROVIDER)
             if (lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) add(LocationManager.NETWORK_PROVIDER)
+            if (fine && lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) add(LocationManager.GPS_PROVIDER)
         }
         if (providers.isEmpty()) {
             if (last != null && lastIsUsable(System.currentTimeMillis(), last)) applyLocation(last)
             else say(t("فعّل خدمة الموقع (GPS) أولاً"))
             return
         }
-        say(if (providers[0] == LocationManager.GPS_PROVIDER) t("جارٍ تحديد موقعك بالأقمار الصناعية…") else t("جارٍ تحديد موقعك…"))
+        say(t("جارٍ تحديد موقعك…"))
         requestFrom(lm, providers, 0, last)
     }
 
@@ -695,7 +700,7 @@ class MainActivity : AppCompatActivity() {
         }
         locationCancel = cancel
         locationTimeout = timeout
-        window.decorView.postDelayed(timeout, if (provider == LocationManager.GPS_PROVIDER) 25_000L else 15_000L)
+        window.decorView.postDelayed(timeout, if (provider == LocationManager.GPS_PROVIDER) 20_000L else 8_000L)
         LocationManagerCompat.getCurrentLocation(
             lm, provider, cancel, ContextCompat.getMainExecutor(this),
         ) { loc: Location? ->
@@ -714,12 +719,20 @@ class MainActivity : AppCompatActivity() {
         val quiet = quietLocation
         quietLocation = false
         if (quiet && !AutoLocation.moved(AppPrefs.location(this), loc.latitude, loc.longitude)) return
+        // The times follow the new place at once; the place's name (looked up online) comes after.
+        AppPrefs.setLocation(this, t("موقعي"), loc.latitude, loc.longitude, null)
+        onSettingsChanged()
         thread {
-            val name = cityName(loc) ?: t("موقعي")
+            val name = cityName(loc)
             runOnUiThread {
-                AppPrefs.setLocation(this, name, loc.latitude, loc.longitude, null)
-                onSettingsChanged()
-                toast(if (quiet) t("تم تحديث الموقع: {0}", name) else t("تم تحديد الموقع: {0}", name))
+                if (isDestroyed) return@runOnUiThread
+                val here = AppPrefs.location(this)
+                if (name != null && here.lat == loc.latitude && here.lng == loc.longitude) {
+                    AppPrefs.setLocation(this, name, loc.latitude, loc.longitude, null)
+                    onSettingsChanged()
+                }
+                val shown = name ?: t("موقعي")
+                toast(if (quiet) t("تم تحديث الموقع: {0}", shown) else t("تم تحديد الموقع: {0}", shown))
             }
         }
     }
@@ -751,6 +764,13 @@ class MainActivity : AppCompatActivity() {
 
         fun lastIsUsable(now: Long, time: Long, accuracy: Float?) =
             now - time in 0..24 * 3_600_000L && (accuracy == null || accuracy <= 10_000f)
+
+        /**
+         * A known fix good enough to use without asking again: from the last half hour and within
+         * 2 km (a prayer time moves only a few seconds over that).
+         */
+        fun isFresh(now: Long, time: Long, accuracy: Float?) =
+            now - time in 0..30 * 60_000L && (accuracy == null || accuracy <= 2_000f)
 
         const val EXTRA_TAB = "tab"
         const val TAB_QURAN = "quran"

@@ -42,7 +42,7 @@
             android:id="@+id/length"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
+            android:layout_marginTop="4dp"
             android:visibility="gone"
             app:singleSelection="true">
 
@@ -50,12 +50,12 @@
                 android:id="@+id/lengthShort"
                 style="@style/Widget.Adhan.Press.Outlined"
                 android:layout_width="wrap_content"
-                android:layout_height="44dp"
+                android:layout_height="48dp"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
                 android:minWidth="0dp"
-                android:paddingStart="14dp"
-                android:paddingEnd="14dp"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
                 android:text="@string/ui_105"
                 android:textAppearance="@style/Text.LabelMedium" />
 
@@ -63,12 +63,12 @@
                 android:id="@+id/lengthFull"
                 style="@style/Widget.Adhan.Press.Outlined"
                 android:layout_width="wrap_content"
-                android:layout_height="44dp"
+                android:layout_height="48dp"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
                 android:minWidth="0dp"
-                android:paddingStart="14dp"
-                android:paddingEnd="14dp"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
                 android:text="@string/ui_106"
                 android:textAppearance="@style/Text.LabelMedium" />
         </com.google.android.material.button.MaterialButtonToggleGroup>

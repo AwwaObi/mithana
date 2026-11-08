@@ -1543,6 +1543,11 @@ object WidgetRenderer {
         return rv
     }
 
+    /** A mosque widget set to one of the two Harams: its photo changes every hour. */
+    fun showsHaramPhoto(ctx: Context, style: WidgetStyle, wDp: Int, hDp: Int): Boolean =
+        style.layout == WidgetStyle.LAYOUT_MOSQUE && extraLayoutSuits(style.layout, wDp, hDp) &&
+            Imams.haramOf(AppPrefs.mosqueName(ctx)) != null
+
     fun showsWorldClock(style: WidgetStyle, wDp: Int, hDp: Int): Boolean =
         style.layout == WidgetStyle.LAYOUT_WORLD && extraLayoutSuits(style.layout, wDp, hDp)
 
@@ -1639,12 +1644,13 @@ object WidgetRenderer {
     }
 
     private fun buildMosque(ctx: Context, style: WidgetStyle, wDp: Int, hDp: Int, imageFile: File): RemoteViews {
-        val rv = RemoteViews(ctx.packageName, R.layout.widget_mosque)
         // One of the two Holy Mosques: its photo behind, and who leads the next prayer there.
+        // Over the photo the text is white with a black edge, so it reads on bright and dark parts alike.
         val haram = Imams.haramOf(AppPrefs.mosqueName(ctx))
+        val rv = RemoteViews(ctx.packageName, if (haram != null) R.layout.widget_mosque_haram else R.layout.widget_mosque)
         rv.setImageViewBitmap(
             R.id.bg,
-            if (haram != null) BackgroundRenderer.photo(ctx, style, Imams.photo(haram), wDp, hDp)
+            if (haram != null) BackgroundRenderer.photo(ctx, style, Imams.photo(ctx, haram), wDp, hDp)
             else BackgroundRenderer.render(ctx, style, imageFile, wDp, hDp),
         )
         val loc = AppPrefs.location(ctx)
@@ -1695,7 +1701,7 @@ object WidgetRenderer {
         rv.setTextColor(R.id.mosque_imams, if (haram != null) 0xFFFFFFFF.toInt() else style.textColor)
         // On the darkened photo the text is light whatever the chosen colours.
         val light = 0xFFFFFFFF.toInt()
-        rv.setTextColor(R.id.mosque_title, if (haram != null) 0xFFF3D9A4.toInt() else style.accentColor)
+        rv.setTextColor(R.id.mosque_title, if (haram != null) light else style.accentColor)
         rv.setTextColor(R.id.mosque_next, if (haram != null) light else style.textColor)
         rv.setTextColor(R.id.mosque_time, if (haram != null) light else style.numbersColor())
         rv.setTextColor(R.id.mosque_iqama, if (haram != null) light else style.textColor)

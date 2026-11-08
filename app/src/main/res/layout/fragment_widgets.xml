@@ -51,7 +51,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:padding="14dp">
+                android:padding="16dp">
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnAdd"
@@ -134,7 +134,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:padding="18dp" />
+                android:padding="16dp" />
         </com.google.android.material.card.MaterialCardView>
 
         <TextView
@@ -150,8 +150,8 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:paddingHorizontal="18dp"
-                android:paddingVertical="10dp">
+                android:paddingHorizontal="16dp"
+                android:paddingVertical="12dp">
 
                 <com.google.android.material.materialswitch.MaterialSwitch
                     android:id="@+id/swLegacy"
@@ -164,7 +164,7 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:paddingBottom="6dp"
+                    android:paddingBottom="8dp"
                     android:text="@string/ui_104"
                     android:textAppearance="@style/Text.BodyMedium"
                     android:textColor="@color/on_surface_variant" />

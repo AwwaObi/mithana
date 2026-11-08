@@ -108,7 +108,7 @@ object QuranSearchSheet {
         val root = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = L.direction
-            setPadding(dp(18), dp(10), dp(18), dp(12))
+            setPadding(dp(16), dp(12), dp(16), dp(12))
         }
         root.addView(TextView(ctx).apply {
             text = t("بحث متقدم")
@@ -136,7 +136,7 @@ object QuranSearchSheet {
         val chips = ChipGroup(ctx).apply {
             isSingleSelection = true
             isSelectionRequired = true
-            setPadding(0, dp(10), 0, dp(4))
+            setPadding(0, dp(12), 0, dp(4))
         }
         val chipScroll = android.widget.HorizontalScrollView(ctx).apply {
             isHorizontalScrollBarEnabled = false
@@ -152,7 +152,7 @@ object QuranSearchSheet {
         root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
         fun card(onClick: () -> Unit, build: LinearLayout.() -> Unit): View = MaterialCardView(ctx).apply {
-            radius = dp(20).toFloat()
+            radius = dp(24).toFloat()
             cardElevation = 0f
             setCardBackgroundColor(ctx.getColor(R.color.surface))
             strokeColor = ctx.getColor(R.color.outline)
@@ -164,11 +164,11 @@ object QuranSearchSheet {
             }
             addView(LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(dp(16), dp(12), dp(16), dp(14))
+                setPadding(dp(16), dp(12), dp(16), dp(16))
                 build()
             })
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                .apply { bottomMargin = dp(10) }
+                .apply { bottomMargin = dp(12) }
         }
 
         fun pill(text: String) = TextView(ctx).apply {
@@ -176,7 +176,7 @@ object QuranSearchSheet {
             setTextAppearance(R.style.Text_LabelLarge)
             setTextColor(onSurface)
             background = ctx.getDrawable(R.drawable.pill_bg)
-            setPadding(dp(10), dp(2), dp(10), dp(2))
+            setPadding(dp(12), dp(4), dp(12), dp(4))
         }
 
         fun titleRow(title: String, number: String?) = LinearLayout(ctx).apply {
@@ -204,7 +204,7 @@ object QuranSearchSheet {
             results.addView(LinearLayout(ctx).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(4), dp(14), dp(4), dp(8))
+                setPadding(dp(4), dp(16), dp(4), dp(8))
                 addView(TextView(ctx).apply {
                     text = title
                     setTextAppearance(R.style.Text_LabelLarge)
@@ -292,7 +292,7 @@ object QuranSearchSheet {
                                     textDirection = View.TEXT_DIRECTION_RTL
                                     maxLines = 4
                                     ellipsize = android.text.TextUtils.TruncateAt.END
-                                    setPadding(0, dp(6), 0, 0)
+                                    setPadding(0, dp(8), 0, 0)
                                 })
                             })
                         }

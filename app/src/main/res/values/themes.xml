@@ -74,7 +74,56 @@
         <item name="palHeroBase">#181109</item>
     </style>
 
+    <!-- Night navy: a deep blue ground with the Kaaba gold. -->
+    <style name="ThemeOverlay.Adhan.DarkNavy" parent="ThemeOverlay.Adhan.GoldAccent">
+        <item name="palBg">#0A1020</item>
+        <item name="palSurface">#121A2B</item>
+        <item name="palSurfaceVariant">#1B2539</item>
+        <item name="palOutline">#2A3550</item>
+        <item name="palPrimaryContainer">#2E3550</item>
+        <item name="palOnSurface">#EEF1F8</item>
+        <item name="palOnSurfaceVariant">#AEB6C8</item>
+        <item name="palHeroTop">#18233D</item>
+        <item name="palHeroBase">#0B1222</item>
+    </style>
+
+    <!-- Olive green: the second light style (stored under the old key "ivory"). -->
+    <style name="ThemeOverlay.Adhan.LightIvory" parent="">
+        <item name="palBg">#EEF1E8</item>
+        <item name="palSurface">#FBFCF8</item>
+        <item name="palSurfaceVariant">#E2E8D9</item>
+        <item name="palOutline">#CFD8C3</item>
+        <item name="palPrimary">#4E6B3A</item>
+        <item name="palOnPrimary">#FFFFFF</item>
+        <item name="palPrimaryContainer">#D6E5C8</item>
+        <item name="palOnPrimaryContainer">#1F3311</item>
+        <item name="palOnSurface">#1E241A</item>
+        <item name="palOnSurfaceVariant">#5A6452</item>
+        <item name="palHeroTop">#33452A</item>
+        <item name="palHeroBase">#1B2516</item>
+    </style>
+
+    <!-- The Quran keeps its own ground whatever colours the rest of the app uses. -->
+    <style name="ThemeOverlay.Adhan.QuranPaper" parent="">
+        <item name="palBg">@color/app_bg</item>
+        <item name="palSurface">@color/app_surface</item>
+        <item name="palSurfaceVariant">@color/app_surface_variant</item>
+        <item name="palOutline">@color/app_outline</item>
+        <item name="palOnSurface">@color/app_on_surface</item>
+        <item name="palOnSurfaceVariant">@color/app_on_surface_variant</item>
+        <item name="palPrimary">@color/app_primary</item>
+        <item name="palOnPrimary">@color/app_on_primary</item>
+        <item name="palPrimaryContainer">@color/app_primary_container</item>
+        <item name="palOnPrimaryContainer">@color/app_on_primary_container</item>
+        <item name="palHeroTop">@color/app_hero_top</item>
+        <item name="palHeroBase">@color/app_hero_base</item>
+    </style>
+
     <style name="ThemeOverlay.Adhan.QuranGold" parent="ThemeOverlay.Adhan.GoldAccent">
+        <item name="palBg">@color/app_bg</item>
+        <item name="palSurface">@color/app_surface</item>
+        <item name="palSurfaceVariant">@color/app_surface_variant</item>
+        <item name="palOutline">@color/app_outline</item>
         <item name="colorOnSurfaceVariant">@color/quran_gold</item>
         <item name="colorControlNormal">@color/quran_gold</item>
         <item name="android:colorControlNormal">@color/quran_gold</item>

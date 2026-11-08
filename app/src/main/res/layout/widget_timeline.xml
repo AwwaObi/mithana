@@ -75,7 +75,7 @@
 
         <LinearLayout
             android:id="@+id/p0_cell"
-            android:layout_marginBottom="3dp"
+            android:layout_marginBottom="2dp"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
@@ -110,7 +110,7 @@
         </LinearLayout>
         <LinearLayout
             android:id="@+id/p1_cell"
-            android:layout_marginBottom="3dp"
+            android:layout_marginBottom="2dp"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
@@ -145,7 +145,7 @@
         </LinearLayout>
         <LinearLayout
             android:id="@+id/p2_cell"
-            android:layout_marginBottom="3dp"
+            android:layout_marginBottom="2dp"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
@@ -180,7 +180,7 @@
         </LinearLayout>
         <LinearLayout
             android:id="@+id/p3_cell"
-            android:layout_marginBottom="3dp"
+            android:layout_marginBottom="2dp"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
@@ -215,7 +215,7 @@
         </LinearLayout>
         <LinearLayout
             android:id="@+id/p4_cell"
-            android:layout_marginBottom="3dp"
+            android:layout_marginBottom="2dp"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
@@ -250,7 +250,7 @@
         </LinearLayout>
         <LinearLayout
             android:id="@+id/p5_cell"
-            android:layout_marginBottom="3dp"
+            android:layout_marginBottom="2dp"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"

@@ -210,4 +210,19 @@ object AppPrefs {
     fun setTheme(ctx: Context, v: Int) = sp(ctx).edit().putInt("theme", v).apply()
     fun darkGold(ctx: Context) = sp(ctx).getBoolean("dark_gold", true)
     fun setDarkGold(ctx: Context, gold: Boolean) = sp(ctx).edit().putBoolean("dark_gold", gold).apply()
+
+    /** The dark colours: purple, gold (the old «dark_gold» switch) or navy. */
+    const val DARK_PURPLE = "purple"
+    const val DARK_GOLD = "gold"
+    const val DARK_NAVY = "navy"
+    fun darkStyle(ctx: Context): String =
+        sp(ctx).getString("dark_style", null) ?: if (darkGold(ctx)) DARK_GOLD else DARK_PURPLE
+    fun setDarkStyle(ctx: Context, v: String) =
+        sp(ctx).edit().putString("dark_style", v).putBoolean("dark_gold", v != DARK_PURPLE).apply()
+
+    /** The light colours: the classic cream, or warm ivory. */
+    const val LIGHT_CLASSIC = "classic"
+    const val LIGHT_IVORY = "ivory"
+    fun lightStyle(ctx: Context): String = sp(ctx).getString("light_style", LIGHT_CLASSIC) ?: LIGHT_CLASSIC
+    fun setLightStyle(ctx: Context, v: String) = sp(ctx).edit().putString("light_style", v).apply()
 }

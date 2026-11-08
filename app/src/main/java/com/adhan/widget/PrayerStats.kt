@@ -111,7 +111,7 @@ class PrayerStatsFragment : Fragment() {
             addView(label(t("صلوات اليوم")))
             addView(LinearLayout(ctx).apply {
                 orientation = LinearLayout.HORIZONTAL
-                setPadding(0, dp(10), 0, 0)
+                setPadding(0, dp(12), 0, 0)
                 for (p in PrayerStats.PRAYERS) {
                     val on = PrayerLog.isChecked(ctx, today, p)
                     addView(MaterialButton(ctx, null, if (on) com.google.android.material.R.attr.materialButtonStyle else com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
@@ -119,7 +119,7 @@ class PrayerStatsFragment : Fragment() {
                         textSize = 12f
                         minWidth = 0
                         minimumWidth = 0
-                        setPadding(dp(2), 0, dp(2), 0)
+                        setPadding(dp(4), 0, dp(4), 0)
                         insetTop = 0
                         insetBottom = 0
                         contentDescription = PrayerRepo.name(p, today) + if (on) t("، مسجّلة") else ""
@@ -131,6 +131,36 @@ class PrayerStatsFragment : Fragment() {
                     }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(4) })
                 }
             })
+        })
+
+        // Fasting, in Ramadan only: today and yesterday to mark (a fast is often logged after
+        // Maghrib; yesterday only once it was Ramadan too), and the days fasted of the month.
+        val zone = AppPrefs.location(ctx).zoneId
+        if (Hijri.isRamadan(today, zone)) box.addView(card().apply {
+            addView(label(t("صيامي")))
+            val days = listOfNotNull(
+                today to t("صمت اليوم"),
+                (today.minusDays(1) to t("صمت أمس")).takeIf { Hijri.isRamadan(today.minusDays(1), zone) },
+            )
+            addView(LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(0, dp(10), 0, 0)
+                for ((day, name) in days) {
+                    val on = FastLog.has(ctx, day)
+                    addView(MaterialButton(ctx, null, if (on) com.google.android.material.R.attr.materialButtonStyle else com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+                        text = (if (on) "✓ " else "") + name
+                        contentDescription = name + if (on) t("، مسجّل") else ""
+                        setOnClickListener {
+                            FastLog.toggle(ctx, day)
+                            bind()
+                        }
+                    }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(8) })
+                }
+            })
+            addView(label(
+                t("صمت {0} يوم من رمضان", L.digits(FastLog.countHijriMonth(ctx, today, zone).toString())),
+                R.style.Text_BodySmall, R.color.on_surface_variant,
+            ).apply { setPadding(0, dp(10), 0, 0) })
         })
 
         // The streak and the month in two numbers.
@@ -189,7 +219,7 @@ class PrayerStatsFragment : Fragment() {
                 addView(LinearLayout(ctx).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
-                    setPadding(0, dp(10), 0, 0)
+                    setPadding(0, dp(12), 0, 0)
                     addView(label(PrayerRepo.name(p, today), R.style.Text_BodyLarge, R.color.on_surface), LinearLayout.LayoutParams(dp(84), ViewGroup.LayoutParams.WRAP_CONTENT))
                     addView(android.widget.ProgressBar(ctx, null, android.R.attr.progressBarStyleHorizontal).apply {
                         max = s.days
@@ -204,7 +234,7 @@ class PrayerStatsFragment : Fragment() {
         })
         box.addView(label(t("السجل محفوظ على جوالك فقط، ويُحفظ لآخر 10 أسابيع."), R.style.Text_BodySmall, R.color.on_surface_variant).apply {
             gravity = Gravity.CENTER
-            setPadding(dp(8), dp(14), dp(8), 0)
+            setPadding(dp(8), dp(16), dp(8), 0)
         })
     }
 }

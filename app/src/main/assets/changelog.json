@@ -1,6 +1,200 @@
 {
   "versions": [
     {
+      "version": "2.22",
+      "items": [
+        "«الحفظ» في خيارات القراءة: كرّر مقطعاً من آية إلى آية بعدد المرات اللي تبيه، واختبر نفسك بآية من محفوظك، وراجع كل يوم نصيبك منه مع مواضع المتشابهات فيه.",
+        "«قراءتك»: صفحاتك اليوم وهالأسبوع، والأيام المتتالية، والختمات اللي أتممتها.",
+        "«أدعية من القرآن» قسم جديد في الأذكار، من نص المصحف مع موضع كل دعاء.",
+        "«صيامي» في رمضان: سجّل صيامك من «صلواتي» وتابع كم يوم صمت.",
+        "نقوش الكعبة في الرئيسية صارت متساوية ومرتبة."
+      ],
+      "items_en": [
+        "«Memorisation» in reading options: repeat a passage from one ayah to another as many times as you like, test yourself on what you know, and review a daily share with its similar verses.",
+        "«Your reading»: pages today and this week, days in a row, and the khatmas you have completed.",
+        "«Supplications from the Quran», a new adhkar section from the Mushaf text, with where each one is.",
+        "«My fasts» in Ramadan: log your fasts from «My prayers» and see how many days you have fasted.",
+        "The Kaaba drawing on the home screen has evenly spaced patterns."
+      ],
+      "items_ur": [
+        "پڑھنے کے اختیارات میں «حفظ»: ایک آیت سے دوسری تک حصہ جتنی بار چاہیں دہرائیں، اپنے حفظ سے خود کو آزمائیں، اور روزانہ متشابہات کے ساتھ دہرائی کریں۔",
+        "«آپ کی تلاوت»: آج اور اس ہفتے کے صفحات، مسلسل دن، اور مکمل کیے گئے ختم۔",
+        "«قرآنی دعائیں» اذکار میں نیا حصہ، مصحف کے متن سے ہر دعا کے مقام کے ساتھ۔",
+        "رمضان میں «میرے روزے»: «میری نمازیں» سے روزے درج کریں اور گنتی دیکھیں۔",
+        "ہوم اسکرین پر کعبہ کے نقش اب برابر اور ترتیب سے ہیں۔"
+      ],
+      "items_in": [
+        "«Hafalan» di opsi membaca: ulangi bagian dari satu ayat ke ayat lain sebanyak yang Anda mau, uji hafalan Anda, dan murajaah bagian harian beserta ayat-ayat miripnya.",
+        "«Bacaan Anda»: halaman hari ini dan minggu ini, hari berturut-turut, dan khatam yang telah selesai.",
+        "«Doa dari Al-Qur’an», bagian zikir baru dari teks mushaf, dengan letak setiap doa.",
+        "«Puasa saya» di bulan Ramadan: catat puasa dari «Salat saya» dan lihat berapa hari Anda berpuasa.",
+        "Ornamen Ka’bah di layar utama kini rapi dan sama rata."
+      ],
+      "items_tr": [
+        "Okuma seçeneklerinde «Ezber»: bir ayetten diğerine bir bölümü istediğin kadar tekrarla, ezberinle kendini sına ve benzer ayetleriyle birlikte günlük tekrarını yap.",
+        "«Okuman»: bugün ve bu hafta okunan sayfalar, üst üste günler ve tamamlanan hatimler.",
+        "«Kur’an’dan dualar», mushaf metninden, her duanın yeriyle yeni bir zikir bölümü.",
+        "Ramazan’da «Oruçlarım»: oruçlarını «Namazlarım»dan kaydet ve kaç gün tuttuğunu gör.",
+        "Ana ekrandaki Kâbe çiziminin desenleri artık eşit ve düzenli."
+      ],
+      "items_fr": [
+        "« Mémorisation » dans les options de lecture : répétez un passage d’un verset à un autre autant de fois que vous voulez, testez-vous sur ce que vous savez, et révisez une part quotidienne avec ses versets semblables.",
+        "« Votre lecture » : pages du jour et de la semaine, jours d’affilée et khatmas achevées.",
+        "« Invocations du Coran », nouvelle section des adhkar tirée du texte du Mushaf, avec l’emplacement de chacune.",
+        "« Mes jeûnes » pendant le Ramadan : notez vos jeûnes depuis « Mes prières » et voyez combien de jours vous avez jeûné.",
+        "Les motifs de la Kaaba sur l’écran d’accueil sont désormais réguliers."
+      ],
+      "items_ms": [
+        "«Hafazan» dalam pilihan bacaan: ulang petikan dari satu ayat ke ayat lain seberapa kali yang anda mahu, uji hafazan anda, dan ulang bahagian harian bersama ayat-ayat serupanya.",
+        "«Bacaan anda»: halaman hari ini dan minggu ini, hari berturut-turut, dan khatam yang telah selesai.",
+        "«Doa dari al-Quran», bahagian zikir baharu daripada teks mushaf, dengan tempat setiap doa.",
+        "«Puasa saya» pada bulan Ramadan: rekod puasa daripada «Solat saya» dan lihat berapa hari anda berpuasa.",
+        "Corak Kaabah di skrin utama kini sekata dan tersusun."
+      ]
+    },
+    {
+      "version": "2.21",
+      "items": [
+        "خطة الختمة بترتيب جديد: أسبوع أو شهر بضغطة، أو حدّد عدد الأيام أو صفحات كل يوم بـ − و +، واختر بداية الورد بالآية أو الصفحة أو الجزء.",
+        "المتشابهات اللفظية بتصميم جديد: بطاقات للأقسام والأمثلة، وبحث داخل القسم، وتلوين مواضع الاختلاف، والانتقال للمثال التالي بالسحب.",
+        "المظهر: نمط «أخضر زيتي» للفاتح، واختيار اللون يحدّد الفاتح أو الداكن مباشرة، والنافذة تبقى مفتوحة وأنت تختار.",
+        "إشعارات الأذان والإقامة ودعاء ما بعد الأذان تختفي تلقائياً بعد ساعة من الأذان.",
+        "أئمة الحرمين في ويدجت المسجد يتحدّثون أول بأول قبل كل صلاة.",
+        "إذا نزل تحديث جديد على Google Play يظهر لك أول ما تفتح التطبيق."
+      ],
+      "items_en": [
+        "A new khatma plan: a week or a month in one tap, or set the days or pages a day with − and +, and start the wird from an ayah, a page or a juz.",
+        "Similar verses redesigned: cards for sections and examples, search inside a section, the differing words coloured, and swipe to the next example.",
+        "Appearance: an «Olive green» light style; picking a colour sets light or dark at once, and the dialog stays open while you choose.",
+        "Adhan, iqama and after-adhan dua notifications clear themselves an hour after the adhan.",
+        "The imams of the two Harams in the mosque widget stay up to date before every prayer.",
+        "When a new update is on Google Play, it is offered as soon as you open the app."
+      ],
+      "items_ur": [
+        "ختم کا نیا منصوبہ: ایک ہفتہ یا مہینہ ایک ٹچ میں، یا − اور + سے دن یا روزانہ صفحات طے کریں، اور ورد آیت، صفحے یا پارے سے شروع کریں۔",
+        "متشابہات کا نیا ڈیزائن: حصوں اور مثالوں کے کارڈ، حصے کے اندر تلاش، فرق والے الفاظ رنگین، اور اگلی مثال کے لیے سوائپ۔",
+        "ظاہری شکل: روشن کے لیے «زیتونی سبز» انداز؛ رنگ چننے سے روشن یا تاریک فوراً طے ہو جاتا ہے، اور انتخاب کے دوران ونڈو کھلی رہتی ہے۔",
+        "اذان، اقامت اور اذان کے بعد کی دعا کی اطلاعات اذان کے ایک گھنٹے بعد خود ہٹ جاتی ہیں۔",
+        "مسجد ویجٹ میں حرمین کے ائمہ ہر نماز سے پہلے تازہ رہتے ہیں۔",
+        "Google Play پر نیا اپڈیٹ آئے تو ایپ کھولتے ہی دکھایا جاتا ہے۔"
+      ],
+      "items_in": [
+        "Rencana khatam baru: seminggu atau sebulan sekali ketuk, atau atur jumlah hari atau halaman per hari dengan − dan +, dan mulai wirid dari ayat, halaman, atau juz.",
+        "Ayat mutasyabihat dengan desain baru: kartu bagian dan contoh, pencarian di dalam bagian, kata yang berbeda diwarnai, dan geser ke contoh berikutnya.",
+        "Tampilan: gaya terang «Hijau zaitun»; memilih warna langsung menentukan terang atau gelap, dan jendela tetap terbuka saat memilih.",
+        "Notifikasi azan, iqamah, dan doa setelah azan hilang sendiri satu jam setelah azan.",
+        "Imam dua Masjid Suci di widget masjid selalu diperbarui sebelum setiap salat.",
+        "Jika ada pembaruan baru di Google Play, langsung ditawarkan saat aplikasi dibuka."
+      ],
+      "items_tr": [
+        "Yeni hatim planı: tek dokunuşla bir hafta ya da bir ay, ya da − ve + ile gün veya günlük sayfa sayısını belirle; virde bir ayetten, sayfadan veya cüzden başla.",
+        "Benzer ayetler yeniden tasarlandı: bölüm ve örnek kartları, bölüm içinde arama, farklı kelimeler renkli, sonraki örnek için kaydırma.",
+        "Görünüm: açık mod için «Zeytin yeşili»; bir renk seçmek açık ya da koyu modu hemen belirler ve seçerken pencere açık kalır.",
+        "Ezan, kamet ve ezan sonrası dua bildirimleri ezandan bir saat sonra kendiliğinden kalkar.",
+        "Cami widget'ındaki Harameyn imamları her namazdan önce güncel kalır.",
+        "Google Play'de yeni bir güncelleme varsa uygulamayı açar açmaz sunulur."
+      ],
+      "items_fr": [
+        "Nouveau plan de khatma : une semaine ou un mois en un geste, ou réglez les jours ou les pages par jour avec − et +, et commencez le wird à un verset, une page ou un juz.",
+        "Versets semblables repensés : cartes des sections et des exemples, recherche dans une section, mots différents en couleur, et balayage vers l’exemple suivant.",
+        "Apparence : un style clair « Vert olive » ; choisir une couleur règle aussitôt le mode clair ou sombre, et la fenêtre reste ouverte pendant le choix.",
+        "Les notifications d’adhan, d’iqama et de dua après l’adhan disparaissent une heure après l’adhan.",
+        "Les imams des deux Harams dans le widget de la mosquée restent à jour avant chaque prière.",
+        "Quand une mise à jour est sur Google Play, elle est proposée dès l’ouverture de l’application."
+      ],
+      "items_ms": [
+        "Pelan khatam baharu: seminggu atau sebulan dengan satu ketikan, atau tetapkan bilangan hari atau halaman sehari dengan − dan +, dan mulakan wirid dari ayat, halaman atau juzuk.",
+        "Ayat mutasyabihat dengan reka bentuk baharu: kad bahagian dan contoh, carian dalam bahagian, perkataan yang berbeza diwarnakan, dan leret ke contoh seterusnya.",
+        "Paparan: gaya cerah «Hijau zaitun»; memilih warna terus menetapkan cerah atau gelap, dan tetingkap kekal terbuka semasa memilih.",
+        "Pemberitahuan azan, iqamah dan doa selepas azan hilang sendiri sejam selepas azan.",
+        "Imam dua Tanah Haram dalam widget masjid sentiasa dikemas kini sebelum setiap solat.",
+        "Jika ada kemas kini baharu di Google Play, ia ditawarkan sebaik sahaja aplikasi dibuka."
+      ]
+    },
+    {
+      "version": "2.20",
+      "items": [
+        "صور الحرمين في ويدجت المسجد تتبدّل كل ساعة، والخط أبيض بحواف سوداء يبين على أي صورة.",
+        "الورد: اختر من وين يبدأ وغيّره متى شئت، أو اكتب عدد صفحاته اليومي بنفسك، وفائدة السعدي تتغيّر ولا تتكرر.",
+        "تخصيص ويدجت «صفحة الختمة»: الخلفية وتقسيم الصفحات على مصحف الملك فهد أو حسب حجم الخط.",
+        "التنبيهات: خيارات الأذان والتذكير والإقامة في قوائم تنزل تحتها، وتنبيهات رمضان في قائمة لوحدها، والوقت بعجلة أو تكتبه بنفسك.",
+        "دعاء بعد الأذان: شغّله أو أطفئه، واختر يظهر مباشرة بعد الأذان أو بعد وقت تحدده.",
+        "ألوان جديدة في «المظهر»: عاجي دافئ للفاتح وكحلي ليلي للداكن، وترتيب أوضح للويدجت والمسافات."
+      ],
+      "items_en": [
+        "The Haram photos in the mosque widget change every hour, with white text and a black edge that reads on any picture.",
+        "Wird: choose where it starts and change it any time, or type the daily pages yourself; al-Sa'di's benefit now changes instead of repeating.",
+        "Customise the «Khatma page» widget: background, and pages as in the King Fahd mushaf or split by text size.",
+        "Alerts: adhan, reminder and iqama options fold open under each switch, Ramadan alerts have their own list, and times are set on a wheel or typed in.",
+        "Dua after the adhan: turn it on or off, and show it right after the adhan or after a time you choose.",
+        "New colours in Appearance: warm ivory for light and night navy for dark, with a clearer widget gallery and spacing."
+      ],
+      "items_ur": [
+        "مسجد ویجٹ میں حرمین کی تصاویر ہر گھنٹے بدلتی ہیں، اور سفید تحریر سیاہ کنارے کے ساتھ ہر تصویر پر نمایاں رہتی ہے۔",
+        "ورد: اس کا آغاز چنیں اور جب چاہیں بدلیں، یا روزانہ صفحات خود لکھیں؛ سعدی کا فائدہ اب دہرایا نہیں جاتا۔",
+        "«ختم کا صفحہ» ویجٹ کو ترتیب دیں: پس منظر، اور شاہ فہد مصحف کے صفحات یا فونٹ سائز کے مطابق تقسیم۔",
+        "اطلاعات: اذان، یاد دہانی اور اقامت کے اختیارات اپنے سوئچ کے نیچے کھلتے ہیں، رمضان کی اطلاعات الگ فہرست میں، اور وقت پہیے سے یا لکھ کر۔",
+        "اذان کے بعد دعا: آن یا آف کریں، اور اذان کے فوراً بعد یا اپنے چنے ہوئے وقت پر دکھائیں۔",
+        "ظاہری انداز میں نئے رنگ: ہلکے کے لیے گرم ہاتھی دانت اور گہرے کے لیے رات کا نیلا، اور ویجٹ کی واضح ترتیب۔"
+      ],
+      "items_in": [
+        "Foto Haramain di widget masjid berganti setiap jam, dengan teks putih bertepi hitam yang terbaca di foto apa pun.",
+        "Wirid: pilih dari mana mulai dan ubah kapan saja, atau ketik jumlah halaman harian sendiri; faedah as-Sa'di kini tidak berulang.",
+        "Atur widget «Halaman khatam»: latar, dan halaman seperti Mushaf Raja Fahd atau dibagi menurut ukuran huruf.",
+        "Pengingat: opsi azan, pengingat dan iqamah terbuka di bawah sakelarnya, pengingat Ramadan punya daftar sendiri, dan waktu diatur dengan roda atau diketik.",
+        "Doa setelah azan: nyalakan atau matikan, dan tampilkan langsung setelah azan atau setelah waktu pilihan Anda.",
+        "Warna baru di Tampilan: gading hangat untuk terang dan biru malam untuk gelap, dengan galeri widget yang lebih rapi."
+      ],
+      "items_tr": [
+        "Cami widget'ındaki Harameyn fotoğrafları her saat değişir; beyaz yazı siyah kenarıyla her fotoğrafta okunur.",
+        "Vird: nereden başlayacağını seçin ve istediğiniz zaman değiştirin ya da günlük sayfa sayısını kendiniz yazın; Sa'dî'nin faydası artık tekrarlanmaz.",
+        "«Hatim sayfası» widget'ını özelleştirin: arka plan ve Kral Fahd Mushafı sayfaları ya da yazı boyutuna göre bölme.",
+        "Uyarılar: ezan, hatırlatma ve kamet seçenekleri anahtarlarının altında açılır, Ramazan uyarıları ayrı bir listede ve süreler çarkla ya da yazılarak ayarlanır.",
+        "Ezandan sonra dua: açın ya da kapatın; ezandan hemen sonra ya da seçtiğiniz süre sonra gösterin.",
+        "Görünüm'de yeni renkler: açık için sıcak fildişi, koyu için gece laciverti; widget galerisi daha düzenli."
+      ],
+      "items_fr": [
+        "Les photos des deux Haram dans le widget mosquée changent chaque heure, avec un texte blanc bordé de noir lisible sur toute image.",
+        "Wird : choisissez où il commence et changez-le quand vous voulez, ou saisissez vous-même les pages par jour ; le bienfait d'as-Sa'di ne se répète plus.",
+        "Personnalisez le widget « Page de khatma » : fond, et pages du Mushaf du roi Fahd ou découpées selon la taille du texte.",
+        "Alertes : les options de l'adhan, du rappel et de l'iqama s'ouvrent sous leur interrupteur, les alertes du Ramadan ont leur propre liste, et les durées se règlent à la molette ou au clavier.",
+        "Dua après l'adhan : activez-la ou non, et affichez-la juste après l'adhan ou après un délai choisi.",
+        "Nouvelles couleurs dans Apparence : ivoire chaud en clair et bleu nuit en sombre, avec une galerie de widgets plus claire."
+      ],
+      "items_ms": [
+        "Foto Haramain dalam widget masjid bertukar setiap jam, dengan tulisan putih bertepi hitam yang jelas pada mana-mana foto.",
+        "Wirid: pilih dari mana bermula dan ubah bila-bila masa, atau taip bilangan halaman harian sendiri; faedah as-Sa'di kini tidak berulang.",
+        "Sesuaikan widget «Halaman khatam»: latar, dan halaman seperti Mushaf Raja Fahd atau dibahagi mengikut saiz tulisan.",
+        "Peringatan: pilihan azan, peringatan dan iqamah terbuka di bawah suisnya, peringatan Ramadan dalam senarai sendiri, dan masa ditetapkan dengan roda atau ditaip.",
+        "Doa selepas azan: hidupkan atau matikan, dan paparkan sejurus selepas azan atau selepas masa pilihan anda.",
+        "Warna baharu dalam Paparan: gading hangat untuk cerah dan biru malam untuk gelap, dengan galeri widget yang lebih kemas."
+      ]
+    },
+    {
+      "version": "2.19",
+      "items": [
+        "تقسيم مصحف الملك فهد في خيارات القراءة: ٦٠٤ صفحات كالمصحف المطبوع، والآيات تملأ الصفحة في الوضع العادي وبعد إخفاء الأدوات وفي ملء الشاشة.",
+        "لوحة الآية تطفو فوق الصفحة وتُسحب بالمقبض، وتنتقل للأعلى إذا كانت الآية في أسفل الصفحة.",
+        "ويدجت «صفحة الختمة»: صفحة وردك وضغطة للتالية، مع خيار تقسيم الورد على الصلوات، وفائدة من تفسير السعدي بعد إتمامه.",
+        "«فحص التنبيهات» يكشف ما قد يمنع الأذان أو يؤخره، مع سجل لآخر الأذانات.",
+        "شريط في الرئيسية يبيّن الوقت الباقي على خروج وقت الصلاة.",
+        "تذكير بأذكار الاستيقاظ في وقت تختاره، والذهبي لون الوضع الداكن افتراضيًا، وتحديد أسرع للموقع، وترتيب أوضح للإعدادات والتنبيهات والويدجت."
+      ],
+      "items_en": [
+        "King Fahd mushaf pages in Reading options: 604 pages as in print, with the ayahs filling the page normally, with the controls hidden and in full screen.",
+        "The ayah panel floats over the page and can be dragged by its handle; it moves to the top when the ayah is low on the page.",
+        "«Khatma page» widget: your wird page by page with a tap for the next, an option to share the wird over the prayers, and a benefit from Tafsir al-Sa‘di when it is done.",
+        "«Alerts check» finds what may block or delay the adhan, with a log of recent adhans.",
+        "A bar on the home screen shows how long is left in each prayer’s time.",
+        "A waking-up adhkar reminder at a time you choose, gold as the default dark-mode colour, faster location, and clearer order in Settings, Alerts and Widgets."
+      ],
+      "items_ur": ["شاہ فہد مصحف کے صفحات، تیرتا ہوا آیت پینل، ختم کا ویجٹ، الرٹس کی جانچ اور نماز کا باقی وقت۔"],
+      "items_in": ["Halaman Mushaf Raja Fahd, panel ayat mengambang, widget khatam, pemeriksaan pengingat, dan sisa waktu salat."],
+      "items_tr": ["Kral Fahd Mushafı sayfaları, yüzen ayet paneli, hatim widget’ı, uyarı kontrolü ve namaz vaktinin kalanı."],
+      "items_fr": ["Pages du Moushaf du roi Fahd, panneau de verset flottant, widget du khatm, vérification des alertes et temps restant de la prière."],
+      "items_ms": ["Halaman Mushaf Raja Fahd, panel ayat terapung, widget khatam, semakan peringatan dan baki waktu solat."]
+    },
+    {
       "version": "2.18",
       "items": [
         "اختيار الذهبي أو البنفسجي للوضع الداكن، مع رسم أوضح للكعبة في بطاقة الصلاة.",

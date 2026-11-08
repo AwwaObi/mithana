@@ -50,6 +50,31 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
     private var iqamaBar: LinearProgressIndicator? = null
     private var iqamaLine: TextView? = null
 
+    private class Window(val line: TextView, val bar: LinearProgressIndicator, val start: Long, val end: Long)
+    private val windows = ArrayList<Window>()
+
+    private fun updateWindows(now: Long) {
+        for (w in windows) {
+            when (val s = PrayerWindow.state(w.start, w.end, now)) {
+                is PrayerWindow.State.NotYet -> {
+                    w.line.visibility = View.GONE
+                    w.bar.visibility = View.GONE
+                }
+                is PrayerWindow.State.Open -> {
+                    w.line.text = t("باقي {0} على خروج وقتها", AlertPrefs.minutesText(s.leftMinutes).replace(' ', '\u00A0'))
+                    w.line.visibility = View.VISIBLE
+                    w.bar.progress = s.progress
+                    w.bar.visibility = View.VISIBLE
+                }
+                is PrayerWindow.State.Over -> {
+                    w.line.text = t("انتهى وقت الصلاة")
+                    w.line.visibility = View.VISIBLE
+                    w.bar.visibility = View.GONE
+                }
+            }
+        }
+    }
+
     /** What the countdown runs to, and where its progress bar starts. */
     private var targetMillis = 0L
     private var startMillis = 0L
@@ -149,6 +174,7 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
         val pill = v.findViewById<View>(R.id.weatherPill)
         val w = WeatherRepo.cached(ctx)
         WeatherRepo.refreshIfNeeded(ctx)
+        Imams.refreshIfNeeded(ctx)  // the Haram widget's imam, fresh whenever the app is opened
         if (w == null) {
             pill.visibility = View.GONE
             if (retry) handler.postDelayed({ bindWeather(retry = false) }, 5_000)
@@ -236,6 +262,8 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
             label.contentDescription = if (editable) t("{0} · تعديل مدة الإقامة", label.text) else null
         }
 
+        windows.clear()
+        val nextFajr = PrayerRepo.timesFor(ctx, today.plusDays(1))[PrayerCalculator.FAJR]
         prayers.removeAllViews()
         iqamaWindow = window
         iqamaBar = null
@@ -286,6 +314,11 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
                 iqama.visibility = View.VISIBLE
             }
 
+            // How long this prayer's time lasts (not while the iqama bar counts down).
+            val windowEnd = PrayerWindow.end(i, times, nextFajr)
+            if (windowEnd > 0 && !inIqama) {
+                windows += Window(row.findViewById(R.id.windowLine), row.findViewById(R.id.windowBar), t, windowEnd)
+            }
             if (inIqama) {
                 iqamaBar = row.findViewById(R.id.iqamaBar)
                 iqamaLine = iqama
@@ -442,6 +475,7 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
 
     private fun updateCountdown() {
         val now = System.currentTimeMillis()
+        updateWindows(now)
         if (view != null) {
             val cycle = SunProgress.cycle(now, sunrise, sunset, lastSunset, nextSunrise)
             val moon = MoonPhase.of(now)

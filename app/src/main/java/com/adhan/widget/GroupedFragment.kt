@@ -82,7 +82,7 @@ abstract class GroupedFragment : Fragment(R.layout.fragment_settings), Refreshab
         groups.addView(card, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT,
-        ).apply { bottomMargin = dp(2) })
+        ).apply { bottomMargin = dp(4) })
     }
 
     protected fun LinearLayout.row(
@@ -209,7 +209,7 @@ abstract class GroupedFragment : Fragment(R.layout.fragment_settings), Refreshab
 
     private fun compactRow(row: View) {
         row.minimumHeight = dp(52)
-        row.setPadding(row.paddingLeft, dp(6), row.paddingRight, dp(6))
+        row.setPadding(row.paddingLeft, dp(8), row.paddingRight, dp(8))
     }
 
     /** A slider row; [onChange] is called when the user lets go. */

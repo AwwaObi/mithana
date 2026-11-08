@@ -63,9 +63,9 @@
                 android:layout_height="wrap_content"
                 android:clipToPadding="false"
                 android:orientation="vertical"
-                android:paddingStart="22dp"
-                android:paddingTop="18dp"
-                android:paddingEnd="22dp"
+                android:paddingStart="24dp"
+                android:paddingTop="16dp"
+                android:paddingEnd="24dp"
                 android:paddingBottom="28dp">
 
                 <!-- The card's first section: the sky edge to edge, with the sun's (or moon's) arc
@@ -86,7 +86,7 @@
                     <LinearLayout
                         android:id="@+id/cityPill"
                         android:layout_width="wrap_content"
-                        android:layout_height="40dp"
+                        android:layout_height="48dp"
                         android:layout_marginStart="20dp"
                         android:layout_marginTop="12dp"
                         android:background="?attr/selectableItemBackgroundBorderless"
@@ -99,7 +99,7 @@
                         <ImageView
                             android:layout_width="18dp"
                             android:layout_height="18dp"
-                            android:layout_marginEnd="6dp"
+                            android:layout_marginEnd="8dp"
                             android:importantForAccessibility="no"
                             android:src="@drawable/ic_location"
                             app:tint="@color/hero_gold" />
@@ -133,7 +133,7 @@
                             android:id="@+id/ivWeather"
                             android:layout_width="26dp"
                             android:layout_height="26dp"
-                            android:layout_marginEnd="6dp"
+                            android:layout_marginEnd="8dp"
                             android:importantForAccessibility="no" />
 
                         <TextView
@@ -151,7 +151,7 @@
                     android:id="@+id/tvHeroDay"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginBottom="2dp"
+                    android:layout_marginBottom="4dp"
                     android:textSize="23sp" android:textStyle="bold" android:textColor="@color/hero_text" />
 
                 <!-- The day and its Hijri and Gregorian dates. -->
@@ -222,7 +222,7 @@
                     android:id="@+id/tvIqama"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
+                    android:layout_marginTop="4dp"
                     android:textAppearance="?attr/textAppearanceBodyMedium"
                     android:textColor="@color/hero_text_dim" />
 
@@ -317,7 +317,7 @@
                 android:layout_weight="1"
                 android:clickable="true"
                 android:focusable="true"
-                app:cardCornerRadius="22dp">
+                app:cardCornerRadius="24dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -325,7 +325,7 @@
                     android:gravity="center_horizontal"
                     android:orientation="vertical"
                     android:paddingStart="8dp"
-                    android:paddingTop="14dp"
+                    android:paddingTop="16dp"
                     android:paddingEnd="8dp"
                     android:paddingBottom="12dp">
 
@@ -369,7 +369,7 @@
                 android:layout_weight="1"
                 android:clickable="true"
                 android:focusable="true"
-                app:cardCornerRadius="22dp">
+                app:cardCornerRadius="24dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -377,7 +377,7 @@
                     android:gravity="center_horizontal"
                     android:orientation="vertical"
                     android:paddingStart="8dp"
-                    android:paddingTop="14dp"
+                    android:paddingTop="16dp"
                     android:paddingEnd="8dp"
                     android:paddingBottom="12dp">
 
@@ -416,11 +416,11 @@
                 style="@style/GroupCard"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_marginEnd="6dp"
+                android:layout_marginEnd="8dp"
                 android:layout_weight="1"
                 android:clickable="true"
                 android:focusable="true"
-                app:cardCornerRadius="22dp">
+                app:cardCornerRadius="24dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -428,7 +428,7 @@
                     android:gravity="center_horizontal"
                     android:orientation="vertical"
                     android:paddingStart="8dp"
-                    android:paddingTop="14dp"
+                    android:paddingTop="16dp"
                     android:paddingEnd="8dp"
                     android:paddingBottom="12dp">
 
@@ -437,13 +437,16 @@
                         android:layout_height="44dp"
                         android:background="@drawable/icon_circle">
 
-                        <ImageView
-                            android:layout_width="22dp"
-                            android:layout_height="22dp"
+                        <!-- «صلى الله عليه وسلم» as one glyph, in place of a picture. -->
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
                             android:layout_gravity="center"
                             android:importantForAccessibility="no"
-                            android:src="@drawable/ic_sparkle"
-                            app:tint="@color/primary" />
+                            android:includeFontPadding="false"
+                            android:text="@string/ui_pbuh_glyph"
+                            android:textColor="@color/primary"
+                            android:textSize="24sp" />
                     </FrameLayout>
 
                     <TextView
@@ -454,7 +457,7 @@
                         android:gravity="center"
                         android:maxLines="2"
                         android:minHeight="36dp"
-                        android:text="@string/ui_daily_sunnah"
+                        android:text="@string/ui_daily_sunnah_card"
                         android:textAppearance="?attr/textAppearanceTitleMedium"
                         android:textColor="@color/on_surface"
                         app:autoSizeMaxTextSize="16sp"
@@ -471,7 +474,7 @@
                 android:layout_weight="1"
                 android:clickable="true"
                 android:focusable="true"
-                app:cardCornerRadius="22dp">
+                app:cardCornerRadius="24dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -479,7 +482,7 @@
                     android:gravity="center_horizontal"
                     android:orientation="vertical"
                     android:paddingStart="8dp"
-                    android:paddingTop="14dp"
+                    android:paddingTop="16dp"
                     android:paddingEnd="8dp"
                     android:paddingBottom="12dp">
 
@@ -493,7 +496,7 @@
                             android:layout_height="22dp"
                             android:layout_gravity="center"
                             android:importantForAccessibility="no"
-                            android:src="@drawable/ic_tafsir"
+                            android:src="@drawable/ic_hadith_book"
                             app:tint="@color/primary" />
                     </FrameLayout>
 
@@ -520,7 +523,7 @@
             android:id="@+id/shortcuts2"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
+            android:layout_marginTop="12dp"
             android:orientation="horizontal">
 
             <com.google.android.material.card.MaterialCardView
@@ -528,11 +531,11 @@
                 style="@style/GroupCard"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_marginEnd="6dp"
+                android:layout_marginEnd="8dp"
                 android:layout_weight="1"
                 android:clickable="true"
                 android:focusable="true"
-                app:cardCornerRadius="22dp">
+                app:cardCornerRadius="24dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -540,7 +543,7 @@
                     android:gravity="center_horizontal"
                     android:orientation="vertical"
                     android:paddingStart="8dp"
-                    android:paddingTop="14dp"
+                    android:paddingTop="16dp"
                     android:paddingEnd="8dp"
                     android:paddingBottom="12dp">
 
@@ -583,7 +586,7 @@
                 android:layout_weight="1"
                 android:clickable="true"
                 android:focusable="true"
-                app:cardCornerRadius="22dp">
+                app:cardCornerRadius="24dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -591,7 +594,7 @@
                     android:gravity="center_horizontal"
                     android:orientation="vertical"
                     android:paddingStart="8dp"
-                    android:paddingTop="14dp"
+                    android:paddingTop="16dp"
                     android:paddingEnd="8dp"
                     android:paddingBottom="12dp">
 
@@ -637,7 +640,7 @@
                 android:layout_weight="1"
                 android:clickable="true"
                 android:focusable="true"
-                app:cardCornerRadius="22dp">
+                app:cardCornerRadius="24dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -645,7 +648,7 @@
                     android:gravity="center_horizontal"
                     android:orientation="vertical"
                     android:paddingStart="8dp"
-                    android:paddingTop="14dp"
+                    android:paddingTop="16dp"
                     android:paddingEnd="8dp"
                     android:paddingBottom="12dp">
 
@@ -694,10 +697,10 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:paddingStart="18dp"
-                android:paddingTop="14dp"
-                android:paddingEnd="18dp"
-                android:paddingBottom="14dp">
+                android:paddingStart="16dp"
+                android:paddingTop="16dp"
+                android:paddingEnd="16dp"
+                android:paddingBottom="16dp">
 
                 <TextView
                     android:id="@+id/tvHadithTitle"
@@ -711,7 +714,7 @@
                     android:id="@+id/tvHadithText"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
+                    android:layout_marginTop="8dp"
                     android:ellipsize="end"
                     android:fontFamily="@font/amiri"
                     android:lineSpacingMultiplier="1.35"
@@ -723,7 +726,7 @@
                     android:id="@+id/tvHadithRef"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
+                    android:layout_marginTop="8dp"
                     android:textAppearance="?attr/textAppearanceBodySmall"
                     android:textColor="@color/on_surface_variant" />
             </LinearLayout>
@@ -741,10 +744,10 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:paddingStart="18dp"
-                android:paddingTop="14dp"
-                android:paddingEnd="18dp"
-                android:paddingBottom="14dp">
+                android:paddingStart="16dp"
+                android:paddingTop="16dp"
+                android:paddingEnd="16dp"
+                android:paddingBottom="16dp">
 
                 <TextView
                     android:id="@+id/tvSunnahTitle"
@@ -767,7 +770,7 @@
             android:id="@+id/tvMethod"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
+            android:layout_marginTop="16dp"
             android:gravity="center"
             android:lineSpacingMultiplier="1.2"
             android:textAppearance="?attr/textAppearanceBodySmall"

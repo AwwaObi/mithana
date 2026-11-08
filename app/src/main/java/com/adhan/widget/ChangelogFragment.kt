@@ -27,7 +27,7 @@ class ChangelogFragment : GroupedFragment() {
                     setTextAppearance(R.style.Text_BodyMedium)
                     setTextColor(ctx.getColor(R.color.on_surface))
                     setLineSpacing(0f, 1.35f)
-                    setPadding(dp(18), dp(12), dp(18), dp(14))
+                    setPadding(dp(16), dp(12), dp(16), dp(16))
                 }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             }
         }

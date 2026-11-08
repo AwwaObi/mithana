@@ -3,6 +3,9 @@
     <string name="app_name">Mithana</string>
     <string name="app_dedication">Cette application est une aumône continue en mon nom et au nom de toutes les personnes qui ont contribué à son développement.</string>
     <string name="widget_name">Les heures des prières</string>
+    <string name="khatma_widget_name">Page du khatm</string>
+    <string name="khatma_widget_description">La page du Moushaf de votre wird : touchez pour la suivante</string>
+    <string name="khatma_widget_open">Ouvrir le Moushaf</string>
     <string name="widget_small_name">Prochaine prière</string>
     <string name="widget_strip_name">Bandeau des prières</string>
     <string name="widget_mini_name">Mini bandeau</string>
@@ -181,6 +184,8 @@
     <string name="ui_saved">Mes favoris</string>
     <string name="ui_events">Occasions</string>
     <string name="ui_daily_sunnah">La voie du Prophète ﷺ</string>
+    <string name="ui_daily_sunnah_card">La voie du Prophète</string>
+    <string name="ui_pbuh_glyph" translatable="false">ﷺ</string>
     <string name="ui_imams">Imams du Haram aujourd’hui</string>
     <string name="ui_silence_tile">Silence pour la prière</string>
     <string name="ui_exit_fullscreen">Quitter le plein écran</string>

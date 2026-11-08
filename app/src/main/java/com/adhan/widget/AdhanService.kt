@@ -178,6 +178,8 @@ class AdhanService : Service() {
         if (keepNotification && prayerAt > 0) {
             Notifier.post(this, Notifier.ID_ADHAN, Notifier.adhan(this, index, prayerAt, playing = false))
         }
+        // «The dua as soon as the adhan ends»: it ends now (played through or stopped).
+        AlertScheduler.adhanEnded(this, index)
         stopSelf()
     }
 

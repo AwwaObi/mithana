@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The khatma widget: the Mushaf page drawn as one picture (KhatmaPageWidget), and a small
+     button in the corner that opens the reader there. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/khatma_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <ImageView
+        android:id="@+id/khatma_image"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="fitXY" />
+
+    <ImageView
+        android:id="@+id/khatma_open"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:layout_gravity="top|left"
+        android:padding="10dp"
+        android:alpha="0.7"
+        android:contentDescription="@string/khatma_widget_open"
+        android:src="@drawable/ic_nav_quran" />
+</FrameLayout>

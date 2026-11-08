@@ -15,7 +15,7 @@ import com.google.android.play.core.install.model.UpdateAvailability
 
 /**
  * Updates through Google Play's own in-app update service: when Play has a newer version, a
- * dialog offers it (once a day at most, never forced); it downloads in the background while the
+ * dialog offers it each time the app opens (never forced); it downloads in the background while the
  * app is used, then asks to restart. After an update, «ما الجديد» shows that version's changes once.
  * Installed from outside Play (an APK), Play reports nothing and none of this appears.
  */
@@ -60,9 +60,6 @@ object AppUpdates {
                 if (force) (activity as? MainActivity)?.toast(t("عندك آخر إصدار"))
                 return@addOnSuccessListener
             }
-            val p = sp(activity)
-            if (!force && System.currentTimeMillis() - p.getLong("asked_at", 0) < DAY) return@addOnSuccessListener
-            p.edit().putLong("asked_at", System.currentTimeMillis()).apply()
             MaterialAlertDialogBuilder(activity)
                 .setIcon(R.drawable.ic_update)
                 .setTitle(t("تحديث جديد متوفر"))

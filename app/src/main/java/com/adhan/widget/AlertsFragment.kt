@@ -75,40 +75,12 @@ class AlertsFragment : GroupedFragment() {
                     openBatterySettings()
                 }
             }
-        }
-
-        group(t("قبل الأذان")) {
-            switchRow(
-                R.drawable.ic_bell_ring, t("التذكير قبل الأذان"), remOn && allowed,
-                summary = if (remindersOn) t("يعمل حتى لو كان تنبيه الأذان موقوفاً") else t("تنبيه مبكر يذكّرك قبل الأذان"),
-            ) { checked -> setEnabled(checked) { AlertPrefs.setRemindersEnabled(ctx, it) } }
-            if (remindersOn) {
-                prayers.forEach { i ->
-                    val m = AlertPrefs.reminderMinutes(ctx, i)
-                    val prayerOn = AlertPrefs.reminderOn(ctx, i)
-                    val sound = if (AlertPrefs.hasOwnReminderSound(ctx, i)) " · " + AlertPrefs.reminderSoundLabel(ctx, i) else ""
-                    switchActionRow(
-                        icons[i], PrayerRepo.name(i, today),
-                        prayerOn, if (prayerOn) t("قبل {0}{1}", AlertPrefs.minutesText(m), sound) else t("موقوف"),
-                        compact = true,
-                        onToggle = { v ->
-                            AlertPrefs.setReminderOn(ctx, i, v)
-                            reschedule()
-                        },
-                    ) { prayerReminder(i) }
-                }
-                row(R.drawable.ic_music, t("صوت التذكير"), AlertPrefs.reminderSoundLabel(ctx)) { chooseReminderSound(-1) }
-                row(R.drawable.ic_play, t("جرّب التذكير الآن"), null) {
-                    main.requestNotifications { granted ->
-                        if (granted) {
-                            val next = PrayerRepo.next(ctx)
-                            Notifier.reminder(ctx, next.index, next.millis, test = true)
-                        } else {
-                            main.toast(t("لازم تسمح للتطبيق بالإشعارات"))
-                        }
-                    }
-                }
-            }
+            val problems = AlertsCheckFragment.problems(ctx)
+            row(
+                R.drawable.ic_list_check, t("فحص التنبيهات"),
+                if (problems == 0) t("تأكد أن لا شيء يمنع الأذان، وشاهد آخر الأذانات")
+                else t("وجدنا {0} قد يمنع الأذان أو يؤخّره", L.digits(problems.toString())),
+            ) { main.push(AlertsCheckFragment()) }
         }
 
         // 4. Iqama: the delays are used everywhere (home screen, widgets); the alert is optional.
@@ -126,11 +98,18 @@ class AlertsFragment : GroupedFragment() {
                     setEnabled(checked) { AlertPrefs.setEnabled(ctx, it) }
                 }
             }
-            if (adhanOn) {
-                row(
-                    R.drawable.ic_sparkle, t("دعاء بعد الأذان"),
-                    t("بعد تنبيه الأذان بدقيقة · بدون صوت أو اهتزاز"), chevron = false,
-                ) {}
+            // Everything about the adhan folds open under the switch, like the sound options.
+            if (adhanOn) expandableRow(
+                key = "adhan",
+                icon = R.drawable.ic_tune,
+                title = t("خيارات الأذان"),
+                summary = namesOf((0..5).filter { AlertPrefs.prayerOn(ctx, it) }, today) + " · " + AlertPrefs.soundLabel(ctx, fajr = false),
+            ) {
+                switchActionRow(
+                    R.drawable.ic_sparkle, t("دعاء بعد الأذان"), AlertPrefs.duaOn(ctx),
+                    if (AlertPrefs.duaOn(ctx)) duaWhenText(AlertPrefs.duaMinutes(ctx)) + t(" · بدون صوت أو اهتزاز") else t("موقوف"),
+                    onToggle = { AlertPrefs.setDuaOn(ctx, it); reschedule() },
+                ) { chooseDuaTime() }
                 row(R.drawable.ic_list_check, t("الصلوات"), namesOf((0..5).filter { AlertPrefs.prayerOn(ctx, it) }, today)) {
                     chooseMany(t("الصلوات التي يؤذّن لها"), (0..5).toList(), { AlertPrefs.prayerOn(ctx, it) }) { i, v ->
                         AlertPrefs.setPrayerOn(ctx, i, v)
@@ -192,7 +171,46 @@ class AlertsFragment : GroupedFragment() {
             }
         }
 
-        // 3. Reminder before the adhan.
+        // 3. Reminder before the adhan (after the adhan itself: less important).
+        group(t("قبل الأذان")) {
+            switchRow(
+                R.drawable.ic_bell_ring, t("التذكير قبل الأذان"), remOn && allowed,
+                summary = if (remindersOn) t("يعمل حتى لو كان تنبيه الأذان موقوفاً") else t("تنبيه مبكر يذكّرك قبل الأذان"),
+            ) { checked -> setEnabled(checked) { AlertPrefs.setRemindersEnabled(ctx, it) } }
+            if (remindersOn) expandableRow(
+                key = "reminders",
+                icon = R.drawable.ic_tune,
+                title = t("خيارات التذكير"),
+                summary = namesOf(prayers.filter { AlertPrefs.reminderOn(ctx, it) }, today) + " · " + AlertPrefs.reminderSoundLabel(ctx),
+            ) {
+                prayers.forEach { i ->
+                    val m = AlertPrefs.reminderMinutes(ctx, i)
+                    val prayerOn = AlertPrefs.reminderOn(ctx, i)
+                    val sound = if (AlertPrefs.hasOwnReminderSound(ctx, i)) " · " + AlertPrefs.reminderSoundLabel(ctx, i) else ""
+                    switchActionRow(
+                        icons[i], PrayerRepo.name(i, today),
+                        prayerOn, if (prayerOn) t("قبل {0}{1}", AlertPrefs.minutesText(m), sound) else t("موقوف"),
+                        compact = true,
+                        onToggle = { v ->
+                            AlertPrefs.setReminderOn(ctx, i, v)
+                            reschedule()
+                        },
+                    ) { prayerReminder(i) }
+                }
+                row(R.drawable.ic_music, t("صوت التذكير"), AlertPrefs.reminderSoundLabel(ctx)) { chooseReminderSound(-1) }
+                row(R.drawable.ic_play, t("جرّب التذكير الآن"), null) {
+                    main.requestNotifications { granted ->
+                        if (granted) {
+                            val next = PrayerRepo.next(ctx)
+                            Notifier.reminder(ctx, next.index, next.millis, test = true)
+                        } else {
+                            main.toast(t("لازم تسمح للتطبيق بالإشعارات"))
+                        }
+                    }
+                }
+            }
+        }
+
         group(t("الإقامة")) {
             switchRow(
                 R.drawable.ic_mosque, t("تنبيه وقت الإقامة"), iqamaOn && adhanOn,
@@ -203,7 +221,13 @@ class AlertsFragment : GroupedFragment() {
                 reschedule()
             }
             row(R.drawable.ic_hourglass, t("مدة الإقامة بعد الأذان"), iqamaSummary()) { chooseIqamaTimes() }
-            if (adhanOn && iqamaOn) {
+            if (adhanOn && iqamaOn) expandableRow(
+                key = "iqama",
+                icon = R.drawable.ic_tune,
+                title = t("خيارات الإقامة"),
+                summary = AlertPrefs.soundLabel(AlertPrefs.iqamaSound(ctx)) +
+                    if (AlertPrefs.iqamaVibrate(ctx)) t(" · مع الاهتزاز") else "",
+            ) {
                 row(R.drawable.ic_music, t("صوت الإقامة"), AlertPrefs.soundLabel(AlertPrefs.iqamaSound(ctx))) { chooseIqamaSound() }
                 switchRow(R.drawable.ic_vibrate, t("الاهتزاز مع الإقامة"), AlertPrefs.iqamaVibrate(ctx), compact = true) {
                     AlertPrefs.setIqamaVibrate(ctx, it)
@@ -255,18 +279,6 @@ class AlertsFragment : GroupedFragment() {
             }
         }
 
-        // In the notification shade all the time, for whoever wants it.
-        group(t("شريط الإشعارات")) {
-            switchRow(
-                R.drawable.ic_timer, t("إشعار دائم بالوقت المتبقي"), Ongoing.on(ctx) && allowed,
-                summary = t("عدّ تنازلي للصلاة القادمة، وللإقامة بعد الأذان"),
-            ) { checked -> setEnabled(checked) { Ongoing.setOn(ctx, it) } }
-            switchRow(
-                R.drawable.ic_list_check, t("تذكير بتسجيل الصلاة"), PrayerCheck.on(ctx) && allowed,
-                summary = t("بعد الأذان بنصف ساعة: هل صلّيت؟ مع زر لتسجيلها"),
-            ) { checked -> setEnabled(checked) { PrayerCheck.setOn(ctx, it) } }
-        }
-
         // 6. Adhkar and Friday reminders, each on its own.
         group(t("تذكيرات أخرى")) {
             listOf(Nudges.MORNING to PrayerCalculator.FAJR, Nudges.EVENING to PrayerCalculator.ASR).forEach { (kind, prayer) ->
@@ -279,13 +291,10 @@ class AlertsFragment : GroupedFragment() {
                     onClick = { chooseNudgeMinutes(kind, prayer) },
                 )
             }
-            switchActionRow(
-                R.drawable.ic_p_sunrise, nudgeTitle(Nudges.WAKE), Nudges.on(ctx, Nudges.WAKE) && allowed,
-                t("كل يوم الساعة {0}", wakeTimeText()),
-                enabled = allowed,
-                onToggle = { Nudges.setOn(ctx, Nudges.WAKE, it); reschedule() },
-                onClick = { chooseWakeTime() },
-            )
+            switchRow(
+                R.drawable.ic_nav_quran, nudgeTitle(Nudges.KAHF), Nudges.on(ctx, Nudges.KAHF) && allowed,
+                t("صباح الجمعة بعد الشروق بساعة، مع الصلاة على النبي ﷺ"), enabled = allowed,
+            ) { Nudges.setOn(ctx, Nudges.KAHF, it); reschedule() }
             listOf(
                 Triple(Nudges.WIRD, PrayerCalculator.FAJR, R.drawable.ic_nav_quran),
                 Triple(Nudges.DUHA, PrayerCalculator.SUNRISE, R.drawable.ic_p_sunrise),
@@ -299,6 +308,13 @@ class AlertsFragment : GroupedFragment() {
                     onClick = { chooseNudgeMinutes(kind, prayer) },
                 )
             }
+            switchActionRow(
+                R.drawable.ic_p_sunrise, nudgeTitle(Nudges.WAKE), Nudges.on(ctx, Nudges.WAKE) && allowed,
+                t("كل يوم الساعة {0}", wakeTimeText()),
+                enabled = allowed,
+                onToggle = { Nudges.setOn(ctx, Nudges.WAKE, it); reschedule() },
+                onClick = { chooseWakeTime() },
+            )
             switchRow(
                 R.drawable.ic_event, nudgeTitle(Nudges.FAST), Nudges.on(ctx, Nudges.FAST) && allowed,
                 t("ليلة عرفة وتاسوعاء وعاشوراء والأيام البيض والعشر وست شوال، بعد العشاء"), enabled = allowed,
@@ -307,16 +323,28 @@ class AlertsFragment : GroupedFragment() {
                 R.drawable.ic_event, nudgeTitle(Nudges.MON_THU), Nudges.on(ctx, Nudges.MON_THU) && allowed,
                 t("ليلة كل اثنين وخميس، بعد العشاء"), enabled = allowed,
             ) { Nudges.setOn(ctx, Nudges.MON_THU, it); reschedule() }
+            switchRow(
+                R.drawable.ic_moon, nudgeTitle(Nudges.LAST_THIRD), Nudges.on(ctx, Nudges.LAST_THIRD) && allowed,
+                t("عند بداية الثلث الأخير من الليل، لقيام الليل والدعاء"), enabled = allowed,
+            ) { Nudges.setOn(ctx, Nudges.LAST_THIRD, it); reschedule() }
+            switchRow(
+                R.drawable.ic_hourglass, nudgeTitle(Nudges.FRIDAY_HOUR), Nudges.on(ctx, Nudges.FRIDAY_HOUR) && allowed,
+                t("آخر ساعة قبل مغرب الجمعة، للدعاء"), enabled = allowed,
+            ) { Nudges.setOn(ctx, Nudges.FRIDAY_HOUR, it); reschedule() }
+        }
+
+        // 7. Ramadan, in a list of its own: they only alert during the month.
+        group(t("تنبيهات رمضان")) {
             switchActionRow(
                 R.drawable.ic_p_fajr, nudgeTitle(Nudges.SUHOOR), Nudges.on(ctx, Nudges.SUHOOR) && allowed,
                 t("في رمضان، قبل الفجر بـ{0}", AlertPrefs.minutesText(Nudges.minutes(ctx, Nudges.SUHOOR))),
                 enabled = allowed,
                 onToggle = { Nudges.setOn(ctx, Nudges.SUHOOR, it); reschedule() },
                 onClick = {
-                    val presets = listOf(15, 30, 45, 60, 90)
-                    choose(nudgeTitle(Nudges.SUHOOR), presets.map { t("قبل الفجر بـ{0}", AlertPrefs.minutesText(it)) },
-                        presets.indexOf(Nudges.minutes(ctx, Nudges.SUHOOR)), always = true) {
-                        Nudges.setMinutes(ctx, Nudges.SUHOOR, presets[it])
+                    pickMinutes(nudgeTitle(Nudges.SUHOOR), Nudges.minutes(ctx, Nudges.SUHOOR), 5..180, {
+                        t("قبل الفجر بـ{0}", AlertPrefs.minutesText(it))
+                    }) {
+                        Nudges.setMinutes(ctx, Nudges.SUHOOR, it)
                         reschedule()
                     }
                 },
@@ -325,18 +353,18 @@ class AlertsFragment : GroupedFragment() {
                 R.drawable.ic_p_maghrib, nudgeTitle(Nudges.IFTAR), Nudges.on(ctx, Nudges.IFTAR) && allowed,
                 t("في رمضان، عند أذان المغرب"), enabled = allowed,
             ) { Nudges.setOn(ctx, Nudges.IFTAR, it); reschedule() }
+        }
+
+        // In the notification shade all the time, for whoever wants it.
+        group(t("شريط الإشعارات")) {
             switchRow(
-                R.drawable.ic_moon, nudgeTitle(Nudges.LAST_THIRD), Nudges.on(ctx, Nudges.LAST_THIRD) && allowed,
-                t("عند بداية الثلث الأخير من الليل، لقيام الليل والدعاء"), enabled = allowed,
-            ) { Nudges.setOn(ctx, Nudges.LAST_THIRD, it); reschedule() }
+                R.drawable.ic_timer, t("إشعار دائم بالوقت المتبقي"), Ongoing.on(ctx) && allowed,
+                summary = t("عدّ تنازلي للصلاة القادمة، وللإقامة بعد الأذان"),
+            ) { checked -> setEnabled(checked) { Ongoing.setOn(ctx, it) } }
             switchRow(
-                R.drawable.ic_nav_quran, nudgeTitle(Nudges.KAHF), Nudges.on(ctx, Nudges.KAHF) && allowed,
-                t("صباح الجمعة بعد الشروق بساعة، مع الصلاة على النبي ﷺ"), enabled = allowed,
-            ) { Nudges.setOn(ctx, Nudges.KAHF, it); reschedule() }
-            switchRow(
-                R.drawable.ic_hourglass, nudgeTitle(Nudges.FRIDAY_HOUR), Nudges.on(ctx, Nudges.FRIDAY_HOUR) && allowed,
-                t("آخر ساعة قبل مغرب الجمعة، للدعاء"), enabled = allowed,
-            ) { Nudges.setOn(ctx, Nudges.FRIDAY_HOUR, it); reschedule() }
+                R.drawable.ic_list_check, t("تذكير بتسجيل الصلاة"), PrayerCheck.on(ctx) && allowed,
+                summary = t("بعد الأذان بنصف ساعة: هل صلّيت؟ مع زر لتسجيلها"),
+            ) { checked -> setEnabled(checked) { PrayerCheck.setOn(ctx, it) } }
         }
 
         footer(t("صوت الأذان يتبع مستوى صوت المنبّه في جوالك، وتوقفه بالضغط على الإشعار."))
@@ -382,16 +410,81 @@ class AlertsFragment : GroupedFragment() {
 
     private fun chooseNudgeMinutes(kind: Int, prayer: Int) {
         val ctx = requireContext()
-        val presets = if (kind == Nudges.WITR || kind == Nudges.DUHA) listOf(30, 60, 90, 120, 180) else listOf(10, 20, 30, 45, 60)
+        val range = if (kind == Nudges.WITR || kind == Nudges.DUHA) 10..240 else 5..120
         val name = PrayerRepo.name(prayer, PrayerRepo.today(ctx))
-        val labels = presets.map {
+        pickMinutes(nudgeTitle(kind), Nudges.minutes(ctx, kind), range, {
             if (prayer == PrayerCalculator.SUNRISE || kind == Nudges.WITR) t("بعد {0} بـ{1}", name, AlertPrefs.minutesText(it))
             else t("بعد أذان {0} بـ{1}", name, AlertPrefs.minutesText(it))
-        }
-        choose(nudgeTitle(kind), labels, presets.indexOf(Nudges.minutes(ctx, kind)), always = true) {
-            Nudges.setMinutes(ctx, kind, presets[it])
+        }) {
+            Nudges.setMinutes(ctx, kind, it)
             reschedule()
         }
+    }
+
+    private fun duaWhenText(minutes: Int) =
+        if (minutes == 0) t("مباشرة بعد انتهاء الأذان") else t("بعد بداية الأذان بـ{0}", AlertPrefs.minutesText(minutes))
+
+    /** When the dua after the adhan shows: as soon as the adhan ends, or a time picked on a bar. */
+    private fun chooseDuaTime() {
+        val ctx = requireContext()
+        var minutes = AlertPrefs.duaMinutes(ctx)
+        var timed = minutes > 0
+        if (minutes == 0) minutes = 5
+        val label = TextView(ctx).apply {
+            setTextAppearance(R.style.Text_TitleMedium)
+            setTextColor(ctx.getColor(R.color.on_surface))
+            setPadding(0, dp(16), 0, 0)
+        }
+        val slider = com.google.android.material.slider.Slider(ctx).apply {
+            valueFrom = 1f
+            valueTo = 30f
+            stepSize = 1f
+            value = minutes.toFloat()
+            setLabelFormatter { L.digits(it.toInt().toString()) }
+        }
+        fun show() {
+            label.text = duaWhenText(if (timed) minutes else 0)
+            slider.isEnabled = timed
+            slider.alpha = if (timed) 1f else 0.4f
+        }
+        slider.addOnChangeListener { _, v, fromUser -> if (fromUser) { minutes = v.toInt(); show() } }
+        val modes = MaterialButtonToggleGroup(ctx).apply {
+            isSingleSelection = true
+            isSelectionRequired = true
+        }
+        listOf(t("مباشرة بعد الأذان"), t("بعد وقت أختاره")).forEachIndexed { i, text ->
+            val b = MaterialButton(ctx, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+                id = View.generateViewId()
+                this.text = text
+                minWidth = 0
+                setOnClickListener { timed = i == 1; show() }
+            }
+            modes.addView(b, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            if ((i == 1) == timed) modes.check(b.id)
+        }
+        show()
+        val box = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(8), dp(24), 0)
+            addView(modes)
+            addView(label)
+            addView(slider)
+            addView(TextView(ctx).apply {
+                text = t("مباشرة: يظهر الدعاء حين ينتهي صوت الأذان أو توقفه. بعد وقت: حرّك الشريط من دقيقة إلى ٣٠ دقيقة من بداية الأذان.")
+                setTextAppearance(R.style.Text_BodySmall)
+                setTextColor(ctx.getColor(R.color.on_surface_variant))
+            })
+        }
+        MaterialAlertDialogBuilder(ctx)
+            .setTitle(t("دعاء بعد الأذان"))
+            .setView(box)
+            .setPositiveButton(t("حفظ")) { _, _ ->
+                AlertPrefs.setDuaMinutes(ctx, if (timed) minutes else 0)
+                AlertPrefs.setDuaOn(ctx, true)
+                reschedule()
+            }
+            .setNegativeButton(t("إلغاء"), null)
+            .show()
     }
 
     /** "كل الصلوات", "لا شيء", or the names in order. */
@@ -509,20 +602,20 @@ class AlertsFragment : GroupedFragment() {
 
     private fun chooseSilenceAfter() {
         val ctx = requireContext()
-        val presets = listOf(0, 5, 10, 15, 20, 30, 45)
-        val labels = presets.map { if (it == 0) t("عند الإقامة مباشرة") else t("بعد الإقامة بـ{0}", AlertPrefs.minutesText(it)) }
-        choose(t("يرجع الصوت"), labels, presets.indexOf(Silencer.afterIqama(ctx)), always = true) {
-            Silencer.setAfterIqama(ctx, presets[it])
+        pickMinutes(t("يرجع الصوت"), Silencer.afterIqama(ctx), 0..60, {
+            if (it == 0) t("عند الإقامة مباشرة") else t("بعد الإقامة بـ{0}", AlertPrefs.minutesText(it))
+        }) {
+            Silencer.setAfterIqama(ctx, it)
             reschedule()
         }
     }
 
     private fun chooseFridayMinutes() {
         val ctx = requireContext()
-        val presets = listOf(30, 45, 60, 75, 90)
-        val labels = presets.map { t("بعد أذان الجمعة بـ{0}", AlertPrefs.minutesText(it)) }
-        choose(t("الجمعة"), labels, presets.indexOf(Silencer.fridayMinutes(ctx)), always = true) {
-            Silencer.setFridayMinutes(ctx, presets[it])
+        pickMinutes(t("الجمعة"), Silencer.fridayMinutes(ctx), 15..120, {
+            t("بعد أذان الجمعة بـ{0}", AlertPrefs.minutesText(it))
+        }) {
+            Silencer.setFridayMinutes(ctx, it)
             reschedule()
         }
     }
@@ -541,40 +634,15 @@ class AlertsFragment : GroupedFragment() {
         }
     }
 
-    /** The iqama delay of prayer [i]: ready choices or any number of minutes. */
+    /** The iqama delay of prayer [i]: any number of minutes, on the wheel or typed. */
     private fun chooseIqama(i: Int, name: String) {
         val ctx = requireContext()
-        val current = IqamaPrefs.minutes(ctx, i)
-        val presets = listOf(5, 10, 15, 20, 25, 30, 40)
-        val labels = presets.map { t("بعد {0}", AlertPrefs.minutesText(it)) + if (it == PrayerRepo.DEFAULT_IQAMA_MINUTES[i]) t(" (افتراضي)") else "" } + t("مدة أخرى…")
-        choose(t("إقامة {0}", name), labels, presets.indexOf(current).takeIf { it >= 0 } ?: presets.size, always = true) { picked ->
-            fun apply(v: Int) {
-                IqamaPrefs.setMinutes(ctx, i, v)
-                main.onSettingsChanged()  // home screen, widgets and alerts use it
-                reschedule()
-            }
-            if (picked < presets.size) {
-                apply(presets[picked])
-            } else {
-                val input = android.widget.EditText(ctx).apply {
-                    inputType = android.text.InputType.TYPE_CLASS_NUMBER
-                    setText(current.toString())
-                    setSelectAllOnFocus(true)
-                }
-                MaterialAlertDialogBuilder(ctx)
-                    .setTitle(t("إقامة {0}", name))
-                    .setMessage(t("كم دقيقة بعد الأذان؟ (من 1 إلى 90)"))
-                    .setView(android.widget.FrameLayout(ctx).apply {
-                        setPadding(dp(24), dp(8), dp(24), 0)
-                        addView(input)
-                    })
-                    .setPositiveButton(t("حفظ")) { _, _ ->
-                        val v = input.text.toString().trim().toIntOrNull()
-                        if (v == null || v !in 1..90) main.toast(t("اكتب رقم من 1 إلى 90")) else apply(v)
-                    }
-                    .setNegativeButton(t("إلغاء"), null)
-                    .show()
-            }
+        pickMinutes(t("إقامة {0}", name), IqamaPrefs.minutes(ctx, i), 1..90, {
+            t("بعد {0}", AlertPrefs.minutesText(it)) + if (it == PrayerRepo.DEFAULT_IQAMA_MINUTES[i]) t(" (افتراضي)") else ""
+        }) { v ->
+            IqamaPrefs.setMinutes(ctx, i, v)
+            main.onSettingsChanged()  // home screen, widgets and alerts use it
+            reschedule()
         }
     }
 
@@ -616,49 +684,100 @@ class AlertsFragment : GroupedFragment() {
         open(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${requireContext().packageName}")))
     }
 
-    /** Ready choices plus any number of minutes; [current] -1 when several prayers differ. */
-    private fun chooseReminder(title: String, current: Int, onPick: (Int) -> Unit) {
-        val presets = listOf(5, 10, 15, 20, 30, 45, 60)
-        val labels = presets.map { t("قبل {0}", AlertPrefs.minutesText(it)) } +
-            (if (current > 0 && current !in presets) t("قبل {0} (مخصص)…", AlertPrefs.minutesText(current)) else t("وقت آخر…"))
-        val selected = when {
-            current < 0 -> -1
-            current in presets -> presets.indexOf(current)
-            else -> presets.size
+    /**
+     * A wheel of minutes with a box beside it to type the number: both stay in step, and a typed
+     * number past the allowed range is brought back to its edge. [onChange] gets every new value.
+     */
+    private fun minutesPicker(current: Int, range: IntRange, onChange: (Int) -> Unit): LinearLayout {
+        val ctx = requireContext()
+        var value = current.coerceIn(range)
+        val wheel = android.widget.NumberPicker(ctx).apply {
+            minValue = range.first
+            maxValue = range.last
+            this.value = value
+            wrapSelectorWheel = false
+            descendantFocusability = android.widget.NumberPicker.FOCUS_BLOCK_DESCENDANTS
+            setFormatter { L.digits(it.toString()) }
         }
-        choose(title, labels, selected, always = true) { picked ->
-            if (picked < presets.size) {
-                onPick(presets[picked])
-                reschedule()
-            } else {
-                askMinutes(title, if (current > 0) current else 25) {
-                    onPick(it)
-                    reschedule()
+        val field = com.google.android.material.textfield.TextInputEditText(ctx).apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setText(value.toString())
+            setSelectAllOnFocus(true)
+            gravity = android.view.Gravity.CENTER
+            filters = arrayOf(android.text.InputFilter.LengthFilter(range.last.toString().length))
+        }
+        val fieldBox = com.google.android.material.textfield.TextInputLayout(
+            ctx, null, com.google.android.material.R.attr.textInputOutlinedStyle,
+        ).apply {
+            hint = t("اكتب الرقم")
+            helperText = t("من {0} إلى {1}", range.first, range.last)
+            addView(field)
+        }
+        var syncing = false
+        wheel.setOnValueChangedListener { _, _, v ->
+            if (syncing) return@setOnValueChangedListener
+            value = v
+            syncing = true
+            field.setText(v.toString())
+            syncing = false
+            onChange(v)
+        }
+        field.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) {
+                if (syncing) return
+                val typed = s?.toString()?.trim()?.toIntOrNull() ?: return
+                val v = typed.coerceIn(range)
+                syncing = true
+                // Above the limit the box shows the limit; below it the user may still be typing
+                // («1» on the way to «15»), so only the wheel moves to the smallest.
+                if (typed > range.last) {
+                    field.setText(v.toString())
+                    field.setSelection(field.text?.length ?: 0)
                 }
+                wheel.value = v
+                syncing = false
+                value = v
+                onChange(v)
             }
+        })
+        return LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(dp(24), dp(8), dp(24), 0)
+            addView(wheel, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            addView(fieldBox, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.2f).apply {
+                marginStart = dp(16)
+            })
         }
     }
 
-    private fun askMinutes(title: String, start: Int, onDone: (Int) -> Unit) {
+    /** A number of minutes in [range], picked on the wheel or typed; [describe] reads the choice aloud. */
+    private fun pickMinutes(
+        title: String,
+        current: Int,
+        range: IntRange,
+        describe: (Int) -> String,
+        onDone: (Int) -> Unit,
+    ) {
         val ctx = requireContext()
-        val input = android.widget.EditText(ctx).apply {
-            inputType = android.text.InputType.TYPE_CLASS_NUMBER
-            setText(start.toString())
-            setSelectAllOnFocus(true)
-            hint = t("عدد الدقائق")
+        var value = current.coerceIn(range)
+        val summary = TextView(ctx).apply {
+            setTextAppearance(R.style.Text_BodyMedium)
+            setTextColor(ctx.getColor(R.color.on_surface_variant))
+            setPadding(dp(24), dp(4), dp(24), 0)
+            text = describe(value)
+        }
+        val box = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(minutesPicker(value, range) { v -> value = v; summary.text = describe(v) })
+            addView(summary)
         }
         MaterialAlertDialogBuilder(ctx)
             .setTitle(title)
-            .setMessage(t("كم دقيقة قبل الأذان؟ (من 1 إلى 180)"))
-            .setView(android.widget.FrameLayout(ctx).apply {
-                setPadding(dp(24), dp(8), dp(24), 0)
-                addView(input)
-            })
-            .setPositiveButton(t("حفظ")) { _, _ ->
-                val m = input.text.toString().trim().toIntOrNull()
-                if (m == null || m !in 1..180) main.toast(t("اكتب رقم من 1 إلى 180"))
-                else onDone(m)
-            }
+            .setView(box)
+            .setPositiveButton(t("حفظ")) { _, _ -> onDone(value) }
             .setNegativeButton(t("إلغاء"), null)
             .show()
     }
@@ -858,7 +977,7 @@ class AlertsFragment : GroupedFragment() {
                         text = o.section
                         setTextAppearance(R.style.Text_LabelLarge)
                         setTextColor(ctx.getColor(R.color.primary))
-                        setPadding(dp(24), dp(18), dp(24), dp(2))
+                        setPadding(dp(24), dp(16), dp(24), dp(4))
                     })
                 }
             }
@@ -1013,7 +1132,7 @@ class AlertsFragment : GroupedFragment() {
             text = t
             setTextAppearance(R.style.Text_LabelLarge)
             setTextColor(ctx.getColor(R.color.primary))
-            setPadding(0, dp(18), 0, dp(6))
+            setPadding(0, dp(16), 0, dp(8))
         }
         root.addView(TextView(ctx).apply {
             text = t("تذكير قبل {0}", name)
@@ -1029,40 +1148,11 @@ class AlertsFragment : GroupedFragment() {
         root.addView(onSwitch, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(56)))
 
         root.addView(heading(t("قبل الأذان بـ")))
-        val presets = listOf(5, 10, 15, 20, 30, 45, 60)
-        val chips = com.google.android.material.chip.ChipGroup(ctx).apply {
-            isSingleSelection = true
-            isSelectionRequired = true
-        }
-        fun refreshChips() {
-            chips.removeAllViews()
-            val m = AlertPrefs.reminderMinutes(ctx, i)
-            val values = (presets + m).distinct().sorted()
-            values.forEach { v ->
-                chips.addView((layoutInflater.inflate(R.layout.item_choice_chip, chips, false) as com.google.android.material.chip.Chip).apply {
-                    id = View.generateViewId()
-                    text = AlertPrefs.minutesText(v)
-                    isCheckable = true
-                    isChecked = v == m
-                    setOnClickListener {
-                        AlertPrefs.setReminderMinutes(ctx, i, v)
-                        onSwitch.isChecked = true
-                    }
-                })
-            }
-            chips.addView(com.google.android.material.chip.Chip(ctx).apply {
-                text = t("مدة أخرى…")
-                setOnClickListener {
-                    askMinutes(t("تذكير قبل {0}", name), AlertPrefs.reminderMinutes(ctx, i)) { v ->
-                        AlertPrefs.setReminderMinutes(ctx, i, v)
-                        onSwitch.isChecked = true
-                        refreshChips()
-                    }
-                }
-            })
-        }
-        refreshChips()
-        root.addView(chips)
+        // A wheel and a box to type in: any number of minutes up to three hours.
+        root.addView(minutesPicker(AlertPrefs.reminderMinutes(ctx, i), 1..180) { v ->
+            AlertPrefs.setReminderMinutes(ctx, i, v)
+            if (!onSwitch.isChecked) onSwitch.isChecked = true
+        }.apply { setPadding(0, 0, 0, 0) })
         root.addView(com.google.android.material.button.MaterialButton(ctx, null, com.google.android.material.R.attr.borderlessButtonStyle).apply {
             text = t("استخدم هذه المدة لكل الصلوات")
             setOnClickListener {

@@ -3,6 +3,9 @@
     <string name="app_name">Mithana</string>
     <string name="app_dedication">Bu uygulama, benim ve geliştirilmesine katkıda bulunan herkesin adına bir sadaka-i cariyedir.</string>
     <string name="widget_name">Namaz vakitleri</string>
+    <string name="khatma_widget_name">Hatim sayfası</string>
+    <string name="khatma_widget_description">Virdinizin Mushaf sayfası: sonraki için dokunun</string>
+    <string name="khatma_widget_open">Mushafı aç</string>
     <string name="widget_small_name">Sıradaki namaz</string>
     <string name="widget_strip_name">Namaz şeridi</string>
     <string name="widget_mini_name">Mini şerit</string>
@@ -181,6 +184,8 @@
     <string name="ui_saved">Kaydettiklerim</string>
     <string name="ui_events">Mübarek günler</string>
     <string name="ui_daily_sunnah">Peygamber\'in ﷺ yolu</string>
+    <string name="ui_daily_sunnah_card">Peygamber\'in yolu</string>
+    <string name="ui_pbuh_glyph" translatable="false">ﷺ</string>
     <string name="ui_imams">Harem\'in bugünkü imamları</string>
     <string name="ui_silence_tile">Namaz için sessiz</string>
     <string name="ui_exit_fullscreen">Tam ekrandan çık</string>

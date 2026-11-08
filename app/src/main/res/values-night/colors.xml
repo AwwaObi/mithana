@@ -12,5 +12,6 @@
     <color name="base_on_primary_container">#F5E2B0</color>
     <color name="widget_config_tab_selected">#33E0B84F</color>
     <color name="base_outline">#33343B</color>
+    <color name="similar_diff">#F0C766</color>
 
 </resources>

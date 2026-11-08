@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The mosque widget over a Haram photo: white text with a black edge, readable on any part of the picture. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <ImageView android:id="@+id/bg" android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no" android:scaleType="fitXY" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:padding="12dp">
+        <TextView android:shadowColor="#FF000000" android:shadowDx="0" android:shadowDy="0" android:shadowRadius="4" android:id="@+id/mosque_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:text="@string/ui_116" android:textColor="#FFFFFFFF" android:textSize="15sp" android:textStyle="bold" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center_vertical" android:orientation="horizontal">
+            <TextView android:shadowColor="#FF000000" android:shadowDx="0" android:shadowDy="0" android:shadowRadius="4" android:id="@+id/mosque_next" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:maxLines="1" android:textColor="#FFFFFFFF" android:textSize="20sp" android:textStyle="bold" />
+            <TextView android:shadowColor="#FF000000" android:shadowDx="0" android:shadowDy="0" android:shadowRadius="4" android:id="@+id/mosque_time" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFeatureSettings="tnum" android:textColor="#FFFFFFFF" android:textSize="22sp" android:textStyle="bold" />
+        </LinearLayout>
+        <TextView android:shadowColor="#FF000000" android:shadowDx="0" android:shadowDy="0" android:shadowRadius="4" android:id="@+id/mosque_iqama" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:textColor="#FFFFFFFF" android:textSize="11sp" />
+        <TextView android:shadowColor="#FF000000" android:shadowDx="0" android:shadowDy="0" android:shadowRadius="4" android:id="@+id/mosque_hint" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:textColor="#FFFFFFFF" android:textSize="9sp" />
+        <TextView android:shadowColor="#FF000000" android:shadowDx="0" android:shadowDy="0" android:shadowRadius="4" android:id="@+id/mosque_imams" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:lineSpacingMultiplier="1.15" android:maxLines="5" android:textColor="#FFFFFFFF" android:textSize="10sp" android:visibility="gone" />
+    </LinearLayout>
+</FrameLayout>

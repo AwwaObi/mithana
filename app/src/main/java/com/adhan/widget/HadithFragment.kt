@@ -275,7 +275,7 @@ class HadithFragment : Fragment() {
             } else {
                 LinearLayout(ctx).apply {
                     orientation = LinearLayout.VERTICAL
-                    setPadding(dp(18), dp(14), dp(18), dp(8))
+                    setPadding(dp(16), dp(16), dp(16), dp(8))
                     background = GradientDrawable().apply {
                         cornerRadius = 20 * d
                         setColor(color(R.color.surface))
@@ -292,7 +292,7 @@ class HadithFragment : Fragment() {
                         setLineSpacing(0f, 1.5f)
                         setTextColor(color(R.color.on_surface))
                         typeface = font
-                        setPadding(0, dp(6), 0, dp(6))
+                        setPadding(0, dp(8), 0, dp(8))
                     })
                     addView(LinearLayout(ctx).apply {
                         orientation = LinearLayout.HORIZONTAL

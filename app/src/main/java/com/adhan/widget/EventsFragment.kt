@@ -76,20 +76,20 @@ class EventsFragment : Fragment() {
         backOnToolbar(toolbar)
         val box = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(4), dp(14), dp(24))
+            setPadding(dp(16), dp(4), dp(16), dp(24))
         }
 
         /** «عام ١٤٤٨ هجري» between two lines. */
         fun yearHeading(year: String) = box.addView(LinearLayout(ctx).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(24), dp(18), dp(24), dp(8))
+            setPadding(dp(24), dp(16), dp(24), dp(8))
             fun line() = View(ctx).apply { setBackgroundColor(ctx.getColor(R.color.outline)) }
             addView(line(), LinearLayout.LayoutParams(0, dp(1), 1f))
             addView(TextView(ctx).apply {
                 text = t("عام {0} هجري", year)
                 setTextAppearance(R.style.Text_TitleMedium)
                 setTextColor(ctx.getColor(R.color.on_surface))
-                setPadding(dp(14), 0, dp(14), 0)
+                setPadding(dp(16), 0, dp(16), 0)
             })
             addView(line(), LinearLayout.LayoutParams(0, dp(1), 1f))
         })
@@ -103,7 +103,7 @@ class EventsFragment : Fragment() {
             box.addView(LinearLayout(ctx).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(20), dp(14), dp(16), dp(14))
+                setPadding(dp(20), dp(16), dp(16), dp(16))
                 alpha = if (past) 0.55f else 1f
                 background = GradientDrawable().apply {
                     cornerRadius = 22 * d

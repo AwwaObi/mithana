@@ -73,7 +73,7 @@ class TafsirSheet(
         // Title, with a back button that closes the tafsir and returns to the mushaf.
         root.addView(LinearLayout(ctx).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(2), 0, dp(2))
+            setPadding(0, dp(4), 0, dp(4))
             addView(MaterialButton(ctx, null, com.google.android.material.R.attr.materialIconButtonStyle).apply {
                 setIconResource(R.drawable.ic_arrow_back)
                 contentDescription = t("رجوع إلى المصحف")
@@ -92,7 +92,7 @@ class TafsirSheet(
             gravity = Gravity.CENTER
             textDirection = View.TEXT_DIRECTION_RTL
             setLineSpacing(0f, 1.6f)
-            setPadding(dp(4), dp(10), dp(4), dp(12))
+            setPadding(dp(4), dp(12), dp(4), dp(12))
             background = android.graphics.drawable.GradientDrawable().apply {
                 cornerRadius = 18 * d
                 setColor(ctx.getColor(R.color.primary_container))
@@ -120,7 +120,7 @@ class TafsirSheet(
         note = TextView(ctx).apply {
             setTextAppearance(R.style.Text_BodySmall)
             setTextColor(ctx.getColor(R.color.primary))
-            setPadding(0, dp(10), 0, 0)
+            setPadding(0, dp(12), 0, 0)
             visibility = View.GONE
         }
         root.addView(note)
@@ -133,7 +133,7 @@ class TafsirSheet(
             setLineSpacing(0f, 1.35f)
             textDirection = View.TEXT_DIRECTION_RTL
             setTextIsSelectable(true)
-            setPadding(0, dp(10), 0, dp(16))
+            setPadding(0, dp(12), 0, dp(16))
         }
         scroll = NestedScrollView(ctx).apply {
             addView(LinearLayout(ctx).apply {
@@ -186,8 +186,8 @@ class TafsirSheet(
             setOnClickListener { move(1) }
         }
         root.addView(LinearLayout(ctx).apply {
-            addView(prev, LinearLayout.LayoutParams(0, dp(56), 1f).apply { marginEnd = dp(6) })
-            addView(next, LinearLayout.LayoutParams(0, dp(56), 1f).apply { marginStart = dp(6) })
+            addView(prev, LinearLayout.LayoutParams(0, dp(56), 1f).apply { marginEnd = dp(8) })
+            addView(next, LinearLayout.LayoutParams(0, dp(56), 1f).apply { marginStart = dp(8) })
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
         return root
     }

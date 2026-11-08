@@ -35,4 +35,6 @@
     <color name="athan_ink">#111111</color>
     <color name="athan_ink_dim">#4D4D4D</color>
     <color name="athan_gold">#9A7425</color>
+    <!-- Words that differ between two similar verses. -->
+    <color name="similar_diff">#A4690A</color>
 </resources>

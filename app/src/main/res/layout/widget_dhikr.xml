@@ -71,7 +71,7 @@
                 <LinearLayout
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="3dp"
+                    android:layout_marginTop="2dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
@@ -161,7 +161,7 @@
                     android:id="@+id/p0_time"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="3dp"
+                    android:layout_marginTop="2dp"
                     android:includeFontPadding="false"
                     android:maxLines="1"
                     android:textSize="15sp" />
@@ -186,7 +186,7 @@
                     android:id="@+id/p1_time"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="3dp"
+                    android:layout_marginTop="2dp"
                     android:includeFontPadding="false"
                     android:maxLines="1"
                     android:textSize="15sp" />
@@ -211,7 +211,7 @@
                     android:id="@+id/p2_time"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="3dp"
+                    android:layout_marginTop="2dp"
                     android:includeFontPadding="false"
                     android:maxLines="1"
                     android:textSize="15sp" />
@@ -243,7 +243,7 @@
                     android:id="@+id/p3_time"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="3dp"
+                    android:layout_marginTop="2dp"
                     android:includeFontPadding="false"
                     android:maxLines="1"
                     android:textSize="15sp" />
@@ -268,7 +268,7 @@
                     android:id="@+id/p4_time"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="3dp"
+                    android:layout_marginTop="2dp"
                     android:includeFontPadding="false"
                     android:maxLines="1"
                     android:textSize="15sp" />
@@ -293,7 +293,7 @@
                     android:id="@+id/p5_time"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="3dp"
+                    android:layout_marginTop="2dp"
                     android:includeFontPadding="false"
                     android:maxLines="1"
                     android:textSize="15sp" />

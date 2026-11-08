@@ -573,7 +573,7 @@ class WidgetConfigActivity : AppCompatActivity() {
     /** Keeps common layouts visible and folds the additional compositions into their own section. */
     private fun rebuildLayoutChips() {
         val (w, h) = previewSize
-        val basicOptions = listOf(WidgetStyle.LAYOUT_AUTO to t("تلقائي حسب الحجم")) +
+        val basicOptions = listOf(WidgetStyle.LAYOUT_AUTO to t("مواقيت اليوم (يتغيّر مع المقاس)")) +
             WidgetRenderer.LAYOUT_OF
                 .filterKeys { WidgetRenderer.suits(it, w, h) }
                 .map { (kind, layout) -> layout to kind.label }
@@ -784,7 +784,7 @@ class WidgetConfigActivity : AppCompatActivity() {
     private fun buildRoofaEditor() {
         val parent = findViewById<LinearLayout>(R.id.tabText)
         roofaCard = MaterialCardView(this).apply {
-            radius = dp(22).toFloat()
+            radius = dp(24).toFloat()
             cardElevation = 0f
             setCardBackgroundColor(getColor(R.color.surface))
             strokeColor = getColor(R.color.outline)
@@ -793,7 +793,7 @@ class WidgetConfigActivity : AppCompatActivity() {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = L.direction
-            setPadding(dp(16), dp(14), dp(16), dp(10))
+            setPadding(dp(16), dp(16), dp(16), dp(12))
         }
         card.addView(TextView(this).apply {
             text = t("نقش")
@@ -804,7 +804,7 @@ class WidgetConfigActivity : AppCompatActivity() {
             text = t("كل جزء له إعداداته: الساعة، اسم اليوم، السطر العلوي والسفلي. اضغط أي قسم لفتحه. خط السطرين من «خط الويدجت» أسفل هذا التبويب، والخلفية من تبويب الخلفية.")
             setTextAppearance(R.style.Text_BodySmall)
             setTextColor(getColor(R.color.on_surface_variant))
-            setPadding(0, dp(3), 0, dp(6))
+            setPadding(0, dp(4), 0, dp(8))
         })
         var box = card
 
@@ -861,7 +861,7 @@ class WidgetConfigActivity : AppCompatActivity() {
                 text = title
                 setTextAppearance(R.style.Text_BodySmall)
                 setTextColor(getColor(R.color.on_surface_variant))
-                setPadding(0, dp(10), 0, dp(2))
+                setPadding(0, dp(12), 0, dp(4))
             })
         }
 
@@ -889,7 +889,7 @@ class WidgetConfigActivity : AppCompatActivity() {
             val label = TextView(this).apply {
                 setTextAppearance(R.style.Text_BodySmall)
                 setTextColor(getColor(R.color.on_surface_variant))
-                setPadding(0, dp(6), 0, 0)
+                setPadding(0, dp(8), 0, 0)
             }
             val slider = Slider(this).apply {
                 valueFrom = from.toFloat()
@@ -918,7 +918,7 @@ class WidgetConfigActivity : AppCompatActivity() {
                 text = title
                 setTextAppearance(R.style.Text_BodySmall)
                 setTextColor(getColor(R.color.on_surface_variant))
-                setPadding(0, dp(10), 0, dp(2))
+                setPadding(0, dp(12), 0, dp(4))
             })
             val group = ChipGroup(this).apply {
                 isSingleSelection = true
@@ -1229,7 +1229,7 @@ class WidgetConfigActivity : AppCompatActivity() {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = L.direction
-            setPadding(dp(20), dp(6), dp(20), dp(20))
+            setPadding(dp(20), dp(8), dp(20), dp(20))
         }
         box.addView(TextView(this).apply {
             text = t("تعديل: {0}", part.title)
@@ -1241,7 +1241,7 @@ class WidgetConfigActivity : AppCompatActivity() {
             text = t
             setTextAppearance(R.style.Text_TitleSmall)
             setTextColor(getColor(R.color.on_surface))
-            setPadding(0, dp(16), 0, dp(6))
+            setPadding(0, dp(16), 0, dp(8))
         }
         fun changed() {
             custom()
@@ -1293,7 +1293,7 @@ class WidgetConfigActivity : AppCompatActivity() {
                     set(style, v)
                     updatePreview()
                 }
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)).apply { topMargin = dp(6) })
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)).apply { topMargin = dp(8) })
         }
         if (part.background) {
             box.addView(heading(t("لون الخلفية")))
@@ -1348,7 +1348,7 @@ class WidgetConfigActivity : AppCompatActivity() {
             text = t("باقي الخيارات في التبويبات تحت المعاينة.")
             setTextAppearance(R.style.Text_BodySmall)
             setTextColor(getColor(R.color.on_surface_variant))
-            setPadding(0, dp(14), 0, 0)
+            setPadding(0, dp(16), 0, 0)
         })
         sheet.setContentView(androidx.core.widget.NestedScrollView(this).apply { addView(box) })
         sheet.behavior.state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
@@ -1406,7 +1406,7 @@ class WidgetConfigActivity : AppCompatActivity() {
             val tile = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
-                setPadding(dp(2), dp(6), dp(2), dp(5))
+                setPadding(dp(4), dp(8), dp(4), dp(5))
                 isClickable = true
                 isFocusable = true
                 foreground = ContextCompat.getDrawable(this@WidgetConfigActivity, R.drawable.row_ripple)
@@ -1416,7 +1416,7 @@ class WidgetConfigActivity : AppCompatActivity() {
                     setTextAppearance(R.style.Text_LabelMedium)
                     gravity = Gravity.CENTER
                     maxLines = 1
-                    setPadding(0, dp(3), 0, 0)
+                    setPadding(0, dp(4), 0, 0)
                 })
                 addView(TextView(this@WidgetConfigActivity).apply {
                     text = WidgetRenderer.kindFor(style, preset.w, preset.h).label
@@ -1439,8 +1439,8 @@ class WidgetConfigActivity : AppCompatActivity() {
             }
             val row = rows[i / 5]
             row.addView(tile, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginStart = dp(2)
-                marginEnd = dp(2)
+                marginStart = dp(4)
+                marginEnd = dp(4)
             })
             sizeTiles += tile
         }
@@ -1550,7 +1550,7 @@ class WidgetConfigActivity : AppCompatActivity() {
                     setTextAppearance(R.style.Text_LabelMedium)
                     setTextColor(getColor(R.color.on_surface))
                     gravity = Gravity.CENTER
-                    setPadding(0, dp(6), 0, 0)
+                    setPadding(0, dp(8), 0, 0)
                 })
                 setOnClickListener {
                     it.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
@@ -1606,7 +1606,7 @@ class WidgetConfigActivity : AppCompatActivity() {
                     updatePreview()
                 }
             }
-            row.addView(same, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(10) })
+            row.addView(same, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(12) })
         }
         val colors = PALETTE.toMutableList()
         if (selected != 0 && selected !in colors) colors.add(0, selected)
@@ -1629,7 +1629,7 @@ class WidgetConfigActivity : AppCompatActivity() {
                     updatePreview()
                 }
             }
-            row.addView(swatch, LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginEnd = dp(10) })
+            row.addView(swatch, LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginEnd = dp(12) })
         }
         // Colour wheel with every shade (and opacity where it applies).
         val custom = View(this).apply {

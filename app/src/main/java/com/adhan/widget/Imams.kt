@@ -19,14 +19,18 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 object Imams {
     /** [api]: the mosque's name in the Presidency's schedule. */
-    enum class Haram(val key: String, val photo: String, val api: String) {
-        MAKKAH("makkah", "haram/makkah.jpg", "mecca"),
-        MADINAH("madinah", "haram/madinah.jpg", "madinah"),
+    enum class Haram(val key: String, val api: String) {
+        MAKKAH("makkah", "mecca"),
+        MADINAH("madinah", "madinah"),
     }
 
     private const val API = "https://haramainflagsapi.prh.gov.sa/prayers"
-    private const val TTL = 3 * 3_600_000L
-    private const val RETRY = 30 * 60_000L
+    // The schedule's later days repeat today's names until the Presidency sets them, and it often
+    // changes the imam shortly before the prayer: so read it often, and more often near a prayer.
+    private const val TTL = 30 * 60_000L
+    private const val TTL_NEAR = 10 * 60_000L
+    private const val NEAR = 60 * 60_000L
+    private const val RETRY = 10 * 60_000L
     private val RIYADH: ZoneId = ZoneId.of("Asia/Riyadh")
     private val PRAYERS = setOf("fajr", "dhuhr", "asr", "maghrib", "isha")
     private val inFlight = AtomicBoolean(false)
@@ -41,7 +45,25 @@ object Imams {
         }
     }
 
-    fun photo(h: Haram) = h.photo
+    private val photoLists = HashMap<Haram, List<String>>()
+
+    /** The photos of [h]: the .jpg files in assets/haram/<key>, in name order. */
+    fun photos(ctx: Context, h: Haram): List<String> = synchronized(photoLists) {
+        photoLists.getOrPut(h) {
+            (ctx.assets.list("haram/${h.key}") ?: emptyArray()).filter { it.endsWith(".jpg") }.sorted()
+                .map { "haram/${h.key}/$it" }
+        }
+    }
+
+    /** This hour's photo of [h]: a different one every hour, going round the set. */
+    fun photo(ctx: Context, h: Haram, now: Long = System.currentTimeMillis()): String {
+        val list = photos(ctx, h)
+        if (list.isEmpty()) return ""
+        return list[photoIndex(now, list.size)]
+    }
+
+    /** Which of [count] photos shows at [now]: the hours since 1970, around the set. */
+    fun photoIndex(now: Long, count: Int): Int = Math.floorMod(now / 3_600_000L, count.toLong()).toInt()
 
     private fun sp(ctx: Context) = ctx.getSharedPreferences("imams", Context.MODE_PRIVATE)
 
@@ -71,8 +93,10 @@ object Imams {
         val hasToday = runCatching {
             JSONObject(p.getString("json", null) ?: "{}").optJSONObject(h.key)?.has(today.toString()) == true
         }.getOrDefault(false)
-        if (hasToday && now - p.getLong("at", 0) < TTL) return
-        if (now - p.getLong("tried", 0) < RETRY) return
+        val nearPrayer = runCatching { PrayerRepo.next(ctx).millis - now in 0..NEAR }.getOrDefault(false)
+        val fresh = if (nearPrayer) TTL_NEAR else TTL
+        if (hasToday && now - p.getLong("at", 0) < fresh) return
+        if (now - p.getLong("tried", 0) < minOf(RETRY, fresh)) return
         if (!inFlight.compareAndSet(false, true)) return
         p.edit().putLong("tried", now).apply()
         val app = ctx.applicationContext

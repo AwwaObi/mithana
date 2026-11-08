@@ -9,8 +9,14 @@ import java.time.LocalDate
 object AlertPlan {
     fun reminderAt(prayerAt: Long, minutes: Int): Long = prayerAt - minutes * 60_000L
 
-    /** One minute after the adhan alert was actually delivered, even if that alert was late. */
-    fun duaAt(adhanDeliveredAt: Long): Long = adhanDeliveredAt + 60_000L
+    /** [minutes] after the adhan alert was actually delivered, even if that alert was late. */
+    fun duaAt(adhanDeliveredAt: Long, minutes: Int = 1): Long = adhanDeliveredAt + minutes * 60_000L
+
+    /** «As soon as the adhan ends» with no sound playing: a few seconds after the notification. */
+    const val DUA_SOON_MS = 15_000L
+
+    /** With the adhan playing, the dua comes when it ends; this is the latest, should the end be missed. */
+    const val DUA_LATEST_MS = 6 * 60_000L
 
     /**
      * [days]: each day's six times. [adhan]: whether prayer i alerts at its time; [iqama]: iqama

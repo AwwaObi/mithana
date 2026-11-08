@@ -93,13 +93,13 @@ class TasbihFragment : Fragment(), KeyHandler {
 
         val controls = MaterialCardView(ctx).apply {
             setCardBackgroundColor(ctx.getColor(R.color.surface))
-            radius = dp(18).toFloat()
+            radius = dp(24).toFloat()
             strokeWidth = dp(1)
             strokeColor = ctx.getColor(R.color.outline)
             cardElevation = 0f
             addView(LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(dp(12), dp(10), dp(12), dp(10))
+                setPadding(dp(12), dp(12), dp(12), dp(12))
                 addView(label(t("الذكر")))
                 addView(choices(phrases, phrase, columns = 2) { index ->
                     phrase = index
@@ -156,7 +156,7 @@ class TasbihFragment : Fragment(), KeyHandler {
             setPadding(dp(16), 0, dp(16), dp(8))
             addView(label(t("اضغط على الدائرة أو زر الصوت للعد")).apply {
                 gravity = Gravity.CENTER
-                setPadding(0, 0, 0, dp(10))
+                setPadding(0, 0, 0, dp(12))
             })
             addView(controls, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             addView(FrameLayout(ctx).apply {

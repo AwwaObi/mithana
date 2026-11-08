@@ -3,6 +3,9 @@
     <string name="app_name">Mithana</string>
     <string name="app_dedication">Aplikasi ini ialah sedekah jariah bagi pihak saya dan semua yang membantu membangunkannya.</string>
     <string name="widget_name">Waktu-waktu solat</string>
+    <string name="khatma_widget_name">Halaman khatam</string>
+    <string name="khatma_widget_description">Halaman Mushaf wirid anda: ketik untuk halaman seterusnya</string>
+    <string name="khatma_widget_open">Buka Mushaf</string>
     <string name="widget_small_name">Solat seterusnya</string>
     <string name="widget_strip_name">Jalur solat</string>
     <string name="widget_mini_name">Jalur mini</string>
@@ -181,6 +184,8 @@
     <string name="ui_saved">Simpanan saya</string>
     <string name="ui_events">Peristiwa</string>
     <string name="ui_daily_sunnah">Petunjuk Nabi ﷺ</string>
+    <string name="ui_daily_sunnah_card">Petunjuk Nabi</string>
+    <string name="ui_pbuh_glyph" translatable="false">ﷺ</string>
     <string name="ui_imams">Jadual imam Haram hari ini</string>
     <string name="ui_silence_tile">Senyap untuk solat</string>
     <string name="ui_exit_fullscreen">Keluar skrin penuh</string>

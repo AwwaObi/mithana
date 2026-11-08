@@ -215,6 +215,16 @@ object AlertPrefs {
     fun iqamaVibrate(ctx: Context) = sp(ctx).getBoolean("iq_vib", true)
     fun setIqamaVibrate(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("iq_vib", v).apply()
 
+    /** The dua after the adhan: on or off, and when: 0 = as soon as the adhan ends, else minutes after it began. */
+    fun duaOn(ctx: Context) = sp(ctx).getBoolean("dua_on", true)
+    fun setDuaOn(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("dua_on", v).apply()
+    fun duaMinutes(ctx: Context) = sp(ctx).getInt("dua_minutes", 1).coerceIn(0, 30)
+    fun setDuaMinutes(ctx: Context, v: Int) = sp(ctx).edit().putInt("dua_minutes", v.coerceIn(0, 30)).apply()
+
+    /** The prayer whose dua waits for its adhan to end (-1: none). */
+    fun duaPending(ctx: Context) = sp(ctx).getInt("dua_pending", -1)
+    fun setDuaPending(ctx: Context, index: Int) = sp(ctx).edit().putInt("dua_pending", index).apply()
+
     fun vibrate(ctx: Context) = sp(ctx).getBoolean("vibrate", true)
     fun setVibrate(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("vibrate", v).apply()
 
@@ -371,9 +381,19 @@ object AlertScheduler {
     const val ACTION_DUA = "com.adhan.widget.ADHAN_DUA"
 
     /** A separate alarm keeps the dua tied to the delivered adhan, not the recording's length. */
-    fun scheduleDua(ctx: Context, index: Int, deliveredAt: Long = System.currentTimeMillis()) {
-        if (index == PrayerCalculator.SUNRISE) return
-        val at = AlertPlan.duaAt(deliveredAt)
+    /**
+     * [soundPlays]: the adhan is heard, so «as soon as it ends» waits for [AdhanService] to say so
+     * (with a latest time in case it never does); without sound that choice comes in seconds.
+     */
+    fun scheduleDua(ctx: Context, index: Int, soundPlays: Boolean, deliveredAt: Long = System.currentTimeMillis()) {
+        if (index == PrayerCalculator.SUNRISE || !AlertPrefs.duaOn(ctx)) return
+        val minutes = AlertPrefs.duaMinutes(ctx)
+        val at = when {
+            minutes > 0 -> AlertPlan.duaAt(deliveredAt, minutes)
+            soundPlays -> deliveredAt + AlertPlan.DUA_LATEST_MS
+            else -> deliveredAt + AlertPlan.DUA_SOON_MS
+        }
+        AlertPrefs.setDuaPending(ctx, if (minutes == 0 && soundPlays) index else -1)
         val pi = duaPending(ctx, index)
         val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         if (UpdateScheduler.canExact(ctx)) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
@@ -384,6 +404,14 @@ object AlertScheduler {
         ctx, 4, Intent(ctx, AlertReceiver::class.java).setAction(ACTION_DUA).putExtra("index", index),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
+
+    /** The adhan just ended: the dua waiting for it shows now (and its latest-time alarm goes). */
+    fun adhanEnded(ctx: Context, index: Int) {
+        if (AlertPrefs.duaPending(ctx) != index) return
+        AlertPrefs.setDuaPending(ctx, -1)
+        cancelDua(ctx)
+        if (AlertPrefs.enabled(ctx) && AlertPrefs.prayerOn(ctx, index)) Notifier.adhanDua(ctx, index)
+    }
 
     private fun cancelDua(ctx: Context) {
         (ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager).cancel(duaPending(ctx, -1))
@@ -567,6 +595,10 @@ object Notifier {
         if (index == PrayerCalculator.SUNRISE) t("حان وقت الشروق")
         else t("حان الآن وقت أذان {0}", PrayerRepo.name(index, date))
 
+    /** How long until an hour after the adhan at [adhanAt]: the adhan, dua and iqama alerts go then. */
+    fun untilHourAfter(adhanAt: Long, now: Long = System.currentTimeMillis()): Long =
+        (adhanAt + 3_600_000L - now).coerceAtLeast(60_000L)
+
     /** [playing] adds a stop button and keeps it on screen while the adhan sound plays. */
     @SuppressLint("LaunchActivityFromNotification")
     fun adhan(ctx: Context, index: Int, prayerAt: Long, playing: Boolean, channel: String = CH_ADHAN): Notification {
@@ -580,6 +612,7 @@ object Notifier {
             .setContentIntent(openApp(ctx))
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setTimeoutAfter(untilHourAfter(prayerAt))
             .setWhen(prayerAt)
             .setShowWhen(true)
             .setAutoCancel(true)
@@ -632,7 +665,8 @@ object Notifier {
             .setContentIntent(openApp(ctx))
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setSilent(true)
-            .setTimeoutAfter(30 * 60_000L)
+            // Posted a minute after the adhan: gone an hour after it, with the adhan's own alert.
+            .setTimeoutAfter(59 * 60_000L)
             .setAutoCancel(true)
             .build()
         post(ctx, ID_DUA, n)
@@ -762,7 +796,8 @@ fun Notifier.iqama(ctx: Context, index: Int, iqamaAt: Long, test: Boolean = fals
         .setPriority(NotificationCompat.PRIORITY_HIGH)
         .setSound(AlertPrefs.iqamaSoundUri(ctx))  // Android 7 has no channels
         .setAutoCancel(true)
-        .setTimeoutAfter(15 * 60_000L)
+        // Gone an hour after the adhan (the iqama comes its set minutes after it); a test, sooner.
+        .setTimeoutAfter(if (test) 15 * 60_000L else Notifier.untilHourAfter(iqamaAt - IqamaPrefs.minutes(ctx, index).coerceAtLeast(0) * 60_000L))
         .build()
     post(ctx, Notifier.ID_IQAMA, n)
 }
@@ -774,7 +809,8 @@ class AlertReceiver : BroadcastReceiver() {
             AlertScheduler.ACTION_STOP -> AdhanService.stop(ctx)
             AlertScheduler.ACTION_DUA -> {
                 val index = intent.getIntExtra("index", -1)
-                if (index in 0..5 && AlertPrefs.enabled(ctx) && AlertPrefs.prayerOn(ctx, index)) {
+                AlertPrefs.setDuaPending(ctx, -1)
+                if (index in 0..5 && AlertPrefs.duaOn(ctx) && AlertPrefs.enabled(ctx) && AlertPrefs.prayerOn(ctx, index)) {
                     Notifier.adhanDua(ctx, index)
                 }
             }
@@ -809,9 +845,14 @@ class AlertReceiver : BroadcastReceiver() {
                             e.silence == AlertScheduler.SILENCE_OFF -> Silencer.off(ctx)
                             e.iqama -> Notifier.iqama(ctx, e.index, e.prayerAt)
                             e.reminder -> Notifier.reminder(ctx, e.index, e.prayerAt)
-                            else -> Adhan.start(ctx, e.index, e.prayerAt, scheduleDua = true)
+                            else -> Adhan.start(ctx, e.index, e.prayerAt, scheduleDua = true, log = true)
                         }
                     }
+                } else if (at > 0 && intent.getIntExtra("nudge", 0) == 0 && intent.getIntExtra("silence", 0) == 0 &&
+                    !intent.getBooleanExtra("reminder", false) && !intent.getBooleanExtra("iqama", false) &&
+                    AlertPrefs.enabled(ctx)
+                ) {
+                    AdhanLog.add(ctx, intent.getIntExtra("index", 0), intent.getLongExtra("prayerAt", at), AdhanLog.TOO_LATE)
                 }
                 AlertScheduler.scheduleNext(ctx)
             }
@@ -822,9 +863,10 @@ class AlertReceiver : BroadcastReceiver() {
 /** Decides how the adhan alert is delivered: full sound, notification only, or vibration. */
 object Adhan {
     /** [full]: the whole adhan even when "short" is chosen. */
-    fun start(ctx: Context, index: Int, prayerAt: Long, full: Boolean = false, scheduleDua: Boolean = false) {
-        if (!Notifier.canNotify(ctx)) return
-        if (scheduleDua) AlertScheduler.scheduleDua(ctx, index)
+    /** [log]: a real adhan (not a try-out), noted in [AdhanLog]. */
+    fun start(ctx: Context, index: Int, prayerAt: Long, full: Boolean = false, scheduleDua: Boolean = false, log: Boolean = false) {
+        fun note(how: String) { if (log) AdhanLog.add(ctx, index, prayerAt, how) }
+        if (!Notifier.canNotify(ctx)) return note(AdhanLog.NO_PERMISSION)
         val audio = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         val quiet = AlertPrefs.respectSilent(ctx) && audio.ringerMode != AudioManager.RINGER_MODE_NORMAL
         val uri = AlertPrefs.soundUriFor(ctx, index)
@@ -834,6 +876,8 @@ object Adhan {
         )
 
         if (uri == null || quiet || inCall) {
+            if (scheduleDua) AlertScheduler.scheduleDua(ctx, index, soundPlays = false)
+            note(if (inCall) AdhanLog.IN_CALL else if (quiet) AdhanLog.SILENT_MODE else AdhanLog.NOTIFICATION)
             Notifier.post(ctx, Notifier.ID_ADHAN, Notifier.adhan(ctx, index, prayerAt, playing = false))
             if (!inCall && audio.ringerMode != AudioManager.RINGER_MODE_SILENT) vibrate(ctx)
             return
@@ -843,9 +887,13 @@ object Adhan {
             ContextCompat.startForegroundService(
                 ctx, AdhanService.intent(ctx, index, prayerAt, uri, short, AlertPrefs.shortStopMsFor(ctx, index)),
             )
+            note(AdhanLog.SOUND)
+            if (scheduleDua) AlertScheduler.scheduleDua(ctx, index, soundPlays = true)
         } catch (e: Exception) {
             // Android may refuse a background start: fall back to a notification that plays
             // the same adhan sound.
+            note(AdhanLog.FALLBACK)
+            if (scheduleDua) AlertScheduler.scheduleDua(ctx, index, soundPlays = false)
             Notifier.post(
                 ctx, Notifier.ID_ADHAN,
                 Notifier.adhan(ctx, index, prayerAt, playing = false, channel = Notifier.fallbackChannel(ctx, index)),

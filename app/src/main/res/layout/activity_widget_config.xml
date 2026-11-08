@@ -13,7 +13,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:minHeight="?attr/actionBarSize"
-        android:paddingBottom="6dp"
+        android:paddingBottom="8dp"
         app:navigationIcon="@drawable/ic_arrow_back"
         app:subtitleTextAppearance="@style/Text.BodySmall"
         app:title="@string/ui_005"
@@ -37,7 +37,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:paddingBottom="6dp"
+                android:paddingBottom="8dp"
                 app:layout_scrollFlags="scroll|enterAlways|snap">
     <!-- Live preview: the real RemoteViews, applied in-app, on a dark or light wallpaper. -->
     <FrameLayout
@@ -115,7 +115,7 @@
         android:id="@+id/sizeRow"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
+        android:layout_marginTop="12dp"
         android:orientation="horizontal"
         android:paddingStart="12dp"
         android:paddingEnd="12dp"
@@ -125,7 +125,7 @@
         android:id="@+id/sizeRow2"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
+        android:layout_marginTop="4dp"
         android:orientation="horizontal"
         android:paddingStart="12dp"
         android:paddingEnd="12dp"
@@ -794,7 +794,7 @@
                     android:text="@string/ui_037"
                     android:textAppearance="@style/Text.LabelLarge"
                     android:visibility="gone"
-                    app:cornerRadius="14dp"
+                    app:cornerRadius="16dp"
                     app:icon="@drawable/ic_palette"
                     app:iconGravity="textStart" />
 
@@ -818,7 +818,7 @@
                             android:id="@+id/lblLayoutHint"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginBottom="6dp"
+                            android:layout_marginBottom="8dp"
                             android:textAppearance="@style/Text.BodySmall"
                             android:textColor="@color/on_surface_variant" />
 
@@ -833,9 +833,9 @@
                             style="@style/Widget.Adhan.Press.Outlined"
                             android:layout_width="match_parent"
                             android:layout_height="48dp"
-                            android:layout_marginTop="6dp"
+                            android:layout_marginTop="8dp"
                             android:text="@string/ui_038"
-                            app:cornerRadius="14dp"
+                            app:cornerRadius="16dp"
                             app:icon="@drawable/ic_chevron"
                             app:iconGravity="textEnd" />
 
@@ -851,7 +851,7 @@
                             android:id="@+id/lblLayoutNote"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="6dp"
+                            android:layout_marginTop="8dp"
                             android:textAppearance="@style/Text.BodySmall"
                             android:textColor="@color/primary"
                             android:visibility="gone" />
@@ -871,8 +871,8 @@
                         android:orientation="vertical"
                         android:paddingStart="16dp"
                         android:paddingEnd="16dp"
-                        android:paddingTop="6dp"
-                        android:paddingBottom="6dp">
+                        android:paddingTop="8dp"
+                        android:paddingBottom="8dp">
 
                         <TextView
                             android:id="@+id/grpInfo"
@@ -917,8 +917,8 @@
                         android:orientation="vertical"
                         android:paddingStart="16dp"
                         android:paddingEnd="16dp"
-                        android:paddingTop="6dp"
-                        android:paddingBottom="6dp">
+                        android:paddingTop="8dp"
+                        android:paddingBottom="8dp">
 
                         <TextView
                             android:id="@+id/grpTimes"
@@ -963,8 +963,8 @@
                         android:orientation="vertical"
                         android:paddingStart="16dp"
                         android:paddingEnd="16dp"
-                        android:paddingTop="6dp"
-                        android:paddingBottom="6dp">
+                        android:paddingTop="8dp"
+                        android:paddingBottom="8dp">
 
                         <TextView
                             android:id="@+id/grpExtra"
@@ -1018,8 +1018,8 @@
                         android:orientation="vertical"
                         android:paddingStart="16dp"
                         android:paddingEnd="16dp"
-                        android:paddingTop="6dp"
-                        android:paddingBottom="6dp">
+                        android:paddingTop="8dp"
+                        android:paddingBottom="8dp">
 
                         <TextView
                             android:id="@+id/grpFooter"

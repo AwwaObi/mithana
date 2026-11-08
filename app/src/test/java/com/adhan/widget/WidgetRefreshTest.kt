@@ -220,4 +220,12 @@ class WidgetRefreshTest {
     @Test fun aRoofaClockWakesAtTheNextMinute() {
         assertEquals(now + 30_000 + 1_000, UpdateScheduler.nextAt(now, prayer, midnight, dhikr = false, iqamaAt = null, roofaClock = true))
     }
+
+    @Test fun aHaramPhotoWakesOnTheHourAndChangesEveryHour() {
+        val hour = 60 * min
+        val nextHour = (now / hour + 1) * hour
+        assertEquals(nextHour + 1_000, UpdateScheduler.nextAt(now, now + 5 * hour, now + 6 * hour, dhikr = false, iqamaAt = null, haramPhoto = true))
+        assertEquals((Imams.photoIndex(now, 13) + 1) % 13, Imams.photoIndex(now + hour, 13))
+        assertEquals(Imams.photoIndex(now, 13), Imams.photoIndex(now + 13 * hour, 13))
+    }
 }

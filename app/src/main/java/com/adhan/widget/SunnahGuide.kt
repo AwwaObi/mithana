@@ -79,7 +79,7 @@ object SunnahGuide {
             setTextAppearance(R.style.Text_BodyLarge)
             setTextColor(ctx.getColor(R.color.on_surface))
             setLineSpacing(0f, 1.3f)
-            setPadding(0, dp(6), 0, dp(10))
+            setPadding(0, dp(8), 0, dp(12))
         })
         val hs = info.getJSONArray("hadiths")
         for (i in 0 until hs.length()) box.addView(hadithCard(ctx, hadith(hs.getJSONObject(i), "")))
@@ -137,7 +137,7 @@ class DailySunanFragment : Fragment() {
         backOnToolbar(toolbar)
         val box = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(4), dp(14), dp(24))
+            setPadding(dp(16), dp(4), dp(16), dp(24))
         }
         val scroll = ScrollView(ctx)
         val sectionHeaders = linkedMapOf<String, View>()
@@ -221,8 +221,8 @@ class DailySunanFragment : Fragment() {
             setBackgroundColor(ctx.getColor(R.color.bg))
             addView(toolbar)
             addView(sections, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                marginStart = dp(14)
-                marginEnd = dp(14)
+                marginStart = dp(16)
+                marginEnd = dp(16)
                 bottomMargin = dp(4)
             })
             addView(scroll.apply { addView(box) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))

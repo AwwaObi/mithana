@@ -65,7 +65,7 @@ object WidgetPin {
         var dialog: androidx.appcompat.app.AlertDialog? = null
         val content = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(8), dp(2), dp(8), dp(4))
+            setPadding(dp(8), dp(4), dp(8), dp(4))
         }
         groups().forEach { (title, sizes) ->
             val ok = sizes.filter(fits)
@@ -83,7 +83,7 @@ object WidgetPin {
                     isClickable = true
                     isFocusable = true
                     background = ContextCompat.getDrawable(ctx, R.drawable.row_ripple)
-                    setPadding(dp(14), 0, dp(12), 0)
+                    setPadding(dp(16), 0, dp(12), 0)
                     contentDescription = "${size.cells} ${size.note}"
                     addView(TextView(ctx).apply {
                         text = "${WidgetsFragment.cells(size.cells)}  ${size.note}"

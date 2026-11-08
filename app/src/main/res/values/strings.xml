@@ -3,6 +3,9 @@
     <string name="app_name">Mithana</string>
     <string name="app_dedication">This app is an ongoing charity on my behalf and on behalf of everyone who helped develop it.</string>
     <string name="widget_name">Prayer times</string>
+    <string name="khatma_widget_name">Khatma page</string>
+    <string name="khatma_widget_description">Your wird’s Mushaf page: tap for the next one</string>
+    <string name="khatma_widget_open">Open the Mushaf</string>
     <string name="widget_small_name">Next prayer</string>
     <string name="widget_strip_name">Prayer strip</string>
     <string name="widget_mini_name">Tiny strip</string>
@@ -183,6 +186,8 @@
     <string name="ui_saved">My saved</string>
     <string name="ui_events">Occasions</string>
     <string name="ui_daily_sunnah">The Prophet\'s way ﷺ</string>
+    <string name="ui_daily_sunnah_card">The Prophet\'s way</string>
+    <string name="ui_pbuh_glyph" translatable="false">ﷺ</string>
     <string name="ui_imams">Today\'s imams of the Haram</string>
     <string name="ui_silence_tile">Quiet for prayer</string>
     <string name="ui_exit_fullscreen">Exit full screen</string>

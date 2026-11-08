@@ -1,0 +1,524 @@
+package com.adhan.widget
+
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Typeface
+import android.os.Bundle
+import android.text.Layout
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.StaticLayout
+import android.text.TextDirectionHeuristics
+import android.text.TextPaint
+import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
+import android.widget.RemoteViews
+import androidx.core.content.res.ResourcesCompat
+import androidx.core.text.HtmlCompat
+import java.time.LocalDate
+import kotlin.concurrent.thread
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/**
+ * The khatma on the home screen (5×4 or any rectangle): the page of the Mushaf where today's
+ * wird goes on. Each tap counts that page as read and shows the next. When the wird is done it
+ * says so, with a benefit from the ayahs just read, from Tafsir al-Sa'di as written (fetched
+ * once from Quran.com, like the tafsir in the reader). With «by prayer» the day's pages are
+ * shared over the five prayers, each share opening at its adhan.
+ */
+class KhatmaPageWidget : AppWidgetProvider() {
+    override fun onUpdate(ctx: Context, manager: AppWidgetManager, ids: IntArray) = renderAsync(ctx, ids)
+
+    override fun onAppWidgetOptionsChanged(ctx: Context, manager: AppWidgetManager, id: Int, options: Bundle?) =
+        renderAsync(ctx, intArrayOf(id))
+
+    override fun onReceive(ctx: Context, intent: Intent) {
+        when (intent.action) {
+            ACTION_NEXT -> {
+                val page = intent.getIntExtra(EXTRA_PAGE, -1)
+                val id = intent.getIntExtra(EXTRA_ID, -1)
+                // A page cut into parts: the tap shows its next part; the last part counts the page.
+                if (page >= 0 && id >= 0 && !intent.getBooleanExtra(EXTRA_LAST, true)) {
+                    setPart(ctx, id, page, partOf(ctx, id, page) + 1)
+                } else if (page >= 0) {
+                    Khatma.markRead(ctx, page)
+                    if (id >= 0) setPart(ctx, id, page, 0)
+                }
+                renderAsync(ctx, ids(ctx))
+            }
+            ACTION_REFRESH -> renderAsync(ctx, ids(ctx))
+            else -> super.onReceive(ctx, intent)
+        }
+    }
+
+    private fun renderAsync(ctx: Context, ids: IntArray) {
+        if (ids.isEmpty()) return
+        val pending = goAsync()
+        val app = ctx.applicationContext
+        thread(name = "KhatmaWidget") {
+            try {
+                render(app, ids)
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+
+    /** What the widget shows now. */
+    sealed class Show {
+        object NoPlan : Show()
+        object Finished : Show()
+        /** [first]..[last]: the pages open now; [title]: «ورد اليوم» or the prayer's share. */
+        class Page(val page: Int, val first: Int, val last: Int, val title: String) : Show()
+        /** The share is read. [next]: the prayer whose share comes next, or null at the end of the day. */
+        class Done(val title: String, val next: String?, val lessonKey: String, val pages: IntRange) : Show()
+        /** By prayer, before Fajr: nothing is open yet. */
+        object BeforeFajr : Show()
+    }
+
+    companion object {
+        const val ACTION_NEXT = "com.adhan.widget.KHATMA_NEXT"
+        const val ACTION_REFRESH = "com.adhan.widget.KHATMA_REFRESH"
+        private const val EXTRA_PAGE = "page"
+        private const val EXTRA_ID = "widget"
+        private const val EXTRA_LAST = "last_part"
+        private const val MAX_SIDE = 1080f
+
+        // ---- the user's look: background, text size, and how a page is shown ----
+
+        /** A background: [paper] 0 follows the phone (the parchment by day, dark green by night). */
+        class Paper(val key: String, val label: String, val paper: Int, val ink: Int, val accent: Int, val dim: Int)
+
+        val PAPERS: List<Paper> get() = listOf(
+            Paper("auto", t("حسب الجوال"), 0, 0, 0, 0),
+            Paper("parchment", t("ورقي"), 0xFFF2EADB.toInt(), 0xFF302B24.toInt(), 0xFF765C3D.toInt(), 0xFF665A4A.toInt()),
+            Paper("ivory", t("عاجي"), 0xFFFBF6EA.toInt(), 0xFF2B2620.toInt(), 0xFF8A6A35.toInt(), 0xFF6E6352.toInt()),
+            Paper("white", t("أبيض"), 0xFFFFFFFF.toInt(), 0xFF1F1F1F.toInt(), 0xFF2E6B4F.toInt(), 0xFF5F6461.toInt()),
+            Paper("green", t("أخضر داكن"), 0xFF242822.toInt(), 0xFFE0DACC.toInt(), 0xFFD4B36A.toInt(), 0xFFB0AB9C.toInt()),
+            Paper("navy", t("كحلي"), 0xFF141B2D.toInt(), 0xFFE3E6EE.toInt(), 0xFFD9B872.toInt(), 0xFFA3AABB.toInt()),
+            Paper("black", t("أسود"), 0xFF000000.toInt(), 0xFFEDE8DC.toInt(), 0xFFD4B36A.toInt(), 0xFFA8A396.toInt()),
+        )
+
+        /** Text sizes (sp at the widget's scale); 0 fills the widget. */
+        val SIZES = intArrayOf(0, 16, 20, 24, 28)
+        fun sizeLabel(sp: Int) = when (sp) {
+            0 -> t("تلقائي")
+            16 -> t("صغير")
+            20 -> t("متوسط")
+            24 -> t("كبير")
+            else -> t("كبير جداً")
+        }
+
+        /** One Mushaf page per view (King Fahd pages), or the page cut into parts at the chosen size. */
+        const val SPLIT_MUSHAF = 0
+        const val SPLIT_BY_SIZE = 1
+
+        private fun look(ctx: Context) = ctx.getSharedPreferences("khatma_widget", Context.MODE_PRIVATE)
+        fun paperKey(ctx: Context) = look(ctx).getString("paper", "auto") ?: "auto"
+        fun textSize(ctx: Context) = look(ctx).getInt("text_sp", 0)
+        fun split(ctx: Context) = look(ctx).getInt("split", SPLIT_MUSHAF)
+        fun setPaper(ctx: Context, key: String) { look(ctx).edit().putString("paper", key).apply(); refresh(ctx) }
+        fun setTextSize(ctx: Context, sp: Int) { look(ctx).edit().putInt("text_sp", sp).apply(); refresh(ctx) }
+        fun setSplit(ctx: Context, v: Int) { look(ctx).edit().putInt("split", v).apply(); refresh(ctx) }
+
+        /** The part of [page] widget [id] is on (a page cut by text size); 0 once the page changes. */
+        private fun partOf(ctx: Context, id: Int, page: Int): Int =
+            if (look(ctx).getInt("part_page_$id", -1) == page) look(ctx).getInt("part_$id", 0) else 0
+
+        private fun setPart(ctx: Context, id: Int, page: Int, part: Int) {
+            look(ctx).edit().putInt("part_page_$id", page).putInt("part_$id", part).apply()
+        }
+        private val ORDER = intArrayOf(
+            PrayerCalculator.FAJR, PrayerCalculator.DHUHR, PrayerCalculator.ASR,
+            PrayerCalculator.MAGHRIB, PrayerCalculator.ISHA,
+        )
+
+        fun ids(ctx: Context): IntArray =
+            AppWidgetManager.getInstance(ctx).getAppWidgetIds(ComponentName(ctx, KhatmaPageWidget::class.java))
+
+        /** After reading in the app or changing the plan. */
+        fun refresh(ctx: Context) {
+            if (ids(ctx).isEmpty()) return
+            ctx.sendBroadcast(Intent(ctx, KhatmaPageWidget::class.java).setAction(ACTION_REFRESH))
+        }
+
+        /** Pure, for the tests: the [k]-th of five shares (0 = Fajr) of the pages [from]..[to]. */
+        fun share(from: Int, to: Int, k: Int): IntRange {
+            val n = to - from + 1
+            return (from + n * k / 5) until (from + n * (k + 1) / 5)
+        }
+
+        /** Pure: the share open at [now] (0 = Fajr … 4 = Isha), -1 before Fajr. */
+        fun currentShare(times: LongArray, now: Long): Int = ORDER.indexOfLast { times[it] <= now }
+
+        fun show(ctx: Context, today: LocalDate, now: Long): Show {
+            val d = Khatma.today(ctx, today) ?: return Show.NoPlan
+            val reached = Khatma.reached(ctx)
+            if (reached >= Khatma.PAGES - 1) return Show.Finished
+            val dayKey = "${Khatma.startedAt(ctx)}:${today.toEpochDay()}"
+            if (!Khatma.byPrayer(ctx)) {
+                val next = max(reached + 1, d.from)
+                return if (next <= d.to) Show.Page(next, d.from, d.to, t("ورد اليوم ({0} من {1})", d.day, d.days))
+                else Show.Done(t("تم قراءة ورد اليوم"), null, "$dayKey:${d.from}-${d.to}", d.from..d.to)
+            }
+            val times = PrayerRepo.timesFor(ctx, today)
+            val k = currentShare(times, now)
+            if (k < 0) return Show.BeforeFajr
+            // Missed shares stay open: the reading catches up to the end of this prayer's share.
+            var k2 = k
+            while (k2 > 0 && share(d.from, d.to, k2).isEmpty()) k2--
+            val mine = share(d.from, d.to, k2)
+            val last = if (mine.isEmpty()) d.from - 1 else mine.last
+            val name = PrayerRepo.name(ORDER[k], today)
+            val next = max(reached + 1, d.from)
+            if (next <= last) return Show.Page(next, d.from, last, t("ورد {0}", name))
+            val nextName = if (k < 4) PrayerRepo.name(ORDER[k + 1], today) else null
+            val read = if (mine.isEmpty()) d.from..d.from else mine
+            return Show.Done(t("تم ورد {0}", name), nextName, "$dayKey:$k:${read.first}-${read.last}", read)
+        }
+
+        private fun render(ctx: Context, ids: IntArray) {
+            QuranData.load(ctx)
+            val today = PrayerRepo.today(ctx)
+            val now = System.currentTimeMillis()
+            val show = show(ctx, today, now)
+            val manager = AppWidgetManager.getInstance(ctx)
+            for (id in ids) {
+                val o = manager.getAppWidgetOptions(id)
+                val portrait = ctx.resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE
+                val wDp = (if (portrait) o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH) else o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH)).takeIf { it > 0 } ?: 320
+                val hDp = (if (portrait) o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT) else o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)).takeIf { it > 0 } ?: 300
+                val rv = RemoteViews(ctx.packageName, R.layout.widget_khatma_page)
+                val part = if (show is Show.Page) partOf(ctx, id, show.page) else 0
+                val drawn = draw(ctx, show, wDp, hDp, part)
+                rv.setImageViewBitmap(R.id.khatma_image, drawn.bitmap)
+                rv.setContentDescription(R.id.khatma_image, describe(show))
+                val tap = when (show) {
+                    is Show.Page -> PendingIntent.getBroadcast(
+                        ctx, 70 + id,
+                        Intent(ctx, KhatmaPageWidget::class.java).setAction(ACTION_NEXT).putExtra(EXTRA_PAGE, show.page)
+                            .putExtra(EXTRA_ID, id).putExtra(EXTRA_LAST, drawn.part >= drawn.parts - 1),
+                        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                    )
+                    else -> openApp(ctx, id)
+                }
+                rv.setOnClickPendingIntent(R.id.khatma_image, tap)
+                rv.setOnClickPendingIntent(R.id.khatma_open, openApp(ctx, id))
+                val night = (ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+                val chosen = PAPERS.firstOrNull { it.key == paperKey(ctx) }?.takeIf { it.paper != 0 }
+                rv.setInt(R.id.khatma_open, "setColorFilter",
+                    chosen?.accent ?: if (night) ctx.getColor(R.color.quran_gold) else 0xFF765C3D.toInt())
+                manager.updateAppWidget(id, rv)
+            }
+            if (show is Show.Done) fetchLesson(ctx, show)
+            scheduleNext(ctx, today, now)
+        }
+
+        /** The widget as it would look now, for the gallery. */
+        fun preview(ctx: Context, wDp: Int, hDp: Int): Bitmap {
+            QuranData.load(ctx)
+            return draw(ctx, show(ctx, PrayerRepo.today(ctx), System.currentTimeMillis()), wDp, hDp, 0).bitmap
+        }
+
+        /** A sample page drawn with the current look, for the customise screen (works without a plan). */
+        fun samplePreview(ctx: Context, wDp: Int, hDp: Int): Bitmap {
+            QuranData.load(ctx)
+            val live = show(ctx, PrayerRepo.today(ctx), System.currentTimeMillis())
+            val sample = live as? Show.Page ?: Show.Page(Khatma.from(ctx), Khatma.from(ctx), Khatma.from(ctx) + 19, t("ورد اليوم"))
+            return draw(ctx, sample, wDp, hDp, 0).bitmap
+        }
+
+        private class Drawn(val bitmap: Bitmap, val part: Int, val parts: Int)
+
+        private fun openApp(ctx: Context, id: Int) = PendingIntent.getActivity(
+            ctx, 170 + id,
+            Intent(ctx, MainActivity::class.java).putExtra(MainActivity.EXTRA_TAB, MainActivity.TAB_WIRD)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+
+        /** Wakes the widget (inexactly) at the next prayer, when a new share opens, and after midnight. */
+        private fun scheduleNext(ctx: Context, today: LocalDate, now: Long) {
+            val times = PrayerRepo.timesFor(ctx, today)
+            val zone = AppPrefs.location(ctx).zoneId
+            val midnight = today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() + 60_000L
+            val at = ORDER.map { times[it] }.firstOrNull { it > now } ?: midnight
+            val pi = PendingIntent.getBroadcast(
+                ctx, 69, Intent(ctx, KhatmaPageWidget::class.java).setAction(ACTION_REFRESH),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            ctx.getSystemService(AlarmManager::class.java).setAndAllowWhileIdle(AlarmManager.RTC, min(at, midnight), pi)
+        }
+
+        private fun describe(show: Show) = when (show) {
+            is Show.Page -> t("{0}: صفحة {1}، اضغط للصفحة التالية", show.title, QuranData.arabicDigits(show.page + 1))
+            is Show.Done -> show.title
+            Show.NoPlan -> t("لا توجد خطة ختمة")
+            Show.Finished -> t("ختمت القرآن، تقبّل الله منك")
+            Show.BeforeFajr -> t("يبدأ ورد الفجر عند الأذان")
+        }
+
+        // ---- the benefit after the wird ----
+
+        private fun lessonPrefs(ctx: Context) = ctx.getSharedPreferences("khatma_widget", Context.MODE_PRIVATE)
+
+        /** The ayahs (indexes) of the pages just read. */
+        private fun lessonAyahs(pages: IntRange): IntRange {
+            val first = QuranData.pages[pages.first.coerceIn(0, Khatma.PAGES - 1)]
+            val end = QuranData.pages.getOrElse(pages.last + 1) { QuranData.ayahs.size }
+            return first until end.coerceAtLeast(first + 1)
+        }
+
+        /** How many past benefits are kept so the next one differs from them. */
+        private const val RECENT = 40
+
+        /**
+         * A benefit from a random ayah of the pages just read, picked once for this share (the
+         * same all day for it) and different from the recent ones: al-Sa'di often explains a few
+         * ayahs in one passage, so the text itself is compared, not only the ayah.
+         */
+        private fun fetchLesson(ctx: Context, done: Show.Done) {
+            val p = lessonPrefs(ctx)
+            val key = done.lessonKey
+            if (p.getString("key", null) == key && p.getString("text", null) != null) return
+            val recent = p.getString("recent", "").orEmpty().split(',').filter { it.isNotEmpty() }
+            val saadi = Tafsir.SOURCES.first { it.key == "saadi" }
+            val tried = HashSet<Int>()
+            var picked: Pair<Int, String>? = null
+            var fallback: Pair<Int, String>? = null
+            val ayahs = lessonAyahs(done.pages)
+            repeat(6) {
+                if (picked != null || tried.size >= ayahs.count()) return@repeat
+                val ayah = generateSequence { ayahs.random() }.first { it !in tried }.also { tried += it }
+                val sura = QuranData.suraOf(ayah)
+                val entry = runCatching { Tafsir.load(ctx, saadi, sura + 1, ayah - QuranData.suras[sura].start + 1) }.getOrNull()
+                    ?: return@repeat
+                val text = HtmlCompat.fromHtml(entry.html, HtmlCompat.FROM_HTML_MODE_LEGACY).toString().trim()
+                if (text.isEmpty()) return@repeat
+                if (fallback == null) fallback = ayah to text
+                if (text.hashCode().toString() !in recent) picked = ayah to text
+            }
+            val (ayah, text) = picked ?: fallback ?: return
+            val kept = (recent + text.hashCode().toString()).takeLast(RECENT).joinToString(",")
+            p.edit().putString("key", key).putInt("ayah", ayah).putString("text", text).putString("recent", kept).apply()
+            refresh(ctx)
+        }
+
+        /** The tafsir's own words, cut at a sentence end when long (never reworded). */
+        internal fun excerpt(text: String, maxChars: Int): String {
+            if (text.length <= maxChars) return text
+            val cut = text.substring(0, maxChars)
+            val end = listOf(cut.lastIndexOf('.'), cut.lastIndexOf('؛'), cut.lastIndexOf('،')).max()
+            return (if (end > maxChars / 3) cut.substring(0, end + 1) else cut.trimEnd()) + " …"
+        }
+
+        // ---- drawing ----
+
+        private fun draw(ctx: Context, show: Show, wDp: Int, hDp: Int, part: Int): Drawn {
+            val density = ctx.resources.displayMetrics.density
+            val scale = min(density, MAX_SIDE / max(wDp, hDp))
+            val w = max(1, (wDp * scale).roundToInt())
+            val h = max(1, (hDp * scale).roundToInt())
+            val night = (ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+            val chosen = PAPERS.firstOrNull { it.key == paperKey(ctx) }?.takeIf { it.paper != 0 }
+            val paper = chosen?.paper ?: if (night) 0xFF242822.toInt() else 0xFFF2EADB.toInt()
+            val ink = chosen?.ink ?: if (night) 0xFFE0DACC.toInt() else 0xFF302B24.toInt()
+            val accent = chosen?.accent ?: if (night) ctx.getColor(R.color.quran_gold) else 0xFF765C3D.toInt()
+            val dim = chosen?.dim ?: if (night) 0xFFB0AB9C.toInt() else 0xFF665A4A.toInt()
+            var shownPart = 0
+            var parts = 1
+
+            val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val c = Canvas(out)
+            val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = paper }
+            c.drawRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), 22 * scale, 22 * scale, bg)
+            c.drawRoundRect(RectF(scale, scale, w - scale, h - scale), 21 * scale, 21 * scale,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.2f * scale; color = (accent and 0x00FFFFFF) or 0x55000000 })
+
+            val ui = ResourcesCompat.getFont(ctx, R.font.amiri) ?: Typeface.DEFAULT
+            val quran = runCatching { ResourcesCompat.getFont(ctx, R.font.amiri_quran) }.getOrNull() ?: ui
+            val pad = 14 * scale
+            fun small(color: Int, sp: Float, bold: Boolean = false) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                this.color = color
+                textSize = sp * scale
+                typeface = if (bold) Typeface.create(ui, Typeface.BOLD) else ui
+                textAlign = Paint.Align.CENTER
+            }
+            // The header line; the corner (top-left) holds the button that opens the app.
+            val header = when (show) {
+                is Show.Page -> show.title
+                else -> t("ورد الختمة")
+            }
+            val hp = small(accent, 13f, bold = true)
+            c.drawText(header, w / 2f, pad + hp.textSize * 0.9f, hp)
+            val top = pad + hp.textSize * 1.6f
+
+            when (show) {
+                is Show.Page -> {
+                    val fp = small(dim, 11f)
+                    val area = RectF(pad, top, w - pad, h - pad - fp.textSize * 1.6f)
+                    val text = pageText(show.page, accent)
+                    val sp = textSize(ctx)
+                    val footerPart: String
+                    if (split(ctx) == SPLIT_BY_SIZE) {
+                        // The page at the chosen size, cut where it no longer fits: a tap shows the next part.
+                        val px = (if (sp > 0) sp else 20) * scale
+                        val cuts = cutIntoParts(text, area, quran, px)
+                        parts = cuts.size
+                        shownPart = part.coerceIn(0, parts - 1)
+                        val (s, e) = cuts[shownPart]
+                        drawAt(c, text.subSequence(s, e), area, quran, ink, px)
+                        footerPart = if (parts > 1) t(" · الجزء {0} من {1}", QuranData.arabicDigits(shownPart + 1), QuranData.arabicDigits(parts)) else ""
+                    } else {
+                        // The whole King Fahd page, as large as fits (the text size is for cut pages only).
+                        drawFitted(c, text, area, quran, ink, 7f * scale, 26f * scale)
+                        footerPart = ""
+                    }
+                    val footer = t("صفحة {0} · باقي {1} · اضغط للتالية",
+                        QuranData.arabicDigits(show.page + 1), QuranData.arabicDigits(show.last - show.page + 1)) + footerPart
+                    c.drawText(footer, w / 2f, h - pad, fp)
+                }
+                is Show.Done -> {
+                    val title = small(accent, 18f, bold = true)
+                    c.drawText(show.title + " ✓", w / 2f, top + title.textSize, title)
+                    var y = top + title.textSize * 1.6f
+                    if (show.next != null) {
+                        val np = small(dim, 12f)
+                        c.drawText(t("ورد {0} يبدأ عند الأذان", show.next), w / 2f, y + np.textSize, np)
+                        y += np.textSize * 1.8f
+                    }
+                    val p = lessonPrefs(ctx)
+                    val text = p.getString("text", null)?.takeIf { p.getString("key", null) == show.lessonKey }
+                    val lesson = SpannableStringBuilder()
+                    if (text != null) {
+                        val ayah = p.getInt("ayah", 0)
+                        val sura = QuranData.suraOf(ayah)
+                        val ref = t("فائدة من وردك · {0}: {1}", QuranData.suras[sura].name, QuranData.arabicDigits(ayah - QuranData.suras[sura].start + 1))
+                        lesson.append(ref).also { it.setSpan(ForegroundColorSpan(accent), 0, it.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+                        lesson.append("\n").append(excerpt(text, 700)).append("\n")
+                        val s = lesson.length
+                        lesson.append(t("— تفسير السعدي"))
+                        lesson.setSpan(ForegroundColorSpan(dim), s, lesson.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        lesson.setSpan(RelativeSizeSpan(0.8f), s, lesson.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    } else {
+                        lesson.append(t("تظهر هنا فائدة من الآيات التي قرأتها عند الاتصال بالإنترنت"))
+                    }
+                    drawFitted(c, lesson, RectF(pad, y, w - pad, h - pad), ui, ink, 7f * scale, 17f * scale)
+                }
+                else -> {
+                    val msg = when (show) {
+                        Show.NoPlan -> t("ابدأ خطة ختمة من «خيارات القراءة» في المصحف، ويظهر هنا وردك صفحة صفحة")
+                        Show.Finished -> t("ختمت القرآن، تقبّل الله منك")
+                        else -> t("يبدأ ورد الفجر عند الأذان")
+                    }
+                    drawFitted(c, SpannableStringBuilder(msg), RectF(pad, top, w - pad, h - pad), ui, ink, 8f * scale, 18f * scale)
+                }
+            }
+            return Drawn(out, shownPart, parts)
+        }
+
+        private fun pageLayout(text: CharSequence, width: Int, font: Typeface, color: Int, px: Float): StaticLayout {
+            val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = font
+                this.color = color
+                textSize = px
+            }
+            return StaticLayout.Builder.obtain(text, 0, text.length, paint, width.coerceAtLeast(1))
+                .setAlignment(Layout.Alignment.ALIGN_CENTER)
+                .setTextDirection(TextDirectionHeuristics.RTL)
+                .setLineSpacing(0f, 1.12f)
+                .setIncludePad(false)
+                .build()
+        }
+
+        /** Where [text] at [px] breaks into parts that each fit [area]: whole lines, (start, end) offsets. */
+        private fun cutIntoParts(text: CharSequence, area: RectF, font: Typeface, px: Float): List<Pair<Int, Int>> {
+            val l = pageLayout(text, area.width().toInt(), font, 0, px)
+            val out = ArrayList<Pair<Int, Int>>()
+            var first = 0
+            while (first < l.lineCount) {
+                val top = l.getLineTop(first)
+                var last = first
+                while (last + 1 < l.lineCount && l.getLineBottom(last + 1) - top <= area.height()) last++
+                out += l.getLineStart(first) to l.getLineEnd(last)
+                first = last + 1
+            }
+            return out.ifEmpty { listOf(0 to text.length) }
+        }
+
+        /** Draws [text] at [px], centred in [area]. */
+        private fun drawAt(c: Canvas, text: CharSequence, area: RectF, font: Typeface, color: Int, px: Float) {
+            val l = pageLayout(text, area.width().toInt(), font, color, px)
+            c.save()
+            c.clipRect(area)
+            c.translate(area.left, area.top + max(0f, (area.height() - l.height) / 2))
+            l.draw(c)
+            c.restore()
+        }
+
+        /** The page's ayahs, with each surah's name (and basmala) where it starts. */
+        private fun pageText(page: Int, accent: Int): CharSequence {
+            val from = QuranData.pages[page]
+            val to = QuranData.pages.getOrElse(page + 1) { QuranData.ayahs.size }
+            val sb = SpannableStringBuilder()
+            for (a in from until to) {
+                val sura = QuranData.suraOf(a)
+                if (a == QuranData.suras[sura].start) {
+                    if (sb.isNotEmpty()) sb.append("\n")
+                    val s = sb.length
+                    sb.append("سورة ").append(QuranData.suras[sura].name).append("\n")
+                    if (sura != 0 && sura != 8) sb.append(QuranData.basmala).append("\n")
+                    sb.setSpan(ForegroundColorSpan(accent), s, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    sb.setSpan(RelativeSizeSpan(0.85f), s, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
+                sb.append(QuranData.display(a))
+                val m = sb.length
+                sb.append(" ﴿").append(QuranData.arabicDigits(a - QuranData.suras[sura].start + 1)).append("﴾ ")
+                sb.setSpan(ForegroundColorSpan(accent), m, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            return sb
+        }
+
+        /** Draws [text] centred in [area] at the largest size (between [minPx] and [maxPx]) that fits. */
+        private fun drawFitted(c: Canvas, text: CharSequence, area: RectF, font: Typeface, color: Int, minPx: Float, maxPx: Float) {
+            val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = font
+                this.color = color
+            }
+            val width = area.width().toInt().coerceAtLeast(1)
+            fun layout(px: Float): StaticLayout {
+                paint.textSize = px
+                return StaticLayout.Builder.obtain(text, 0, text.length, paint, width)
+                    .setAlignment(Layout.Alignment.ALIGN_CENTER)
+                    .setTextDirection(TextDirectionHeuristics.RTL)
+                    .setLineSpacing(0f, 1.12f)
+                    .setIncludePad(false)
+                    .build()
+            }
+            var lo = minPx
+            var hi = maxPx
+            repeat(9) {
+                val mid = (lo + hi) / 2
+                if (layout(mid).height <= area.height()) lo = mid else hi = mid
+            }
+            val l = layout(lo)
+            c.save()
+            c.clipRect(area)
+            c.translate(area.left, area.top + max(0f, (area.height() - l.height) / 2))
+            l.draw(c)
+            c.restore()
+        }
+    }
+}

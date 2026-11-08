@@ -190,7 +190,7 @@ object CoachTour {
             next.apply {
                 text = t("التالي")
                 setTextAppearance(R.style.Text_LabelLarge)
-                cornerRadius = dp(14)
+                cornerRadius = dp(16)
                 setOnClickListener { if (index == steps.lastIndex) finish() else go(index + 1) }
             }
             row.addView(skip)
