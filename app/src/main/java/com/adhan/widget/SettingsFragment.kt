@@ -309,6 +309,21 @@ class SettingsFragment : GroupedFragment() {
                     .setNegativeButton(t("إلغاء"), null)
                     .show()
             }
+            // A copy of its own each week, in Download/مئذنة (Android 10+; Google's backup covers older ones).
+            if (AutoBackup.supported()) {
+                val last = AutoBackup.lastAt(ctx)
+                switchRow(
+                    R.drawable.ic_download, t("نسخة تلقائية كل أسبوع"), AutoBackup.on(ctx),
+                    summary = if (last == 0L) t("تنحفظ في مجلد التنزيلات ← {0}، وتبقى آخر ٣ نسخ", AutoBackup.FOLDER)
+                        else t("آخر نسخة: {0} · في مجلد التنزيلات ← {1}",
+                            L.digits(java.time.format.DateTimeFormatter.ofPattern("d MMMM", L.locale)
+                                .format(java.time.Instant.ofEpochMilli(last).atZone(AppPrefs.location(ctx).zoneId))),
+                            AutoBackup.FOLDER),
+                ) {
+                    AutoBackup.setOn(ctx, it)
+                    if (it) AutoBackup.maybeRun(ctx)
+                }
+            }
         }
 
         group(t("المساعدة")) {

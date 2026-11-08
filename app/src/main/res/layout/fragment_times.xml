@@ -278,12 +278,28 @@
             style="@style/GroupTitle"
             android:text="@string/ui_090" />
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/prayerLogShortcut"
-            style="?attr/materialButtonOutlinedStyle"
+        <!-- The prayer log, and the whole month's times (the imsakiya in Ramadan), side by side. -->
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="8dp" />
+            android:layout_marginBottom="8dp"
+            android:orientation="horizontal">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/prayerLogShortcut"
+                style="?attr/materialButtonOutlinedStyle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="8dp"
+                android:layout_weight="1" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/monthTableShortcut"
+                style="?attr/materialButtonOutlinedStyle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1" />
+        </LinearLayout>
 
         <!-- Today's prayers in one card, separated by thin lines. -->
         <com.google.android.material.card.MaterialCardView

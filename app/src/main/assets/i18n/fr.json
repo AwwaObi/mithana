@@ -1935,5 +1935,20 @@
 "الصلاة القادمة · الفجر ٥:١٠": "Prochaine prière · Fajr 5:10",
 "مراجعة الحفظ": "Révision de la mémorisation",
 "وقت مراجعة محفوظك، اضغط لفتح مراجعة اليوم": "C’est l’heure de réviser ce que vous savez : touchez pour ouvrir la révision du jour",
-"مراجعة الحفظ (إذا حدّدت السور المحفوظة)": "Révision de la mémorisation (si des sourates sont cochées)"
+"مراجعة الحفظ (إذا حدّدت السور المحفوظة)": "Révision de la mémorisation (si des sourates sont cochées)",
+"مشاركة الجدول": "Partager le tableau",
+"إمساكية رمضان {0}": "Calendrier du Ramadan {0}",
+"إمساكية رمضان": "Calendrier du Ramadan",
+"جدول الشهر": "Horaires du mois",
+"الشهر السابق": "Mois précédent",
+"الشهر التالي": "Mois suivant",
+"{0} {1} هـ": "{0} {1} H",
+"السحور حتى أذان الفجر، والإفطار عند أذان المغرب. الأوقات لمدينة {0}.": "Le suhour jusqu’à l’adhan du Fajr, l’iftar à l’adhan du Maghrib. Horaires pour {0}.",
+"الأوقات لمدينة {0} بطريقة الحساب المختارة في الإعدادات.": "Horaires pour {0}, selon la méthode de calcul choisie dans les réglages.",
+"الهجري": "Hégire",
+"الميلادي": "Date",
+"من تطبيق مِئذنة": "depuis l’application Mithana",
+"نسخة تلقائية كل أسبوع": "Copie automatique chaque semaine",
+"تنحفظ في مجلد التنزيلات ← {0}، وتبقى آخر ٣ نسخ": "Enregistrée dans Téléchargements → {0} ; les 3 dernières sont gardées",
+"آخر نسخة: {0} · في مجلد التنزيلات ← {1}": "Dernière copie : {0} · dans Téléchargements → {1}"
 }

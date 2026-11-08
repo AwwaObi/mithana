@@ -1,0 +1,208 @@
+package com.adhan.widget
+
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.os.Bundle
+import android.view.Gravity
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import androidx.core.content.FileProvider
+import androidx.fragment.app.Fragment
+import com.google.android.material.appbar.MaterialToolbar
+import com.google.android.material.button.MaterialButton
+import java.io.File
+import java.time.DayOfWeek
+import java.time.LocalDate
+
+/** The days of a Hijri month (pure, tested). */
+object HijriMonth {
+    /** All the days of the Hijri month [day] is in, given each day's Hijri month number. */
+    fun days(day: LocalDate, monthOf: (LocalDate) -> Int): List<LocalDate> {
+        val m = monthOf(day)
+        var first = day
+        while (monthOf(first.minusDays(1)) == m) first = first.minusDays(1)
+        var last = day
+        while (monthOf(last.plusDays(1)) == m) last = last.plusDays(1)
+        return generateSequence(first) { it.plusDays(1) }.takeWhile { !it.isAfter(last) }.toList()
+    }
+}
+
+/**
+ * «جدول الشهر»: the prayer times of a whole Hijri month, one row a day, today marked; in Ramadan
+ * it is the imsakiya. Shared as an image of the table.
+ */
+class MonthTableFragment : Fragment() {
+    private lateinit var box: LinearLayout
+    private lateinit var toolbar: MaterialToolbar
+    /** Any day of the month on show. */
+    private var anchor: LocalDate? = null
+
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
+        val ctx = requireContext()
+        anchor = savedInstanceState?.getLong("anchor")?.takeIf { it != 0L }?.let(LocalDate::ofEpochDay) ?: PrayerRepo.today(ctx)
+        toolbar = MaterialToolbar(ctx).apply {
+            setTitleTextAppearance(ctx, R.style.Text_TitleLarge)
+            menu.add(t("مشاركة الجدول")).apply {
+                setIcon(R.drawable.ic_share)
+                androidx.core.view.MenuItemCompat.setIconTintList(this, android.content.res.ColorStateList.valueOf(ctx.getColor(R.color.on_surface)))
+                setShowAsAction(android.view.MenuItem.SHOW_AS_ACTION_ALWAYS)
+                setOnMenuItemClickListener { share(); true }
+            }
+        }
+        backOnToolbar(toolbar)
+        box = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(ctx.getColor(R.color.bg))
+            setPadding(dp(12), dp(4), dp(12), dp(24))
+        }
+        bind()
+        return LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = L.direction
+            setBackgroundColor(ctx.getColor(R.color.bg))
+            addView(toolbar)
+            addView(ScrollView(ctx).apply { addView(box) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        }
+    }
+
+    override fun onSaveInstanceState(out: Bundle) {
+        super.onSaveInstanceState(out)
+        anchor?.let { out.putLong("anchor", it.toEpochDay()) }
+    }
+
+    private fun bind() {
+        val ctx = requireContext()
+        val loc = AppPrefs.location(ctx)
+        val zone = loc.zoneId
+        val today = PrayerRepo.today(ctx)
+        val days = HijriMonth.days(anchor ?: today) { Hijri.parts(it, zone).month }
+        val first = days.first()
+        val parts = Hijri.parts(first, zone)
+        val ramadan = parts.month == 9
+        val year = Hijri.year(first, zone)
+        toolbar.title = if (ramadan) t("إمساكية رمضان {0}", year) else t("جدول الشهر")
+        box.removeAllViews()
+
+        // The month, with the ones before and after.
+        box.addView(LinearLayout(ctx).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            fun step(back: Boolean) = MaterialButton(ctx, null, com.google.android.material.R.attr.materialIconButtonStyle).apply {
+                setIconResource(R.drawable.ic_arrow_back)
+                if (!back) rotation = 180f
+                contentDescription = if (back) t("الشهر السابق") else t("الشهر التالي")
+                setOnClickListener {
+                    anchor = if (back) days.first().minusDays(1) else days.last().plusDays(1)
+                    bind()
+                }
+            }
+            addView(step(back = true))
+            addView(LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                addView(TextView(ctx).apply {
+                    text = t("{0} {1} هـ", parts.monthName, year)
+                    setTextAppearance(R.style.Text_TitleMedium)
+                    setTextColor(ctx.getColor(R.color.on_surface))
+                    gravity = Gravity.CENTER
+                })
+                addView(TextView(ctx).apply {
+                    text = loc.name
+                    setTextAppearance(R.style.Text_BodySmall)
+                    setTextColor(ctx.getColor(R.color.on_surface_variant))
+                    gravity = Gravity.CENTER
+                })
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(step(back = false))
+        })
+
+        box.addView(table(days, today), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(8)
+        })
+        box.addView(TextView(ctx).apply {
+            text = if (ramadan) t("السحور حتى أذان الفجر، والإفطار عند أذان المغرب. الأوقات لمدينة {0}.", loc.name)
+                else t("الأوقات لمدينة {0} بطريقة الحساب المختارة في الإعدادات.", loc.name)
+            setTextAppearance(R.style.Text_BodySmall)
+            setTextColor(ctx.getColor(R.color.on_surface_variant))
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(12), dp(8), 0)
+        })
+    }
+
+    /** The table itself: also what is drawn into the shared image. */
+    private fun table(days: List<LocalDate>, today: LocalDate): LinearLayout {
+        val ctx = requireContext()
+        val zone = AppPrefs.location(ctx).zoneId
+        val cols = listOf(1.25f, 1.1f, 1f, 1f, 1f, 1f, 1f, 1f)
+        fun cell(text: String, weight: Float, bold: Boolean = false, color: Int = R.color.on_surface) = TextView(ctx).apply {
+            this.text = text
+            textSize = 12.5f
+            gravity = Gravity.CENTER
+            maxLines = 1
+            setTextColor(ctx.getColor(color))
+            if (bold) setTypeface(typeface, Typeface.BOLD)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, weight)
+        }
+        fun rowOf(cells: List<TextView>, background: Int?) = LinearLayout(ctx).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), dp(9), dp(4), dp(9))
+            if (background != null) this.background = GradientDrawable().apply {
+                cornerRadius = dp(10).toFloat()
+                setColor(ctx.getColor(background))
+            }
+            cells.forEach { addView(it) }
+        }
+        return LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(ctx.getColor(R.color.bg))
+            // The column names of an ordinary day: on a Friday name() calls Dhuhr «الجمعة».
+            val plainDay = today.with(java.time.temporal.TemporalAdjusters.nextOrSame(DayOfWeek.MONDAY))
+            val head = listOf(t("الهجري"), t("الميلادي")) + (0..5).map { PrayerRepo.name(it, plainDay) }
+            addView(rowOf(head.mapIndexed { i, s -> cell(s, cols[i], bold = true, color = R.color.on_primary_container) }, R.color.primary_container))
+            for (d in days) {
+                val times = PrayerRepo.timesFor(ctx, d)
+                val h = Hijri.parts(d, zone)
+                val isToday = d == today
+                val friday = d.dayOfWeek == DayOfWeek.FRIDAY
+                val textColor = if (isToday) R.color.on_primary else R.color.on_surface
+                val cells = listOf(
+                    cell(L.digits("${h.day}") + " " + java.time.format.DateTimeFormatter.ofPattern("EEE", L.locale).format(d), cols[0], bold = friday || isToday, color = textColor),
+                    cell(L.digits("${d.dayOfMonth}/${d.monthValue}"), cols[1], color = if (isToday) R.color.on_primary else R.color.on_surface_variant),
+                ) + (0..5).map { i -> cell(PrayerRepo.formatTime(ctx, times[i]), cols[i + 2], bold = isToday, color = textColor) }
+                addView(rowOf(cells, if (isToday) R.color.primary else if (friday) R.color.surface_variant else null).apply {
+                    contentDescription = t("{0}: {1}", PrayerRepo.dayName(d), cells.drop(2).joinToString(" · ") { it.text })
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    topMargin = dp(2)
+                })
+            }
+        }
+    }
+
+    /** The month as a picture: the heading, the table and where it is for, shared through the chooser. */
+    private fun share() {
+        val ctx = requireContext()
+        val width = box.width.takeIf { it > 0 } ?: return
+        val bitmap = Bitmap.createBitmap(width, box.height, Bitmap.Config.ARGB_8888)
+        Canvas(bitmap).also { box.draw(it) }
+        val dir = File(ctx.cacheDir, "share").apply { mkdirs() }
+        val file = File(dir, "mithana-month.png")
+        file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        bitmap.recycle()
+        val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file)
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "image/png"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_TEXT, toolbar.title.toString() + " · " + t("من تطبيق مِئذنة"))
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        startActivity(Intent.createChooser(send, t("مشاركة الجدول")))
+    }
+}

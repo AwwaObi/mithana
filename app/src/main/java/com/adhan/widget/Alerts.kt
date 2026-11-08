@@ -821,6 +821,8 @@ class AlertReceiver : BroadcastReceiver() {
             PrayerCheck.ACTION_DONE -> PrayerCheck.done(ctx, intent.getIntExtra("index", -1), intent.getLongExtra("day", 0L))
             Silencer.ACTION_UNSILENCE -> Silencer.off(ctx)
             AlertScheduler.ACTION_ALERT -> {
+                // The weekly copy, also for whoever rarely opens the app (a cheap check most times).
+                AutoBackup.maybeRun(ctx)
                 val at = intent.getLongExtra("at", 0)
                 // The sound always comes back, even late (the phone was off at that time).
                 if (intent.getIntExtra("silence", 0) == AlertScheduler.SILENCE_OFF) Silencer.off(ctx)

@@ -1935,5 +1935,20 @@
 "الصلاة القادمة · الفجر ٥:١٠": "Solat seterusnya · Subuh 5:10",
 "مراجعة الحفظ": "Ulangan hafazan",
 "وقت مراجعة محفوظك، اضغط لفتح مراجعة اليوم": "Masa untuk mengulang hafazan anda, ketik untuk membuka ulangan hari ini",
-"مراجعة الحفظ (إذا حدّدت السور المحفوظة)": "Ulangan hafazan (jika surah hafazan telah ditanda)"
+"مراجعة الحفظ (إذا حدّدت السور المحفوظة)": "Ulangan hafazan (jika surah hafazan telah ditanda)",
+"مشاركة الجدول": "Kongsi jadual",
+"إمساكية رمضان {0}": "Jadual Ramadan {0}",
+"إمساكية رمضان": "Jadual Ramadan",
+"جدول الشهر": "Waktu bulan ini",
+"الشهر السابق": "Bulan sebelumnya",
+"الشهر التالي": "Bulan seterusnya",
+"{0} {1} هـ": "{0} {1} H",
+"السحور حتى أذان الفجر، والإفطار عند أذان المغرب. الأوقات لمدينة {0}.": "Sahur hingga azan Subuh, berbuka pada azan Maghrib. Waktu untuk {0}.",
+"الأوقات لمدينة {0} بطريقة الحساب المختارة في الإعدادات.": "Waktu untuk {0}, mengikut kaedah pengiraan yang dipilih dalam tetapan.",
+"الهجري": "Hijrah",
+"الميلادي": "Masihi",
+"من تطبيق مِئذنة": "daripada aplikasi Mithana",
+"نسخة تلقائية كل أسبوع": "Salinan automatik setiap minggu",
+"تنحفظ في مجلد التنزيلات ← {0}، وتبقى آخر ٣ نسخ": "Disimpan dalam Muat Turun → {0}; 3 salinan terakhir disimpan",
+"آخر نسخة: {0} · في مجلد التنزيلات ← {1}": "Salinan terakhir: {0} · dalam Muat Turun → {1}"
 }

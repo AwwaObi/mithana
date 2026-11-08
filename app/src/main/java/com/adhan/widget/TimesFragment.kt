@@ -137,8 +137,14 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
         view.findViewById<View>(R.id.savedPill).setOnClickListener { (activity as? MainActivity)?.openHadith(saved = true) }
         view.findViewById<View>(R.id.eventsPill).setOnClickListener { (activity as? MainActivity)?.push(EventsFragment()) }
         view.findViewById<MaterialButton>(R.id.prayerLogShortcut).apply {
-            text = t("صلواتي: السجل والإحصائيات")
+            text = t("صلواتي")
+            contentDescription = t("صلواتي: السجل والإحصائيات")
             setOnClickListener { (activity as? MainActivity)?.push(PrayerStatsFragment()) }
+        }
+        view.findViewById<MaterialButton>(R.id.monthTableShortcut).apply {
+            val zone = AppPrefs.location(requireContext()).zoneId
+            text = if (Hijri.isRamadan(PrayerRepo.today(requireContext()), zone)) t("إمساكية رمضان") else t("جدول الشهر")
+            setOnClickListener { (activity as? MainActivity)?.push(MonthTableFragment()) }
         }
         // The date opens the coming occasions (Ramadan, the Eids, Arafah, Ashura…).
         tvDate.setOnClickListener { (activity as? MainActivity)?.push(EventsFragment()) }

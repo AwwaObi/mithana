@@ -194,6 +194,7 @@ class MainActivity : AppCompatActivity() {
         if (savedInstanceState == null) {
             AppUpdates.showWhatsNew(this)
             AppUpdates.check(this)
+            AutoBackup.maybeRun(this)
             if (!GuideFragment.shouldShow(this)) AppUpdates.maybeAskReview(this)
         }
     }

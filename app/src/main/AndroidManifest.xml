@@ -36,6 +36,17 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.AdhanWidget">
 
+        <!-- Hands a picture made by the app (the month's table) to the app it is shared with. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/shared_files" />
+        </provider>
+
         <!-- Keeps the language chosen in the app on Android versions before 13. -->
         <service
             android:name="androidx.appcompat.app.AppLocalesMetadataHolderService"

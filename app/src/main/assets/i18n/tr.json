@@ -1935,5 +1935,20 @@
 "الصلاة القادمة · الفجر ٥:١٠": "Sıradaki namaz · Sabah 5:10",
 "مراجعة الحفظ": "Ezber tekrarı",
 "وقت مراجعة محفوظك، اضغط لفتح مراجعة اليوم": "Ezber tekrarı zamanı, bugünün tekrarını açmak için dokun",
-"مراجعة الحفظ (إذا حدّدت السور المحفوظة)": "Ezber tekrarı (ezberlenen sureler işaretliyse)"
+"مراجعة الحفظ (إذا حدّدت السور المحفوظة)": "Ezber tekrarı (ezberlenen sureler işaretliyse)",
+"مشاركة الجدول": "Tabloyu paylaş",
+"إمساكية رمضان {0}": "Ramazan imsakiyesi {0}",
+"إمساكية رمضان": "Ramazan imsakiyesi",
+"جدول الشهر": "Aylık vakitler",
+"الشهر السابق": "Önceki ay",
+"الشهر التالي": "Sonraki ay",
+"{0} {1} هـ": "{0} {1} H",
+"السحور حتى أذان الفجر، والإفطار عند أذان المغرب. الأوقات لمدينة {0}.": "Sahur sabah ezanına kadar, iftar akşam ezanında. {0} vakitleri.",
+"الأوقات لمدينة {0} بطريقة الحساب المختارة في الإعدادات.": "{0} vakitleri, ayarlarda seçilen hesaplama yöntemine göre.",
+"الهجري": "Hicri",
+"الميلادي": "Miladi",
+"من تطبيق مِئذنة": "Mithana uygulamasından",
+"نسخة تلقائية كل أسبوع": "Her hafta otomatik kopya",
+"تنحفظ في مجلد التنزيلات ← {0}، وتبقى آخر ٣ نسخ": "İndirilenler → {0} içine kaydedilir; son 3 kopya tutulur",
+"آخر نسخة: {0} · في مجلد التنزيلات ← {1}": "Son kopya: {0} · İndirilenler → {1}"
 }
