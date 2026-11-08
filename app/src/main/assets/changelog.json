@@ -1,6 +1,51 @@
 {
   "versions": [
     {
+      "version": "2.23",
+      "items": [
+        "«جدول الشهر» من الرئيسية: أوقات الصلاة لشهر هجري كامل ويوم اليوم مميّز، وتشاركه صورة، وفي رمضان يصير «إمساكية رمضان».",
+        "تذكير «مراجعة الحفظ» بعد العصر بالوقت اللي تختاره، يفتح لك مراجعة اليوم مباشرة.",
+        "نسخة احتياطية تلقائية كل أسبوع في مجلد التنزيلات ← مئذنة، وتبقى آخر ثلاث نسخ (أندرويد 10 أو أحدث).",
+        "ترجمة عبارات كانت تظهر بالعربي في اللغات الأخرى."
+      ],
+      "items_en": [
+        "«Month’s times» from the home screen: a whole Hijri month of prayer times with today marked, shared as a picture; in Ramadan it becomes the Ramadan timetable.",
+        "A «Memorisation review» reminder after Asr at the time you choose, opening today’s review directly.",
+        "An automatic weekly backup in Downloads → مئذنة, keeping the last three copies (Android 10 or newer).",
+        "Phrases that still showed in Arabic in other languages are now translated."
+      ],
+      "items_ur": [
+        "ہوم سے «مہینے کے اوقات»: پورے ہجری مہینے کی نمازوں کے اوقات، آج نمایاں، تصویر کے طور پر شیئر؛ رمضان میں رمضان کا نظام الاوقات۔",
+        "عصر کے بعد آپ کے چنے وقت پر «حفظ کی دہرائی» کی یاد دہانی، جو سیدھا آج کی دہرائی کھولتی ہے۔",
+        "ہر ہفتے خودکار بیک اپ ڈاؤن لوڈز ← مئذنہ میں، آخری تین نقول محفوظ (اینڈرائیڈ 10 یا نیا)۔",
+        "جو عبارتیں دوسری زبانوں میں عربی میں دکھتی تھیں اب ترجمہ ہیں۔"
+      ],
+      "items_in": [
+        "«Jadwal bulan ini» dari beranda: waktu salat sebulan Hijriah penuh dengan hari ini ditandai, dibagikan sebagai gambar; di bulan Ramadan menjadi jadwal Ramadan.",
+        "Pengingat «Murajaah hafalan» setelah Asar pada waktu yang Anda pilih, langsung membuka murajaah hari ini.",
+        "Cadangan otomatis tiap minggu di Unduhan → مئذنة, menyimpan tiga salinan terakhir (Android 10 atau lebih baru).",
+        "Frasa yang masih tampil dalam bahasa Arab di bahasa lain kini diterjemahkan."
+      ],
+      "items_tr": [
+        "Ana ekrandan «Aylık vakitler»: bütün bir hicri ayın namaz vakitleri, bugün işaretli, resim olarak paylaşılır; Ramazan’da Ramazan imsakiyesi olur.",
+        "İkindiden sonra seçtiğin saatte «Ezber tekrarı» hatırlatması, bugünün tekrarını doğrudan açar.",
+        "Her hafta İndirilenler → مئذنة içine otomatik yedek, son üç kopya tutulur (Android 10 ve üstü).",
+        "Diğer dillerde hâlâ Arapça görünen ifadeler artık çevrildi."
+      ],
+      "items_fr": [
+        "« Horaires du mois » depuis l’accueil : les heures de prière d’un mois hégirien entier, aujourd’hui en évidence, partagées en image ; pendant le Ramadan, le calendrier du Ramadan.",
+        "Un rappel « Révision de la mémorisation » après le Asr à l’heure choisie, qui ouvre directement la révision du jour.",
+        "Une sauvegarde automatique chaque semaine dans Téléchargements → مئذنة, les trois dernières gardées (Android 10 ou plus récent).",
+        "Des phrases encore affichées en arabe dans les autres langues sont maintenant traduites."
+      ],
+      "items_ms": [
+        "«Waktu bulan ini» dari skrin utama: waktu solat sebulan Hijrah penuh dengan hari ini ditanda, dikongsi sebagai gambar; pada bulan Ramadan menjadi jadual Ramadan.",
+        "Peringatan «Ulangan hafazan» selepas Asar pada waktu pilihan anda, terus membuka ulangan hari ini.",
+        "Sandaran automatik setiap minggu dalam Muat Turun → مئذنة, tiga salinan terakhir disimpan (Android 10 atau lebih baharu).",
+        "Frasa yang masih dipaparkan dalam bahasa Arab dalam bahasa lain kini diterjemahkan."
+      ]
+    },
+    {
       "version": "2.22",
       "items": [
         "«الحفظ» في خيارات القراءة: كرّر مقطعاً من آية إلى آية بعدد المرات اللي تبيه، واختبر نفسك بآية من محفوظك، وراجع كل يوم نصيبك منه مع مواضع المتشابهات فيه.",
