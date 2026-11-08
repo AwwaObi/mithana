@@ -59,6 +59,8 @@ class QuranFragment : QuranThemedFragment() {
         const val ARG_SURA = "sura"
         /** Opens at today's khatma reading (from the widget). */
         const val ARG_WIRD = "wird"
+        /** Opens today's memorised review (from its reminder). */
+        const val ARG_HIFZ = "hifz"
     }
 
     private sealed class Item {
@@ -435,6 +437,10 @@ class QuranFragment : QuranThemedFragment() {
                 resume.visibility = View.INVISIBLE
                 goToAyah(QuranData.pages[p], flash = false)
             }
+        }
+        if (arguments?.getBoolean(ARG_HIFZ) == true) {
+            arguments?.remove(ARG_HIFZ)
+            view?.post { if (isAdded) hifzReview() }
         }
         if (pendingSimilarJump >= 0) {
             goToAyah(pendingSimilarJump, flash = false)

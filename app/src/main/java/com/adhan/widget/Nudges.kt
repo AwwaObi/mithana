@@ -32,6 +32,8 @@ object Nudges {
     const val IFTAR = 12
     /** Waking up, at a time of day the user picks ([minutes] is then minutes after midnight). */
     const val WAKE = 13
+    /** Today's review of what is memorised, some minutes after Asr (only once surahs are marked). */
+    const val HIFZ = 14
 
     private const val CHANNEL = "nudges"
     private const val ID = 1004
@@ -41,7 +43,7 @@ object Nudges {
     fun on(ctx: Context, kind: Int) = sp(ctx).getBoolean("nudge_$kind", false)
     fun setOn(ctx: Context, kind: Int, v: Boolean) = sp(ctx).edit().putBoolean("nudge_$kind", v).apply()
 
-    fun anyOn(ctx: Context) = listOf(MORNING, EVENING, KAHF, FRIDAY_HOUR, DUHA, WITR, LAST_THIRD, WIRD, FAST, MON_THU, SUHOOR, IFTAR, WAKE).any { on(ctx, it) }
+    fun anyOn(ctx: Context) = listOf(MORNING, EVENING, KAHF, FRIDAY_HOUR, DUHA, WITR, LAST_THIRD, WIRD, FAST, MON_THU, SUHOOR, IFTAR, WAKE, HIFZ).any { on(ctx, it) }
 
     /** Minutes after Fajr (morning), Asr (evening), sunrise (Duha) or Isha (Witr). */
     fun minutes(ctx: Context, kind: Int) = sp(ctx).getInt("nudge_min_$kind", defaultMinutes(kind))
@@ -50,6 +52,7 @@ object Nudges {
         DUHA -> 60
         WITR -> 90
         WIRD -> 30
+        HIFZ -> 30
         SUHOOR -> 45
         WAKE -> 7 * 60
         else -> 20
@@ -93,6 +96,8 @@ object Nudges {
                 if (on(IFTAR)) add(event(times[PrayerCalculator.MAGHRIB], IFTAR))
             }
             if (on(WIRD)) add(event(minOf(times[PrayerCalculator.FAJR] + minutes(WIRD) * min, times[PrayerCalculator.SUNRISE] + 60 * min), WIRD))
+            // The memorised review after Asr, never later than shortly before Maghrib.
+            if (on(HIFZ)) add(event(minOf(times[PrayerCalculator.ASR] + minutes(HIFZ) * min, times[PrayerCalculator.MAGHRIB] - 10 * min), HIFZ))
             if (on(DUHA)) {
                 val at = minOf(times[PrayerCalculator.SUNRISE] + minutes(DUHA) * min, times[PrayerCalculator.DHUHR] - 20 * min)
                 add(event(at, DUHA))
@@ -143,6 +148,7 @@ object Nudges {
             SUHOOR -> Triple(t("السحور"), t("قرب الفجر: تسحّروا فإن في السحور بركة"), null)
             IFTAR -> Triple(t("الإفطار"), t("حان وقت الإفطار، تقبّل الله صيامك"), null)
             WIRD -> Triple(t("ورد اليوم من الختمة"), Khatma.line(ctx, PrayerRepo.today(ctx)) ?: t("افتح المصحف لورد اليوم"), MainActivity.TAB_QURAN)
+            HIFZ -> Triple(t("مراجعة الحفظ"), t("وقت مراجعة محفوظك، اضغط لفتح مراجعة اليوم"), MainActivity.TAB_HIFZ)
             LAST_THIRD -> Triple(t("الثلث الأخير من الليل"), t("بدأ الثلث الأخير: وقت قيام الليل والدعاء"), null)
             else -> Triple(t("ساعة الإجابة"), t("آخر ساعة من يوم الجمعة قبل المغرب، أكثر فيها من الدعاء"), null)
         }

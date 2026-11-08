@@ -19,6 +19,14 @@ class NudgesTest {
         assertTrue(e.all { it.index == -1 && it.nudge != 0 })
     }
 
+    @Test fun theMemorisedReviewComesAfterAsrButBeforeMaghrib() {
+        val e = Nudges.plan(listOf(thursday to times), { it == Nudges.HIFZ }, { 30 })
+        assertEquals(15 * h + 50 * min, e.single().at)
+        assertEquals(Nudges.HIFZ, e.single().nudge)
+        // Asked for long after Asr: still ten minutes before Maghrib.
+        assertEquals(17 * h + 50 * min, Nudges.plan(listOf(thursday to times), { it == Nudges.HIFZ }, { 240 }).single().at)
+    }
+
     @Test fun morningNeverAfterSunrise() {
         val e = Nudges.plan(listOf(thursday to times), { it == Nudges.MORNING }, { 120 })
         assertEquals(5 * h + 20 * min, e.single().at)

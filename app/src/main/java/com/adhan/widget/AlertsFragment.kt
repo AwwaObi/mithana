@@ -297,6 +297,7 @@ class AlertsFragment : GroupedFragment() {
             ) { Nudges.setOn(ctx, Nudges.KAHF, it); reschedule() }
             listOf(
                 Triple(Nudges.WIRD, PrayerCalculator.FAJR, R.drawable.ic_nav_quran),
+                Triple(Nudges.HIFZ, PrayerCalculator.ASR, R.drawable.ic_lightbulb),
                 Triple(Nudges.DUHA, PrayerCalculator.SUNRISE, R.drawable.ic_p_sunrise),
                 Triple(Nudges.WITR, PrayerCalculator.ISHA, R.drawable.ic_p_isha),
             ).forEach { (kind, prayer, icon) ->
@@ -377,6 +378,7 @@ class AlertsFragment : GroupedFragment() {
         Nudges.DUHA -> t("صلاة الضحى")
         Nudges.WITR -> t("الوتر")
         Nudges.WIRD -> t("ورد الختمة (إذا بدأت خطة ختمة)")
+        Nudges.HIFZ -> t("مراجعة الحفظ (إذا حدّدت السور المحفوظة)")
         Nudges.FAST -> t("صيام التطوع")
         Nudges.MON_THU -> t("صيام الاثنين والخميس")
         Nudges.SUHOOR -> t("السحور")

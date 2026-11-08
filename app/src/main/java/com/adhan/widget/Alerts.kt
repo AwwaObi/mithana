@@ -444,7 +444,9 @@ object AlertScheduler {
         // The wird reminder only while a khatma is planned.
         val zone = AppPrefs.location(ctx).zoneId
         val extra = if (nudges) Nudges.plan(
-            days, { Nudges.on(ctx, it) && (it != Nudges.WIRD || Khatma.active(ctx)) }, { Nudges.minutes(ctx, it) },
+            days, {
+                Nudges.on(ctx, it) && (it != Nudges.WIRD || Khatma.active(ctx)) && (it != Nudges.HIFZ || Hifz.suras(ctx).isNotEmpty())
+            }, { Nudges.minutes(ctx, it) },
             fastNext = { Nudges.fastNames(ctx, it.plusDays(1)).isNotEmpty() },
             ramadan = { Hijri.isRamadan(it, zone) },
             zone = zone,
