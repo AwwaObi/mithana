@@ -19,7 +19,8 @@ internal data class QuranPageSlice(
     val surahHeading: Int?,
 )
 
-internal data class QuranReaderPage(val slices: List<QuranPageSlice>) {
+/** [whole]: every slice starts and ends on an ayah's edge, so the page can be measured and fitted. */
+internal data class QuranReaderPage(val slices: List<QuranPageSlice>, val whole: Boolean = true) {
     val start get() = slices.first().start
     val lastAyah get() = slices.last().lastAyah
 }
@@ -56,16 +57,26 @@ internal class QuranPagination(
     private val headingHeights: IntArray,
     private val lineSpacing: Float = QURAN_PAGE_LINE_SPACING,
 ) {
-    fun build(paragraphAt: (Int) -> QuranReadingParagraph): List<QuranReaderPage> {
+    /**
+     * Pages at the paint's size. With [squeeze] below 1 a page that would end early (the next ayah
+     * too long for what is left) takes further ayahs while the whole page fits at that scale.
+     */
+    fun build(
+        paragraphAt: (Int) -> QuranReadingParagraph,
+        squeeze: Float = 1f,
+        surahOf: (Int) -> Int = { 0 },
+    ): List<QuranReaderPage> {
         val pages = ArrayList<QuranReaderPage>()
         val slices = ArrayList<QuranPageSlice>()
         var usedHeight = 0
         var window = 280
+        var whole = true
 
         fun nextPage() {
-            pages += QuranReaderPage(slices.toList())
+            pages += QuranReaderPage(slices.toList(), whole)
             slices.clear()
             usedHeight = 0
+            whole = true
         }
 
         for (surah in headingHeights.indices) {
@@ -87,6 +98,18 @@ internal class QuranPagination(
                     val end = layout.getLineEnd(0)
                     fit = Fit(end, layout.getLineBottom(0))
                 }
+                val onEdges = paragraph.boundaryAtOrBefore(start) == start && paragraph.boundaryAtOrBefore(fit.end) == fit.end
+                if (squeeze < 1f && onEdges && fit.end < paragraph.text.length) {
+                    paragraphs[surah] = paragraph
+                    var end = fit.end
+                    while (end < paragraph.text.length) {
+                        val next = paragraph.boundaryAtOrAfter(end + 1)
+                        val trial = slices + QuranPageSlice(paragraph.pointAt(start), paragraph.pointAt(next - 1).ayah, WHOLE_AYAH, surah.takeIf { start == 0 })
+                        if (needed(QuranReaderPage(trial), squeeze, paragraphAt, surahOf) <= height) end = next else break
+                    }
+                    if (end != fit.end) fit = Fit(end, height - usedHeight - headingHeight - paragraphPadding)
+                }
+                if (!onEdges) whole = false
                 val last = paragraph.pointAt(fit.end - 1)
                 slices += QuranPageSlice(paragraph.pointAt(start), last.ayah, last.character + 1, surah.takeIf { start == 0 })
                 usedHeight += headingHeight + paragraphPadding + fit.height

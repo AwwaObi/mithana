@@ -2008,5 +2008,15 @@
 "توقفت خطة الختمة": "Pelan khatam dihentikan",
 "بدأ تطويره في أكتوبر ٢٠٢٦.\nالنسخة الحالية: {0}\nيحسب الأوقات على جوالك بدون إنترنت.": "Pembangunan bermula Oktober 2026.\nVersi semasa: {0}\nMengira waktu di telefon anda tanpa internet.",
 "آخر نسخة: {0}": "Salinan terakhir: {0}",
-"ما انحفظت نسخة بعد": "Belum ada salinan disimpan"
+"ما انحفظت نسخة بعد": "Belum ada salinan disimpan",
+"تحديد الكل": "Pilih semua",
+"إلغاء تحديد الكل": "Nyahpilih semua",
+"{0} جزء": "{0} juzuk",
+"{0} سورة": "{0} surah",
+"ابحث عن جزء": "Cari juzuk",
+"ابحث عن سورة": "Cari surah",
+"بالأجزاء: يُحفظ الجزء كاملاً، ولا تُحسب السور المحددة.": "Mengikut juzuk: seluruh juzuk dikira, surah yang ditanda tidak dikira.",
+"محفوظك: {0} جزء": "Hafalan anda: {0} juzuk",
+"محفوظك: {0} جزء · {1} صفحة": "Hafalan anda: {0} juzuk · {1} halaman",
+"التكبير والتصغير بإصبعين": "Cubit untuk zum"
 }

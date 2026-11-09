@@ -2008,5 +2008,15 @@
 "توقفت خطة الختمة": "Hatim planı durduruldu",
 "بدأ تطويره في أكتوبر ٢٠٢٦.\nالنسخة الحالية: {0}\nيحسب الأوقات على جوالك بدون إنترنت.": "Geliştirilmesine Ekim 2026'da başlandı.\nGüncel sürüm: {0}\nVakitleri internetsiz, telefonunuzda hesaplar.",
 "آخر نسخة: {0}": "Son kopya: {0}",
-"ما انحفظت نسخة بعد": "Henüz kopya kaydedilmedi"
+"ما انحفظت نسخة بعد": "Henüz kopya kaydedilmedi",
+"تحديد الكل": "Tümünü seç",
+"إلغاء تحديد الكل": "Tümünü kaldır",
+"{0} جزء": "{0} cüz",
+"{0} سورة": "{0} sure",
+"ابحث عن جزء": "Cüz ara",
+"ابحث عن سورة": "Sure ara",
+"بالأجزاء: يُحفظ الجزء كاملاً، ولا تُحسب السور المحددة.": "Cüze göre: cüzün tamamı sayılır, işaretli sureler sayılmaz.",
+"محفوظك: {0} جزء": "Ezberiniz: {0} cüz",
+"محفوظك: {0} جزء · {1} صفحة": "Ezberiniz: {0} cüz · {1} sayfa",
+"التكبير والتصغير بإصبعين": "İki parmakla yakınlaştır"
 }

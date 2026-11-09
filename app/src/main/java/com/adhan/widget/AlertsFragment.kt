@@ -304,7 +304,7 @@ class AlertsFragment : GroupedFragment() {
                 // The khatma and memorising reminders need a plan or memorised surahs: said under them.
                 val needs = when {
                     kind == Nudges.WIRD && !Khatma.active(ctx) -> t("يعمل بعد بدء خطة ختمة")
-                    kind == Nudges.HIFZ && Hifz.suras(ctx).isEmpty() -> t("يعمل بعد تحديد محفوظك")
+                    kind == Nudges.HIFZ && !Hifz.any(ctx) -> t("يعمل بعد تحديد محفوظك")
                     else -> null
                 }
                 switchActionRow(

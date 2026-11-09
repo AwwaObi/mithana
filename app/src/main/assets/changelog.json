@@ -1,6 +1,65 @@
 {
   "versions": [
     {
+      "version": "2.25",
+      "items": [
+        "صفحات المصحف تملأ الشاشة: الخط يتكيّف مع كل صفحة بدل الفراغ تحت الآيات.",
+        "شريط سفلي ثابت في وضع التقليب: الأسهم وشريط السحب ورقم الصفحة في صف واحد.",
+        "شريط التمرير بمقبض أوضح، وسهم تخفيه به فتملأ الآيات عرض الشاشة.",
+        "تكبير وتصغير الخط بإصبعين، ويمكن إيقافه من خيارات القراءة.",
+        "مدة الختمة في اختيار واحد: أسبوع أو شهر أو مخصص.",
+        "تحديد المحفوظ بالسور أو بالأجزاء، مع بحث وتحديد الكل."
+      ],
+      "items_en": [
+        "Mushaf pages fill the screen: the text fits each page instead of leaving space under the ayahs.",
+        "A fixed bottom bar in page mode: arrows, the page scrubber and the page number in one row.",
+        "A clearer scroll handle, with an arrow to tuck it away so the ayahs fill the width.",
+        "Pinch to zoom the Quran text, which can be turned off in the reading options.",
+        "Khatma length in one choice: a week, a month or custom.",
+        "Mark what you have memorised by surah or by juz, with search and select all."
+      ],
+      "items_ur": [
+        "مصحف کے صفحات پوری اسکرین بھرتے ہیں: آیات کے نیچے خالی جگہ کی بجائے خط ہر صفحے کے مطابق ہوتا ہے۔",
+        "صفحہ پلٹنے میں نیچے ثابت پٹی: تیر، سلائیڈر اور صفحہ نمبر ایک قطار میں۔",
+        "اسکرول کا واضح ہینڈل، اور تیر سے اسے چھپائیں تو آیات پوری چوڑائی لیں۔",
+        "دو انگلیوں سے قرآن کا خط بڑا چھوٹا کریں، پڑھنے کے اختیارات سے بند ہو سکتا ہے۔",
+        "ختم کی مدت ایک انتخاب میں: ہفتہ، مہینہ یا اپنی مرضی۔",
+        "حفظ سورتوں یا پاروں کے لحاظ سے نشان زد کریں، تلاش اور سب منتخب کے ساتھ۔"
+      ],
+      "items_in": [
+        "Halaman mushaf memenuhi layar: teks menyesuaikan tiap halaman, tanpa ruang kosong di bawah ayat.",
+        "Bilah bawah tetap di mode halaman: panah, penggeser dan nomor halaman dalam satu baris.",
+        "Pegangan gulir lebih jelas, dengan panah untuk menyembunyikannya agar ayat memenuhi lebar layar.",
+        "Cubit untuk memperbesar teks Al-Qur'an, bisa dimatikan di opsi membaca.",
+        "Durasi khatam dalam satu pilihan: seminggu, sebulan atau atur sendiri.",
+        "Tandai hafalan per surah atau per juz, dengan pencarian dan pilih semua."
+      ],
+      "items_tr": [
+        "Mushaf sayfaları ekranı dolduruyor: yazı her sayfaya uyuyor, ayetlerin altında boşluk kalmıyor.",
+        "Sayfa modunda sabit alt çubuk: oklar, kaydırıcı ve sayfa numarası tek satırda.",
+        "Daha belirgin kaydırma tutamacı; okla gizleyince ayetler tüm genişliği kaplıyor.",
+        "Kur'an yazısını iki parmakla büyütüp küçültün; okuma seçeneklerinden kapatılabilir.",
+        "Hatim süresi tek seçimde: bir hafta, bir ay veya özel.",
+        "Ezberinizi sureye ya da cüze göre işaretleyin; arama ve tümünü seç ile."
+      ],
+      "items_fr": [
+        "Les pages du mushaf remplissent l'écran : le texte s'ajuste à chaque page au lieu de laisser du vide sous les versets.",
+        "Une barre fixe en bas en mode page : flèches, curseur et numéro de page sur une seule ligne.",
+        "Une poignée de défilement plus claire, avec une flèche pour la ranger et laisser les versets occuper toute la largeur.",
+        "Pincer pour zoomer le texte du Coran, désactivable dans les options de lecture.",
+        "Durée de la khatma en un seul choix : une semaine, un mois ou personnalisée.",
+        "Marquez votre mémorisation par sourate ou par juz, avec recherche et tout sélectionner."
+      ],
+      "items_ms": [
+        "Halaman mushaf memenuhi skrin: teks menyesuaikan setiap halaman, tiada ruang kosong di bawah ayat.",
+        "Bar bawah tetap dalam mod halaman: anak panah, peluncur dan nombor halaman dalam satu baris.",
+        "Pemegang tatal lebih jelas, dengan anak panah untuk menyembunyikannya supaya ayat memenuhi lebar skrin.",
+        "Cubit untuk zum teks al-Quran, boleh dimatikan dalam pilihan bacaan.",
+        "Tempoh khatam dalam satu pilihan: seminggu, sebulan atau tersuai.",
+        "Tandakan hafalan mengikut surah atau juzuk, dengan carian dan pilih semua."
+      ]
+    },
+    {
       "version": "2.24",
       "items": [
         "اختيار بداية الورد صار أسهل: ابحث باسم السورة أو رقمها، أو بكلمات من الآية، أو مثل ٢:٢٥٥.",

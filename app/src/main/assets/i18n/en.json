@@ -2008,5 +2008,15 @@
 "توقفت خطة الختمة": "The khatma plan is stopped",
 "بدأ تطويره في أكتوبر ٢٠٢٦.\nالنسخة الحالية: {0}\nيحسب الأوقات على جوالك بدون إنترنت.": "Development began in October 2026.\nCurrent version: {0}\nIt works out the times on your phone, without internet.",
 "آخر نسخة: {0}": "Last copy: {0}",
-"ما انحفظت نسخة بعد": "No copy saved yet"
+"ما انحفظت نسخة بعد": "No copy saved yet",
+"تحديد الكل": "Select all",
+"إلغاء تحديد الكل": "Clear all",
+"{0} جزء": "{0} juz",
+"{0} سورة": "{0} surahs",
+"ابحث عن جزء": "Search for a juz",
+"ابحث عن سورة": "Search for a surah",
+"بالأجزاء: يُحفظ الجزء كاملاً، ولا تُحسب السور المحددة.": "By juz: the whole juz counts, and the ticked surahs are set aside.",
+"محفوظك: {0} جزء": "Memorised: {0} juz",
+"محفوظك: {0} جزء · {1} صفحة": "Memorised: {0} juz · {1} pages",
+"التكبير والتصغير بإصبعين": "Pinch to zoom"
 }

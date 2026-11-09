@@ -13,14 +13,54 @@ object Hifz {
 
     // ---- the memorised surahs ----
 
-    fun suras(ctx: Context): Set<Int> =
-        sp(ctx).getString("suras", "").orEmpty().split(',').mapNotNull { it.toIntOrNull() }.filter { it in 0..113 }.toSet()
+    /** Memorised by juz (the juz' own ayahs, a surah partly in it too) rather than by surah. */
+    fun byJuz(ctx: Context) = sp(ctx).getString("mode", "") == "juz"
 
-    /** Saves the memorised surahs; the review starts over from its first page. */
+    private fun numbers(ctx: Context, key: String, range: IntRange): Set<Int> =
+        sp(ctx).getString(key, "").orEmpty().split(',').mapNotNull { it.toIntOrNull() }.filter { it in range }.toSet()
+
+    /** The memorised surahs; none while what is memorised is marked by juz. */
+    fun suras(ctx: Context): Set<Int> = if (byJuz(ctx)) emptySet() else numbers(ctx, "suras", 0..113)
+
+    /** The memorised juz (0-based); none while what is memorised is marked by surah. */
+    fun juzs(ctx: Context): Set<Int> = if (byJuz(ctx)) numbers(ctx, "juz", 0..29) else emptySet()
+
+    /** Anything marked as memorised, by surah or by juz. */
+    fun any(ctx: Context) = suras(ctx).isNotEmpty() || juzs(ctx).isNotEmpty()
+
+    /** Saves the memorised surahs (marking by surah); the review starts over from its first page. */
     fun setSuras(ctx: Context, suras: Set<Int>, today: LocalDate) {
-        sp(ctx).edit().putString("suras", suras.sorted().joinToString(","))
+        sp(ctx).edit().putString("mode", "suras").putString("suras", suras.sorted().joinToString(","))
             .putLong("review_start", today.toEpochDay()).apply()
     }
+
+    /** Saves the memorised juz (marking by juz, the surahs left aside); the review starts over. */
+    fun setJuzs(ctx: Context, juzs: Set<Int>, today: LocalDate) {
+        sp(ctx).edit().putString("mode", "juz").putString("juz", juzs.sorted().joinToString(","))
+            .putLong("review_start", today.toEpochDay()).apply()
+    }
+
+    /** The memorised ayahs as runs, each within one surah: by surah, or each juz cut at surah edges. */
+    fun ranges(suras: Set<Int>, juzs: Set<Int>, suraStarts: IntArray, suraAyas: IntArray, juzStarts: IntArray, total: Int = 6236): List<IntRange> {
+        val out = ArrayList<IntRange>()
+        for (s in suras.sorted()) out += suraStarts[s] until suraStarts[s] + suraAyas[s]
+        for (j in juzs.sorted()) {
+            val from = juzStarts[j]
+            val to = (juzStarts.getOrNull(j + 1) ?: total) - 1
+            for (s in suraStarts.indices) {
+                val a = maxOf(from, suraStarts[s])
+                val b = minOf(to, suraStarts[s] + suraAyas[s] - 1)
+                if (a <= b) out += a..b
+            }
+        }
+        return out
+    }
+
+    fun ranges(ctx: Context): List<IntRange> = ranges(
+        suras(ctx), juzs(ctx),
+        IntArray(QuranData.suras.size) { QuranData.suras[it].start }, IntArray(QuranData.suras.size) { QuranData.suras[it].ayas },
+        QuranData.juz,
+    )
 
     /** The surahs that lie wholly inside juz [juz] (0-based): «juz 30» marks an-Naba' to an-Nas. */
     fun surasOfJuz(juz: Int, suraStarts: IntArray, suraAyas: IntArray, juzStarts: IntArray, total: Int = 6236): List<Int> {
@@ -65,9 +105,8 @@ object Hifz {
     fun testPool(suras: Set<Int>, suraStarts: IntArray, suraAyas: IntArray): List<Int> =
         suras.sorted().flatMap { s -> if (suraAyas[s] < 2) emptyList() else (suraStarts[s] until suraStarts[s] + suraAyas[s] - 1).toList() }
 
-    fun testPool(ctx: Context): List<Int> = testPool(
-        suras(ctx), IntArray(QuranData.suras.size) { QuranData.suras[it].start }, IntArray(QuranData.suras.size) { QuranData.suras[it].ayas },
-    )
+    /** Every memorised ayah whose next one (in the same surah) is memorised too. */
+    fun testPool(ctx: Context): List<Int> = ranges(ctx).flatMap { (it.first until it.last).toList() }
 
     fun right(ctx: Context) = sp(ctx).getInt("test_right", 0)
     fun tried(ctx: Context) = sp(ctx).getInt("test_total", 0)
@@ -85,10 +124,8 @@ object Hifz {
     fun pages(suras: Set<Int>, pageOf: (Int) -> Int, suraStarts: IntArray, suraAyas: IntArray): List<Int> =
         suras.flatMap { s -> (pageOf(suraStarts[s])..pageOf(suraStarts[s] + suraAyas[s] - 1)).toList() }.distinct().sorted()
 
-    fun pages(ctx: Context): List<Int> = pages(
-        suras(ctx), QuranData::pageOf,
-        IntArray(QuranData.suras.size) { QuranData.suras[it].start }, IntArray(QuranData.suras.size) { QuranData.suras[it].ayas },
-    )
+    fun pages(ctx: Context): List<Int> =
+        ranges(ctx).flatMap { (QuranData.pageOf(it.first)..QuranData.pageOf(it.last)).toList() }.distinct().sorted()
 
     /**
      * Day [index] (0-based) of the review: [perDay] pages of [pages], going round them; the
