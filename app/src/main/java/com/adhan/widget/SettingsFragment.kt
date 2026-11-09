@@ -18,6 +18,16 @@ import com.google.android.material.textfield.TextInputLayout
 
 /** Settings tab. */
 class SettingsFragment : GroupedFragment() {
+    /** Shown under the row as it is, not behind a (!). */
+    override val openSummaries get() = setOf(t("نسخة تلقائية كل أسبوع"))
+    /** These rows show their title alone. */
+    override val bareTitles get() = setOf(
+        t("حفظ نسخة احتياطية"), t("استرجاع نسخة احتياطية"), t("اسم المسجد"), t("مدينة السفر"),
+        t("تحديث الموقع تلقائيًا"), t("استخدم موقعي الحالي"),
+        t("المدينة"), t("طريقة الحساب"), t("اللغة"), t("المظهر"), t("خط التطبيق"), t("الأرقام"),
+        t("نظام 24 ساعة"), t("سجل التحديثات"), t("البحث عن تحديث"), t("سياسة الخصوصية"), t("الدليل"),
+        t("الجولة التفاعلية"),
+    )
     override val screenTitle = t("الإعدادات")
     private var searchQuery = ""
     private var noResults: TextView? = null
@@ -166,21 +176,6 @@ class SettingsFragment : GroupedFragment() {
                     main.useCurrentLocation()
                 }
             }
-            // Where the month starts a day apart from Umm al-Qura (moon sighting).
-            val offsets = listOf(-2, -1, 0, 1, 2)
-            fun offsetLabel(v: Int) = when {
-                v == 0 -> t("بدون تعديل (أم القرى)")
-                v > 0 -> t("+{0} يوم", v)
-                else -> t("−{0} يوم", -v)
-            }
-            row(R.drawable.ic_event, t("تعديل التاريخ الهجري"), offsetLabel(Hijri.offset) + " · " + Hijri.format(PrayerRepo.today(ctx), AppPrefs.location(ctx).zoneId)) {
-                choose(t("تعديل التاريخ الهجري"), offsets.map(::offsetLabel), offsets.indexOf(Hijri.offset)) {
-                    Hijri.setOffset(ctx, offsets[it])
-                    PrayerWidgetProvider.updateAll(ctx)
-                    AlertScheduler.scheduleNext(ctx)
-                    main.recreate()
-                }
-            }
             val travel = AppPrefs.travel(ctx)
             row(
                 R.drawable.ic_flight,
@@ -314,11 +309,11 @@ class SettingsFragment : GroupedFragment() {
                 val last = AutoBackup.lastAt(ctx)
                 switchRow(
                     R.drawable.ic_download, t("نسخة تلقائية كل أسبوع"), AutoBackup.on(ctx),
-                    summary = if (last == 0L) t("تنحفظ في مجلد التنزيلات ← {0}، وتبقى آخر ٣ نسخ", AutoBackup.FOLDER)
-                        else t("آخر نسخة: {0} · في مجلد التنزيلات ← {1}",
-                            L.digits(java.time.format.DateTimeFormatter.ofPattern("d MMMM", L.locale)
-                                .format(java.time.Instant.ofEpochMilli(last).atZone(AppPrefs.location(ctx).zoneId))),
-                            AutoBackup.FOLDER),
+                    // Under it: when the last copy was made.
+                    summary = if (last == 0L) t("ما انحفظت نسخة بعد")
+                        else t("آخر نسخة: {0}",
+                            L.digits(java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy", L.locale)
+                                .format(java.time.Instant.ofEpochMilli(last).atZone(AppPrefs.location(ctx).zoneId)))),
                 ) {
                     AutoBackup.setOn(ctx, it)
                     if (it) AutoBackup.maybeRun(ctx)
@@ -350,7 +345,13 @@ class SettingsFragment : GroupedFragment() {
 
         group(t("حول التطبيق")) {
             val version = ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName
-            row(R.drawable.ic_info, t("مِئذنة"), t("الإصدار {0} · يحسب الأوقات على جوالك بدون إنترنت", version), chevron = false) {}
+            row(R.drawable.ic_info, t("مِئذنة"), null, chevron = false) {
+                MaterialAlertDialogBuilder(ctx)
+                    .setTitle(t("مِئذنة"))
+                    .setMessage(t("بدأ تطويره في أكتوبر ٢٠٢٦.\nالنسخة الحالية: {0}\nيحسب الأوقات على جوالك بدون إنترنت.", L.digits(version ?: "")))
+                    .setPositiveButton(t("فهمت"), null)
+                    .show()
+            }
             row(R.drawable.ic_update, t("البحث عن تحديث"), t("من Google Play")) { AppUpdates.check(main, force = true) }
             row(R.drawable.ic_history, t("سجل التحديثات"), t("ما الجديد في كل إصدار")) { main.push(ChangelogFragment()) }
             row(R.drawable.ic_shield, t("سياسة الخصوصية"), t("لا حسابات ولا إعلانات ولا تتبّع")) {

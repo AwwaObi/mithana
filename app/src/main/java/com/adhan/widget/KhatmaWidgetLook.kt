@@ -167,7 +167,7 @@ class KhatmaWidgetConfigActivity : AppCompatActivity() {
             setIconResource(R.drawable.ic_nav_quran)
             minHeight = dp(48)
             setOnClickListener {
-                startActivity(Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_TAB, MainActivity.TAB_WIRD)
+                startActivity(Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_TAB, MainActivity.TAB_PLAN)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
                 done()
             }

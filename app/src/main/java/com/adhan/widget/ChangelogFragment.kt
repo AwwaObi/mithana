@@ -6,6 +6,7 @@ import org.json.JSONObject
 
 /** Every version from the first to this one, newest first, with what changed in each (assets/changelog.json). */
 class ChangelogFragment : GroupedFragment() {
+    override val summariesInInfo get() = false
     override val screenTitle = t("سجل التحديثات")
 
     data class Version(val name: String, val note: String, val items: List<String>)

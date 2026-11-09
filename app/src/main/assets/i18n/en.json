@@ -2003,5 +2003,10 @@
 "يعمل بعد بدء خطة ختمة": "Works once a khatma plan is started",
 "يعمل بعد تحديد محفوظك": "Works once you mark what you memorised",
 "ليلة عرفة وعاشوراء والأيام البيض وست شوال، بعد العشاء": "The night before Arafah, Ashura, the white days and six of Shawwal, after Isha",
-"وقت مراجعة محفوظك، اضغط لفتح مراجعة المحفوظ": "Time to review what you memorised — tap to open the memorised review"
+"وقت مراجعة محفوظك، اضغط لفتح مراجعة المحفوظ": "Time to review what you memorised — tap to open the memorised review",
+"معلومات": "Info",
+"توقفت خطة الختمة": "The khatma plan is stopped",
+"بدأ تطويره في أكتوبر ٢٠٢٦.\nالنسخة الحالية: {0}\nيحسب الأوقات على جوالك بدون إنترنت.": "Development began in October 2026.\nCurrent version: {0}\nIt works out the times on your phone, without internet.",
+"آخر نسخة: {0}": "Last copy: {0}",
+"ما انحفظت نسخة بعد": "No copy saved yet"
 }

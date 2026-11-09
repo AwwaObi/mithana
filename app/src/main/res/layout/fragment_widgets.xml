@@ -120,21 +120,54 @@
             android:layout_height="wrap_content"
             android:orientation="vertical" />
 
-        <TextView
-            style="@style/GroupTitle"
-            android:text="@string/ui_101" />
-
+        <!-- Tips fold under their title: closed until tapped. -->
         <com.google.android.material.card.MaterialCardView
             style="@style/GroupCard"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content">
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp">
 
             <LinearLayout
-                android:id="@+id/tips"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:padding="16dp" />
+                android:orientation="vertical">
+
+                <LinearLayout
+                    android:id="@+id/tipsHeader"
+                    android:layout_width="match_parent"
+                    android:layout_height="72dp"
+                    android:background="@drawable/row_ripple"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="16dp">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/ui_101"
+                        android:textAppearance="@style/Text.TitleSmall"
+                        android:textColor="@color/on_surface" />
+
+                    <ImageView
+                        android:id="@+id/tipsChevron"
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:importantForAccessibility="no"
+                        android:rotation="90"
+                        android:src="@drawable/ic_chevron"
+                        app:tint="@color/on_surface_variant" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/tips"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="16dp"
+                    android:paddingBottom="16dp"
+                    android:visibility="gone" />
+            </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
         <TextView
@@ -150,18 +183,17 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:paddingHorizontal="16dp"
-                android:paddingVertical="12dp">
+                android:paddingHorizontal="16dp">
 
                 <com.google.android.material.materialswitch.MaterialSwitch
                     android:id="@+id/swLegacy"
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:minHeight="48dp"
+                    android:layout_height="72dp"
                     android:text="@string/ui_103"
                     android:textAppearance="@style/Text.TitleSmall" />
 
                 <TextView
+                    android:id="@+id/lblLegacyHint"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:paddingBottom="8dp"
@@ -179,9 +211,7 @@
         <com.google.android.material.button.MaterialButtonToggleGroup
             android:id="@+id/cgWidgetTap"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="12dp"
-            android:layout_marginEnd="12dp"
+            android:layout_height="72dp"
             app:selectionRequired="true"
             app:singleSelection="true">
 
@@ -189,9 +219,11 @@
                 android:id="@+id/btnWidgetTapHome"
                 style="@style/Widget.Adhan.Press.Outlined"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
+                android:layout_height="72dp"
                 android:layout_weight="1"
-                android:minHeight="52dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                app:cornerRadius="24dp"
                 android:minWidth="0dp"
                 android:paddingStart="8dp"
                 android:paddingEnd="8dp"
@@ -201,9 +233,11 @@
                 android:id="@+id/btnWidgetTapCustomize"
                 style="@style/Widget.Adhan.Press.Outlined"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
+                android:layout_height="72dp"
                 android:layout_weight="1"
-                android:minHeight="52dp"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                app:cornerRadius="24dp"
                 android:minWidth="0dp"
                 android:paddingStart="8dp"
                 android:paddingEnd="8dp"

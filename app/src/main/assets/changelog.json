@@ -1,6 +1,65 @@
 {
   "versions": [
     {
+      "version": "2.24",
+      "items": [
+        "اختيار بداية الورد صار أسهل: ابحث باسم السورة أو رقمها، أو بكلمات من الآية، أو مثل ٢:٢٥٥.",
+        "«مراجعة اليوم» في خطة الختمة: ورد اليوم وكم قرأت منه وكم باقي، وتقدّم الختمة كاملة.",
+        "تعديل ويدجت صفحة الختمة بعد إضافته، من الشاشة الرئيسية أو من صفحة الويدجت، و«حسب الجوال» يأخذ ألوان جوالك.",
+        "دليل ألوان التجويد: معنى كل لون وحكمه مع مثال.",
+        "إشعار عائم لطيف لما تكمل ورد اليوم.",
+        "خيارات أوضح وأبسط: الشرح صار خلف علامة (i) جنب الخيار."
+      ],
+      "items_en": [
+        "Choosing where the wird starts is easier: search by surah name or number, by words from the ayah, or like 2:255.",
+        "«Today's review» in the khatma plan: today's wird, how much is read and left, and the whole khatma's progress.",
+        "Edit the khatma page widget after adding it, from the home screen or the Widgets page; «Follow phone» uses your phone's colours.",
+        "A tajweed colour guide: what each colour means, with an example.",
+        "A gentle floating notice when you finish today's wird.",
+        "Clearer, simpler options: explanations now sit behind an (i) next to each option."
+      ],
+      "items_ur": [
+        "ورد کا آغاز چننا آسان: سورت کے نام یا نمبر، آیت کے الفاظ، یا 2:255 جیسے حوالے سے تلاش کریں۔",
+        "ختم کے منصوبے میں «آج کی دہرائی»: آج کا ورد، کتنا پڑھا اور کتنا باقی، اور پورے ختم کی پیش رفت۔",
+        "ختم صفحہ ویجیٹ کو لگانے کے بعد ہوم اسکرین یا ویجیٹ صفحے سے بدلیں؛ «فون کے مطابق» آپ کے فون کے رنگ لیتا ہے۔",
+        "تجوید کے رنگوں کی رہنمائی: ہر رنگ کا مطلب مثال کے ساتھ۔",
+        "آج کا ورد مکمل ہونے پر ایک ہلکا تیرتا پیغام۔",
+        "زیادہ واضح اور سادہ اختیارات: وضاحت اب ہر اختیار کے ساتھ (i) میں ہے۔"
+      ],
+      "items_in": [
+        "Memilih awal wirid lebih mudah: cari dengan nama atau nomor surah, kata dari ayat, atau seperti 2:255.",
+        "«Murajaah hari ini» di rencana khatam: wirid hari ini, berapa yang dibaca dan sisanya, serta kemajuan seluruh khatam.",
+        "Ubah widget halaman khatam setelah ditambahkan, dari layar utama atau halaman Widget; «Ikuti ponsel» memakai warna ponsel Anda.",
+        "Panduan warna tajwid: arti setiap warna beserta contoh.",
+        "Pemberitahuan mengambang saat Anda menyelesaikan wirid hari ini.",
+        "Opsi lebih jelas dan sederhana: penjelasan kini ada di balik (i) di samping opsi."
+      ],
+      "items_tr": [
+        "Virdin başlangıcını seçmek kolaylaştı: sure adı veya numarası, ayetten kelimeler ya da 2:255 gibi arayın.",
+        "Hatim planında «Bugünün gözden geçirmesi»: bugünün virdi, okunan ve kalan, hatmin tamamındaki ilerleme.",
+        "Hatim sayfası widget'ını ekledikten sonra ana ekrandan veya Widget sayfasından düzenleyin; «Telefona göre» telefonunuzun renklerini kullanır.",
+        "Tecvid renk rehberi: her rengin anlamı, örnekle.",
+        "Bugünün virdini bitirince zarif bir kayan bildirim.",
+        "Daha açık ve sade seçenekler: açıklamalar artık her seçeneğin yanındaki (i) içinde."
+      ],
+      "items_fr": [
+        "Choisir le début du wird est plus simple : cherchez par nom ou numéro de sourate, par mots du verset, ou comme 2:255.",
+        "« Révision du jour » dans le plan de khatma : le wird du jour, ce qui est lu et ce qui reste, et la progression de la khatma.",
+        "Modifiez le widget page de khatma après l'avoir ajouté, depuis l'écran d'accueil ou la page Widgets ; « Selon le téléphone » prend les couleurs de votre téléphone.",
+        "Un guide des couleurs du tajwid : le sens de chaque couleur, avec un exemple.",
+        "Une notification flottante discrète quand vous terminez le wird du jour.",
+        "Options plus claires et plus simples : les explications sont derrière un (i) à côté de chaque option."
+      ],
+      "items_ms": [
+        "Memilih permulaan wirid lebih mudah: cari dengan nama atau nombor surah, perkataan daripada ayat, atau seperti 2:255.",
+        "«Ulangkaji hari ini» dalam pelan khatam: wirid hari ini, berapa dibaca dan baki, serta kemajuan keseluruhan khatam.",
+        "Ubah widget halaman khatam selepas ditambah, dari skrin utama atau halaman Widget; «Ikut telefon» guna warna telefon anda.",
+        "Panduan warna tajwid: maksud setiap warna dengan contoh.",
+        "Pemberitahuan terapung apabila anda selesai wirid hari ini.",
+        "Pilihan lebih jelas dan ringkas: penerangan kini di sebalik (i) di sebelah pilihan."
+      ]
+    },
+    {
       "version": "2.23",
       "items": [
         "«جدول الشهر» من الرئيسية: أوقات الصلاة لشهر هجري كامل ويوم اليوم مميّز، وتشاركه صورة، وفي رمضان يصير «إمساكية رمضان».",

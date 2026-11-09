@@ -183,7 +183,7 @@ class MainActivity : AppCompatActivity() {
         // Prayer times is always the first screen; the Quran player's notification opens the Quran.
         if (savedInstanceState == null) {
             show(TimesFragment())
-            if (intent?.getStringExtra(EXTRA_TAB) in setOf(TAB_QURAN, TAB_ADHKAR, TAB_WAKE, TAB_KAHF, TAB_WIRD, TAB_HIFZ, TAB_SUNAN, TAB_QIBLA, TAB_TASBIH)) {
+            if (intent?.getStringExtra(EXTRA_TAB) in setOf(TAB_QURAN, TAB_ADHKAR, TAB_WAKE, TAB_KAHF, TAB_WIRD, TAB_PLAN, TAB_HIFZ, TAB_SUNAN, TAB_QIBLA, TAB_TASBIH)) {
                 openFrom(intent)
             } else if (GuideFragment.shouldShow(this)) {
                 // A real spotlight tour over the controls, not a slide deck.
@@ -229,7 +229,7 @@ class MainActivity : AppCompatActivity() {
         val tab = intent.getStringExtra(EXTRA_TAB)
         val shown = supportFragmentManager.findFragmentById(R.id.content)
         if (tab == TAB_WAKE && shown is AdhkarFragment) shown.showWakeChapter()
-        if ((tab == TAB_QURAN && shown !is QuranFragment) || tab == TAB_KAHF || tab == TAB_WIRD || tab == TAB_HIFZ || (tab == TAB_ADHKAR && shown !is AdhkarFragment) ||
+        if ((tab == TAB_QURAN && shown !is QuranFragment) || tab == TAB_KAHF || tab == TAB_WIRD || tab == TAB_PLAN || tab == TAB_HIFZ || (tab == TAB_ADHKAR && shown !is AdhkarFragment) ||
             (tab == TAB_WAKE && shown !is AdhkarFragment) ||
             (tab == TAB_SUNAN && shown !is DailySunanFragment) ||
             (tab == TAB_QIBLA && shown !is QiblaFragment) || (tab == TAB_TASBIH && shown !is TasbihFragment)) {
@@ -244,6 +244,7 @@ class MainActivity : AppCompatActivity() {
         TAB_WAKE -> run { AdhkarFragment.openWake = true; openAdhkar() }
         TAB_KAHF -> openQuranDestination(Bundle().apply { putInt(QuranFragment.ARG_SURA, 17) })
         TAB_WIRD -> openQuranDestination(Bundle().apply { putBoolean(QuranFragment.ARG_WIRD, true) })
+        TAB_PLAN -> openQuranDestination(Bundle().apply { putBoolean(QuranFragment.ARG_PLAN, true) })
         TAB_HIFZ -> openQuranDestination(Bundle().apply { putBoolean(QuranFragment.ARG_HIFZ, true) })
         TAB_SUNAN -> push(DailySunanFragment())
         TAB_QIBLA -> openQibla()
@@ -780,6 +781,8 @@ class MainActivity : AppCompatActivity() {
         const val TAB_WAKE = "adhkar_wake"
         const val TAB_KAHF = "kahf"
         const val TAB_WIRD = "wird"
+        /** The reading options at the khatma plan. */
+        const val TAB_PLAN = "plan"
         const val TAB_HIFZ = "hifz"
         const val TAB_SUNAN = "sunan"
         const val TAB_QIBLA = "qibla"

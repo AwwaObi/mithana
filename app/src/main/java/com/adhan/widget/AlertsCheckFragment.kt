@@ -15,6 +15,7 @@ import java.time.Instant
  * setting that fixes it, and the last adhans as they actually happened ([AdhanLog]).
  */
 class AlertsCheckFragment : GroupedFragment() {
+    override val summariesInInfo get() = false
     override val screenTitle = t("فحص التنبيهات")
     override val dense get() = true
 

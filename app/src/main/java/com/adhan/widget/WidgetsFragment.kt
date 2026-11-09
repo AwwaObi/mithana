@@ -31,6 +31,7 @@ class WidgetsFragment : Fragment(R.layout.fragment_widgets), Refreshable {
         }
         view.findViewById<MaterialButton>(R.id.btnRoofa).setOnClickListener { openRoofaEditor() }
         // Also in the settings; kept here too, where widget trouble is noticed.
+        view.findViewById<TextView>(R.id.lblLegacyHint)?.let { InfoHints.fold(it) }
         view.findViewById<com.google.android.material.materialswitch.MaterialSwitch>(R.id.swLegacy)
             .setOnCheckedChangeListener { _, enabled ->
                 // refresh() sets the stored value: nothing to change then.
@@ -55,6 +56,15 @@ class WidgetsFragment : Fragment(R.layout.fragment_widgets), Refreshable {
         }
 
         val tips = view.findViewById<LinearLayout>(R.id.tips)
+        val chevron = view.findViewById<View>(R.id.tipsChevron)
+        chevron.rotation = 0f
+        view.findViewById<View>(R.id.tipsHeader).setOnClickListener {
+            val open = tips.visibility != View.VISIBLE
+            android.transition.TransitionManager.beginDelayedTransition(view as android.view.ViewGroup,
+                android.transition.AutoTransition().apply { duration = 200 })
+            tips.visibility = if (open) View.VISIBLE else View.GONE
+            chevron.animate().rotation(if (open) 90f else 0f).setDuration(160).start()
+        }
         listOf(
             R.drawable.ic_nav_widgets to t("لتغيير الحجم: اضغط مطوّلاً على الويدجت واسحب أطرافه، ويتغيّر الشكل تلقائياً حسب الحجم."),
             R.drawable.ic_palette to t("لتغيير الشكل: زر «تخصيص» هنا، أو اضغط مطوّلاً على الويدجت ثم «الإعدادات»."),
@@ -68,7 +78,7 @@ class WidgetsFragment : Fragment(R.layout.fragment_widgets), Refreshable {
                 gravity = android.view.Gravity.CENTER_VERTICAL
                 setTextAppearance(R.style.Text_BodyMedium)
                 setTextColor(ContextCompat.getColor(context, R.color.on_surface))
-                setPadding(0, if (i == 0) 0 else dp(12), 0, 0)
+                setPadding(0, if (i == 0) dp(4) else dp(12), 0, 0)
                 setLineSpacing(0f, 1.15f)
             })
         }
@@ -88,9 +98,11 @@ class WidgetsFragment : Fragment(R.layout.fragment_widgets), Refreshable {
             AppPrefs.legacyWidgetCompatibility(ctx)
 
         val ids = PrayerWidgetProvider.ids(ctx)
+        val khatmaIds = KhatmaPageWidget.ids(ctx)
+        val count = ids.size + khatmaIds.size
         root.findViewById<TextView>(R.id.listTitle).text =
-            if (ids.isEmpty()) t("على شاشتك الرئيسية") else t("على شاشتك الرئيسية ({0})", ids.size)
-        root.findViewById<View>(R.id.listEmpty).visibility = if (ids.isEmpty()) View.VISIBLE else View.GONE
+            if (count == 0) t("على شاشتك الرئيسية") else t("على شاشتك الرئيسية ({0})", count)
+        root.findViewById<View>(R.id.listEmpty).visibility = if (count == 0) View.VISIBLE else View.GONE
         val mgr = AppWidgetManager.getInstance(ctx)
         val density = resources.displayMetrics.density
         // Card content width: screen minus page padding (16+16) and card padding (12+12).
@@ -119,6 +131,28 @@ class WidgetsFragment : Fragment(R.layout.fragment_widgets), Refreshable {
                     "${WidgetRenderer.kindFor(style, w, h).label} · ${w}×${h} dp"
             card.findViewById<View>(R.id.btnCustomize).setOnClickListener {
                 openConfig(id)
+            }
+            list.addView(card)
+        }
+
+        // The khatma (wird) widgets: their own settings, the same as from the home screen.
+        khatmaIds.forEach { id ->
+            val card = layoutInflater.inflate(R.layout.item_widget_card, list, false)
+            val opts = mgr.getAppWidgetOptions(id)
+            val w = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH).takeIf { it > 0 } ?: 320
+            val h = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT).takeIf { it > 0 } ?: 300
+            val scale = min(1f, min((availDp - 24) / w, 220f / h))
+            val preview = card.findViewById<FrameLayout>(R.id.preview)
+            preview.layoutParams.height = ((h * scale + 32) * density).toInt()
+            preview.addView(android.widget.ImageView(ctx).apply {
+                setImageBitmap(KhatmaPageWidget.preview(ctx, w, h))
+                scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                contentDescription = t("معاينة صفحة الختمة")
+            }, FrameLayout.LayoutParams(dp((w * scale).toInt()), dp((h * scale).toInt()), Gravity.CENTER))
+            card.findViewById<TextView>(R.id.title).text = t("صفحة الختمة")
+            card.findViewById<TextView>(R.id.subtitle).text = "${w}×${h} dp"
+            card.findViewById<View>(R.id.btnCustomize).setOnClickListener {
+                startActivity(Intent(ctx, KhatmaWidgetConfigActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
             }
             list.addView(card)
         }

@@ -125,6 +125,28 @@ class KhatmaPageWidget : AppWidgetProvider() {
         const val SPLIT_MUSHAF = 0
         const val SPLIT_BY_SIZE = 1
 
+        /**
+         * «حسب الجوال»: the phone's own colours (Material You, Android 12+), light or dark with it;
+         * older phones get the parchment by day and dark green by night.
+         */
+        private fun autoPaper(ctx: Context, night: Boolean): Paper {
+            if (android.os.Build.VERSION.SDK_INT >= 31) {
+                fun c(id: Int) = ctx.getColor(id)
+                return if (night) Paper("auto", "", c(android.R.color.system_neutral1_900), c(android.R.color.system_neutral1_100),
+                    c(android.R.color.system_accent1_200), c(android.R.color.system_neutral2_300))
+                else Paper("auto", "", c(android.R.color.system_accent1_50), c(android.R.color.system_neutral1_900),
+                    c(android.R.color.system_accent1_600), c(android.R.color.system_neutral2_600))
+            }
+            return if (night) Paper("auto", "", 0xFF242822.toInt(), 0xFFE0DACC.toInt(), ctx.getColor(R.color.quran_gold), 0xFFB0AB9C.toInt())
+            else Paper("auto", "", 0xFFF2EADB.toInt(), 0xFF302B24.toInt(), 0xFF765C3D.toInt(), 0xFF665A4A.toInt())
+        }
+
+        /** The colours drawn now: the chosen background, or the phone's. */
+        private fun colours(ctx: Context): Paper {
+            val night = (ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+            return PAPERS.firstOrNull { it.key == paperKey(ctx) }?.takeIf { it.paper != 0 } ?: autoPaper(ctx, night)
+        }
+
         private fun look(ctx: Context) = ctx.getSharedPreferences("khatma_widget", Context.MODE_PRIVATE)
         fun paperKey(ctx: Context) = look(ctx).getString("paper", "auto") ?: "auto"
         fun textSize(ctx: Context) = look(ctx).getInt("text_sp", 0)
@@ -216,10 +238,7 @@ class KhatmaPageWidget : AppWidgetProvider() {
                 }
                 rv.setOnClickPendingIntent(R.id.khatma_image, tap)
                 rv.setOnClickPendingIntent(R.id.khatma_open, openApp(ctx, id))
-                val night = (ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-                val chosen = PAPERS.firstOrNull { it.key == paperKey(ctx) }?.takeIf { it.paper != 0 }
-                rv.setInt(R.id.khatma_open, "setColorFilter",
-                    chosen?.accent ?: if (night) ctx.getColor(R.color.quran_gold) else 0xFF765C3D.toInt())
+                rv.setInt(R.id.khatma_open, "setColorFilter", colours(ctx).accent)
                 manager.updateAppWidget(id, rv)
             }
             if (show is Show.Done) fetchLesson(ctx, show)
@@ -331,12 +350,11 @@ class KhatmaPageWidget : AppWidgetProvider() {
             val scale = min(density, MAX_SIDE / max(wDp, hDp))
             val w = max(1, (wDp * scale).roundToInt())
             val h = max(1, (hDp * scale).roundToInt())
-            val night = (ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-            val chosen = PAPERS.firstOrNull { it.key == paperKey(ctx) }?.takeIf { it.paper != 0 }
-            val paper = chosen?.paper ?: if (night) 0xFF242822.toInt() else 0xFFF2EADB.toInt()
-            val ink = chosen?.ink ?: if (night) 0xFFE0DACC.toInt() else 0xFF302B24.toInt()
-            val accent = chosen?.accent ?: if (night) ctx.getColor(R.color.quran_gold) else 0xFF765C3D.toInt()
-            val dim = chosen?.dim ?: if (night) 0xFFB0AB9C.toInt() else 0xFF665A4A.toInt()
+            val colours = colours(ctx)
+            val paper = colours.paper
+            val ink = colours.ink
+            val accent = colours.accent
+            val dim = colours.dim
             var shownPart = 0
             var parts = 1
 

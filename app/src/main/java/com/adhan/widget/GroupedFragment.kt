@@ -33,6 +33,19 @@ abstract class GroupedFragment : Fragment(R.layout.fragment_settings), Refreshab
      */
     protected open val oneLineRows: Boolean get() = dense
 
+    /**
+     * Only the title shows under each row's icon: what was written under it (what the option does,
+     * or what is chosen now) opens from the (!) right after the title. Screens whose rows are
+     * results rather than options (the alerts check, the changelog) keep it shown.
+     */
+    protected open val summariesInInfo: Boolean get() = true
+
+    /** Rows shown with their title alone: no (!) and nothing under it. */
+    protected open val bareTitles: Set<String> get() = emptySet()
+
+    /** Rows whose summary stays shown under the title (e.g. the last backup's date). */
+    protected open val openSummaries: Set<String> get() = emptySet()
+
     protected val main get() = requireActivity() as MainActivity
 
     abstract val screenTitle: String
@@ -103,13 +116,24 @@ abstract class GroupedFragment : Fragment(R.layout.fragment_settings), Refreshab
         val row = layoutInflater.inflate(R.layout.item_setting_row, this, false)
         row.findViewById<ImageView>(R.id.icon).setImageResource(icon)
         row.findViewById<TextView>(R.id.title).text = title
+        val bare = title in bareTitles
+        val hidden = summariesInInfo && !summary.isNullOrEmpty() && title !in openSummaries
         row.findViewById<TextView>(R.id.summary).apply {
             text = summary
-            visibility = if (summary.isNullOrEmpty()) View.GONE else View.VISIBLE
+            visibility = if (summary.isNullOrEmpty() || hidden || bare) View.GONE else View.VISIBLE
+        }
+        if (hidden && !bare) {
+            row.findViewById<ImageView>(R.id.info).apply {
+                visibility = View.VISIBLE
+                contentDescription = "$title · ${t("معلومات")}"
+                setOnClickListener { showInfo(title, summary!!) }
+            }
+            // A screen reader still says it with the row.
+            row.contentDescription = "$title، $summary"
         }
         if (oneLineRows) {
             fitOneLine(row.findViewById(R.id.title))
-            fitOneLine(row.findViewById(R.id.summary))
+            if (!hidden) fitOneLine(row.findViewById(R.id.summary))
         }
         row.findViewById<View>(R.id.chevron).visibility = if (chevron) View.VISIBLE else View.GONE
         row.setOnClickListener { onClick() }
@@ -314,12 +338,24 @@ abstract class GroupedFragment : Fragment(R.layout.fragment_settings), Refreshab
     protected fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     /** See [oneLineRows]: measured once the row has its width (it is the same in both directions). */
+    /** A row's explanation, from its (!). */
+    protected fun showInfo(title: String, text: String) {
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(title)
+            .setMessage(text)
+            .setPositiveButton(t("فهمت"), null)
+            .show()
+    }
+
     private fun fitOneLine(tv: TextView) {
-        val column = tv.parent as? View ?: return
+        // The column the text sits in (the title shares its line with the (!)).
+        val column = (if (tv.id == R.id.title) tv.parent?.parent else tv.parent) as? View ?: return
+        val info = (tv.parent as? View)?.findViewById<View>(R.id.info)?.takeIf { tv.id == R.id.title }
         val base = tv.textSize
         column.addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
             override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
-                val width = (r - l) - column.paddingLeft - column.paddingRight - tv.paddingLeft - tv.paddingRight
+                val width = (r - l) - column.paddingLeft - column.paddingRight - tv.paddingLeft - tv.paddingRight -
+                    (if (info?.visibility == View.VISIBLE) dp(34) else 0)
                 if (width <= 0 || tv.text.isNullOrEmpty()) return
                 column.removeOnLayoutChangeListener(this)
                 val paint = android.text.TextPaint(tv.paint).apply { textSize = base }

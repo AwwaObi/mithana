@@ -2003,5 +2003,10 @@
 "يعمل بعد بدء خطة ختمة": "Hatim planı başlayınca çalışır",
 "يعمل بعد تحديد محفوظك": "Ezberinizi belirleyince çalışır",
 "ليلة عرفة وعاشوراء والأيام البيض وست شوال، بعد العشاء": "Arefe, Aşure, eyyâm-ı bîz ve Şevval'in altısından önceki gece, yatsıdan sonra",
-"وقت مراجعة محفوظك، اضغط لفتح مراجعة المحفوظ": "Ezberini tekrar etme vakti, ezber tekrarını açmak için dokun"
+"وقت مراجعة محفوظك، اضغط لفتح مراجعة المحفوظ": "Ezberini tekrar etme vakti, ezber tekrarını açmak için dokun",
+"معلومات": "Bilgi",
+"توقفت خطة الختمة": "Hatim planı durduruldu",
+"بدأ تطويره في أكتوبر ٢٠٢٦.\nالنسخة الحالية: {0}\nيحسب الأوقات على جوالك بدون إنترنت.": "Geliştirilmesine Ekim 2026'da başlandı.\nGüncel sürüm: {0}\nVakitleri internetsiz, telefonunuzda hesaplar.",
+"آخر نسخة: {0}": "Son kopya: {0}",
+"ما انحفظت نسخة بعد": "Henüz kopya kaydedilmedi"
 }

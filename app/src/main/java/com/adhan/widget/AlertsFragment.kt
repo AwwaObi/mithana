@@ -20,6 +20,15 @@ import kotlin.concurrent.thread
 
 /** Alerts tab: which prayers alert, how they sound, and a reminder before the adhan. */
 class AlertsFragment : GroupedFragment() {
+    /** These rows show their title alone. */
+    override val bareTitles get() = setOf(
+        t("تنبيه الأذان"), t("التذكير قبل الأذان"), t("الصلوات"), t("صوت التذكير"), t("دعاء بعد الأذان"),
+        t("صوت الأذان"), t("خيارات صوت الأذان"), t("صيام الاثنين والخميس"), t("أذكار الاستيقاظ"),
+        t("السحور"), t("إشعار دائم بالوقت المتبقي"), t("تذكير بتسجيل الصلاة"),
+        t("خيارات الأذان"), t("خيارات التذكير"), t("خيارات الإقامة"), t("صوت أذان الفجر"), t("صوت الإقامة"),
+        t("جرّب الأذان الآن"), t("تنبيه وقت الإقامة"), t("تصميت الجوال"), t("أذكار الصباح"), t("أذكار المساء"),
+        t("صلاة الضحى"), t("الوتر"), t("سورة الكهف يوم الجمعة"), t("الاهتزاز مع الإقامة"), t("احترام الوضع الصامت"),
+    )
     override val screenTitle = t("التنبيهات")
     override val dense = true
 
@@ -53,15 +62,6 @@ class AlertsFragment : GroupedFragment() {
 
         // 1. What happens next, and anything that stops alerts from arriving on time.
         group(t("الحالة")) {
-            row(
-                R.drawable.ic_nav_times, t("التنبيه القادم"),
-                if (hasScheduledAlerts) describeNext(approximate) else t("تنبيه الأذان"), chevron = !hasScheduledAlerts,
-            ) {
-                if (!hasScheduledAlerts) {
-                    if (!AppPrefs.hasChosenLocation(ctx)) CityPicker.show(main, t("اختر مدينتك أولاً، ثم فعّل الأذان"))
-                    else setEnabled(true) { AlertPrefs.setEnabled(ctx, it) }
-                }
-            }
             if ((on || remOn) && !allowed) {
                 row(R.drawable.ic_bell_off, t("السماح بالإشعارات"), t("الإشعارات موقوفة للتطبيق، فلن يصلك شيء")) {
                     openNotificationSettings()
@@ -356,10 +356,11 @@ class AlertsFragment : GroupedFragment() {
                     }
                 },
             )
-            switchRow(
-                R.drawable.ic_p_maghrib, nudgeTitle(Nudges.IFTAR), Nudges.on(ctx, Nudges.IFTAR) && allowed,
-                t("في رمضان، عند أذان المغرب"), enabled = allowed,
-            ) { Nudges.setOn(ctx, Nudges.IFTAR, it); reschedule() }
+            // No iftar reminder of its own: it is the Maghrib adhan. One turned on before is turned off.
+            if (Nudges.on(ctx, Nudges.IFTAR)) {
+                Nudges.setOn(ctx, Nudges.IFTAR, false)
+                reschedule()
+            }
         }
 
         // In the notification shade all the time, for whoever wants it.

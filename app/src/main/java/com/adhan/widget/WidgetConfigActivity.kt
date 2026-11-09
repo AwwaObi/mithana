@@ -180,6 +180,10 @@ class WidgetConfigActivity : AppCompatActivity() {
         previewIsReal = exactSizes
 
         bindViews()
+        // Explanations open from a (!) after their option's title instead of showing under it.
+        for (id in intArrayOf(R.id.lblFixedHint, R.id.lblAppearance, R.id.lblColorHint, R.id.lblPartsHint, R.id.lblLayoutHint)) {
+            findViewById<TextView>(id)?.let { InfoHints.fold(it) }
+        }
         setupListeners()
         syncControls()
         updatePreview()
@@ -806,6 +810,7 @@ class WidgetConfigActivity : AppCompatActivity() {
             setTextColor(getColor(R.color.on_surface_variant))
             setPadding(0, dp(4), 0, dp(8))
         })
+        (card.getChildAt(card.childCount - 1) as? TextView)?.let { InfoHints.fold(it) }
         var box = card
 
         /** A section whose rows fold under its title; [open] at first. */
@@ -824,16 +829,14 @@ class WidgetConfigActivity : AppCompatActivity() {
                 isClickable = true
             }
             val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            texts.addView(TextView(this).apply {
+            val titleView = TextView(this).apply {
                 text = title
                 setTextAppearance(R.style.Text_LabelLarge)
                 setTextColor(getColor(R.color.primary))
-            })
-            texts.addView(TextView(this).apply {
-                text = summary
-                setTextAppearance(R.style.Text_BodySmall)
-                setTextColor(getColor(R.color.on_surface_variant))
-            })
+            }
+            texts.addView(titleView)
+            // What the section holds opens from the (!) after its title.
+            InfoHints.attach(titleView, InfoHints.button(titleView, { title }, { summary }))
             // The same chevron as the app's other folding sections: it turns as the rows open.
             val chevron = ImageView(this).apply {
                 setImageResource(R.drawable.ic_chevron)
@@ -945,13 +948,9 @@ class WidgetConfigActivity : AppCompatActivity() {
             roofaSwitches += RoofaSwitch(view, read, write)
         }
 
-        section(t("عام"), t("لون من خلفية الجوال، الحجم الكلي، وترتيب الطبقات"), open = true)
+        section(t("عام"), t("لون من خلفية الجوال، الحجم الكلي، وترتيب الطبقات") + "\n\n" +
+            t("مثل الأصل: الساعة واليوم والسطران يأخذون لون خلفيتك. أطفئه لتستخدم لون النص أو لون كل جزء."), open = true)
         addSwitch(t("لون من خلفية الجوال"), { it.roofaDynamic }, { s, v -> s.roofaDynamic = v })
-        box.addView(TextView(this).apply {
-            text = t("مثل الأصل: الساعة واليوم والسطران يأخذون لون خلفيتك. أطفئه لتستخدم لون النص أو لون كل جزء.")
-            setTextAppearance(R.style.Text_BodySmall)
-            setTextColor(getColor(R.color.on_surface_variant))
-        })
         addSlider(t("الحجم الكلي"), 40, 160, { it.roofaScale }, { s, v -> s.roofaScale = v })
         roofaOrder = addChoices(t("الترتيب"), listOf(t("اليوم فوق الساعة"), t("الساعة فوق اليوم"))) {
             style.roofaDayOnTop = it == 0
@@ -1350,6 +1349,7 @@ class WidgetConfigActivity : AppCompatActivity() {
             setTextColor(getColor(R.color.on_surface_variant))
             setPadding(0, dp(16), 0, 0)
         })
+        (box.getChildAt(box.childCount - 1) as? TextView)?.let { InfoHints.fold(it) }
         sheet.setContentView(androidx.core.widget.NestedScrollView(this).apply { addView(box) })
         sheet.behavior.state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
         // Keep the page's controls in step with what was changed here.

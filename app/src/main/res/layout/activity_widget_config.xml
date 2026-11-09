@@ -164,6 +164,7 @@
                 android:textColor="@color/on_surface" />
 
             <TextView
+                android:id="@+id/lblFixedHint"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
@@ -753,6 +754,7 @@
                             android:visibility="gone">
 
                             <TextView
+                                android:id="@+id/lblPartsHint"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:text="@string/ui_035"
