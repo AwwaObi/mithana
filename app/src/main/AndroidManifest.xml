@@ -96,6 +96,16 @@
             </intent-filter>
         </activity>
 
+        <!-- The khatma widget's settings, from the widget itself on the home screen. -->
+        <activity
+            android:name=".KhatmaWidgetConfigActivity"
+            android:exported="true"
+            android:label="@string/khatma_widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
         <receiver
             android:name=".PrayerWidgetProvider"
             android:exported="false"

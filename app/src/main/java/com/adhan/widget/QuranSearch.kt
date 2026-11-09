@@ -96,7 +96,43 @@ object QuranSearchSheet {
     private fun foldedAyahs(): Array<QuranMatch.Folded> =
         folded ?: Array(QuranData.ayahs.size) { QuranMatch.fold(QuranData.display(it)) }.also { folded = it }
 
-    fun show(ctx: Context, marks: List<Mark>, onAyah: (Int) -> Unit, onSura: (Int) -> Unit) {
+    /** Latin and Arabic-Indic digits read as one number, or null. */
+    private fun number(s: String): Int? =
+        s.trim().map { c -> if (c in '٠'..'٩') '0' + (c - '٠') else if (c in '۰'..'۹') '0' + (c - '۰') else c }.joinToString("").toIntOrNull()
+
+    /**
+     * An ayah written as a reference: «٢:٢٥٥», «2/255», «2 255» or «البقرة ٢٥٥» (surah then ayah
+     * number); the 0-based ayah, or null when the query is not one.
+     */
+    fun reference(query: String): Int? {
+        val q = query.trim()
+        Regex("""^([0-9٠-٩۰-۹]{1,3})\s*[:/.\-،,\s]\s*([0-9٠-٩۰-۹]{1,3})$""").find(q)?.let { m ->
+            val s = number(m.groupValues[1]) ?: return null
+            val a = number(m.groupValues[2]) ?: return null
+            return at(s - 1, a)
+        }
+        val m = Regex("""^(.+?)\s*[:\s]\s*([0-9٠-٩۰-۹]{1,3})$""").find(q) ?: return null
+        val name = QuranMatch.fold(m.groupValues[1].replace("سورة", "").trim()).text.trim()
+        if (name.isEmpty()) return null
+        val sura = QuranData.suras.indices.firstOrNull { QuranMatch.fold(QuranData.suras[it].name).text.trim() == name }
+            ?: QuranData.suras.indices.firstOrNull { QuranMatch.fold(QuranData.suras[it].name).text.startsWith(name) }
+            ?: return null
+        return at(sura, number(m.groupValues[2]) ?: return null)
+    }
+
+    private fun at(sura: Int, ayah: Int): Int? {
+        val s = QuranData.suras.getOrNull(sura) ?: return null
+        return if (ayah in 1..s.ayas) s.start + ayah - 1 else null
+    }
+
+    /**
+     * [title]: the sheet's heading; without [marks] (picking a place, e.g. where the wird starts)
+     * the bookmarks chip is left out.
+     */
+    fun show(
+        ctx: Context, marks: List<Mark>, onAyah: (Int) -> Unit, onSura: (Int) -> Unit,
+        title: String = t("بحث متقدم"), withMarks: Boolean = true,
+    ) {
         val d = ctx.resources.displayMetrics.density
         fun dp(v: Int) = (v * d).toInt()
         val primary = ctx.getColor(R.color.primary)
@@ -111,7 +147,7 @@ object QuranSearchSheet {
             setPadding(dp(16), dp(12), dp(16), dp(12))
         }
         root.addView(TextView(ctx).apply {
-            text = t("بحث متقدم")
+            text = title
             setTextAppearance(R.style.Text_TitleLarge)
             setTextColor(onSurface)
             setPadding(dp(4), dp(4), dp(4), dp(12))
@@ -235,13 +271,13 @@ object QuranSearchSheet {
             val gen = ++generation
             results.removeAllViews()
             if (terms.isEmpty()) {
-                note(t("اكتب كلمة من آية، أو اسم سورة أو رقمها"))
+                note(t("اكتب كلمة من آية، أو اسم سورة أو رقمها، أو رقم السورة والآية مثل ٢:٢٥٥"))
                 return
             }
             thread {
                 // Surahs by name or number.
-                val number = query.trim().toIntOrNull() ?: query.trim().map { c -> if (c in '٠'..'٩') '0' + (c - '٠') else c }
-                    .joinToString("").toIntOrNull()
+                val number = number(query)
+                val ref = reference(query)
                 val suras = QuranData.suras.indices.filter { i ->
                     number == i + 1 || QuranMatch.ranges(QuranMatch.fold(QuranData.suras[i].name), QuranData.suras[i].name, terms) != null
                 }
@@ -261,6 +297,26 @@ object QuranSearchSheet {
                     if (gen != generation || !sheet.isShowing) return@post
                     results.removeAllViews()
                     var shown = 0
+                    // «٢:٢٥٥» or «البقرة ٢٥٥»: that ayah first.
+                    if (ref != null && filter != 3) {
+                        val sura = QuranData.suraOf(ref)
+                        section(t("الآية"), 1)
+                        results.addView(card({ onAyah(ref) }) {
+                            addView(titleRow(t("سورة {0} · الآية {1}", QuranData.suras[sura].name, L.digits((ref - QuranData.suras[sura].start + 1).toString())), null))
+                            addView(TextView(ctx).apply {
+                                text = QuranData.display(ref)
+                                typeface = quranFont
+                                textSize = 19f
+                                setTextColor(onSurface)
+                                setLineSpacing(0f, 1.25f)
+                                textDirection = View.TEXT_DIRECTION_RTL
+                                maxLines = 4
+                                ellipsize = android.text.TextUtils.TruncateAt.END
+                                setPadding(0, dp(8), 0, 0)
+                            })
+                        })
+                        shown++
+                    }
                     if ((filter == 0 || filter == 1) && suras.isNotEmpty()) {
                         section(t("السور"), suras.size)
                         suras.forEach { i ->
@@ -319,7 +375,7 @@ object QuranSearchSheet {
             }
         }
 
-        listOf(t("الكل"), t("السور"), t("الآيات"), t("الفواصل")).forEachIndexed { i, label ->
+        (if (withMarks) listOf(t("الكل"), t("السور"), t("الآيات"), t("الفواصل")) else listOf(t("الكل"), t("السور"), t("الآيات"))).forEachIndexed { i, label ->
             chips.addView(Chip(ctx, null, com.google.android.material.R.attr.chipStyle).apply {
                 id = View.generateViewId()
                 text = label

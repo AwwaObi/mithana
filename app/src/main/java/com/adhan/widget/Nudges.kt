@@ -148,7 +148,7 @@ object Nudges {
             SUHOOR -> Triple(t("السحور"), t("قرب الفجر: تسحّروا فإن في السحور بركة"), null)
             IFTAR -> Triple(t("الإفطار"), t("حان وقت الإفطار، تقبّل الله صيامك"), null)
             WIRD -> Triple(t("ورد اليوم من الختمة"), Khatma.line(ctx, PrayerRepo.today(ctx)) ?: t("افتح المصحف لورد اليوم"), MainActivity.TAB_QURAN)
-            HIFZ -> Triple(t("مراجعة الحفظ"), t("وقت مراجعة محفوظك، اضغط لفتح مراجعة اليوم"), MainActivity.TAB_HIFZ)
+            HIFZ -> Triple(t("مراجعة الحفظ"), t("وقت مراجعة محفوظك، اضغط لفتح مراجعة المحفوظ"), MainActivity.TAB_HIFZ)
             LAST_THIRD -> Triple(t("الثلث الأخير من الليل"), t("بدأ الثلث الأخير: وقت قيام الليل والدعاء"), null)
             else -> Triple(t("ساعة الإجابة"), t("آخر ساعة من يوم الجمعة قبل المغرب، أكثر فيها من الدعاء"), null)
         }

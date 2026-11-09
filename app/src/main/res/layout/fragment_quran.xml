@@ -114,14 +114,6 @@
             app:icon="@drawable/ic_bookmark" />
 
         <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnGuidedReading"
-            style="@style/Widget.Adhan.Press.Icon"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:contentDescription="قراءة موجهة"
-            app:icon="@drawable/ic_play" />
-
-        <com.google.android.material.button.MaterialButton
             android:id="@+id/btnFullscreen"
             style="@style/Widget.Adhan.Press.Icon"
             android:layout_width="wrap_content"

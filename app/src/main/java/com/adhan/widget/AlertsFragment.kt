@@ -107,7 +107,7 @@ class AlertsFragment : GroupedFragment() {
             ) {
                 switchActionRow(
                     R.drawable.ic_sparkle, t("دعاء بعد الأذان"), AlertPrefs.duaOn(ctx),
-                    if (AlertPrefs.duaOn(ctx)) duaWhenText(AlertPrefs.duaMinutes(ctx)) + t(" · بدون صوت أو اهتزاز") else t("موقوف"),
+                    if (AlertPrefs.duaOn(ctx)) duaWhenText(AlertPrefs.duaMinutes(ctx)) + t(" · صامت") else t("موقوف"),
                     onToggle = { AlertPrefs.setDuaOn(ctx, it); reschedule() },
                 ) { chooseDuaTime() }
                 row(R.drawable.ic_list_check, t("الصلوات"), namesOf((0..5).filter { AlertPrefs.prayerOn(ctx, it) }, today)) {
@@ -132,7 +132,7 @@ class AlertsFragment : GroupedFragment() {
                     key = "sound",
                     icon = R.drawable.ic_tune,
                     title = t("خيارات صوت الأذان"),
-                    summary = t("المستوى {0}٪ · الاهتزاز · الوضع الصامت · توقف الأذان القصير", AlertPrefs.volume(ctx)),
+                    summary = t("المستوى {0}٪ · الاهتزاز · الوضع الصامت", AlertPrefs.volume(ctx)),
                 ) {
                     sliderRow(R.drawable.ic_volume, t("مستوى الصوت"), AlertPrefs.volume(ctx), 10..100, { L.digits("$it٪") }) {
                         AlertPrefs.setVolume(ctx, it)
@@ -301,9 +301,15 @@ class AlertsFragment : GroupedFragment() {
                 Triple(Nudges.DUHA, PrayerCalculator.SUNRISE, R.drawable.ic_p_sunrise),
                 Triple(Nudges.WITR, PrayerCalculator.ISHA, R.drawable.ic_p_isha),
             ).forEach { (kind, prayer, icon) ->
+                // The khatma and memorising reminders need a plan or memorised surahs: said under them.
+                val needs = when {
+                    kind == Nudges.WIRD && !Khatma.active(ctx) -> t("يعمل بعد بدء خطة ختمة")
+                    kind == Nudges.HIFZ && Hifz.suras(ctx).isEmpty() -> t("يعمل بعد تحديد محفوظك")
+                    else -> null
+                }
                 switchActionRow(
                     icon, nudgeTitle(kind), Nudges.on(ctx, kind) && allowed,
-                    t("بعد {0} بـ{1}", PrayerRepo.name(prayer, today), AlertPrefs.minutesText(Nudges.minutes(ctx, kind))),
+                    needs ?: t("بعد {0} بـ{1}", PrayerRepo.name(prayer, today), AlertPrefs.minutesText(Nudges.minutes(ctx, kind))),
                     enabled = allowed,
                     onToggle = { Nudges.setOn(ctx, kind, it); reschedule() },
                     onClick = { chooseNudgeMinutes(kind, prayer) },
@@ -318,7 +324,7 @@ class AlertsFragment : GroupedFragment() {
             )
             switchRow(
                 R.drawable.ic_event, nudgeTitle(Nudges.FAST), Nudges.on(ctx, Nudges.FAST) && allowed,
-                t("ليلة عرفة وتاسوعاء وعاشوراء والأيام البيض والعشر وست شوال، بعد العشاء"), enabled = allowed,
+                t("ليلة عرفة وعاشوراء والأيام البيض وست شوال، بعد العشاء"), enabled = allowed,
             ) { Nudges.setOn(ctx, Nudges.FAST, it); reschedule() }
             switchRow(
                 R.drawable.ic_event, nudgeTitle(Nudges.MON_THU), Nudges.on(ctx, Nudges.MON_THU) && allowed,
@@ -377,8 +383,8 @@ class AlertsFragment : GroupedFragment() {
         Nudges.KAHF -> t("سورة الكهف يوم الجمعة")
         Nudges.DUHA -> t("صلاة الضحى")
         Nudges.WITR -> t("الوتر")
-        Nudges.WIRD -> t("ورد الختمة (إذا بدأت خطة ختمة)")
-        Nudges.HIFZ -> t("مراجعة الحفظ (إذا حدّدت السور المحفوظة)")
+        Nudges.WIRD -> t("ورد الختمة")
+        Nudges.HIFZ -> t("مراجعة الحفظ")
         Nudges.FAST -> t("صيام التطوع")
         Nudges.MON_THU -> t("صيام الاثنين والخميس")
         Nudges.SUHOOR -> t("السحور")

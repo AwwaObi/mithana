@@ -216,116 +216,13 @@ class WidgetShowcaseFragment : Fragment(R.layout.fragment_widget_showcase) {
             layoutDirection = L.direction
             setPadding(dp(16), dp(8), dp(16), dp(24))
         }
-        fun heading(text: String) = TextView(ctx).apply {
-            this.text = text
-            setTextAppearance(R.style.Text_LabelLarge)
-            setTextColor(ContextCompat.getColor(ctx, R.color.primary))
-            setPadding(0, dp(16), 0, dp(8))
-        }
-        fun hint(text: String) = TextView(ctx).apply {
-            this.text = text
-            setTextAppearance(R.style.Text_BodySmall)
-            setTextColor(ContextCompat.getColor(ctx, R.color.on_surface_variant))
-            setPadding(0, dp(4), 0, 0)
-        }
         root.addView(TextView(ctx).apply {
             text = t("تخصيص صفحة الختمة")
             setTextAppearance(R.style.Text_TitleLarge)
             setTextColor(ContextCompat.getColor(ctx, R.color.on_surface))
         })
-        val image = android.widget.ImageView(ctx).apply {
-            adjustViewBounds = true
-            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-        }
-        root.addView(image, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(230)).apply {
-            topMargin = dp(12)
-        })
-        fun redraw() {
-            image.setImageBitmap(KhatmaPageWidget.samplePreview(ctx, 320, 300))
-            onChanged()
-        }
-
-        root.addView(heading(t("الخلفية")))
-        val papers = com.google.android.material.chip.ChipGroup(ctx).apply {
-            isSingleSelection = true
-            isSelectionRequired = true
-        }
-        KhatmaPageWidget.PAPERS.forEach { p ->
-            papers.addView(com.google.android.material.chip.Chip(ctx).apply {
-                id = View.generateViewId()
-                text = p.label
-                isCheckable = true
-                isChecked = KhatmaPageWidget.paperKey(ctx) == p.key
-                if (p.paper != 0) {
-                    chipIcon = android.graphics.drawable.GradientDrawable().apply {
-                        shape = android.graphics.drawable.GradientDrawable.OVAL
-                        setColor(p.paper)
-                        setStroke(dp(1), p.accent)
-                        setSize(dp(18), dp(18))
-                    }
-                    isChipIconVisible = true
-                }
-                setOnClickListener {
-                    KhatmaPageWidget.setPaper(ctx, p.key)
-                    redraw()
-                }
-            })
-        }
-        root.addView(papers)
-
-        // How a page is shown comes first; the text size only matters when the page is cut by it.
-        val sizeBox = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-        fun showSizes() {
-            sizeBox.visibility = if (KhatmaPageWidget.split(ctx) == KhatmaPageWidget.SPLIT_BY_SIZE) View.VISIBLE else View.GONE
-        }
-        root.addView(heading(t("تقسيم الصفحات")))
-        val split = com.google.android.material.button.MaterialButtonToggleGroup(ctx).apply {
-            isSingleSelection = true
-            isSelectionRequired = true
-        }
-        listOf(
-            KhatmaPageWidget.SPLIT_MUSHAF to t("مصحف الملك فهد"),
-            KhatmaPageWidget.SPLIT_BY_SIZE to t("حسب حجم الخط"),
-        ).forEach { (v, label) ->
-            val b = com.google.android.material.button.MaterialButton(ctx, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-                id = View.generateViewId()
-                text = label
-                minWidth = 0
-                setOnClickListener {
-                    KhatmaPageWidget.setSplit(ctx, v)
-                    showSizes()
-                    redraw()
-                }
-            }
-            split.addView(b, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            if (KhatmaPageWidget.split(ctx) == v) split.check(b.id)
-        }
-        root.addView(split)
-        root.addView(hint(t("صفحات مصحف الملك فهد: كل ضغطة صفحة كاملة من المصحف، ويصغر الخط حتى تتسع. حسب حجم الخط: يبقى الخط بالحجم الذي اخترته، وتنقسم الصفحة على أجزاء، وتُحسب الصفحة بعد آخر جزء.")))
-
-        sizeBox.addView(heading(t("حجم الخط")))
-        val sizes = com.google.android.material.button.MaterialButtonToggleGroup(ctx).apply {
-            isSingleSelection = true
-            isSelectionRequired = true
-        }
-        val chosenSize = KhatmaPageWidget.textSize(ctx).takeIf { it > 0 } ?: 20
-        KhatmaPageWidget.SIZES.filter { it > 0 }.forEach { sp ->
-            val b = com.google.android.material.button.MaterialButton(ctx, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-                id = View.generateViewId()
-                text = KhatmaPageWidget.sizeLabel(sp)
-                minWidth = 0
-                setPadding(dp(4), 0, dp(4), 0)
-                setOnClickListener {
-                    KhatmaPageWidget.setTextSize(ctx, sp)
-                    redraw()
-                }
-            }
-            sizes.addView(b, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            if (chosenSize == sp) sizes.check(b.id)
-        }
-        sizeBox.addView(sizes)
-        root.addView(sizeBox)
-        showSizes()
+        // The same settings as the widget's own «Settings» after it is on the home screen.
+        root.addView(KhatmaWidgetLook.build(ctx, onChanged))
 
         // The step after choosing: put it on the home screen.
         root.addView(com.google.android.material.button.MaterialButton(ctx).apply {
@@ -340,7 +237,6 @@ class WidgetShowcaseFragment : Fragment(R.layout.fragment_widget_showcase) {
             topMargin = dp(24)
         })
 
-        redraw()
         sheet.setContentView(androidx.core.widget.NestedScrollView(ctx).apply { addView(root) })
         // Open fully, so the add button at the bottom is in sight.
         sheet.behavior.state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED

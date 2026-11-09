@@ -26,6 +26,13 @@ abstract class GroupedFragment : Fragment(R.layout.fragment_settings), Refreshab
     /** Denser cards and rows for long operational screens such as alerts. */
     protected open val dense: Boolean get() = false
 
+    /**
+     * Row titles and summaries kept on one line: a text a little too long is drawn slightly
+     * smaller to fit (down to [MIN_FIT] of its size); one that still would not fit keeps its size
+     * and wraps, so nothing is ever cut off.
+     */
+    protected open val oneLineRows: Boolean get() = dense
+
     protected val main get() = requireActivity() as MainActivity
 
     abstract val screenTitle: String
@@ -99,6 +106,10 @@ abstract class GroupedFragment : Fragment(R.layout.fragment_settings), Refreshab
         row.findViewById<TextView>(R.id.summary).apply {
             text = summary
             visibility = if (summary.isNullOrEmpty()) View.GONE else View.VISIBLE
+        }
+        if (oneLineRows) {
+            fitOneLine(row.findViewById(R.id.title))
+            fitOneLine(row.findViewById(R.id.summary))
         }
         row.findViewById<View>(R.id.chevron).visibility = if (chevron) View.VISIBLE else View.GONE
         row.setOnClickListener { onClick() }
@@ -301,4 +312,33 @@ abstract class GroupedFragment : Fragment(R.layout.fragment_settings), Refreshab
     }
 
     protected fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    /** See [oneLineRows]: measured once the row has its width (it is the same in both directions). */
+    private fun fitOneLine(tv: TextView) {
+        val column = tv.parent as? View ?: return
+        val base = tv.textSize
+        column.addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
+            override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
+                val width = (r - l) - column.paddingLeft - column.paddingRight - tv.paddingLeft - tv.paddingRight
+                if (width <= 0 || tv.text.isNullOrEmpty()) return
+                column.removeOnLayoutChangeListener(this)
+                val paint = android.text.TextPaint(tv.paint).apply { textSize = base }
+                val needed = paint.measureText(tv.text.toString())
+                when {
+                    needed <= width -> tv.maxLines = 1
+                    base * width / needed >= base * MIN_FIT -> {
+                        tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, kotlin.math.floor(base * width / needed * 0.98f))
+                        tv.maxLines = 1
+                    }
+                    else -> return
+                }
+                tv.post { tv.requestLayout() }
+            }
+        })
+    }
+
+    private companion object {
+        /** The smallest a row's text is drawn to keep it on one line. */
+        const val MIN_FIT = 0.8f
+    }
 }

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The khatma widget: 5×4 by default, any rectangle from 3×2. -->
+<!-- The khatma widget: 5×4 by default, any rectangle from 3×2. Its settings can be changed after
+     it is placed (reconfigurable); adding it does not ask for them (configuration_optional). -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:minWidth="250dp"
     android:minHeight="180dp"
@@ -12,4 +13,6 @@
     android:initialLayout="@layout/widget_khatma_page"
     android:previewLayout="@layout/widget_khatma_page"
     android:description="@string/khatma_widget_description"
+    android:configure="com.adhan.widget.KhatmaWidgetConfigActivity"
+    android:widgetFeatures="reconfigurable|configuration_optional"
     android:widgetCategory="home_screen" />

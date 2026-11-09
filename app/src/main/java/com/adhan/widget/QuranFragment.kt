@@ -1,7 +1,6 @@
 package com.adhan.widget
 
 import android.annotation.SuppressLint
-import android.animation.ValueAnimator
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ComponentName
@@ -12,7 +11,6 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.transition.ChangeBounds
 import android.transition.TransitionManager
-import android.app.Dialog
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
@@ -61,6 +59,9 @@ class QuranFragment : QuranThemedFragment() {
         const val ARG_WIRD = "wird"
         /** Opens today's memorised review (from its reminder). */
         const val ARG_HIFZ = "hifz"
+        /** The wird-done notice: fully shown, then fading out. */
+        private const val NOTICE_SOLID_MS = 5000L
+        private const val NOTICE_FADE_MS = 5000L
     }
 
     private sealed class Item {
@@ -123,10 +124,6 @@ class QuranFragment : QuranThemedFragment() {
     private var textSize: Float
         get() = prefs.getFloat("size", 24f)
         set(v) = prefs.edit().putFloat("size", v).apply()
-
-    private var guidedSeconds: Int
-        get() = prefs.getInt("guidedSeconds", 18).coerceIn(12, 30)
-        set(v) = prefs.edit().putInt("guidedSeconds", v).apply()
 
     /** Continuous scroll (default) or one page at a time. */
     private var pageMode: Boolean
@@ -260,10 +257,6 @@ class QuranFragment : QuranThemedFragment() {
         view.findViewById<MaterialButton>(R.id.btnJuz).setOnClickListener { chooseJuz() }
         view.findViewById<MaterialButton>(R.id.btnGoto).setOnClickListener { askAyah() }
         view.findViewById<MaterialButton>(R.id.btnReading).setOnClickListener { readingSettings() }
-        view.findViewById<MaterialButton>(R.id.btnGuidedReading).apply {
-            contentDescription = t("قراءة موجهة")
-            setOnClickListener { guidedReading() }
-        }
         view.findViewById<MaterialButton>(R.id.btnFullscreen).setOnClickListener { setFullscreen(true) }
         view.findViewById<MaterialButton>(R.id.btnExitFullscreen).setOnClickListener { setFullscreen(false) }
         view.findViewById<MaterialButton>(R.id.btnFullscreenColor).setOnClickListener {
@@ -539,10 +532,107 @@ class QuranFragment : QuranThemedFragment() {
 
     private fun updateWird() {
         val ctx = context ?: return
-        val line = Khatma.line(ctx, PrayerRepo.today(ctx))
+        val today = PrayerRepo.today(ctx)
+        val line = Khatma.line(ctx, today)
+        val plan = Khatma.today(ctx, today)
+        val reached = Khatma.reached(ctx)
+        // Once today's share is read the bar goes: the floating notice says so instead.
+        val done = plan != null && reached >= plan.to
         wirdBar?.text = line.orEmpty()
-        wirdBar?.visibility = if (line != null && !prefs.getBoolean("fullscreen", false)) View.VISIBLE else View.GONE
+        wirdBar?.visibility = if (line != null && !done && !prefs.getBoolean("fullscreen", false)) View.VISIBLE else View.GONE
         memoBar?.visibility = if (memorize && !prefs.getBoolean("fullscreen", false)) View.VISIBLE else View.GONE
+        // Finished just now while reading: once per share.
+        val key = plan?.let { "${Khatma.startedAt(ctx)}:${today.toEpochDay()}:${it.to}" }
+        if (done && wirdWasDone == false && key != null && prefs.getString("wirdDoneNotice", null) != key) {
+            prefs.edit().putString("wirdDoneNotice", key).apply()
+            val pages = plan!!.to - plan.from + 1
+            if (reached >= Khatma.PAGES - 1) floatingNotice(t("ختمت القرآن"), t("تقبّل الله منك، وجعله حجة لك"))
+            else floatingNotice(t("تم ورد اليوم"), t("قرأت {0} صفحة · تقبّل الله منك", QuranData.arabicDigits(pages)))
+        }
+        wirdWasDone = done
+    }
+
+    /** Whether today's wird was read at the last check (null before the first). */
+    private var wirdWasDone: Boolean? = null
+    private var notice: View? = null
+
+    /**
+     * A notice floating over the top of the reader: it pushes nothing down. It shows fully for
+     * five seconds, fades out over the next five, and is gone after ten; a tap closes it.
+     */
+    private fun floatingNotice(title: String, message: String) {
+        val root = view as? ViewGroup ?: return
+        val ctx = root.context
+        val d = resources.displayMetrics.density
+        fun dp(v: Int) = (v * d).toInt()
+        notice?.let { it.animate().cancel(); root.removeView(it) }
+        val top = androidx.core.view.ViewCompat.getRootWindowInsets(root)
+            ?.getInsets(androidx.core.view.WindowInsetsCompat.Type.statusBars())?.top ?: 0
+        val card = MaterialCardView(ctx).apply {
+            setCardBackgroundColor(ctx.getColor(R.color.primary_container))
+            strokeColor = ColorUtils.setAlphaComponent(ctx.getColor(R.color.primary), 70)
+            strokeWidth = dp(1)
+            radius = dp(20).toFloat()
+            cardElevation = dp(8).toFloat()
+            isClickable = true
+            contentDescription = "$title. $message"
+            addView(LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutDirection = L.direction
+                setPadding(dp(16), dp(12), dp(16), dp(12))
+                addView(TextView(ctx).apply {
+                    text = "✓"
+                    textSize = 18f
+                    gravity = Gravity.CENTER
+                    setTextColor(ctx.getColor(R.color.on_primary))
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(ctx.getColor(R.color.primary))
+                    }
+                }, LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginEnd = dp(12) })
+                addView(LinearLayout(ctx).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(TextView(ctx).apply {
+                        text = title
+                        setTextAppearance(R.style.Text_TitleMedium)
+                        setTextColor(ctx.getColor(R.color.on_primary_container))
+                        typeface = Typeface.create(typeface, Typeface.BOLD)
+                    })
+                    addView(TextView(ctx).apply {
+                        text = message
+                        setTextAppearance(R.style.Text_BodySmall)
+                        setTextColor(ctx.getColor(R.color.on_primary_container))
+                    })
+                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            })
+        }
+        val params = androidx.coordinatorlayout.widget.CoordinatorLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            setMargins(dp(16), top + dp(12), dp(16), 0)
+        }
+        fun remove() {
+            card.animate().cancel()
+            if (card.parent === root) root.removeView(card)
+            if (notice === card) notice = null
+        }
+        card.setOnClickListener {
+            card.animate().cancel()
+            card.animate().alpha(0f).setDuration(200).withEndAction { remove() }.start()
+        }
+        root.addView(card, params)
+        notice = card
+        card.announceForAccessibility("$title. $message")
+        // Slides in fully opaque, holds, then fades over the last five seconds.
+        card.alpha = 1f
+        card.translationY = -dp(80).toFloat()
+        card.animate().translationY(0f).setDuration(350)
+            .setInterpolator(android.view.animation.DecelerateInterpolator()).withEndAction {
+                card.animate().alpha(0f).setStartDelay((NOTICE_SOLID_MS - 350).coerceAtLeast(0)).setDuration(NOTICE_FADE_MS)
+                    .setInterpolator(android.view.animation.LinearInterpolator()).withEndAction { remove() }.start()
+            }.start()
     }
 
     private fun updateGuideBar() {
@@ -588,6 +678,9 @@ class QuranFragment : QuranThemedFragment() {
         items = emptyList()
         similarSheet?.dismiss()
         similarSheet = null
+        notice?.animate()?.cancel()
+        notice = null
+        wirdWasDone = null
         // The same fragment returns from Settings with a new view. RecyclerView layout managers
         // cannot remain attached to the old view when onViewCreated attaches them again.
         list.layoutManager = null
@@ -743,7 +836,76 @@ class QuranFragment : QuranThemedFragment() {
         return t("سورة {0} · صفحة {1}", QuranData.suras[sura].name, p + 1)
     }
 
-    /** Where the wird starts: a surah (its first page) or a page number; [onPick] gets a 0-based page. */
+    /**
+     * The 114 surahs in a field that also filters as one types (a name, part of it, or the
+     * number). Every surah is offered whatever was picked before: the list never narrows to the
+     * chosen one. [onPick] gets the surah's index.
+     */
+    private fun suraPicker(selected: Int, onPick: (Int) -> Unit): com.google.android.material.textfield.TextInputLayout {
+        val ctx = requireContext()
+        val names = QuranData.suras.mapIndexed { i, s -> "${QuranData.arabicDigits(i + 1)}. ${s.name}" }
+        val folded = QuranData.suras.map { QuranMatch.fold(it.name).text }
+        fun number(q: String) = q.trim().map { c -> if (c in '٠'..'٩') '0' + (c - '٠') else c }.joinToString("").toIntOrNull()
+        val adapter = object : android.widget.ArrayAdapter<String>(ctx, android.R.layout.simple_list_item_1, ArrayList(names)) {
+            private val filter = object : android.widget.Filter() {
+                override fun performFiltering(q: CharSequence?): FilterResults {
+                    val text = q?.toString().orEmpty().trim()
+                    val n = number(text)
+                    val f = QuranMatch.fold(text.replace("سورة", "")).text.trim()
+                    val out = when {
+                        text.isEmpty() || text in names -> names
+                        n != null -> names.filterIndexed { i, _ -> (i + 1).toString().startsWith(n.toString()) }
+                        else -> names.filterIndexed { i, _ -> folded[i].contains(f) }
+                    }
+                    return FilterResults().apply { values = out; count = out.size }
+                }
+
+                @Suppress("UNCHECKED_CAST")
+                override fun publishResults(q: CharSequence?, r: FilterResults?) {
+                    clear()
+                    addAll((r?.values as? List<String>) ?: names)
+                    notifyDataSetChanged()
+                }
+            }
+            override fun getFilter(): android.widget.Filter = filter
+        }
+        return com.google.android.material.textfield.TextInputLayout(
+            ctx, null, com.google.android.material.R.attr.textInputOutlinedExposedDropdownMenuStyle,
+        ).apply {
+            hint = t("السورة (اكتب اسمها أو رقمها)")
+            val field = com.google.android.material.textfield.MaterialAutoCompleteTextView(context).apply {
+                setAdapter(adapter)
+                setText(names[selected], false)
+                threshold = 1
+                setSingleLine()
+                setSelectAllOnFocus(true)
+                // Tapping shows the whole list, not only the one picked last.
+                setOnClickListener { adapter.filter.filter(null) { showDropDown() } }
+                setOnFocusChangeListener { _, has ->
+                    if (has) adapter.filter.filter(null) { showDropDown() }
+                    else if (text.toString() !in names) setText(names[selected], false)
+                }
+                setOnItemClickListener { parent, _, pos, _ ->
+                    val i = names.indexOf(parent.getItemAtPosition(pos) as String)
+                    if (i >= 0) onPick(i)
+                    clearFocus()
+                    (ctx.getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
+                        .hideSoftInputFromWindow(windowToken, 0)
+                }
+            }
+            addView(field)
+        }
+    }
+
+    /** Shows surah [sura] in a [suraPicker] without calling its listener. */
+    private fun com.google.android.material.textfield.TextInputLayout.showSura(sura: Int) {
+        (editText as? android.widget.AutoCompleteTextView)?.setText("${QuranData.arabicDigits(sura + 1)}. ${QuranData.suras[sura].name}", false)
+    }
+
+    /**
+     * Where the wird starts: a search (a surah by name or number, an ayah by its words or as
+     * «٢:٢٥٥»), or a surah and ayah, a page or a juz. [onPick] gets the start's 0-based page.
+     */
     private fun askWirdStart(onPick: (Int) -> Unit) {
         val ctx = requireContext()
         val d = resources.displayMetrics.density
@@ -760,9 +922,14 @@ class QuranFragment : QuranThemedFragment() {
             gravity = Gravity.CENTER
             setPadding(0, dp(16), 0, 0)
         }
-        fun show(p: Int) {
+        /** [ayah]: the exact ayah when one was chosen (the wird starts on its page). */
+        fun show(p: Int, ayah: Int = -1) {
             page = p.coerceIn(0, Khatma.PAGES - 1)
-            preview.text = t("يبدأ من: {0}", startLabel(page))
+            preview.text = if (ayah >= 0) {
+                val s = QuranData.suraOf(ayah)
+                t("يبدأ من: سورة {0} · الآية {1} · صفحة {2}", QuranData.suras[s].name,
+                    digits(ayah - QuranData.suras[s].start + 1), digits(page + 1))
+            } else t("يبدأ من: {0}", startLabel(page))
         }
         fun label(text: String) = TextView(ctx).apply {
             this.text = text
@@ -770,35 +937,26 @@ class QuranFragment : QuranThemedFragment() {
             setTextColor(ctx.getColor(R.color.on_surface_variant))
             setPadding(0, dp(12), 0, dp(4))
         }
-        fun dropdown(title: String, names: List<String>, selected: Int, onPick: (Int) -> Unit) =
-            com.google.android.material.textfield.TextInputLayout(
-                ctx, null, com.google.android.material.R.attr.textInputOutlinedExposedDropdownMenuStyle,
-            ).apply {
-                hint = title
-                addView(com.google.android.material.textfield.MaterialAutoCompleteTextView(ctx).apply {
-                    setAdapter(android.widget.ArrayAdapter(ctx, android.R.layout.simple_list_item_1, names))
-                    setText(names[selected], false)
-                    inputType = android.text.InputType.TYPE_NULL
-                    setOnItemClickListener { _, _, pos, _ -> onPick(pos) }
-                })
-            }
 
-        // By ayah: a surah, then the ayah in it.
+        // By surah and ayah.
         lateinit var ayah: Stepper
-        fun ayahPage() = QuranData.pageOf(QuranData.suras[sura].start + ayah.value - 1)
+        fun ayahIndex() = QuranData.suras[sura].start + ayah.value - 1
         val ayahLabel = label("")
         fun ayahRange() = t("رقم الآية (من {0} إلى {1})", digits(1), digits(QuranData.suras[sura].ayas))
-        ayah = Stepper(ctx, firstAyah - QuranData.suras[sura].start + 1, 1..QuranData.suras[sura].ayas) { show(ayahPage()) }
+        ayah = Stepper(ctx, firstAyah - QuranData.suras[sura].start + 1, 1..QuranData.suras[sura].ayas) {
+            show(QuranData.pageOf(ayahIndex()), ayahIndex())
+        }
         ayahLabel.text = ayahRange()
+        val suraField = suraPicker(sura) { pos ->
+            sura = pos
+            ayah.range = 1..QuranData.suras[pos].ayas
+            ayahLabel.text = ayahRange()
+            ayah.set(1)
+        }
         val byAyah = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(12), 0, 0)
-            addView(dropdown(t("السورة"), QuranData.suras.mapIndexed { i, s -> "${digits(i + 1)}. ${s.name}" }, sura) { pos ->
-                sura = pos
-                ayah.range = 1..QuranData.suras[pos].ayas
-                ayahLabel.text = ayahRange()
-                ayah.set(1)
-            })
+            addView(suraField)
             addView(ayahLabel)
             addView(ayah.view)
         }
@@ -813,33 +971,83 @@ class QuranFragment : QuranThemedFragment() {
         val juzNames = QuranData.juz.mapIndexed { j, a ->
             t("الجزء {0} · سورة {1}", digits(j + 1), QuranData.suras[QuranData.suraOf(a)].name)
         }
+        val juzField = com.google.android.material.textfield.TextInputLayout(
+            ctx, null, com.google.android.material.R.attr.textInputOutlinedExposedDropdownMenuStyle,
+        ).apply {
+            hint = t("الجزء")
+            addView(com.google.android.material.textfield.MaterialAutoCompleteTextView(context).apply {
+                // Never filtered: all thirty are always offered.
+                val all = object : android.widget.Filter() {
+                    override fun performFiltering(q: CharSequence?) = FilterResults().apply { values = juzNames; count = juzNames.size }
+                    override fun publishResults(q: CharSequence?, r: FilterResults?) = Unit
+                }
+                setAdapter(object : android.widget.ArrayAdapter<String>(ctx, android.R.layout.simple_list_item_1, juzNames) {
+                    override fun getFilter(): android.widget.Filter = all
+                })
+                setText(juzNames[juz], false)
+                inputType = android.text.InputType.TYPE_NULL
+                setOnItemClickListener { _, _, pos, _ ->
+                    juz = pos
+                    show(QuranData.pageOf(QuranData.juz[pos]))
+                }
+            })
+        }
         val byJuz = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(12), 0, 0)
-            addView(dropdown(t("الجزء"), juzNames, juz) { pos ->
-                juz = pos
-                show(QuranData.pageOf(QuranData.juz[pos]))
-            })
+            addView(juzField)
         }
 
         val panes = listOf(byAyah, byPage, byJuz)
-        fun pick(tab: Int) {
-            panes.forEachIndexed { i, v -> v.visibility = if (i == tab) View.VISIBLE else View.GONE }
-            show(when (tab) {
-                0 -> ayahPage()
-                1 -> pageStep.value - 1
-                else -> QuranData.pageOf(QuranData.juz[juz])
-            })
+        fun pick(i: Int) {
+            panes.forEachIndexed { k, v -> v.visibility = if (k == i) View.VISIBLE else View.GONE }
+            when (i) {
+                0 -> show(QuranData.pageOf(ayahIndex()), ayahIndex())
+                1 -> show(pageStep.value - 1)
+                else -> show(QuranData.pageOf(QuranData.juz[juz]))
+            }
+        }
+        val tabs = toggleGroup(ctx, listOf(t("سورة وآية"), t("صفحة"), t("جزء")), 0, ::pick)
+        /** A place found by the search, shown in the surah-and-ayah pane. */
+        fun found(a: Int) {
+            sura = QuranData.suraOf(a)
+            ayah.range = 1..QuranData.suras[sura].ayas
+            ayahLabel.text = ayahRange()
+            suraField.showSura(sura)
+            ayah.set(a - QuranData.suras[sura].start + 1)
+            val first = tabs.getChildAt(0).id
+            if (tabs.checkedButtonId != first) tabs.check(first) else pick(0)
+        }
+        // One button for everything: the search over the surahs and the text of every ayah.
+        val search = MaterialButton(ctx, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            text = t("ابحث عن سورة أو آية")
+            setIconResource(R.drawable.ic_search)
+            iconGravity = MaterialButton.ICON_GRAVITY_START
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            minHeight = dp(52)
+            isAllCaps = false
+            setOnClickListener {
+                if (!QuranData.loaded) return@setOnClickListener
+                QuranSearchSheet.show(
+                    ctx, emptyList(),
+                    onAyah = { a -> found(a) },
+                    onSura = { s -> found(QuranData.suras[s].start) },
+                    title = t("اختر بداية الورد"), withMarks = false,
+                )
+            }
         }
         val box = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = L.direction
             setPadding(dp(24), dp(8), dp(24), 0)
-            addView(toggleGroup(ctx, listOf(t("آية"), t("صفحة"), t("جزء")), 1, ::pick))
+            addView(search, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(12)
+            })
+            addView(tabs)
             panes.forEach { addView(it) }
             addView(preview)
         }
-        pick(1)
+        pick(0)
         MaterialAlertDialogBuilder(ctx)
             .setTitle(t("من وين يبدأ الورد؟"))
             .setView(androidx.core.widget.NestedScrollView(ctx).apply { addView(box) })
@@ -858,21 +1066,7 @@ class QuranFragment : QuranThemedFragment() {
         setPadding(0, (12 * d).toInt(), 0, (4 * d).toInt())
     }
 
-    private fun suraDropdown(selected: Int, onPick: (Int) -> Unit): View {
-        val ctx = requireContext()
-        val names = QuranData.suras.mapIndexed { i, s -> "${QuranData.arabicDigits(i + 1)}. ${s.name}" }
-        return com.google.android.material.textfield.TextInputLayout(
-            ctx, null, com.google.android.material.R.attr.textInputOutlinedExposedDropdownMenuStyle,
-        ).apply {
-            hint = t("السورة")
-            addView(com.google.android.material.textfield.MaterialAutoCompleteTextView(ctx).apply {
-                setAdapter(android.widget.ArrayAdapter(ctx, android.R.layout.simple_list_item_1, names))
-                setText(names[selected], false)
-                inputType = android.text.InputType.TYPE_NULL
-                setOnItemClickListener { _, _, pos, _ -> onPick(pos) }
-            })
-        }
-    }
+    private fun suraDropdown(selected: Int, onPick: (Int) -> Unit): View = suraPicker(selected, onPick)
 
     /**
      * Repeats ayahs [from]..[to] of one surah with the reciter: each ayah some times in a row, the
@@ -1056,6 +1250,133 @@ class QuranFragment : QuranThemedFragment() {
             .show()
     }
 
+    /**
+     * «مراجعة اليوم»: today's wird and how far it has gone. Which pages are today's (from which
+     * surah to which), how many are read and left, any pages left from the days before, the whole
+     * khatma's progress, and buttons that open the reader where the reading goes on.
+     */
+    private fun wirdReview() {
+        val ctx = requireContext()
+        val d = resources.displayMetrics.density
+        fun dp(v: Int) = (v * d).toInt()
+        val digits = QuranData::arabicDigits
+        val today = PrayerRepo.today(ctx)
+        val plan = Khatma.today(ctx, today)
+        if (plan == null) {
+            MaterialAlertDialogBuilder(ctx)
+                .setTitle(t("مراجعة اليوم"))
+                .setMessage(t("ما عندك خطة ختمة الحين. ابدأ خطة من «خطة الختمة» في خيارات القراءة، ويظهر لك هنا ورد كل يوم وتقدّمك فيه."))
+                .setPositiveButton(t("ابدأ خطة")) { _, _ -> readingSettings() }
+                .setNegativeButton(t("إغلاق"), null)
+                .show()
+            return
+        }
+        lateinit var dialog: androidx.appcompat.app.AlertDialog
+        val reached = Khatma.reached(ctx)
+        val total = plan.to - plan.from + 1
+        val readToday = (minOf(reached, plan.to) - plan.from + 1).coerceIn(0, total)
+        val left = total - readToday
+        val start = Khatma.from(ctx)
+        val khatmaPages = Khatma.PAGES - start
+        val khatmaRead = (reached - start + 1).coerceIn(0, khatmaPages)
+        // Pages of the days before not read yet (the plan moves on by date).
+        val behind = (plan.from - 1 - reached).coerceAtLeast(0)
+
+        val box = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = L.direction
+            setPadding(dp(24), dp(4), dp(24), 0)
+        }
+        fun text(value: CharSequence, style: Int, color: Int, top: Int = 0) = TextView(ctx).apply {
+            text = value
+            setTextAppearance(style)
+            setTextColor(color)
+            setPadding(0, dp(top), 0, 0)
+        }
+        fun bar(done: Int, of: Int) = com.google.android.material.progressindicator.LinearProgressIndicator(ctx).apply {
+            max = of.coerceAtLeast(1)
+            progress = done.coerceIn(0, of)
+            trackCornerRadius = dp(4)
+            trackThickness = dp(8)
+            setIndicatorColor(ctx.getColor(R.color.primary))
+            trackColor = ColorUtils.setAlphaComponent(ctx.getColor(R.color.primary), 40)
+            layoutDirection = L.direction
+        }
+        val primary = ctx.getColor(R.color.primary)
+        val onSurface = ctx.getColor(R.color.on_surface)
+        val dim = ctx.getColor(R.color.on_surface_variant)
+
+        box.addView(text(t("اليوم {0} من {1}", digits(plan.day), digits(plan.days)), R.style.Text_LabelLarge, primary))
+        // Where today's pages run, by surah.
+        val firstSura = QuranData.suras[QuranData.suraOf(QuranData.pages[plan.from])].name
+        val lastAyah = (QuranData.pages.getOrNull(plan.to + 1) ?: QuranData.ayahs.size) - 1
+        val lastSura = QuranData.suras[QuranData.suraOf(lastAyah)].name
+        box.addView(text(
+            if (firstSura == lastSura) t("ورد اليوم: سورة {0}، من صفحة {1} إلى {2}", firstSura, digits(plan.from + 1), digits(plan.to + 1))
+            else t("ورد اليوم: من سورة {0} (صفحة {1}) إلى سورة {2} (صفحة {3})", firstSura, digits(plan.from + 1), lastSura, digits(plan.to + 1)),
+            R.style.Text_TitleMedium, onSurface, 6,
+        ))
+        box.addView(bar(readToday, total), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(12)
+        })
+        box.addView(text(
+            if (left == 0) t("تم ورد اليوم: قرأت {0} صفحة · تقبّل الله", digits(total))
+            else t("قرأت {0} من {1} صفحة · باقي {2}", digits(readToday), digits(total), digits(left)),
+            R.style.Text_BodyMedium, if (left == 0) primary else onSurface, 6,
+        ))
+        if (behind > 0) box.addView(text(
+            t("عليك {0} صفحة من الأيام الماضية (من صفحة {1})", digits(behind), digits(reached + 2)),
+            R.style.Text_BodySmall, ctx.getColor(R.color.similar_diff), 6,
+        ))
+
+        // The whole khatma.
+        box.addView(text(t("الختمة كاملة"), R.style.Text_LabelLarge, primary, 18))
+        box.addView(bar(khatmaRead, khatmaPages), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(8)
+        })
+        val percent = if (khatmaPages > 0) khatmaRead * 100 / khatmaPages else 0
+        val ends = today.plusDays((plan.days - plan.day).toLong())
+        box.addView(text(
+            t("{0}٪ · قرأت {1} من {2} صفحة · تنتهي الخطة بعد {3} يوم", digits(percent), digits(khatmaRead), digits(khatmaPages), digits(plan.days - plan.day)),
+            R.style.Text_BodySmall, dim, 6,
+        ).apply { contentDescription = "$text · $ends" })
+        val log = ReadingLog.summary(ctx, today)
+        box.addView(text(
+            t("صفحات قرأتها اليوم في المصحف: {0} · أيام متتالية: {1}", digits(log.today), digits(log.streak)),
+            R.style.Text_BodySmall, dim, 4,
+        ))
+
+        fun go(page: Int) {
+            dialog.dismiss()
+            if (items.isNotEmpty()) goToAyah(QuranData.pages[page.coerceIn(0, Khatma.PAGES - 1)], flash = false)
+        }
+        val next = Khatma.nextPage(ctx, today)
+        if (left > 0 && next != null) box.addView(MaterialButton(ctx).apply {
+            text = t("أكمل الورد من صفحة {0}", digits(next + 1))
+            setIconResource(R.drawable.ic_nav_quran)
+            minHeight = dp(48)
+            setOnClickListener { go(next) }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(16) })
+        if (behind > 0) box.addView(MaterialButton(ctx, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            text = t("اقرأ ما فاتك من صفحة {0}", digits(reached + 2))
+            minHeight = dp(48)
+            setOnClickListener { go(reached + 1) }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
+        box.addView(MaterialButton(ctx, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            text = t("راجع ورد اليوم من أوله")
+            minHeight = dp(48)
+            setOnClickListener { go(plan.from) }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(if (left > 0 || behind > 0) 8 else 16)
+        })
+
+        dialog = MaterialAlertDialogBuilder(ctx)
+            .setTitle(t("مراجعة اليوم"))
+            .setView(androidx.core.widget.NestedScrollView(ctx).apply { addView(box) })
+            .setNegativeButton(t("إغلاق"), null)
+            .show()
+    }
+
     /** Today's review share of what is memorised, with the similar verses that fall in it. */
     private fun hifzReview() {
         val ctx = requireContext()
@@ -1127,7 +1448,7 @@ class QuranFragment : QuranThemedFragment() {
         box.addView(hifzLabel(t("صفحات المراجعة كل يوم")).apply { setPadding(0, dp(16), 0, dp(2)) })
         box.addView(per.view)
         dialog = MaterialAlertDialogBuilder(ctx)
-            .setTitle(t("مراجعة اليوم"))
+            .setTitle(t("مراجعة المحفوظ"))
             .setView(androidx.core.widget.NestedScrollView(ctx).apply { addView(box) })
             .setPositiveButton(t("حفظ")) { _, _ ->
                 if (per.value != Hifz.reviewPerDay(ctx)) {
@@ -1265,116 +1586,6 @@ class QuranFragment : QuranThemedFragment() {
 
     // ---- reading and recitation settings ----
 
-    /** Slowly follows a real mushaf page, as a camera would follow the lines of a printed page. */
-    private fun guidedReading() {
-        if (items.isEmpty()) return
-        val ctx = requireContext()
-        val dp = resources.displayMetrics.density
-        val dialog = Dialog(ctx, android.R.style.Theme_Material_Light_NoActionBar_Fullscreen)
-        val root = FrameLayout(ctx).apply { setBackgroundColor(pageColor) }
-        val page = NestedScrollView(ctx).apply {
-            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
-            isFillViewport = true
-            addView(LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL })
-            setBackgroundColor(pageColor)
-            isVerticalScrollBarEnabled = false
-        }
-        root.addView(page)
-        val controls = LinearLayout(ctx).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
-            setPadding((8 * dp).toInt(), (4 * dp).toInt(), (8 * dp).toInt(), (4 * dp).toInt())
-            setBackgroundColor(0xFF2B2117.toInt())
-        }
-        val title = TextView(ctx).apply {
-            setTextColor(android.graphics.Color.WHITE)
-            textSize = 14f
-            gravity = Gravity.CENTER
-        }
-        fun button(label: String, icon: Int, action: () -> Unit) =
-            MaterialButton(ctx, null, com.google.android.material.R.attr.materialIconButtonStyle).apply {
-                contentDescription = label
-                setIconResource(icon)
-                iconTint = ColorStateList.valueOf(
-                    if (ctx.isDarkAppearance()) ctx.getColor(R.color.quran_gold) else android.graphics.Color.WHITE,
-                )
-                setOnClickListener { action() }
-            }
-        var position = QuranData.pageOf(currentAyah().coerceAtLeast(0)).coerceIn(0, 603)
-        var playing = true
-        var animator: ValueAnimator? = null
-        lateinit var render: (Int) -> Unit
-        lateinit var toggle: MaterialButton
-        toggle = button("إيقاف المتابعة", R.drawable.ic_pause) {
-            playing = !playing
-            toggle.contentDescription = if (playing) "إيقاف المتابعة" else "استئناف المتابعة"
-            toggle.setIconResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
-            if (playing) animator?.resume() else animator?.pause()
-        }
-        controls.addView(button("إغلاق القراءة الموجهة", R.drawable.ic_close) { dialog.dismiss() })
-        controls.addView(button("الصفحة السابقة", R.drawable.ic_arrow_back) { render((position - 1).coerceAtLeast(0)) })
-        controls.addView(title, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        controls.addView(button("الصفحة التالية", R.drawable.ic_arrow_back) { render((position + 1).coerceAtMost(603)) }.apply { rotation = 180f })
-        controls.addView(toggle)
-        root.addView(controls, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
-        render = { p ->
-            animator?.cancel()
-            position = p
-            title.text = "صفحة ${QuranData.arabicDigits(p + 1)}"
-            // Reuse the same page binding, including verse marks and tajweed spans.
-            val oldPaper = paper
-            val oldTajweed = tajweed
-            paper = true
-            tajweed = true
-            bindGuidedPage(page.getChildAt(0) as LinearLayout, p, render)
-            paper = oldPaper
-            tajweed = oldTajweed
-            page.scrollTo(0, 0)
-            val content = page.getChildAt(0)
-            content.scaleX = 1f
-            content.scaleY = 1f
-            page.post {
-                if (!dialog.isShowing || position != p) return@post
-                content.pivotX = content.width / 2f
-                content.pivotY = 0f
-                animator = ValueAnimator.ofFloat(0f, 1f).apply {
-                    duration = guidedSeconds * 1000L
-                    addUpdateListener { a ->
-                        val f = a.animatedValue as Float
-                        val zoom = when {
-                            f < .15f -> 1f + .22f * f / .15f
-                            f > .85f -> 1f + .22f * (1f - f) / .15f
-                            else -> 1.22f
-                        }
-                        content.scaleX = zoom
-                        content.scaleY = zoom
-                        content.translationX = (kotlin.math.sin(f * Math.PI * 8).toFloat() * content.width * .07f *
-                            ((zoom - 1f) / .22f).coerceIn(0f, 1f))
-                        val travel = (content.height * 1.22f - page.height + controls.height).coerceAtLeast(0f)
-                        page.scrollTo(0, (travel * ((f - .15f) / .7f).coerceIn(0f, 1f)).toInt())
-                    }
-                    addListener(object : android.animation.AnimatorListenerAdapter() {
-                        private var cancelled = false
-                        override fun onAnimationCancel(animation: android.animation.Animator) { cancelled = true }
-                        override fun onAnimationEnd(animation: android.animation.Animator) {
-                            if (!cancelled && dialog.isShowing && playing && position == p) {
-                                if (p < 603) render(p + 1) else render(0)
-                            }
-                        }
-                    })
-                    start()
-                    if (!playing) pause()
-                }
-            }
-        }
-        dialog.setContentView(root)
-        dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-        dialog.setOnDismissListener { animator?.cancel() }
-        dialog.show()
-        render(position)
-    }
-
     private fun readingSettings() {
         val ctx = requireContext()
         val d = resources.displayMetrics.density
@@ -1474,25 +1685,8 @@ class QuranFragment : QuranThemedFragment() {
             })
         }
 
-        root.addView(heading(t("القراءة الموجهة")))
-        root.addView(MaterialButton(ctx).apply {
-            text = t("ابدأ من الصفحة الحالية")
-            setIconResource(R.drawable.ic_play)
-            setOnClickListener {
-                sheet.dismiss()
-                guidedReading()
-            }
-        })
-        root.addView(hint(t("تتبع الصفحة بصريًا مع تقريب تدريجي وألوان التجويد. الحركة صامتة ويمكن إيقافها.")))
-        root.addView(heading(t("سرعة المتابعة"), 10))
-        val speeds = listOf(30, 18, 12)
-        root.addView(toggles(listOf(t("بطيئة"), t("متوسطة"), t("سريعة")), speeds.indexOf(guidedSeconds).coerceAtLeast(0)) { i ->
-            guidedSeconds = speeds[i]
-        })
-
         root.addView(heading(t("طريقة العرض")))
         lateinit var dirGroup: MaterialButtonToggleGroup
-        lateinit var dirHint: TextView
         root.addView(toggles(listOf(t("تمرير متصل"), t("صفحة صفحة")), if (pageMode) 1 else 0) { i ->
             val keepAyah = currentAyah()
             pageMode = i == 1
@@ -1500,7 +1694,6 @@ class QuranFragment : QuranThemedFragment() {
             updateQuickFontSize()
             dirGroup.isEnabled = pageMode
             for (c in 0 until dirGroup.childCount) dirGroup.getChildAt(c).isEnabled = pageMode
-            dirHint.alpha = if (pageMode) 1f else 0.6f
             applyMode(keepAyah)
         })
 
@@ -1511,9 +1704,6 @@ class QuranFragment : QuranThemedFragment() {
         }
         for (c in 0 until dirGroup.childCount) dirGroup.getChildAt(c).isEnabled = pageMode
         root.addView(dirGroup)
-        dirHint = hint(t("يغيّر اتجاه السحب وأزرار الصفحات فقط؛ نص المصحف وترتيب الآيات كما هو. في التمرير المتصل تُقرأ الصفحات من الأعلى للأسفل."))
-        dirHint.alpha = if (pageMode) 1f else 0.6f
-        root.addView(dirHint)
 
         root.addView(heading(t("تقسيم الصفحات")))
         val splitGroup = toggles(listOf(t("مصحف الملك فهد"), t("حسب الشاشة")), if (madaniPages) 0 else 1) { i ->
@@ -1524,7 +1714,6 @@ class QuranFragment : QuranThemedFragment() {
             applyMode(keepAyah)
         }
         root.addView(splitGroup)
-        root.addView(hint(t("مصحف الملك فهد: ٦٠٤ صفحات تبدأ وتنتهي كالمصحف المطبوع، ويُضبط حجم الخط تلقائيًا ليتسع لها فلا يُغيَّر. يعمل في وضع صفحة صفحة.")))
 
         root.addView(LinearLayout(ctx).apply {
             gravity = Gravity.CENTER_VERTICAL
@@ -1569,11 +1758,24 @@ class QuranFragment : QuranThemedFragment() {
         root.addView(LinearLayout(ctx).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(16), 0, 0)
+            // The title opens what each colour means.
             addView(TextView(ctx).apply {
                 text = t("ألوان التجويد")
                 setTextAppearance(R.style.Text_TitleMedium)
                 setTextColor(ctx.getColor(R.color.on_surface))
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                val info = ctx.getDrawable(R.drawable.ic_info)?.mutate()?.apply {
+                    setTint(ctx.getColor(R.color.primary))
+                    setBounds(0, 0, dp(18), dp(18))
+                }
+                setCompoundDrawablesRelative(null, null, info, null)
+                compoundDrawablePadding = dp(6)
+                minHeight = dp(40)
+                gravity = Gravity.CENTER_VERTICAL or Gravity.START
+                background = ctx.getDrawable(android.R.drawable.list_selector_background)
+                contentDescription = t("ألوان التجويد: اضغط لمعرفة معنى كل لون")
+                setOnClickListener { tajweedGuideDialog() }
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(android.widget.Space(ctx), LinearLayout.LayoutParams(0, 1, 1f))
             addView(MaterialSwitch(ctx).apply {
                 isChecked = tajweed
                 setOnCheckedChangeListener { _, v ->
@@ -1584,7 +1786,9 @@ class QuranFragment : QuranThemedFragment() {
             })
         })
         root.addView(hint(t("يلوّن أحكام التجويد في المصحف كما في مصاحف التجويد، ليسهل عليك القراءة.")))
-        root.addView(tajweedLegend(ctx))
+        root.addView(tajweedLegend(ctx).apply { setOnClickListener { tajweedGuideDialog() } })
+        root.addView(sectionAction(t("معنى ألوان التجويد"), R.drawable.ic_info) { tajweedGuideDialog() },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
         root.addView(LinearLayout(ctx).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(12), 0, 0)
@@ -1660,6 +1864,13 @@ class QuranFragment : QuranThemedFragment() {
             addView(hint(Khatma.line(ctx, today) ?: t("قسّم المصحف على عدد من الأيام، ويظهر لك فوق المصحف ورد كل يوم.")).apply {
                 setPadding(0, 0, 0, dp(8))
             })
+            // Today's wird: what it is and how far it has gone.
+            addView(sectionAction(t("مراجعة اليوم"), R.drawable.ic_list_check) {
+                sheet.dismiss()
+                wirdReview()
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(8)
+            })
             // Where the wird starts: the first page unless picked; changing it restarts the plan from there.
             addView(sectionAction(
                 t("بداية الورد: {0}", startLabel(Khatma.from(ctx))), R.drawable.ic_nav_quran,
@@ -1713,11 +1924,19 @@ class QuranFragment : QuranThemedFragment() {
                 if (byPages) per else if (custom) Khatma.days(ctx) else 20,
                 if (byPages) 1..Khatma.PAGES else 1..365,
             ) { describe() }
+            val rangeHint = hint("")
+            fun showRange() {
+                rangeHint.text = if (byPages) t("من {0} إلى {1} صفحة (المصحف كامل في يوم)", QuranData.arabicDigits(1), QuranData.arabicDigits(remaining))
+                    else t("من {0} إلى {1} يوم", QuranData.arabicDigits(1), QuranData.arabicDigits(365))
+            }
             addView(toggles(listOf(t("عدد الأيام"), t("صفحات كل يوم")), if (byPages) 1 else 0) { i ->
                 byPages = i == 1
                 step.range = if (byPages) 1..Khatma.PAGES else 1..365
+                showRange()
                 step.set(20)
             })
+            showRange()
+            addView(rangeHint)
             addView(step.view, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 topMargin = dp(12)
             })
@@ -1765,7 +1984,7 @@ class QuranFragment : QuranThemedFragment() {
             action(t("تكرار مقطع للحفظ"), R.drawable.ic_repeat, top = 0) { askHifzRepeat(selectedAyah.takeIf { it >= 0 } ?: currentAyah()) }
             action(t("السور المحفوظة"), R.drawable.ic_list_check) { askMemorised() }
             action(t("اختبرني"), R.drawable.ic_lightbulb) { hifzTest() }
-            action(t("مراجعة اليوم"), R.drawable.ic_nav_quran) { hifzReview() }
+            action(t("مراجعة المحفوظ"), R.drawable.ic_nav_quran) { hifzReview() }
         }
 
         section(t("فواصل الآيات")) {
@@ -1968,6 +2187,79 @@ class QuranFragment : QuranThemedFragment() {
             setTextColor(ctx.getColor(R.color.on_surface_variant))
         })
         return box
+    }
+
+    /** What each tajweed colour in the mushaf stands for: the colour, its rule and a short word on it. */
+    private fun tajweedGuideDialog() {
+        val ctx = requireContext()
+        val d = resources.displayMetrics.density
+        fun dp(v: Int) = (v * d).toInt()
+        val font = runCatching { ResourcesCompat.getFont(ctx, R.font.amiri_quran) }.getOrNull()
+        val box = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = L.direction
+            setPadding(dp(20), dp(4), dp(20), dp(8))
+        }
+        box.addView(TextView(ctx).apply {
+            text = t("كل لون في المصحف يدلّ على حكم من أحكام التجويد:")
+            setTextAppearance(R.style.Text_BodyMedium)
+            setTextColor(ctx.getColor(R.color.on_surface_variant))
+            setPadding(0, 0, 0, dp(8))
+        })
+        for (r in Tajweed.rules) {
+            box.addView(MaterialCardView(ctx).apply {
+                setCardBackgroundColor(ctx.getColor(R.color.surface))
+                strokeColor = ctx.getColor(R.color.outline)
+                strokeWidth = dp(1)
+                radius = dp(16).toFloat()
+                cardElevation = 0f
+                addView(LinearLayout(ctx).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    setPadding(dp(14), dp(12), dp(14), dp(12))
+                    // The colour as it shows on the page.
+                    addView(View(ctx).apply {
+                        background = android.graphics.drawable.GradientDrawable().apply {
+                            shape = android.graphics.drawable.GradientDrawable.OVAL
+                            setColor(r.color)
+                        }
+                    }, LinearLayout.LayoutParams(dp(18), dp(18)).apply { topMargin = dp(3); marginEnd = dp(12) })
+                    addView(LinearLayout(ctx).apply {
+                        orientation = LinearLayout.VERTICAL
+                        addView(TextView(ctx).apply {
+                            text = r.name
+                            setTextAppearance(R.style.Text_TitleMedium)
+                            setTextColor(r.color)
+                            typeface = Typeface.create(typeface, Typeface.BOLD)
+                        })
+                        addView(TextView(ctx).apply {
+                            text = r.label
+                            setTextAppearance(R.style.Text_LabelMedium)
+                            setTextColor(ctx.getColor(R.color.on_surface))
+                            setPadding(0, dp(2), 0, dp(4))
+                        })
+                        addView(TextView(ctx).apply {
+                            text = r.explain
+                            setTextAppearance(R.style.Text_BodySmall)
+                            setTextColor(ctx.getColor(R.color.on_surface_variant))
+                            setLineSpacing(0f, 1.15f)
+                        })
+                    }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                })
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(8)
+            })
+        }
+        box.addView(TextView(ctx).apply {
+            text = t("مواضع الأحكام من مشروع quran-tajweed (رخصة CC BY).")
+            setTextAppearance(R.style.Text_BodySmall)
+            setTextColor(ctx.getColor(R.color.on_surface_variant))
+            setPadding(0, dp(12), 0, 0)
+        })
+        MaterialAlertDialogBuilder(ctx)
+            .setTitle(t("دليل ألوان التجويد"))
+            .setView(androidx.core.widget.NestedScrollView(ctx).apply { addView(box) })
+            .setPositiveButton(t("إغلاق"), null)
+            .show()
     }
 
     /**
@@ -3295,18 +3587,6 @@ class QuranFragment : QuranThemedFragment() {
                 })
             }
             holder.root.addView(pageFooter(p, readerPages.size) { pager.smoothScrollToPosition(it) })
-        }
-    }
-
-    private fun bindGuidedPage(box: LinearLayout, page: Int, onPage: (Int) -> Unit) {
-        box.removeAllViews()
-        box.setPadding(0, (8 * d).toInt(), 0, pageBottomSpace)
-        for (i in pageFirst[page] until pageFirst[page + 1]) {
-            val item = items[i]
-            if (item == Item.Credit) continue
-            val child = if (item is Item.PageEnd) pageFooter(page, QuranData.pages.size, onPage)
-                else createView(box.context, typeOf(item)).apply { bind(this, item) }
-            box.addView(child)
         }
     }
 
