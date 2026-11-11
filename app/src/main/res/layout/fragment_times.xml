@@ -11,6 +11,7 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:clipToPadding="false"
         android:orientation="vertical"
         android:padding="16dp">
 
@@ -23,6 +24,8 @@
 
             <TextView
                 android:id="@+id/homeAppTitle"
+                android:fontFamily="?attr/headingFont"
+                app:fontFamily="?attr/headingFont"
                 android:layout_width="wrap_content"
                 android:layout_height="match_parent"
                 android:gravity="center_vertical"
@@ -44,12 +47,15 @@
                 app:icon="@drawable/ic_nav_settings" />
         </LinearLayout>
 
-        <!-- Hero: next prayer and its live countdown. -->
+        <!-- Hero: next prayer and its live countdown. It runs the full width of the screen (the
+             negative margins undo the page padding); what is inside keeps its place. -->
         <FrameLayout
             android:id="@+id/hero"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:background="@drawable/hero_bg"
+            android:layout_marginStart="-16dp"
+            android:layout_marginEnd="-16dp"
+            android:background="@color/hero_base"
             android:clipToOutline="true">
 
             <!-- The sky for the time of day, with the sun (by day) or tonight's moon. -->
@@ -63,9 +69,9 @@
                 android:layout_height="wrap_content"
                 android:clipToPadding="false"
                 android:orientation="vertical"
-                android:paddingStart="24dp"
+                android:paddingStart="40dp"
                 android:paddingTop="16dp"
-                android:paddingEnd="24dp"
+                android:paddingEnd="40dp"
                 android:paddingBottom="28dp">
 
                 <!-- The card's first section: the sky edge to edge, with the sun's (or moon's) arc
@@ -74,9 +80,9 @@
                     android:id="@+id/skyBanner"
                     android:layout_width="match_parent"
                     android:layout_height="196dp"
-                    android:layout_marginStart="-22dp"
+                    android:layout_marginStart="-40dp"
                     android:layout_marginTop="-18dp"
-                    android:layout_marginEnd="-22dp">
+                    android:layout_marginEnd="-40dp">
 
                     <com.adhan.widget.SunTrackView
                         android:id="@+id/sunTrack"
@@ -271,10 +277,27 @@
                     app:trackStopIndicatorSize="0dp"
                     app:trackThickness="6dp" />
             </LinearLayout>
+
+            <!-- A very slight fade into the page at the top and bottom edges (coloured in code). -->
+            <View
+                android:id="@+id/heroFadeTop"
+                android:layout_width="match_parent"
+                android:layout_height="10dp"
+                android:layout_gravity="top"
+                android:importantForAccessibility="no" />
+
+            <View
+                android:id="@+id/heroFadeBottom"
+                android:layout_width="match_parent"
+                android:layout_height="10dp"
+                android:layout_gravity="bottom"
+                android:importantForAccessibility="no" />
         </FrameLayout>
 
         <TextView
             android:id="@+id/tvTodayTitle"
+            android:fontFamily="?attr/headingFont"
+            app:fontFamily="?attr/headingFont"
             style="@style/GroupTitle"
             android:text="@string/ui_090" />
 
@@ -288,6 +311,8 @@
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/prayerLogShortcut"
                 style="?attr/materialButtonOutlinedStyle"
+                app:cornerRadius="10dp"
+                app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.Adhan.Cut"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginEnd="8dp"
@@ -296,6 +321,8 @@
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/monthTableShortcut"
                 style="?attr/materialButtonOutlinedStyle"
+                app:cornerRadius="10dp"
+                app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.Adhan.Cut"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1" />
@@ -317,11 +344,23 @@
                 android:paddingBottom="8dp" />
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- Shortcuts to the other main sections. -->
-        <LinearLayout
+        <!-- Shortcuts to the other main sections: two rows, with a zellige star where the four
+             cards meet (placed in code, over the gap between the rows). -->
+        <FrameLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
+            android:clipChildren="false">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+        <LinearLayout
+            android:id="@+id/shortcuts1"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
             android:orientation="horizontal">
 
             <com.google.android.material.card.MaterialCardView
@@ -332,8 +371,7 @@
                 android:layout_marginEnd="5dp"
                 android:layout_weight="1"
                 android:clickable="true"
-                android:focusable="true"
-                app:cardCornerRadius="24dp">
+                android:focusable="true">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -348,7 +386,7 @@
                     <FrameLayout
                         android:layout_width="44dp"
                         android:layout_height="44dp"
-                        android:background="@drawable/icon_circle">
+                        android:background="@drawable/icon_octagon">
 
                         <ImageView
                             android:layout_width="22dp"
@@ -384,8 +422,7 @@
                 android:layout_marginEnd="5dp"
                 android:layout_weight="1"
                 android:clickable="true"
-                android:focusable="true"
-                app:cardCornerRadius="24dp">
+                android:focusable="true">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -400,7 +437,7 @@
                     <FrameLayout
                         android:layout_width="44dp"
                         android:layout_height="44dp"
-                        android:background="@drawable/icon_circle">
+                        android:background="@drawable/icon_octagon">
 
                         <ImageView
                             android:layout_width="22dp"
@@ -435,8 +472,7 @@
                 android:layout_marginEnd="8dp"
                 android:layout_weight="1"
                 android:clickable="true"
-                android:focusable="true"
-                app:cardCornerRadius="24dp">
+                android:focusable="true">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -451,7 +487,7 @@
                     <FrameLayout
                         android:layout_width="44dp"
                         android:layout_height="44dp"
-                        android:background="@drawable/icon_circle">
+                        android:background="@drawable/icon_octagon">
 
                         <!-- «صلى الله عليه وسلم» as one glyph, in place of a picture. -->
                         <TextView
@@ -489,8 +525,7 @@
                 android:layout_height="match_parent"
                 android:layout_weight="1"
                 android:clickable="true"
-                android:focusable="true"
-                app:cardCornerRadius="24dp">
+                android:focusable="true">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -505,7 +540,7 @@
                     <FrameLayout
                         android:layout_width="44dp"
                         android:layout_height="44dp"
-                        android:background="@drawable/icon_circle">
+                        android:background="@drawable/icon_octagon">
 
                         <ImageView
                             android:layout_width="22dp"
@@ -550,8 +585,7 @@
                 android:layout_marginEnd="8dp"
                 android:layout_weight="1"
                 android:clickable="true"
-                android:focusable="true"
-                app:cardCornerRadius="24dp">
+                android:focusable="true">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -566,7 +600,7 @@
                     <FrameLayout
                         android:layout_width="44dp"
                         android:layout_height="44dp"
-                        android:background="@drawable/icon_circle">
+                        android:background="@drawable/icon_octagon">
 
                         <ImageView
                             android:layout_width="22dp"
@@ -601,8 +635,7 @@
                 android:layout_height="match_parent"
                 android:layout_weight="1"
                 android:clickable="true"
-                android:focusable="true"
-                app:cardCornerRadius="24dp">
+                android:focusable="true">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -617,7 +650,7 @@
                     <FrameLayout
                         android:layout_width="44dp"
                         android:layout_height="44dp"
-                        android:background="@drawable/icon_circle">
+                        android:background="@drawable/icon_octagon">
 
                         <ImageView
                             android:layout_width="22dp"
@@ -655,8 +688,7 @@
                 android:layout_marginStart="5dp"
                 android:layout_weight="1"
                 android:clickable="true"
-                android:focusable="true"
-                app:cardCornerRadius="24dp">
+                android:focusable="true">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -671,7 +703,7 @@
                     <FrameLayout
                         android:layout_width="44dp"
                         android:layout_height="44dp"
-                        android:background="@drawable/icon_circle">
+                        android:background="@drawable/icon_octagon">
 
                         <ImageView
                             android:layout_width="22dp"
@@ -698,6 +730,17 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
         </LinearLayout>
+        </LinearLayout>
+
+            <ImageView
+                android:id="@+id/zelligeStar"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:layout_gravity="top|center_horizontal"
+                android:importantForAccessibility="no"
+                android:src="@drawable/zellige_star"
+                android:visibility="invisible" />
+        </FrameLayout>
 
         <!-- Hadith of the day (Bukhari and Muslim only); opens the hadith list. -->
         <com.google.android.material.card.MaterialCardView
@@ -720,6 +763,8 @@
 
                 <TextView
                     android:id="@+id/tvHadithTitle"
+                    android:fontFamily="?attr/headingFont"
+                    app:fontFamily="?attr/headingFont"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="@string/ui_hadith_day"
@@ -767,6 +812,8 @@
 
                 <TextView
                     android:id="@+id/tvSunnahTitle"
+                    android:fontFamily="?attr/headingFont"
+                    app:fontFamily="?attr/headingFont"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="@string/ui_sunnah"

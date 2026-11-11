@@ -13,6 +13,9 @@
     <color name="base_on_primary_container">#4A3810</color>
     <color name="widget_config_tab_selected">#2E9A7425</color>
     <color name="base_outline">#DDD5C6</color>
+    <!-- The one zellige colour: the active tab and the star between cards. Night values in values-night. -->
+    <color name="zellige">#2F7F78</color>
+    <color name="zellige_container">#D9EAE6</color>
 
     <!-- Times card: a sky that follows the time of day (drawn by HeroSkyView), white text.
          Light cream gold reads on the gold day sky as well as the dark night. -->

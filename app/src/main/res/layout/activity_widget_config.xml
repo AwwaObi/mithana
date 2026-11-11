@@ -420,7 +420,8 @@
                                 android:layout_height="52dp"
                                 android:layout_marginTop="12dp"
                                 android:text="@string/ui_024"
-                                app:cornerRadius="16dp" />
+                                app:cornerRadius="10dp"
+                                app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.Adhan.Cut" />
 
                             <TextView
                                 android:id="@+id/lblDim"
@@ -796,7 +797,8 @@
                     android:text="@string/ui_037"
                     android:textAppearance="@style/Text.LabelLarge"
                     android:visibility="gone"
-                    app:cornerRadius="16dp"
+                    app:cornerRadius="10dp"
+                    app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.Adhan.Cut"
                     app:icon="@drawable/ic_palette"
                     app:iconGravity="textStart" />
 
@@ -837,7 +839,8 @@
                             android:layout_height="48dp"
                             android:layout_marginTop="8dp"
                             android:text="@string/ui_038"
-                            app:cornerRadius="16dp"
+                            app:cornerRadius="10dp"
+                            app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.Adhan.Cut"
                             app:icon="@drawable/ic_chevron"
                             app:iconGravity="textEnd" />
 

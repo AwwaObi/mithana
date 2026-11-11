@@ -1,7 +1,6 @@
 package com.adhan.widget
 
 import android.content.Context
-import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
 import android.view.LayoutInflater
@@ -94,11 +93,7 @@ object SunnahGuide {
         return LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(12), dp(16), dp(12))
-            background = GradientDrawable().apply {
-                cornerRadius = 18 * d
-                setColor(ctx.getColor(R.color.surface))
-                setStroke(d.toInt().coerceAtLeast(1), ctx.getColor(R.color.outline))
-            }
+            background = cutShape(ctx.getColor(R.color.surface), 12 * d, d, ctx.getColor(R.color.outline))
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 setMargins(0, dp(6), 0, dp(6))
             }
@@ -218,7 +213,6 @@ class DailySunanFragment : Fragment() {
         return LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = L.direction
-            setBackgroundColor(ctx.getColor(R.color.bg))
             addView(toolbar)
             addView(sections, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 marginStart = dp(16)

@@ -387,9 +387,17 @@ class SettingsFragment : GroupedFragment() {
         fun fill() {
         list.removeAllViews()
         val current = AppPrefs.theme(ctx)
+        // Three separate choices: the mode, then the colours used by day and those used by night.
+        fun section(title: String) = list.addView(TextView(ctx).apply {
+            text = title
+            setTextAppearance(R.style.Text_LabelLarge)
+            setTextColor(ctx.getColor(R.color.primary))
+            setPadding(dp(4), dp(16), dp(4), dp(8))
+        })
+        section(t("الوضع"))
+        val modes = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+        list.addView(modes)
         labels.forEachIndexed { i, label ->
-            // Light and dark have no card of their own: a colour card below picks its mode too.
-            if (i == AppPrefs.THEME_LIGHT || i == AppPrefs.THEME_DARK) return@forEachIndexed
             val mode = when (i) {
                 AppPrefs.THEME_LIGHT -> Configuration.UI_MODE_NIGHT_NO
                 AppPrefs.THEME_DARK -> Configuration.UI_MODE_NIGHT_YES
@@ -398,8 +406,9 @@ class SettingsFragment : GroupedFragment() {
             val previewContext = ctx.createConfigurationContext(Configuration().apply { uiMode = mode })
             val background = previewContext.getColor(R.color.app_surface)
             val foreground = previewContext.getColor(R.color.app_on_surface)
-            list.addView(MaterialCardView(ctx).apply {
-                radius = dp(16).toFloat()
+            // Each mode's card wears that mode's own ground, as a small sample of it.
+            modes.addView(MaterialCardView(ctx).apply {
+                cutCorners(dp(10).toFloat())
                 setCardBackgroundColor(background)
                 strokeWidth = dp(if (i == current) 2 else 1)
                 strokeColor = previewContext.getColor(when {
@@ -407,20 +416,13 @@ class SettingsFragment : GroupedFragment() {
                     mode == Configuration.UI_MODE_NIGHT_YES && AppPrefs.darkStyle(ctx) != AppPrefs.DARK_PURPLE -> R.color.quran_gold
                     else -> R.color.app_primary
                 })
-                addView(LinearLayout(ctx).apply {
-                    orientation = LinearLayout.VERTICAL
-                    setPadding(dp(16), dp(12), dp(16), dp(16))
-                    addView(TextView(ctx).apply {
-                        text = label + if (i == current) " ✓" else ""
-                        setTextAppearance(R.style.Text_TitleMedium)
-                        setTextColor(foreground)
-                    })
-                    addView(TextView(ctx).apply {
-                        text = t("الصلاة القادمة · الفجر ٥:١٠")
-                        setTextAppearance(R.style.Text_BodyMedium)
-                        setTextColor(foreground)
-                        setPadding(0, dp(8), 0, 0)
-                    })
+                addView(TextView(ctx).apply {
+                    text = label + if (i == current) " ✓" else ""
+                    setTextAppearance(R.style.Text_LabelMedium)
+                    setTextColor(foreground)
+                    gravity = android.view.Gravity.CENTER
+                    minHeight = dp(56)
+                    setPadding(dp(6), dp(8), dp(6), dp(8))
                 })
                 setOnClickListener {
                     if (i != current) {
@@ -429,27 +431,22 @@ class SettingsFragment : GroupedFragment() {
                         fill()
                     }
                 }
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp(8)
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
+                marginStart = dp(4)
+                marginEnd = dp(4)
             })
         }
 
         // The colours of each mode: a small swatch of the ground, the card and the accent.
         // (The Mushaf keeps its own colours in every style.)
-        // [theme]: the mode these colours belong to; a card is ticked when it is the colour in use
-        // (in that mode, or with «تلقائي», where both the light and the dark colour are used).
-        fun styles(title: String, theme: Int, options: List<Triple<String, String, IntArray>>, saved: String, save: (String) -> Unit) {
-            val chosen = if (current == theme || current == AppPrefs.THEME_SYSTEM) saved else ""
-            list.addView(TextView(ctx).apply {
-                text = title
-                setTextAppearance(R.style.Text_LabelLarge)
-                setTextColor(ctx.getColor(R.color.primary))
-                setPadding(dp(4), dp(16), dp(4), dp(8))
-            })
+        // The saved colour of each mode is always ticked, whichever mode is on now; picking a
+        // colour saves it for its mode and leaves the mode itself alone.
+        fun styles(title: String, options: List<Triple<String, String, IntArray>>, chosen: String, save: (String) -> Unit) {
+            section(title)
             val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
             options.forEach { (key, label, c) ->
                 row.addView(MaterialCardView(ctx).apply {
-                    radius = dp(16).toFloat()
+                    cutCorners(dp(10).toFloat())
                     setCardBackgroundColor(c[0])
                     strokeWidth = dp(if (key == chosen) 2 else 1)
                     strokeColor = if (key == chosen) c[2] else ctx.getColor(R.color.outline)
@@ -473,9 +470,8 @@ class SettingsFragment : GroupedFragment() {
                         })
                     })
                     setOnClickListener {
-                        if (key != chosen || current != theme) {
+                        if (key != chosen) {
                             save(key)
-                            AppPrefs.setTheme(ctx, theme)
                             changed = true
                             fill()
                         }
@@ -489,7 +485,6 @@ class SettingsFragment : GroupedFragment() {
         }
         styles(
             t("ألوان الفاتح"),
-            AppPrefs.THEME_LIGHT,
             listOf(
                 Triple(AppPrefs.LIGHT_CLASSIC, lightStyleLabel(AppPrefs.LIGHT_CLASSIC), intArrayOf(0xFFF6F1E7.toInt(), 0xFFFFFCF7.toInt(), 0xFF81611F.toInt(), 0xFF211D17.toInt())),
                 Triple(AppPrefs.LIGHT_IVORY, lightStyleLabel(AppPrefs.LIGHT_IVORY), intArrayOf(0xFFEEF1E8.toInt(), 0xFFFBFCF8.toInt(), 0xFF4E6B3A.toInt(), 0xFF1E241A.toInt())),
@@ -498,7 +493,6 @@ class SettingsFragment : GroupedFragment() {
         ) { AppPrefs.setLightStyle(ctx, it) }
         styles(
             t("ألوان الداكن"),
-            AppPrefs.THEME_DARK,
             listOf(
                 Triple(AppPrefs.DARK_GOLD, darkStyleLabel(AppPrefs.DARK_GOLD), intArrayOf(0xFF000000.toInt(), 0xFF141414.toInt(), 0xFFE7C475.toInt(), 0xFFF3EDE4.toInt())),
                 Triple(AppPrefs.DARK_PURPLE, darkStyleLabel(AppPrefs.DARK_PURPLE), intArrayOf(0xFF000000.toInt(), 0xFF141414.toInt(), 0xFFD4BAF7.toInt(), 0xFFF4EDF9.toInt())),

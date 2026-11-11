@@ -46,7 +46,7 @@ class Stepper(private val ctx: Context, start: Int, range: IntRange, private val
             insetTop = 0
             insetBottom = 0
             setPadding(0, 0, 0, 0)
-            cornerRadius = dp(24)
+            cornerRadius = dp(12)
             contentDescription = if (step > 0) t("زيادة") else t("إنقاص")
             setOnClickListener { set(value + step) }
             setOnLongClickListener { set(value + step * 10); true }

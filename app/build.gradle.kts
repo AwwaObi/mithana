@@ -24,8 +24,8 @@ android {
         // Android 7.0+ (java.time is back-ported by desugaring below).
         minSdk = 24
         targetSdk = 36
-        versionCode = 37
-        versionName = "2.25"
+        versionCode = 38
+        versionName = "2.26"
     }
 
     signingConfigs {

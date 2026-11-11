@@ -86,6 +86,28 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
         }
     }
 
+    /**
+     * The home screen's Andalusian dress: a very slight fade where the hero meets the page, and the
+     * star where the four shortcut cards meet. (The lattice behind is the activity's, on every screen.)
+     */
+    private fun dressHome(view: View) {
+        val ctx = view.context
+        val d = resources.displayMetrics.density
+        val bg = ctx.getColor(R.color.bg)
+        val clear = bg and 0x00FFFFFF
+        view.findViewById<View>(R.id.heroFadeTop).background =
+            GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(bg, clear))
+        view.findViewById<View>(R.id.heroFadeBottom).background =
+            GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(bg, clear))
+        val row1 = view.findViewById<View>(R.id.shortcuts1)
+        val star = view.findViewById<View>(R.id.zelligeStar)
+        view.findViewById<View>(R.id.shortcuts2).addOnLayoutChangeListener { _, _, top, _, _, _, _, _, _ ->
+            // Midway in the gap between the two rows (the star is 22dp).
+            star.translationY = (row1.bottom + top) / 2f - 11 * d
+            star.visibility = View.VISIBLE
+        }
+    }
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         tvCity = view.findViewById(R.id.tvCity)
         tvDate = view.findViewById(R.id.tvDate)
@@ -113,6 +135,7 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
         prayers = view.findViewById(R.id.prayers)
         sunTrack = view.findViewById(R.id.sunTrack)
         sunTrack.typeface = tvCity.typeface
+        dressHome(view)
         val titleTaps = ArrayDeque<Long>(5)
         view.findViewById<View>(R.id.homeAppTitle).setOnClickListener {
             val now = SystemClock.uptimeMillis()
@@ -331,10 +354,7 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
                 iqamaBar?.visibility = View.VISIBLE
             }
             if (highlight) {
-                card.background = GradientDrawable().apply {
-                    cornerRadius = 18 * d
-                    setColor(ctx.getColor(R.color.primary_container))
-                }
+                card.background = cutShape(ctx.getColor(R.color.primary_container), 10 * d)
                 row.findViewById<TextView>(R.id.badge).apply {
                     text = if (inIqama) t("الإقامة") else t("القادمة")
                     visibility = View.VISIBLE
@@ -342,10 +362,7 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
                     backgroundTintList = ColorStateList.valueOf(ctx.getColor(R.color.primary))
                 }
             } else if (soft) {
-                card.background = GradientDrawable().apply {
-                    cornerRadius = 18 * d
-                    setStroke((1.5f * d).toInt().coerceAtLeast(1), ctx.getColor(R.color.primary))
-                }
+                card.background = cutShape(corner = 10 * d, strokeWidth = 1.5f * d, strokeColor = ctx.getColor(R.color.primary))
                 row.findViewById<TextView>(R.id.badge).apply {
                     text = t("القادمة")
                     visibility = View.VISIBLE

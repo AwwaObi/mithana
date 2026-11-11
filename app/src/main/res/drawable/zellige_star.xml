@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The zellige eight-point star (two crossed squares) set where the cards' cut corners meet. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="22dp"
+    android:height="22dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="@color/zellige"
+        android:pathData="M3.5,3.5L20.5,3.5L20.5,20.5L3.5,20.5Z" />
+    <path
+        android:fillColor="@color/zellige"
+        android:pathData="M12,0L24,12L12,24L0,12Z" />
+    <path
+        android:fillColor="@color/hero_gold"
+        android:pathData="M12,9L15,12L12,15L9,12Z" />
+</vector>

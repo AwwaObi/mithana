@@ -133,7 +133,7 @@ class GuideFragment : Fragment(R.layout.fragment_guide) {
 
     private fun hero(ctx: Context): View {
         val card = MaterialCardView(ctx).apply {
-            radius = dp(24).toFloat()
+            cutCorners(dp(12).toFloat())
             cardElevation = 0f
             setCardBackgroundColor(ContextCompat.getColor(ctx, R.color.surface))
             strokeColor = ContextCompat.getColor(ctx, R.color.outline)
@@ -176,7 +176,7 @@ class GuideFragment : Fragment(R.layout.fragment_guide) {
 
     private fun sectionCard(ctx: Context, section: Section): View {
         val card = MaterialCardView(ctx).apply {
-            radius = dp(24).toFloat()
+            cutCorners(dp(12).toFloat())
             cardElevation = 0f
             setCardBackgroundColor(ContextCompat.getColor(ctx, R.color.surface))
             strokeColor = ContextCompat.getColor(ctx, R.color.outline)

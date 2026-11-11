@@ -93,7 +93,7 @@ class TasbihFragment : Fragment(), KeyHandler {
 
         val controls = MaterialCardView(ctx).apply {
             setCardBackgroundColor(ctx.getColor(R.color.surface))
-            radius = dp(24).toFloat()
+            cutCorners(dp(12).toFloat())
             strokeWidth = dp(1)
             strokeColor = ctx.getColor(R.color.outline)
             cardElevation = 0f
@@ -173,7 +173,6 @@ class TasbihFragment : Fragment(), KeyHandler {
         return LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = L.direction
-            setBackgroundColor(ctx.getColor(R.color.bg))
             addView(toolbar)
             addView(NestedScrollView(ctx).apply {
                 isFillViewport = true

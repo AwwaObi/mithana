@@ -788,7 +788,7 @@ class WidgetConfigActivity : AppCompatActivity() {
     private fun buildRoofaEditor() {
         val parent = findViewById<LinearLayout>(R.id.tabText)
         roofaCard = MaterialCardView(this).apply {
-            radius = dp(24).toFloat()
+            cutCorners(dp(12).toFloat())
             cardElevation = 0f
             setCardBackgroundColor(getColor(R.color.surface))
             strokeColor = getColor(R.color.outline)

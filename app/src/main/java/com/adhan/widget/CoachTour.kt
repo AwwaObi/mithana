@@ -139,7 +139,7 @@ object CoachTour {
         }
 
         private fun buildBubble() {
-            bubble.radius = dpf(22f)
+            bubble.cutCorners(dpf(12f))
             bubble.cardElevation = dpf(14f)
             bubble.strokeWidth = dp(1)
             bubble.strokeColor = color(R.color.outline)
@@ -190,7 +190,7 @@ object CoachTour {
             next.apply {
                 text = t("التالي")
                 setTextAppearance(R.style.Text_LabelLarge)
-                cornerRadius = dp(16)
+                cornerRadius = dp(10)
                 setOnClickListener { if (index == steps.lastIndex) finish() else go(index + 1) }
             }
             row.addView(skip)

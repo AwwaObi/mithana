@@ -4,7 +4,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
@@ -276,11 +275,7 @@ class HadithFragment : Fragment() {
                 LinearLayout(ctx).apply {
                     orientation = LinearLayout.VERTICAL
                     setPadding(dp(16), dp(16), dp(16), dp(8))
-                    background = GradientDrawable().apply {
-                        cornerRadius = 20 * d
-                        setColor(color(R.color.surface))
-                        setStroke(d.toInt().coerceAtLeast(1), color(R.color.outline))
-                    }
+                    background = cutShape(color(R.color.surface), 12 * d, d, color(R.color.outline))
                     addView(TextView(ctx).apply {
                         id = android.R.id.title
                         setTextAppearance(R.style.Text_LabelLarge)

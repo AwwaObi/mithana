@@ -156,7 +156,29 @@ class QuranFragment : QuranThemedFragment() {
 
     /** Pages as in the King Fahd Complex's mushaf, at a size fitted to them (not adjustable). */
     private val fixedSize get() = pageMode && madaniPages
-    private val readerLineSpacing get() = if (fixedSize) MADANI_LINE_SPACING else QURAN_PAGE_LINE_SPACING
+    /** The reader's chosen line spacing: 0 close, 1 regular (as it always was), 2 wide. */
+    private var lineGap: Int
+        get() = prefs.getInt("lineGap", 1)
+        set(v) = prefs.edit().putInt("lineGap", v).apply()
+    // The King Fahd pages keep their own spacing: a printed page has to fit whole.
+    private val readerLineSpacing get() = if (fixedSize) MADANI_LINE_SPACING else QURAN_PAGE_LINE_SPACING * LINE_GAP_SCALE[lineGap.coerceIn(0, 2)]
+    private val scrollLineSpacing get() = QURAN_SCROLL_LINE_SPACING * LINE_GAP_SCALE[lineGap.coerceIn(0, 2)]
+
+    /**
+     * Takes a new line spacing: the views made with the old one are dropped (rows and pages are
+     * recycled) and the page boundaries worked out again, staying on [keepAyah].
+     */
+    private fun applyLineGap(keepAyah: Int) {
+        for (rv in listOf(list, pager)) {
+            val adapter = rv.adapter
+            rv.adapter = null
+            rv.recycledViewPool.clear()
+            rv.adapter = adapter
+        }
+        recentLayouts.clear()
+        readerLayout = null
+        applyMode(keepAyah)
+    }
 
     private var pagesRtl: Boolean
         get() = prefs.getBoolean("pagesRtl", true)
@@ -813,26 +835,37 @@ class QuranFragment : QuranThemedFragment() {
         else if (a > 0) goToAyah(a, flash = false)
     }
 
-    /** Pinching [rv]: the view follows the fingers, then the text takes the nearest A+/A− size. */
+    /**
+     * Pinching [rv] changes the text size itself, an A+/A− step at a time as the fingers move; the
+     * screen is never zoomed.
+     */
     private fun attachPinch(rv: RecyclerView) {
         var scale = 1f
+        var base = 0f  // the size when the pinch began
+        fun target() = (Math.round(base * scale / FONT_STEP) * FONT_STEP).coerceIn(16f, 44f)
         val detector = android.view.ScaleGestureDetector(rv.context, object : android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
             override fun onScaleBegin(g: android.view.ScaleGestureDetector): Boolean {
                 scale = 1f
-                rv.pivotX = g.focusX
-                rv.pivotY = g.focusY
+                base = textSize
                 return true
             }
             override fun onScale(g: android.view.ScaleGestureDetector): Boolean {
-                scale = (scale * g.scaleFactor).coerceIn(0.6f, 1.8f)
-                if (!fixedSize) { rv.scaleX = scale; rv.scaleY = scale }
+                scale = (scale * g.scaleFactor).coerceIn(0.35f, 2.8f)
+                if (fixedSize) return true
+                val size = target()
+                if (pageMode) {
+                    // Page boundaries are worked out once, when the fingers lift: until then the
+                    // size being reached shows in the bar.
+                    val shown = QuranData.arabicDigits(Math.round(size))
+                    quickFontSizeLabels.forEach { it.text = shown }
+                } else if (size != textSize) {
+                    resize(size)
+                }
                 return true
             }
             override fun onScaleEnd(g: android.view.ScaleGestureDetector) {
-                rv.scaleX = 1f
-                rv.scaleY = 1f
-                val target = Math.round(textSize * scale / FONT_STEP) * FONT_STEP
-                if (target != textSize) resize(target)
+                val size = target()
+                if (size != textSize) resize(size)
             }
         })
         rv.addOnItemTouchListener(object : RecyclerView.SimpleOnItemTouchListener() {
@@ -1909,6 +1942,13 @@ class QuranFragment : QuranThemedFragment() {
             applyMode(keepAyah)
         }
         root.addView(splitGroup)
+
+        root.addView(heading(t("تباعد الأسطر")))
+        root.addView(toggles(listOf(t("متقارب"), t("عادي"), t("واسع")), lineGap.coerceIn(0, 2)) { i ->
+            val keepAyah = currentAyah()
+            lineGap = i
+            applyLineGap(keepAyah)
+        })
 
         root.addView(LinearLayout(ctx).apply {
             gravity = Gravity.CENTER_VERTICAL
@@ -3471,7 +3511,7 @@ class QuranFragment : QuranThemedFragment() {
         1 -> QuranTextView(ctx).apply {
             setTag(R.id.tag_font_scaled, true)
             setTextColor(ctx.getColor(R.color.on_surface))
-            setLineSpacing(0f, 1.75f)
+            setLineSpacing(0f, scrollLineSpacing)
             textDirection = View.TEXT_DIRECTION_RTL
             // Centred, with line lengths evened out, so both margins look alike.
             gravity = Gravity.CENTER_HORIZONTAL
@@ -3956,3 +3996,7 @@ private const val MADANI_BASE = 24f
 private const val MADANI_MIN = 12f
 /** Tighter lines with the King Fahd pages, so a whole printed page fits at a readable size. */
 private const val MADANI_LINE_SPACING = 1.0f
+/** The scrolling view's line spacing at the regular choice. */
+private const val QURAN_SCROLL_LINE_SPACING = 1.75f
+/** What the close, regular and wide choices do to the line spacing. */
+private val LINE_GAP_SCALE = floatArrayOf(0.84f, 1f, 1.14f)

@@ -1,6 +1,5 @@
 package com.adhan.widget
 
-import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
 import android.view.LayoutInflater
@@ -105,11 +104,10 @@ class EventsFragment : Fragment() {
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(20), dp(16), dp(16), dp(16))
                 alpha = if (past) 0.55f else 1f
-                background = GradientDrawable().apply {
-                    cornerRadius = 22 * d
-                    setColor(ctx.getColor(if (next) R.color.primary else R.color.surface))
-                    if (!next) setStroke(d.toInt().coerceAtLeast(1), ctx.getColor(R.color.outline))
-                }
+                background = cutShape(
+                    ctx.getColor(if (next) R.color.primary else R.color.surface), 12 * d,
+                    if (next) 0f else d, ctx.getColor(R.color.outline),
+                )
                 addView(LinearLayout(ctx).apply {
                     orientation = LinearLayout.VERTICAL
                     addView(TextView(ctx).apply {
@@ -189,7 +187,6 @@ class EventsFragment : Fragment() {
         return LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = L.direction
-            setBackgroundColor(ctx.getColor(R.color.bg))
             addView(toolbar)
             addView(ScrollView(ctx).apply { addView(box) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         }

@@ -1,7 +1,6 @@
 package com.adhan.widget
 
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
@@ -148,10 +147,7 @@ class AdhkarFragment : Fragment(), KeyHandler {
             setTextColor(getColor(R.color.on_primary_container))
             gravity = Gravity.CENTER
             setPadding(dp(12), dp(8), dp(12), dp(8))
-            background = GradientDrawable().apply {
-                cornerRadius = dp(16).toFloat()
-                setColor(getColor(R.color.primary_container))
-            }
+            background = cutShape(getColor(R.color.primary_container), dp(8).toFloat())
         }
         val sectionRow = LinearLayout(ctx).apply {
             gravity = Gravity.CENTER_VERTICAL
@@ -530,12 +526,11 @@ class AdhkarFragment : Fragment(), KeyHandler {
             val item = chapters[current].items[position]
             val card = holder.itemView
             val done = item.left == 0
-            card.background = GradientDrawable().apply {
-                cornerRadius = 20 * d
-                setColor(getColor(if (done) R.color.primary_container else R.color.surface))
-                // The one the volume buttons count.
-                if (position == currentIndex()) setStroke((2 * d).toInt(), getColor(R.color.primary))
-            }
+            // The outline marks the one the volume buttons count.
+            card.background = cutShape(
+                getColor(if (done) R.color.primary_container else R.color.surface), 12 * d,
+                if (position == currentIndex()) 2 * d else 0f, getColor(R.color.primary),
+            )
             card.alpha = if (done) 0.6f else 1f
             card.findViewById<TextView>(android.R.id.text1).text = withVerses(item.text)
             card.findViewById<TextView>(android.R.id.text1).textSize = dhikrTextSize.toFloat()
@@ -551,10 +546,7 @@ class AdhkarFragment : Fragment(), KeyHandler {
             card.findViewById<TextView>(android.R.id.text2).apply {
                 text = if (done) t("تم") else L.digits("${item.left}")
                 setTextColor(getColor(if (done) R.color.primary else R.color.on_primary))
-                background = GradientDrawable().apply {
-                    cornerRadius = 20 * d
-                    setColor(getColor(if (done) R.color.surface else R.color.primary))
-                }
+                background = cutShape(getColor(if (done) R.color.surface else R.color.primary), 8 * d)
             }
             card.setOnClickListener {
                 @Suppress("DEPRECATION") val pos = holder.adapterPosition

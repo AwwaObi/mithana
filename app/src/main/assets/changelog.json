@@ -1,6 +1,51 @@
 {
   "versions": [
     {
+      "version": "2.26",
+      "items": [
+        "مظهر جديد بطابع أندلسي: حواف مشطوفة، نقش زليج خفيف في الخلفية، وبطاقة الصلاة بعرض الشاشة.",
+        "اختيار المظهر أوضح: الوضع وألوان الفاتح وألوان الداكن، كل واحد في قسم بعلامة ✓.",
+        "تباعد أسطر المصحف من خيارات القراءة: متقارب أو عادي أو واسع.",
+        "التكبير بإصبعين في المصحف يغيّر حجم الخط نفسه بدون تكبير الشاشة."
+      ],
+      "items_en": [
+        "A new Andalusian look: chamfered corners, a faint zellige pattern in the background, and a full-width prayer card.",
+        "A clearer appearance picker: mode, light colours and dark colours, each in its own section with a ✓.",
+        "Quran line spacing in the reading options: close, regular or wide.",
+        "Pinching in the Quran changes the text size itself, without zooming the screen."
+      ],
+      "items_ur": [
+        "اندلسی انداز کی نئی شکل: کٹے ہوئے کونے، پس منظر میں ہلکا زلیج نقش، اور پوری چوڑائی کا نماز کارڈ۔",
+        "ظاہری شکل کا انتخاب مزید واضح: موڈ، ہلکے رنگ اور گہرے رنگ، ہر ایک الگ حصے میں ✓ کے ساتھ۔",
+        "پڑھنے کے اختیارات میں قرآن کی سطروں کا فاصلہ: قریب، عام یا کشادہ۔",
+        "قرآن میں دو انگلیوں سے صرف خط کا سائز بدلتا ہے، اسکرین زوم نہیں ہوتی۔"
+      ],
+      "items_in": [
+        "Tampilan baru bergaya Andalusia: sudut terpotong, pola zellige samar di latar, dan kartu salat selebar layar.",
+        "Pemilih tampilan lebih jelas: mode, warna terang, dan warna gelap, masing-masing di bagiannya dengan tanda ✓.",
+        "Jarak baris Al-Qur'an di opsi membaca: rapat, biasa, atau lebar.",
+        "Mencubit di Al-Qur'an mengubah ukuran teks itu sendiri, tanpa memperbesar layar."
+      ],
+      "items_tr": [
+        "Endülüs esintili yeni görünüm: pahlı köşeler, arka planda hafif zellij deseni ve tam genişlikte namaz kartı.",
+        "Daha anlaşılır görünüm seçimi: mod, açık renkler ve koyu renkler, her biri kendi bölümünde ✓ işaretiyle.",
+        "Okuma seçeneklerinde Kur'an satır aralığı: sıkı, normal veya geniş.",
+        "Kur'an'da iki parmakla sıkıştırma ekranı yakınlaştırmadan yazı boyutunu değiştirir."
+      ],
+      "items_fr": [
+        "Nouvelle apparence d'inspiration andalouse : coins biseautés, léger motif de zellige en arrière-plan et carte de prière sur toute la largeur.",
+        "Choix de l'apparence plus clair : mode, couleurs claires et couleurs sombres, chacun dans sa section avec un ✓.",
+        "Interligne du Coran dans les options de lecture : serré, normal ou large.",
+        "Pincer dans le Coran change la taille du texte lui-même, sans zoomer l'écran."
+      ],
+      "items_ms": [
+        "Rupa baharu bergaya Andalusia: bucu terpotong, corak zellige samar di latar, dan kad solat selebar skrin.",
+        "Pemilih rupa lebih jelas: mod, warna cerah dan warna gelap, setiap satu dalam bahagiannya dengan tanda ✓.",
+        "Jarak baris al-Quran dalam pilihan bacaan: rapat, biasa atau lebar.",
+        "Mencubit dalam al-Quran mengubah saiz teks itu sendiri, tanpa mengezum skrin."
+      ]
+    },
+    {
       "version": "2.25",
       "items": [
         "صفحات المصحف تملأ الشاشة: الخط يتكيّف مع كل صفحة بدل الفراغ تحت الآيات.",

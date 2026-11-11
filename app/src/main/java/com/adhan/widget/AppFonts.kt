@@ -87,6 +87,8 @@ object AppFonts {
             else -> FontCatalog.byKey(key)?.overlay
         }
         activity.theme.applyStyle(overlay ?: R.style.FontOverlay_plex, true)
+        // The Kufi headings go with the default font in Arabic; a chosen font styles headings too.
+        if (key != DEFAULT || L.lang != "ar") activity.theme.applyStyle(R.style.FontOverlay_HeadingFollowsApp, true)
         // The Latin companion of «خط المدينة» has ordinary proportions.
         scale = SCALE[key]?.takeIf { L.rtl }
     }

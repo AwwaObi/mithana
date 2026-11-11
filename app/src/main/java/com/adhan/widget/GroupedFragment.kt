@@ -91,7 +91,7 @@ abstract class GroupedFragment : Fragment(R.layout.fragment_settings), Refreshab
         })
         val card = MaterialCardView(ctx, null, com.google.android.material.R.attr.materialCardViewFilledStyle).apply {
             setCardBackgroundColor(ContextCompat.getColor(ctx, R.color.surface))
-            radius = dp(if (dense) 20 else 24).toFloat()
+            cutCorners(dp(12).toFloat())
             cardElevation = 0f
             strokeColor = ContextCompat.getColor(ctx, R.color.outline)
             strokeWidth = dp(1)

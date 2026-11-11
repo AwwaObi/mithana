@@ -44,6 +44,10 @@
         <!-- One font everywhere, including Material components' own text styles. The app font
              setting swaps appFont with a FontOverlay.* style (see AppFonts). -->
         <item name="appFont">@font/plex_arabic</item>
+        <item name="headingFont">@font/reemkufi</item>
+        <item name="adhanCornerFamily">1</item>
+        <item name="adhanCardCorner">12dp</item>
+        <item name="adhanButtonCorner">10dp</item>
         <item name="android:fontFamily">?attr/appFont</item>
         <item name="fontFamily">?attr/appFont</item>
         <item name="textAppearanceDisplaySmall">@style/Text.DisplaySmall</item>
@@ -105,6 +109,10 @@
 
     <!-- The Quran keeps its own ground whatever colours the rest of the app uses. -->
     <style name="ThemeOverlay.Adhan.QuranPaper" parent="">
+        <item name="headingFont">?attr/appFont</item>
+        <item name="adhanCornerFamily">0</item>
+        <item name="adhanCardCorner">24dp</item>
+        <item name="adhanButtonCorner">16dp</item>
         <item name="palBg">@color/app_bg</item>
         <item name="palSurface">@color/app_surface</item>
         <item name="palSurfaceVariant">@color/app_surface_variant</item>
@@ -120,6 +128,10 @@
     </style>
 
     <style name="ThemeOverlay.Adhan.QuranGold" parent="ThemeOverlay.Adhan.GoldAccent">
+        <item name="headingFont">?attr/appFont</item>
+        <item name="adhanCornerFamily">0</item>
+        <item name="adhanCardCorner">24dp</item>
+        <item name="adhanButtonCorner">16dp</item>
         <item name="palBg">@color/app_bg</item>
         <item name="palSurface">@color/app_surface</item>
         <item name="palSurfaceVariant">@color/app_surface_variant</item>
@@ -193,20 +205,27 @@
     </style>
 
     <style name="Widget.Adhan.BottomNavIndicator" parent="Widget.Material3.BottomNavigationView.ActiveIndicator">
-        <item name="android:color">@color/primary_container</item>
+        <item name="android:color">@color/zellige_container</item>
         <item name="android:width">56dp</item>
         <item name="android:height">30dp</item>
         <item name="shapeAppearance">@style/ShapeAppearance.Adhan.BottomNavIndicator</item>
     </style>
 
+    <!-- A stretched octagon, like the icon tiles. -->
     <style name="ShapeAppearance.Adhan.BottomNavIndicator" parent="">
-        <item name="cornerFamily">rounded</item>
-        <item name="cornerSize">10dp</item>
+        <item name="cornerFamily">cut</item>
+        <item name="cornerSize">9dp</item>
     </style>
 
-    <!-- One button shape for the whole app: a calm 16dp rounded rectangle, not a pill. -->
+    <!-- The Andalusian chamfer: corners cut at 45° instead of rounded. -->
+    <style name="ShapeAppearanceOverlay.Adhan.Cut" parent="">
+        <item name="cornerFamily">?attr/adhanCornerFamily</item>
+    </style>
+
+    <!-- One button shape for the whole app: a rectangle with 10dp chamfered corners, not a pill. -->
     <style name="Widget.Adhan.Button" parent="Widget.Material3.Button">
-        <item name="cornerRadius">16dp</item>
+        <item name="cornerRadius">?attr/adhanButtonCorner</item>
+        <item name="shapeAppearanceOverlay">@style/ShapeAppearanceOverlay.Adhan.Cut</item>
         <item name="android:minHeight">48dp</item>
         <item name="android:insetTop">0dp</item>
         <item name="android:insetBottom">0dp</item>
@@ -217,7 +236,8 @@
     </style>
 
     <style name="Widget.Adhan.Button.Outlined" parent="Widget.Material3.Button.OutlinedButton">
-        <item name="cornerRadius">16dp</item>
+        <item name="cornerRadius">?attr/adhanButtonCorner</item>
+        <item name="shapeAppearanceOverlay">@style/ShapeAppearanceOverlay.Adhan.Cut</item>
         <item name="android:minHeight">48dp</item>
         <item name="android:insetTop">0dp</item>
         <item name="android:insetBottom">0dp</item>
@@ -229,6 +249,8 @@
 
     <!-- Page title at the top of each screen. -->
     <style name="ScreenTitle">
+        <item name="android:fontFamily">?attr/headingFont</item>
+        <item name="fontFamily">?attr/headingFont</item>
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="android:layout_marginTop">12dp</item>
@@ -240,6 +262,8 @@
 
     <!-- Small heading above a group of rows. -->
     <style name="GroupTitle">
+        <item name="android:fontFamily">?attr/headingFont</item>
+        <item name="fontFamily">?attr/headingFont</item>
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="android:layout_marginTop">24dp</item>
@@ -251,10 +275,11 @@
         <item name="android:textColor">@color/primary</item>
     </style>
 
-    <!-- Rounded group card, like modern Android settings. -->
+    <!-- The group card: chamfered corners (the Andalusian cut) and a thin outline. -->
     <style name="GroupCard" parent="Widget.Material3.CardView.Filled">
         <item name="cardBackgroundColor">@color/surface</item>
-        <item name="cardCornerRadius">24dp</item>
+        <item name="cardCornerRadius">?attr/adhanCardCorner</item>
+        <item name="shapeAppearanceOverlay">@style/ShapeAppearanceOverlay.Adhan.Cut</item>
         <item name="cardElevation">0dp</item>
         <item name="strokeColor">@color/outline</item>
         <item name="strokeWidth">1dp</item>
@@ -279,6 +304,8 @@
     </style>
 
     <style name="FieldLabel">
+        <item name="android:fontFamily">?attr/headingFont</item>
+        <item name="fontFamily">?attr/headingFont</item>
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="android:layout_marginTop">16dp</item>

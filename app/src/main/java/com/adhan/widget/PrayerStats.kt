@@ -68,7 +68,6 @@ class PrayerStatsFragment : Fragment() {
         return LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = L.direction
-            setBackgroundColor(ctx.getColor(R.color.bg))
             addView(toolbar)
             addView(ScrollView(ctx).apply { addView(box) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         }
@@ -80,11 +79,7 @@ class PrayerStatsFragment : Fragment() {
         return LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             setPadding((16 * d).toInt(), (14 * d).toInt(), (16 * d).toInt(), (14 * d).toInt())
-            background = GradientDrawable().apply {
-                cornerRadius = 22 * d
-                setColor(ctx.getColor(R.color.surface))
-                setStroke(d.toInt().coerceAtLeast(1), ctx.getColor(R.color.outline))
-            }
+            background = cutShape(ctx.getColor(R.color.surface), 12 * d, d, ctx.getColor(R.color.outline))
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 topMargin = (12 * d).toInt()
             }

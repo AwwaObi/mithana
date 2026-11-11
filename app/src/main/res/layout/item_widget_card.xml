@@ -39,7 +39,8 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             android:text="@string/ui_108"
-            app:cornerRadius="16dp"
+            app:cornerRadius="10dp"
+            app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.Adhan.Cut"
             app:icon="@drawable/ic_palette"
             app:iconGravity="textStart" />
     </LinearLayout>

@@ -126,6 +126,9 @@ class MainActivity : AppCompatActivity() {
         AppFonts.enlargeTexts(window.decorView)
 
         val content = findViewById<View>(R.id.content)
+        // The faint zellige lattice behind every screen but the Quran's (taken off below while one shows).
+        val lattice = ZelligeLatticeDrawable.of(this)
+        content.background = lattice
         ViewCompat.setOnApplyWindowInsetsListener(content) { v, insets ->
             // The camera cutout too: full-screen reading hides the status bar, and its buttons must stay clear of the camera.
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
@@ -138,6 +141,7 @@ class MainActivity : AppCompatActivity() {
         supportFragmentManager.registerFragmentLifecycleCallbacks(object : FragmentManager.FragmentLifecycleCallbacks() {
             override fun onFragmentStarted(fm: FragmentManager, fragment: Fragment) {
                 if (fm.findFragmentById(R.id.content) !== fragment) return
+                content.background = if (fragment is QuranThemedFragment) null else lattice
                 val gold = fragment is QuranThemedFragment && isDarkAppearance()
                 val tint = getColorStateList(if (gold) R.color.quran_navigation_tint else R.color.main_navigation_tint)
                 nav.itemIconTintList = tint

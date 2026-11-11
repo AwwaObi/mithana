@@ -114,7 +114,7 @@ class WidgetShowcaseFragment : Fragment(R.layout.fragment_widget_showcase) {
         val ctx = requireContext()
         val density = resources.displayMetrics.density
         val card = MaterialCardView(ctx).apply {
-            radius = dp(24).toFloat()
+            cutCorners(dp(12).toFloat())
             cardElevation = 0f
             setCardBackgroundColor(ContextCompat.getColor(ctx, R.color.surface))
             strokeColor = ContextCompat.getColor(ctx, R.color.outline)

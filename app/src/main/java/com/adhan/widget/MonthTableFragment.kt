@@ -4,7 +4,6 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
 import android.view.LayoutInflater
@@ -61,14 +60,12 @@ class MonthTableFragment : Fragment() {
         backOnToolbar(toolbar)
         box = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(ctx.getColor(R.color.bg))
             setPadding(dp(12), dp(4), dp(12), dp(24))
         }
         bind()
         return LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = L.direction
-            setBackgroundColor(ctx.getColor(R.color.bg))
             addView(toolbar)
             addView(ScrollView(ctx).apply { addView(box) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         }
@@ -154,10 +151,7 @@ class MonthTableFragment : Fragment() {
         fun rowOf(cells: List<TextView>, background: Int?) = LinearLayout(ctx).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(4), dp(9), dp(4), dp(9))
-            if (background != null) this.background = GradientDrawable().apply {
-                cornerRadius = dp(10).toFloat()
-                setColor(ctx.getColor(background))
-            }
+            if (background != null) this.background = cutShape(ctx.getColor(background), dp(6).toFloat())
             cells.forEach { addView(it) }
         }
         return LinearLayout(ctx).apply {
