@@ -501,7 +501,7 @@ class KhatmaPageWidget : AppWidgetProvider() {
                     sb.setSpan(ForegroundColorSpan(accent), s, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                     sb.setSpan(RelativeSizeSpan(0.85f), s, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
-                sb.append(QuranData.display(a))
+                sb.append(QuranData.tied(QuranData.display(a)))
                 val m = sb.length
                 sb.append(" ﴿").append(QuranData.arabicDigits(a - QuranData.suras[sura].start + 1)).append("﴾ ")
                 sb.setSpan(ForegroundColorSpan(accent), m, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)

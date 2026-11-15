@@ -137,17 +137,10 @@ class MainActivity : AppCompatActivity() {
         }
 
         nav = findViewById(R.id.bottomNav)
-        val defaultIndicator = nav.itemActiveIndicatorColor
         supportFragmentManager.registerFragmentLifecycleCallbacks(object : FragmentManager.FragmentLifecycleCallbacks() {
             override fun onFragmentStarted(fm: FragmentManager, fragment: Fragment) {
                 if (fm.findFragmentById(R.id.content) !== fragment) return
                 content.background = if (fragment is QuranThemedFragment) null else lattice
-                val gold = fragment is QuranThemedFragment && isDarkAppearance()
-                val tint = getColorStateList(if (gold) R.color.quran_navigation_tint else R.color.main_navigation_tint)
-                nav.itemIconTintList = tint
-                nav.itemTextColor = tint
-                nav.itemActiveIndicatorColor = if (gold) ColorStateList.valueOf(getColor(R.color.quran_gold_container))
-                    else defaultIndicator
             }
         }, false)
         // Back on another main destination returns to today's prayer times.

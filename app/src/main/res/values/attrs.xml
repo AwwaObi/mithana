@@ -5,8 +5,7 @@
     <!-- Section headings: Kufi with the default app font in Arabic, else the app font (see AppFonts). -->
     <attr name="headingFont" format="reference|string" />
 
-    <!-- The shape language: chamfered (cut) corners in the app, while the Quran screens keep their
-         rounded shapes for now (see the Quran theme overlays). 0 = rounded, 1 = cut. -->
+    <!-- The shape language: chamfered (cut) corners everywhere. 0 = rounded, 1 = cut. -->
     <attr name="adhanCornerFamily" format="integer" />
     <attr name="adhanCardCorner" format="dimension" />
     <attr name="adhanButtonCorner" format="dimension" />

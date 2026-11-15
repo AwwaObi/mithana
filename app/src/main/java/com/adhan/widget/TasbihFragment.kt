@@ -174,6 +174,7 @@ class TasbihFragment : Fragment(), KeyHandler {
             orientation = LinearLayout.VERTICAL
             layoutDirection = L.direction
             addView(toolbar)
+            addView(zelligeStrip(ctx))
             addView(NestedScrollView(ctx).apply {
                 isFillViewport = true
                 addView(body)

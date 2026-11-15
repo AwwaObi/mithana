@@ -99,13 +99,13 @@ class QuranFragment : QuranThemedFragment() {
     private var itemOfAyah = IntArray(6236)
     /** First item of each mushaf page, plus the end. */
     private var pageFirst = IntArray(605)
-    private data class ReaderLayout(val width: Int, val height: Int, val size: Float, val marker: String)
+    private data class ReaderLayout(val width: Int, val height: Int, val size: Float, val marker: String, val tajweed: Boolean)
     private var readerPages: List<QuranReaderPage> = emptyList()
     private var readerLayout: ReaderLayout? = null
     private val recentLayouts = LinkedHashMap<ReaderLayout, List<QuranReaderPage>>()
     /** A King Fahd layout's fitter: each page's size is found the first time the page shows. */
     private class PageFitter(
-        val algorithm: QuranPagination, val usual: Float, val style: AyahMarks, val sizes: FloatArray,
+        val algorithm: QuranPagination, val usual: Float, val style: AyahMarks, val colours: Boolean, val sizes: FloatArray,
         val base: Float = MADANI_BASE, val min: Float = MADANI_MIN, val maxGrowth: Float = 1.6f,
     )
     private val readerFitters = HashMap<ReaderLayout, PageFitter>()
@@ -120,7 +120,7 @@ class QuranFragment : QuranThemedFragment() {
         val page = readerPages.getOrNull(p) ?: return f.base
         if (!page.whole) return f.base
         if (f.sizes[p].isNaN()) {
-            val scale = f.algorithm.pageScale(page, f.usual, { readerParagraph(it, f.style) }, QuranData::suraOf, f.min / f.base, f.maxGrowth)
+            val scale = f.algorithm.pageScale(page, f.usual, { readerParagraph(it, f.style, f.colours) }, QuranData::suraOf, f.min / f.base, f.maxGrowth)
             f.sizes[p] = (f.base * scale).coerceIn(f.min, 44f)
         }
         return f.sizes[p]
@@ -1408,8 +1408,8 @@ class QuranFragment : QuranThemedFragment() {
             current = pool[kotlin.random.Random.nextInt(pool.size)]
             val s = QuranData.suraOf(current)
             where.text = t("سورة {0} · الآية {1}", QuranData.suras[s].name, QuranData.arabicDigits(current - QuranData.suras[s].start + 1))
-            shown.text = QuranData.display(current)
-            answer.text = QuranData.display(current + 1)
+            shown.text = QuranData.tied(QuranData.display(current))
+            answer.text = QuranData.tied(QuranData.display(current + 1))
             answer.visibility = View.GONE
             grade.visibility = View.GONE
             reveal.visibility = View.VISIBLE
@@ -1745,12 +1745,8 @@ class QuranFragment : QuranThemedFragment() {
                 text = android.text.SpannableString(sample).apply {
                     setSpan(AyahMarkSpan(AyahMarks(ctx, key), sample), 0, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
-                background = GradientDrawable().apply {
+                background = if (key == current) cutShape(ctx.getColor(R.color.primary_container), 10 * d, 1.5f * d, ctx.getColor(R.color.primary)) else GradientDrawable().apply {
                     cornerRadius = 14 * d
-                    if (key == current) {
-                        setColor(ctx.getColor(R.color.primary_container))
-                        setStroke((1.5f * d).toInt(), ctx.getColor(R.color.primary))
-                    }
                 }
                 setOnClickListener {
                     AyahMarks.save(ctx, key)
@@ -2898,8 +2894,13 @@ class QuranFragment : QuranThemedFragment() {
 
     /** Scroll mode's text: clear of the scrubber while it shows, edge to edge once tucked in or off. */
     private fun fitScrollSides(v: View) {
-        val side = ((if (scrubberOn && !scrubber.tucked) 18 else 6) * resources.displayMetrics.density).toInt()
-        if (v.paddingLeft != side || v.paddingRight != side) v.setPadding(side, v.paddingTop, side, v.paddingBottom)
+        // Lines reach both edges of the text's area: on the scrubber's side that is just past its
+        // thumb (24dp wide, at the left edge), on the other side close to the screen's edge.
+        val shown = scrubberOn && !scrubber.tucked
+        val density = resources.displayMetrics.density
+        val left = ((if (shown) 30 else 8) * density).toInt()
+        val right = ((if (shown) 12 else 8) * density).toInt()
+        if (v.paddingLeft != left || v.paddingRight != right) v.setPadding(left, v.paddingTop, right, v.paddingBottom)
     }
 
     /** Page mode's arrows (and number), fixed at the bottom over each page's empty footer. */
@@ -3517,8 +3518,9 @@ class QuranFragment : QuranThemedFragment() {
             gravity = Gravity.CENTER_HORIZONTAL
             @android.annotation.SuppressLint("WrongConstant")  // Layout's constant equals LineBreaker's (API 29)
             breakStrategy = android.text.Layout.BREAK_STRATEGY_BALANCED
-            // Not justified: Android places highlights by unjustified positions, so stretched
-            // lines would put an ayah's highlight beside its words.
+            // Every line reaches both edges, as in the printed mushaf; the view itself puts an
+            // ayah's highlight and a tap where the stretched words are.
+            justified = true
             setPadding((18 * d).toInt(), (4 * d).toInt(), (18 * d).toInt(), (4 * d).toInt())
         }
         else -> TextView(ctx).apply {
@@ -3566,8 +3568,8 @@ class QuranFragment : QuranThemedFragment() {
             val start = sb.length
             starts[a - item.from] = start
             val text = QuranData.display(a)
-            sb.append(text)
-            if (colours) Tajweed.apply(sb, a, start, QuranData.ayahs[a].length - text.length, text.length)
+            sb.append(QuranData.tied(text))
+            if (colours) Tajweed.apply(sb, a, start, QuranData.ayahs[a].length - text.length, text.length, quranFont)
             if (memorize) {
                 // Each word not shown yet is a faint bar of its own width: you see a word is
                 // there, not which one, and the lines never move.
@@ -3576,6 +3578,15 @@ class QuranFragment : QuranThemedFragment() {
                 Regex("\\S+").findAll(text, cut).forEach { w ->
                     val from = start + w.range.first
                     val to = start + w.range.last + 1
+                    // A word with tajweed colours hides itself, keeping the width it is measured by.
+                    val coloured = sb.getSpans(from, to, TajweedWord::class.java)
+                    val whole = coloured.singleOrNull()?.takeIf { sb.getSpanStart(it) == from && sb.getSpanEnd(it) == to }
+                    if (whole != null) {
+                        whole.hidden = if (item.endChar == null) bar else 0
+                        if (item.endChar != null) shaded += Triple(from, to, bar)
+                        return@forEach
+                    }
+                    coloured.forEach(sb::removeSpan)
                     if (item.endChar == null) {
                         sb.setSpan(HiddenWord(bar), from, to, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                     } else {
@@ -3609,7 +3620,7 @@ class QuranFragment : QuranThemedFragment() {
         fun ayahAt(x: Float, y: Float): Int {
             val lay = tv.layout ?: return -1
             val line = lay.getLineForVertical((y - tv.totalPaddingTop).toInt())
-            val offset = lay.getOffsetForHorizontal(line, x - tv.totalPaddingLeft)
+            val offset = tv.offsetAt(line, x - tv.totalPaddingLeft)
             var i = java.util.Arrays.binarySearch(starts, offset)
             if (i < 0) i = -i - 2
             return item.from + i.coerceIn(0, starts.lastIndex)
@@ -3756,13 +3767,16 @@ class QuranFragment : QuranThemedFragment() {
         text.setSpan(AyahMarkSpan(style, digits, bookmarked), start, text.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
     }
 
-    private fun readerParagraph(surah: Int, style: AyahMarks): QuranReadingParagraph {
+    /** [colours]: with tajweed colours, whose words are a little wider and so break lines elsewhere. */
+    private fun readerParagraph(surah: Int, style: AyahMarks, colours: Boolean): QuranReadingParagraph {
         val sura = QuranData.suras[surah]
         val text = android.text.SpannableStringBuilder()
         val starts = IntArray(sura.ayas + 1)
         for (i in 0 until sura.ayas) {
             starts[i] = text.length
-            text.append(QuranData.display(sura.start + i))
+            val shown = QuranData.display(sura.start + i)
+            text.append(QuranData.tied(shown))
+            if (colours) Tajweed.apply(text, sura.start + i, starts[i], QuranData.ayahs[sura.start + i].length - shown.length, shown.length, quranFont, widthsOnly = true)
             appendAyahMark(text, i + 1, style)
             text.append(' ')
         }
@@ -3788,7 +3802,7 @@ class QuranFragment : QuranThemedFragment() {
         val style = marks ?: return
         val madani = madaniPages
         // With the King Fahd mushaf's pages the size is fitted to them, not chosen.
-        val geometry = ReaderLayout(width, height, if (madani) MADANI_SIZE else textSize, style.key)
+        val geometry = ReaderLayout(width, height, if (madani) MADANI_SIZE else textSize, style.key, tajweed)
         if (requestedLayout == geometry) return
         if (readerLayout == geometry) {
             if (requestedLayout != null) cancelReaderRequest()
@@ -3836,18 +3850,19 @@ class QuranFragment : QuranThemedFragment() {
         val chosen = geometry.size
         val smallest = (chosen - FONT_STEP).coerceAtLeast(16f).coerceAtMost(chosen)
         val squeeze = smallest / chosen
+        val colours = geometry.tajweed
         readerJob = thread(name = "QuranPagination", isDaemon = true) {
             var usual = 0f
             val pages = if (madani) {
                 madaniReaderPages(QuranData.pages, IntArray(QuranData.suras.size) { QuranData.suras[it].start }, QuranData.ayahs.size).also {
-                    usual = algorithm.usualScale(it, { s -> readerParagraph(s, style) }, QuranData::suraOf)
+                    usual = algorithm.usualScale(it, { s -> readerParagraph(s, style, colours) }, QuranData::suraOf)
                 }
-            } else algorithm.build({ readerParagraph(it, style) }, squeeze, QuranData::suraOf)
+            } else algorithm.build({ readerParagraph(it, style, colours) }, squeeze, QuranData::suraOf)
             if (pages.isEmpty() || Thread.currentThread().isInterrupted) return@thread
             target.post {
                 if (view == null || request != readerRequest || !pageMode || pager !== target) return@post
-                readerFitters[geometry] = if (madani) PageFitter(algorithm, usual, style, FloatArray(pages.size) { Float.NaN })
-                    else PageFitter(algorithm, 1f, style, FloatArray(pages.size) { Float.NaN }, chosen, smallest, SPLIT_MAX_GROWTH)
+                readerFitters[geometry] = if (madani) PageFitter(algorithm, usual, style, colours, FloatArray(pages.size) { Float.NaN })
+                    else PageFitter(algorithm, 1f, style, colours, FloatArray(pages.size) { Float.NaN }, chosen, smallest, SPLIT_MAX_GROWTH)
                 showReaderPages(geometry, pages)
             }
         }
@@ -3999,4 +4014,4 @@ private const val MADANI_LINE_SPACING = 1.0f
 /** The scrolling view's line spacing at the regular choice. */
 private const val QURAN_SCROLL_LINE_SPACING = 1.75f
 /** What the close, regular and wide choices do to the line spacing. */
-private val LINE_GAP_SCALE = floatArrayOf(0.84f, 1f, 1.14f)
+private val LINE_GAP_SCALE = floatArrayOf(0.7f, 1f, 1.14f)

@@ -214,6 +214,7 @@ class DailySunanFragment : Fragment() {
             orientation = LinearLayout.VERTICAL
             layoutDirection = L.direction
             addView(toolbar)
+            addView(zelligeStrip(ctx))
             addView(sections, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 marginStart = dp(16)
                 marginEnd = dp(16)

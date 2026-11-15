@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Saved, the zellige star: one of the app's own line icons (square caps, mitred corners), tinted where it is used. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M21,12L18.37,14.64L18.36,18.36L14.64,18.37L12,21L9.36,18.37L5.64,18.36L5.63,14.64L3,12L5.63,9.36L5.64,5.64L9.36,5.63L12,3L14.64,5.63L18.36,5.64L18.37,9.36Z"
+        android:strokeWidth="1.6"
+        android:strokeColor="#FF000000"
+        android:strokeLineCap="square"
+        android:strokeLineJoin="miter" />
+    <path
+        android:pathData="M12,8.5L15.5,12L12,15.5L8.5,12Z"
+        android:strokeWidth="1.6"
+        android:strokeColor="#FF000000"
+        android:strokeLineCap="square"
+        android:strokeLineJoin="miter" />
+</vector>

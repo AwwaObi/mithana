@@ -304,7 +304,7 @@ object QuranSearchSheet {
                         results.addView(card({ onAyah(ref) }) {
                             addView(titleRow(t("سورة {0} · الآية {1}", QuranData.suras[sura].name, L.digits((ref - QuranData.suras[sura].start + 1).toString())), null))
                             addView(TextView(ctx).apply {
-                                text = QuranData.display(ref)
+                                text = QuranData.tied(QuranData.display(ref))
                                 typeface = quranFont
                                 textSize = 19f
                                 setTextColor(onSurface)
@@ -340,7 +340,7 @@ object QuranSearchSheet {
                             results.addView(card({ onAyah(a) }) {
                                 addView(titleRow(QuranData.suras[sura].name, L.digits((a - QuranData.suras[sura].start + 1).toString())))
                                 addView(TextView(ctx).apply {
-                                    this.text = highlighted(text, ranges)
+                                    this.text = highlighted(QuranData.tied(text), ranges)
                                     typeface = quranFont
                                     textSize = 19f
                                     setTextColor(onSurface)

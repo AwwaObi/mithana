@@ -72,6 +72,7 @@ internal fun readingLayout(context: Context, toolbar: MaterialToolbar, header: L
         orientation = LinearLayout.VERTICAL
         layoutDirection = L.direction
         addView(toolbar, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        addView(zelligeStrip(context))
         addView(CoordinatorLayout(context).apply {
             addView(AppBarLayout(context).apply {
                 setBackgroundColor(context.getColor(R.color.bg))

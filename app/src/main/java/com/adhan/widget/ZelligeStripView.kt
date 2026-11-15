@@ -61,3 +61,15 @@ class ZelligeStripView @JvmOverloads constructor(ctx: Context, attrs: AttributeS
         canvas.drawPath(diamonds, diamond)
     }
 }
+
+/** The frieze sized for under a screen's toolbar, as a row of a vertical LinearLayout. */
+fun zelligeStrip(ctx: Context): View = ZelligeStripView(ctx).apply {
+    val d = resources.displayMetrics.density
+    layoutParams = android.widget.LinearLayout.LayoutParams(
+        android.view.ViewGroup.LayoutParams.MATCH_PARENT, (7 * d).toInt(),
+    ).apply {
+        marginStart = (16 * d).toInt()
+        marginEnd = (16 * d).toInt()
+        bottomMargin = (8 * d).toInt()
+    }
+}

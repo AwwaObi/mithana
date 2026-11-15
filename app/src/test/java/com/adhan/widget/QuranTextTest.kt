@@ -49,4 +49,22 @@ class QuranTextTest {
         for (name in listOf("إبراهيم", "سبأ", "الإنسان", "النبأ", "الانفطار", "الانشقاق")) assertTrue(name, "\"$name\"" in index)
         for (name in listOf("ابراهيم", "سبإ", "الانسان", "النبإ", "الإنفطار", "الإنشقاق")) assertFalse(name, "\"$name\"" in index)
     }
+
+    @Test fun marksAreTiedToTheirWords() {
+        val nb = '\u00A0'
+        val marks = ('\u06D6'..'\u06DC') + '\u06E9'
+        for (line in lines) {
+            val raw = line[2]
+            val tied = QuranData.tied(raw)
+            // Nothing but spaces changes.
+            assertEquals(raw, tied.replace(nb, ' '))
+            val words = tied.split(' ')
+            for (w in words) {
+                assertFalse("a mark starts a word in ${line[0]}:${line[1]}", w.first() in marks)
+                assertFalse("the hizb sign ends a word in ${line[0]}:${line[1]}", w.last() == '\u06DE')
+            }
+        }
+        // Al-An'am 149: the pause mark stays with the word before it.
+        assertTrue(QuranData.tied(ayah(6, 149)).contains("${nb}\u06D6 "))
+    }
 }

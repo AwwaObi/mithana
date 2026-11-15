@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Home, a dome and its minaret: one of the app's own line icons (square caps, mitred corners), tinted where it is used. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M2,20H22M4,20V13H16V20M5,13C5,9 10,8.5 10,5C10,8.5 15,9 15,13M8.5,20V17.5L10,16L11.5,17.5V20M18,20V8L19.5,5L21,8V20"
+        android:strokeWidth="1.6"
+        android:strokeColor="#FF000000"
+        android:strokeLineCap="square"
+        android:strokeLineJoin="miter" />
+</vector>

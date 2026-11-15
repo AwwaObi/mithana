@@ -29,6 +29,79 @@ class QuranTextView(ctx: Context) : AppCompatTextView(ctx) {
     private val radius = 10 * resources.displayMetrics.density
     private val padX = 4 * resources.displayMetrics.density
 
+    /**
+     * Lines stretched to both edges of the page, as in the printed mushaf, by widening the spaces
+     * between words (Android 8 and later; the last line of the text stays as it is).
+     */
+    var justified = false
+        set(v) {
+            field = v
+            if (android.os.Build.VERSION.SDK_INT >= 26) {
+                justificationMode = if (v) android.text.Layout.JUSTIFICATION_MODE_INTER_WORD else android.text.Layout.JUSTIFICATION_MODE_NONE
+            }
+        }
+
+    /**
+     * How a stretched line differs from where Android says its letters are: it draws the line
+     * stretched, but still reports each letter's place as if it were not. [extra] is what every
+     * space gained, [spaces] the middle of each space as reported, from the right.
+     */
+    private class Stretch(val extra: Float, val spaces: FloatArray)
+    private var stretchOf: android.text.Layout? = null
+    private val stretches = HashMap<Int, Stretch?>()
+
+    private fun stretch(lay: android.text.Layout, line: Int): Stretch? {
+        if (!justified || android.os.Build.VERSION.SDK_INT < 26) return null
+        if (stretchOf !== lay) {
+            stretchOf = lay
+            stretches.clear()
+        }
+        return stretches.getOrPut(line) { measureStretch(lay, line) }
+    }
+
+    private fun measureStretch(lay: android.text.Layout, line: Int): Stretch? {
+        val t = lay.text
+        val start = lay.getLineStart(line)
+        val end = lay.getLineEnd(line)
+        // The last line, and one ended by a new line, are not stretched; neither is left-to-right text handled here.
+        if (end >= t.length || end <= start || t[end - 1] == '\n' || lay.getParagraphDirection(line) != android.text.Layout.DIR_RIGHT_TO_LEFT) return null
+        var shown = end
+        while (shown > start && t[shown - 1] == ' ') shown--
+        if (shown == end) return null
+        var count = 0
+        for (i in start until shown) if (t[i] == ' ') count++
+        if (count == 0) return null
+        // Measured, not assumed: on a system that reports stretched places this comes out as nothing.
+        val reported = kotlin.math.abs(lay.getPrimaryHorizontal(start) - lay.getPrimaryHorizontal(shown))
+        val extra = (lay.width - reported) / count
+        if (kotlin.math.abs(extra) < 0.01f) return null
+        val spaces = FloatArray(count)
+        var n = 0
+        for (i in start until shown) {
+            if (t[i] == ' ') spaces[n++] = (lay.getPrimaryHorizontal(i) + lay.getPrimaryHorizontal(i + 1)) / 2
+        }
+        spaces.sortDescending()
+        return Stretch(extra, spaces)
+    }
+
+    /** Where the reported place [x] on [line] is drawn: moved left by every stretched space to its right. */
+    private fun drawnX(lay: android.text.Layout, line: Int, x: Float): Float {
+        val s = stretch(lay, line) ?: return x
+        var before = 0
+        while (before < s.spaces.size && s.spaces[before] > x) before++
+        return x - s.extra * before
+    }
+
+    /** The offset in the text at [x] (within the text's own area) on [line], as the line is drawn. */
+    fun offsetAt(line: Int, x: Float): Int {
+        val lay = layout ?: return 0
+        val s = stretch(lay, line) ?: return lay.getOffsetForHorizontal(line, x)
+        // Back from the drawn place to the reported one: add what the spaces to its right gained.
+        var before = 0
+        while (before < s.spaces.size && s.spaces[before] - s.extra * (before + 0.5f) > x) before++
+        return lay.getOffsetForHorizontal(line, x + s.extra * before)
+    }
+
     override fun onDraw(canvas: Canvas) {
         val lay = layout
         if (lay != null && highlights.isNotEmpty()) {
@@ -57,7 +130,8 @@ class QuranTextView(ctx: Context) : AppCompatTextView(ctx) {
                     val base = lay.getLineBaseline(line).toFloat()
                     while (it.next(piece)) {
                         if (piece.width() <= 0) continue
-                        rect.set(piece.left - padX, base + fm.ascent * 0.92f, piece.right + padX, base + fm.descent * 1.15f)
+                        rect.set(drawnX(lay, line, piece.left.toFloat()) - padX, base + fm.ascent * 0.92f,
+                            drawnX(lay, line, piece.right.toFloat()) + padX, base + fm.descent * 1.15f)
                         canvas.drawRoundRect(rect, radius, radius, fill)
                     }
                     continue

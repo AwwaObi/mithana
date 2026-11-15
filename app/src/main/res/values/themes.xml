@@ -110,9 +110,6 @@
     <!-- The Quran keeps its own ground whatever colours the rest of the app uses. -->
     <style name="ThemeOverlay.Adhan.QuranPaper" parent="">
         <item name="headingFont">?attr/appFont</item>
-        <item name="adhanCornerFamily">0</item>
-        <item name="adhanCardCorner">24dp</item>
-        <item name="adhanButtonCorner">16dp</item>
         <item name="palBg">@color/app_bg</item>
         <item name="palSurface">@color/app_surface</item>
         <item name="palSurfaceVariant">@color/app_surface_variant</item>
@@ -129,9 +126,6 @@
 
     <style name="ThemeOverlay.Adhan.QuranGold" parent="ThemeOverlay.Adhan.GoldAccent">
         <item name="headingFont">?attr/appFont</item>
-        <item name="adhanCornerFamily">0</item>
-        <item name="adhanCardCorner">24dp</item>
-        <item name="adhanButtonCorner">16dp</item>
         <item name="palBg">@color/app_bg</item>
         <item name="palSurface">@color/app_surface</item>
         <item name="palSurfaceVariant">@color/app_surface_variant</item>
@@ -300,7 +294,8 @@
         <item name="iconGravity">top</item>
         <item name="iconPadding">2dp</item>
         <item name="iconSize">20dp</item>
-        <item name="cornerRadius">16dp</item>
+        <item name="cornerRadius">?attr/adhanButtonCorner</item>
+        <item name="shapeAppearanceOverlay">@style/ShapeAppearanceOverlay.Adhan.Cut</item>
     </style>
 
     <style name="FieldLabel">
@@ -347,12 +342,16 @@
 
     <!-- The Material buttons as they are, plus the press feedback (animator/press_scale). -->
     <style name="Widget.Adhan.Press.Outlined" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="cornerRadius">?attr/adhanButtonCorner</item>
+        <item name="shapeAppearanceOverlay">@style/ShapeAppearanceOverlay.Adhan.Cut</item>
         <item name="android:stateListAnimator">@animator/press_scale</item>
     </style>
     <style name="Widget.Adhan.Press.Text" parent="Widget.Material3.Button.TextButton">
         <item name="android:stateListAnimator">@animator/press_scale</item>
     </style>
     <style name="Widget.Adhan.Press.Tonal" parent="Widget.Material3.Button.TonalButton">
+        <item name="cornerRadius">?attr/adhanButtonCorner</item>
+        <item name="shapeAppearanceOverlay">@style/ShapeAppearanceOverlay.Adhan.Cut</item>
         <item name="android:stateListAnimator">@animator/press_scale</item>
     </style>
     <style name="Widget.Adhan.Press.Icon" parent="Widget.Material3.Button.IconButton">

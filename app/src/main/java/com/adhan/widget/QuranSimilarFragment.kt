@@ -138,11 +138,7 @@ open class QuranSimilarFragment : QuranThemedFragment() {
         comparisonControls = LinearLayout(ctx).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(4), dp(4), dp(4), dp(4))
-            background = GradientDrawable().apply {
-                cornerRadius = dp(28).toFloat()
-                setColor(ctx.getColor(R.color.surface))
-                setStroke(dp(1), ctx.getColor(R.color.outline))
-            }
+            background = cutShape(ctx.getColor(R.color.surface), dp(12).toFloat(), dp(1).toFloat(), ctx.getColor(R.color.outline))
             fun arrow(desc: String, flip: Boolean, onTap: () -> Unit) =
                 MaterialButton(ctx, null, com.google.android.material.R.attr.materialIconButtonStyle).apply {
                     setIconResource(R.drawable.ic_arrow_back)
@@ -681,10 +677,7 @@ open class QuranSimilarFragment : QuranThemedFragment() {
                     setTextAppearance(R.style.Text_LabelMedium)
                     setTextColor(ctx.getColor(R.color.on_primary_container))
                     setPadding(dp(10), dp(3), dp(10), dp(3))
-                    background = GradientDrawable().apply {
-                        cornerRadius = dp(12).toFloat()
-                        setColor(ctx.getColor(R.color.primary_container))
-                    }
+                    background = cutShape(ctx.getColor(R.color.primary_container), dp(6).toFloat())
                 })
                 addView(TextView(ctx).apply {
                     text = passageLabel(passage)

@@ -96,6 +96,25 @@ object QuranData {
         return text.substring(i).trimStart()
     }
 
+    /** A pause mark or the sajdah sign: written as a word of its own after the word it belongs to. */
+    private fun followsItsWord(c: Char) = c in '\u06D6'..'\u06DC' || c == '\u06E9'
+
+    /**
+     * [text] for laying out in lines: the space before a pause mark or sajdah sign, and the one
+     * after the hizb sign (۞), becomes a no-break space, so no line starts with a mark or ends on
+     * the hizb sign, away from its word. The length and every other letter stay the same.
+     */
+    fun tied(text: String): String {
+        var out: CharArray? = null
+        for (i in text.indices) {
+            if (text[i] != ' ') continue
+            val markNext = i + 1 < text.length && followsItsWord(text[i + 1]) && (i + 2 == text.length || text[i + 2] == ' ')
+            val hizbBefore = i > 0 && text[i - 1] == '\u06DE'
+            if (markNext || hizbBefore) (out ?: text.toCharArray().also { out = it })[i] = '\u00A0'
+        }
+        return out?.let { String(it) } ?: text
+    }
+
     /** 123 → ١٢٣ */
     fun arabicDigits(n: Int) = n.toString().map { '٠' + (it - '0') }.joinToString("")
 }

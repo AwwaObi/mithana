@@ -44,7 +44,7 @@
                 android:layout_width="48dp"
                 android:layout_height="48dp"
                 android:contentDescription="@string/nav_settings"
-                app:icon="@drawable/ic_nav_settings" />
+                app:icon="@drawable/ic_m_settings" />
         </LinearLayout>
 
         <!-- Hero: next prayer and its live countdown. It runs the full width of the screen (the
@@ -547,7 +547,7 @@
                             android:layout_height="22dp"
                             android:layout_gravity="center"
                             android:importantForAccessibility="no"
-                            android:src="@drawable/ic_hadith_book"
+                            android:src="@drawable/ic_m_hadith"
                             app:tint="@color/primary" />
                     </FrameLayout>
 
@@ -607,7 +607,7 @@
                             android:layout_height="22dp"
                             android:layout_gravity="center"
                             android:importantForAccessibility="no"
-                            android:src="@drawable/ic_compass"
+                            android:src="@drawable/ic_m_qibla"
                             app:tint="@color/primary" />
                     </FrameLayout>
 
@@ -657,7 +657,7 @@
                             android:layout_height="22dp"
                             android:layout_gravity="center"
                             android:importantForAccessibility="no"
-                            android:src="@drawable/ic_star"
+                            android:src="@drawable/ic_m_saved"
                             app:tint="@color/primary" />
                     </FrameLayout>
 

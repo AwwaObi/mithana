@@ -69,6 +69,7 @@ class PrayerStatsFragment : Fragment() {
             orientation = LinearLayout.VERTICAL
             layoutDirection = L.direction
             addView(toolbar)
+            addView(zelligeStrip(ctx))
             addView(ScrollView(ctx).apply { addView(box) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         }
     }

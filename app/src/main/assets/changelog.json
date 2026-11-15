@@ -1,6 +1,51 @@
 {
   "versions": [
     {
+      "version": "2.27",
+      "items": [
+        "سطور المصحف تمتد إلى حافتي الشاشة كما في المصحف المطبوع.",
+        "إصلاح قصّ بعض الكلمات عند حافة الشاشة مع ألوان التجويد.",
+        "علامات الوقف تبقى مع كلمتها ولا تنزل وحدها إلى أول السطر.",
+        "تباعد الأسطر «المتقارب» صار أقرب."
+      ],
+      "items_en": [
+        "Quran lines now reach both edges of the screen, as in the printed mushaf.",
+        "Fixed words being cut off at the screen's edge with tajweed colours.",
+        "Pause marks stay with their word and no longer start a line alone.",
+        "The close line spacing is now closer."
+      ],
+      "items_ur": [
+        "قرآن کی سطریں اب اسکرین کے دونوں کناروں تک پھیلتی ہیں، جیسے مطبوعہ مصحف میں۔",
+        "تجوید کے رنگوں کے ساتھ اسکرین کے کنارے پر بعض الفاظ کے کٹ جانے کی اصلاح۔",
+        "وقف کی علامتیں اپنے لفظ کے ساتھ رہتی ہیں اور اکیلی سطر کے شروع میں نہیں آتیں۔",
+        "سطروں کا «قریب» فاصلہ اب مزید قریب ہے۔"
+      ],
+      "items_in": [
+        "Baris Al-Qur'an kini memanjang hingga kedua tepi layar, seperti mushaf cetak.",
+        "Perbaikan kata yang terpotong di tepi layar saat warna tajwid aktif.",
+        "Tanda waqaf tetap bersama katanya dan tidak lagi berada sendirian di awal baris.",
+        "Jarak baris «rapat» kini lebih rapat."
+      ],
+      "items_tr": [
+        "Kur'an satırları artık basılı mushaftaki gibi ekranın iki kenarına kadar uzanıyor.",
+        "Tecvid renkleri açıkken bazı kelimelerin ekran kenarında kesilmesi düzeltildi.",
+        "Vakıf işaretleri kelimesiyle birlikte kalıyor, satır başında tek başına durmuyor.",
+        "«Sıkı» satır aralığı artık daha sıkı."
+      ],
+      "items_fr": [
+        "Les lignes du Coran s'étendent désormais jusqu'aux deux bords de l'écran, comme dans le mushaf imprimé.",
+        "Correction de mots coupés au bord de l'écran avec les couleurs du tajwid.",
+        "Les signes de pause restent avec leur mot et ne commencent plus une ligne seuls.",
+        "L'interligne « serré » est maintenant plus serré."
+      ],
+      "items_ms": [
+        "Baris Al-Quran kini memanjang hingga ke kedua-dua tepi skrin, seperti mushaf bercetak.",
+        "Pembetulan perkataan yang terpotong di tepi skrin dengan warna tajwid.",
+        "Tanda waqaf kekal bersama perkataannya dan tidak lagi bersendirian di awal baris.",
+        "Jarak baris «rapat» kini lebih rapat."
+      ]
+    },
+    {
       "version": "2.26",
       "items": [
         "مظهر جديد بطابع أندلسي: حواف مشطوفة، نقش زليج خفيف في الخلفية، وبطاقة الصلاة بعرض الشاشة.",

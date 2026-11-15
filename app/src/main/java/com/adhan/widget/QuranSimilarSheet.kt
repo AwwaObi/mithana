@@ -37,7 +37,7 @@ internal object QuranSimilarSheet {
             setPadding(0, dp(8), 0, dp(6))
         }
         fun ayahText(a: Int, changed: List<IntRange>): TextView {
-            val original = SpannableString(QuranData.display(a))
+            val original = SpannableString(QuranData.tied(QuranData.display(a)))
             for (range in changed) {
                 original.setSpan(BackgroundColorSpan(ctx.getColor(R.color.primary_container)),
                     range.first, range.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)

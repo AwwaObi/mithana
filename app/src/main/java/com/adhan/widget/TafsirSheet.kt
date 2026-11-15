@@ -93,10 +93,7 @@ class TafsirSheet(
             textDirection = View.TEXT_DIRECTION_RTL
             setLineSpacing(0f, 1.6f)
             setPadding(dp(4), dp(12), dp(4), dp(12))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                cornerRadius = 18 * d
-                setColor(ctx.getColor(R.color.primary_container))
-            }
+            background = cutShape(ctx.getColor(R.color.primary_container), 12 * d)
         }
 
         val tabs = TabLayout(ctx).apply {
@@ -204,7 +201,7 @@ class TafsirSheet(
         val s = QuranData.suraOf(ayah)
         val aya = ayah - QuranData.suras[s].start + 1
         label.text = t("سورة {0} · الآية {1}", QuranData.suras[s].name, QuranData.arabicDigits(aya))
-        ayahText.text = QuranData.display(ayah)
+        ayahText.text = QuranData.tied(QuranData.display(ayah))
         prev.isEnabled = ayah > 0
         next.isEnabled = ayah < 6235
         loadText()

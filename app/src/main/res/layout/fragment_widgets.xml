@@ -31,7 +31,7 @@
                 android:layout_width="48dp"
                 android:layout_height="48dp"
                 android:contentDescription="@string/nav_settings"
-                app:icon="@drawable/ic_nav_settings" />
+                app:icon="@drawable/ic_m_settings" />
         </LinearLayout>
 
         <!-- The zellige frieze under the title. -->

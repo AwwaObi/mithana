@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Quran, an open book: one of the app's own line icons (square caps, mitred corners), tinted where it is used. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M12,7L4,5V17L12,19L20,17V5ZM12,7V19M6.5,8.6L9.5,9.4M6.5,11.6L9.5,12.4M14.5,9.4L17.5,8.6M14.5,12.4L17.5,11.6"
+        android:strokeWidth="1.6"
+        android:strokeColor="#FF000000"
+        android:strokeLineCap="square"
+        android:strokeLineJoin="miter" />
+</vector>
