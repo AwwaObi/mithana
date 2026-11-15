@@ -1,5 +1,6 @@
 package com.adhan.widget
 
+import androidx.activity.enableEdgeToEdge
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
@@ -143,6 +144,7 @@ class KhatmaWidgetConfigActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         AppFonts.applyTo(this)
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()  // like the other screens; the insets are padded below
         AdhanApp.applyDarkAccent(this)
         widgetId = intent?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
             ?: AppWidgetManager.INVALID_APPWIDGET_ID

@@ -142,6 +142,14 @@ class MainActivity : AppCompatActivity() {
                 if (fm.findFragmentById(R.id.content) !== fragment) return
                 content.background = if (fragment is QuranThemedFragment) null else lattice
             }
+
+            // On a wide screen each screen keeps its arrangement, held to the middle; home and the
+            // Quran reader lay themselves out (the day card and the two-page spread).
+            override fun onFragmentViewCreated(fm: FragmentManager, fragment: Fragment, v: View, saved: Bundle?) {
+                if (fragment is TimesFragment || fragment is QuranFragment) return
+                if (fragment.id != R.id.content) return  // the screens themselves, not their inner parts
+                WideScreen.center(v)
+            }
         }, false)
         // Back on another main destination returns to today's prayer times.
         onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
@@ -190,7 +198,6 @@ class MainActivity : AppCompatActivity() {
         AlertScheduler.scheduleNext(this)
         if (savedInstanceState == null) {
             AppUpdates.showWhatsNew(this)
-            AppUpdates.check(this)
             AutoBackup.maybeRun(this)
             if (!GuideFragment.shouldShow(this)) AppUpdates.maybeAskReview(this)
         }
@@ -280,34 +287,6 @@ class MainActivity : AppCompatActivity() {
     /** [pick]: to add a widget, choosing its design first. */
     fun openGallery(pick: Boolean = false) =
         push(WidgetShowcaseFragment().apply { arguments = Bundle().apply { putBoolean(WidgetShowcaseFragment.ARG_PICK, pick) } })
-
-
-    /** Opens the Roofa editor from Settings, or explains how to add the widget first. */
-    fun openRoofaConfig() {
-        val ids = PrayerWidgetProvider.ids(this)
-            .filter { WidgetStyle.load(this, it).layout == WidgetStyle.LAYOUT_ROOFA }
-        when {
-            ids.isEmpty() -> toast(t("أضف ويدجت أولاً، ثم اختر تخطيط «نقش» من تخصيص الويدجت"))
-            ids.size == 1 -> startActivity(
-                Intent(this, WidgetConfigActivity::class.java)
-                    .putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, ids.first())
-                    .putExtra(WidgetConfigActivity.EXTRA_OPEN_ROOFA, true),
-            )
-            else -> {
-                val labels = ids.mapIndexed { i, _ -> t("ويدجت {0}", i + 1) }.toTypedArray()
-                androidx.appcompat.app.AlertDialog.Builder(this)
-                    .setTitle(t("أي ويدجت نقش تريد تخصيصه؟"))
-                    .setItems(labels) { _, which ->
-                        startActivity(
-                            Intent(this, WidgetConfigActivity::class.java)
-                                .putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, ids[which])
-                                .putExtra(WidgetConfigActivity.EXTRA_OPEN_ROOFA, true),
-                        )
-                    }
-                    .show()
-            }
-        }
-    }
 
     /**
      * Opens the real tab root, even when the same tab is already selected but a sub-screen
@@ -423,10 +402,6 @@ class MainActivity : AppCompatActivity() {
                 t("معرض التصاميم"),
                 t("كل تصاميم الويدجت بمعاينة حيّة: الأساسية (شريط، صغير، عريض، قائمة، كبير) والإضافية مثل الهجري، ورمضان، والجمعة، والقبلة، وآية اليوم، والطقس، والمسجد."),
             ) { current(R.id.btnGallery) },
-            CoachTour.Step(
-                t("نقش"),
-                t("تصميم نقش: ساعة كبيرة تتلاشى للأسفل واسم اليوم بخط عربي كبير فوقها، وكل جزء فيه قابل للتخصيص. هذا الزر يفتح إعداداته مباشرة."),
-            ) { current(R.id.btnRoofa) },
             CoachTour.Step(
                 t("ويدجتاتك"),
                 t("كل ويدجت على شاشتك يظهر هنا بمعاينة حيّة، وتحته زر «تخصيص» لتغيير الألوان والخلفية والخط والحجم وما يظهر فيه. اضغط على أي جزء في المعاينة لتعديله."),

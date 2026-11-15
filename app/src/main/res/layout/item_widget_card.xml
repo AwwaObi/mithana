@@ -43,5 +43,17 @@
             app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.Adhan.Cut"
             app:icon="@drawable/ic_palette"
             app:iconGravity="textStart" />
+
+        <!-- For a widget the launcher still lists though it is no longer on the screen. -->
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnRemove"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:textColor="@color/on_surface_variant"
+            app:icon="@drawable/ic_delete"
+            app:iconTint="@color/on_surface_variant"
+            app:iconGravity="textStart" />
     </LinearLayout>
 </com.google.android.material.card.MaterialCardView>

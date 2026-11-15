@@ -113,7 +113,7 @@ class GuideFragment : Fragment(R.layout.fragment_guide) {
         backOnToolbar(view.findViewById(R.id.toolbar))
         val ctx = requireContext()
         val root = view.findViewById<LinearLayout>(R.id.guide)
-        root.addView(MaterialButton(ctx, null, com.google.android.material.R.attr.borderlessButtonStyle).apply {
+        root.addView(MaterialButton(ctx, null, androidx.appcompat.R.attr.borderlessButtonStyle).apply {
             text = t("تخطي")
             setOnClickListener { closeThen(null) }
         }, LinearLayout.LayoutParams(

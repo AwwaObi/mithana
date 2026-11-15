@@ -5,27 +5,16 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.google.android.play.core.appupdate.AppUpdateManager
-import com.google.android.play.core.appupdate.AppUpdateManagerFactory
-import com.google.android.play.core.appupdate.AppUpdateOptions
-import com.google.android.play.core.install.InstallStateUpdatedListener
-import com.google.android.play.core.install.model.AppUpdateType
-import com.google.android.play.core.install.model.InstallStatus
-import com.google.android.play.core.install.model.UpdateAvailability
 
 /**
- * Updates through Google Play's own in-app update service: when Play has a newer version, a
- * dialog offers it each time the app opens (never forced); it downloads in the background while the
- * app is used, then asks to restart. After an update, «ما الجديد» shows that version's changes once.
- * Installed from outside Play (an APK), Play reports nothing and none of this appears.
+ * Updates come from Google Play itself, like any other app: the app never asks on its own.
+ * «البحث عن تحديث» in Settings opens the app's page on Play. After an update, «ما الجديد» shows
+ * that version's changes once.
  */
 object AppUpdates {
     private const val DAY = 24 * 60 * 60_000L
 
     private fun sp(ctx: Context) = ctx.getSharedPreferences("updates", Context.MODE_PRIVATE)
-
-    private var manager: AppUpdateManager? = null
-    private var listener: InstallStateUpdatedListener? = null
 
     /**
      * Asks for a rating on Google Play (Play's own small sheet, which it may choose not to show):
@@ -43,54 +32,6 @@ object AppUpdates {
         m.requestReviewFlow().addOnSuccessListener { info ->
             if (!activity.isFinishing && !activity.isDestroyed) m.launchReviewFlow(activity, info)
         }
-    }
-
-    /** Called when the main screen opens: an update finished downloading, or a new one on Play. */
-    fun check(activity: Activity, force: Boolean = false) {
-        val m = manager ?: AppUpdateManagerFactory.create(activity.applicationContext).also { manager = it }
-        m.appUpdateInfo.addOnSuccessListener { info ->
-            if (activity.isFinishing || activity.isDestroyed) return@addOnSuccessListener
-            if (info.installStatus() == InstallStatus.DOWNLOADED) {
-                askRestart(activity, m)
-                return@addOnSuccessListener
-            }
-            val available = info.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE &&
-                info.isUpdateTypeAllowed(AppUpdateType.FLEXIBLE)
-            if (!available) {
-                if (force) (activity as? MainActivity)?.toast(t("عندك آخر إصدار"))
-                return@addOnSuccessListener
-            }
-            MaterialAlertDialogBuilder(activity)
-                .setIcon(R.drawable.ic_update)
-                .setTitle(t("تحديث جديد متوفر"))
-                .setMessage(t("نزل إصدار جديد من «مِئذنة» على Google Play. يتحمّل في الخلفية وتقدر تكمل استخدام التطبيق."))
-                .setPositiveButton(t("حدّث الآن")) { _, _ -> start(activity, m, info) }
-                .setNegativeButton(t("لاحقاً"), null)
-                .show()
-        }.addOnFailureListener {
-            if (force) openStore(activity)
-        }
-    }
-
-    private fun start(activity: Activity, m: AppUpdateManager, info: com.google.android.play.core.appupdate.AppUpdateInfo) {
-        listener?.let { m.unregisterListener(it) }
-        val l = InstallStateUpdatedListener { state ->
-            if (state.installStatus() == InstallStatus.DOWNLOADED && !activity.isFinishing) askRestart(activity, m)
-        }
-        listener = l
-        m.registerListener(l)
-        runCatching { m.startUpdateFlow(info, activity, AppUpdateOptions.newBuilder(AppUpdateType.FLEXIBLE).build()) }
-            .onFailure { openStore(activity) }
-    }
-
-    private fun askRestart(activity: Activity, m: AppUpdateManager) {
-        MaterialAlertDialogBuilder(activity)
-            .setIcon(R.drawable.ic_update)
-            .setTitle(t("التحديث جاهز"))
-            .setMessage(t("تم تحميل الإصدار الجديد. يعيد التطبيق تشغيل نفسه خلال ثوانٍ، وتبقى إعداداتك والتنبيهات كما هي."))
-            .setPositiveButton(t("ثبّت الآن")) { _, _ -> m.completeUpdate() }
-            .setNegativeButton(t("لاحقاً"), null)
-            .show()
     }
 
     /** The app's page on Google Play. */

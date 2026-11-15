@@ -24,6 +24,12 @@
     <string name="widget_square_description">Sıradaki namaz ve altı vakitle 3×3 kare.</string>
     <string name="widget_board_description">4×3 pano: tüm gün için daha ferah alan.</string>
     <string name="widget_wide_description">Geniş ana ekranlar ve tabletler için 5×2 pano.</string>
+    <string name="widget_wide3_name">Büyük pano 5×3</string>
+    <string name="widget_wide3_description">Ekran genişliğinde 5×3 pano.</string>
+    <string name="widget_wide4_name">Tam genişlik pano 5×4</string>
+    <string name="widget_wide4_description">Ekran genişliğinde 5×4 pano.</string>
+    <string name="widget_full_name">Tam ekran 5×5</string>
+    <string name="widget_full_description">Ekranı dolduran 5×5 widget.</string>
     <string name="widget_large_description">Altı vakitle büyük geri sayım.</string>
     <string name="customize_widget">Widget\'ı özelleştir</string>
     <string name="nav_home">Ana sayfa</string>

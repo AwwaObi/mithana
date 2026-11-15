@@ -24,6 +24,12 @@
     <string name="widget_square_description">Persegi 3×3 dengan salat berikutnya dan keenam waktu.</string>
     <string name="widget_board_description">Papan 4×3: ruang lebih lega untuk sepanjang hari.</string>
     <string name="widget_wide_description">Dasbor 5×2 untuk layar utama lebar dan tablet.</string>
+    <string name="widget_wide3_name">Papan besar 5×3</string>
+    <string name="widget_wide3_description">Papan 5×3 selebar layar.</string>
+    <string name="widget_wide4_name">Papan selebar layar 5×4</string>
+    <string name="widget_wide4_description">Papan 5×4 selebar layar.</string>
+    <string name="widget_full_name">Layar penuh 5×5</string>
+    <string name="widget_full_description">Widget 5×5 yang memenuhi layar.</string>
     <string name="widget_large_description">Hitung mundur besar dengan keenam waktu.</string>
     <string name="customize_widget">Sesuaikan widget</string>
     <string name="nav_home">Beranda</string>

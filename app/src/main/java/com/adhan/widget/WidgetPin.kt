@@ -19,17 +19,28 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
  * sizes that design suits; the new widget gets that design as soon as it is on the home screen.
  */
 object WidgetPin {
+    /** One home-screen cell, in dp, on this phone (five columns across). */
+    private fun cellDp(): Float {
+        val c = android.content.res.Resources.getSystem().configuration
+        return minOf(c.screenWidthDp, c.screenHeightDp).coerceAtLeast(320) / 5f
+    }
+
     class Size(val cols: Int, val rows: Int, val note: String, val provider: Class<*>) {
         val cells get() = "$cols×$rows"
-        /** About the room a widget of this many cells has (the launchers' usual 70 dp a cell, less 30). */
-        val wDp get() = 70 * cols - 30
-        val hDp get() = 70 * rows - 30
+        /**
+         * About the room a widget of this many cells has on this phone: the screen width shared by a
+         * five-column home grid (the widest, so never more room than there is), less the padding.
+         * The old fixed 70 dp a cell left the small sizes with almost no designs on today's phones.
+         */
+        val wDp get() = (cellDp() * cols - 16).toInt()
+        val hDp get() = (cellDp() * rows - 16).toInt()
     }
 
     const val ACTION_PINNED = "com.adhan.widget.PINNED"
     const val EXTRA_LAYOUT = "layout"
 
-    private fun groups(): Map<String, List<Size>> = linkedMapOf(
+    /** The home-screen sizes, grouped (one line, square, board). */
+    fun groups(): Map<String, List<Size>> = linkedMapOf(
         t("سطر واحد") to listOf(
             Size(2, 1, t("الصلاة القادمة والعد"), PrayerWidgetMini::class.java),
             Size(4, 1, t("الأوقات في سطر"), PrayerWidgetStrip::class.java),
@@ -45,6 +56,11 @@ object WidgetPin {
             Size(5, 2, t("لوحة عريضة"), PrayerWidgetWide::class.java),
             Size(4, 3, t("مساحة أوسع"), PrayerWidgetBoard::class.java),
             Size(2, 4, t("عمود طويل"), PrayerWidgetTall::class.java),
+        ),
+        t("بعرض الشاشة") to listOf(
+            Size(5, 3, t("لوحة كبيرة"), PrayerWidgetWide3::class.java),
+            Size(5, 4, t("لوحة بعرض الشاشة"), PrayerWidgetWide4::class.java),
+            Size(5, 5, t("شاشة كاملة"), PrayerWidgetFull::class.java),
         ),
     )
 
@@ -111,7 +127,7 @@ object WidgetPin {
     }
 
     /** The launcher's prompt; once placed, [PrayerWidgetProvider] gives the new widget [layout]. */
-    private fun pin(ctx: Context, size: Size, layout: Int) {
+    fun pin(ctx: Context, size: Size, layout: Int) {
         if (android.os.Build.VERSION.SDK_INT < 26) return  // [chooseSize] checked [supported] first
         val callback = PendingIntent.getBroadcast(
             ctx, 40 + layout,

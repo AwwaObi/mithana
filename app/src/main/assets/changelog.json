@@ -1,6 +1,141 @@
 {
   "versions": [
     {
+      "version": "3.2",
+      "items": [
+        "«نقش» يتخصص كاملاً من نفس مكان باقي الويدجت، واضغط على أي جزء منه لتعديله",
+        "أسماء الأيام بخط «مِئذنة» تتمدد بالكشيدة مثل الخط اليدوي",
+        "اللوحات العائمة: غيّر حجمها، أو صغّرها وأرجعها، أو أغلقها",
+        "«حذف من القائمة» للويدجت اللي ما عادت على شاشتك",
+        "إصلاحات وتحسينات"
+      ],
+      "items_en": [
+        "Naqsh is customized fully in the same place as the other widgets; tap any part of it to edit it",
+        "Day names in Mithana lettering widen with kashida, like hand calligraphy",
+        "Floating panels: resize them, minimise and restore them, or close them",
+        "“Remove from list” for widgets no longer on your screen",
+        "Fixes and improvements"
+      ],
+      "items_ur": [
+        "«نقش» اب باقی ویجیٹس کی طرح ایک ہی جگہ سے مکمل حسبِ منشا بنائیں؛ کسی بھی حصے کو چھو کر بدلیں",
+        "مِئذنة خط میں دنوں کے نام کشیدہ کے ساتھ پھیلتے ہیں، ہاتھ کی خطاطی کی طرح",
+        "تیرتے پینل: ان کا سائز بدلیں، چھوٹا کر کے واپس لائیں، یا بند کریں",
+        "«فہرست سے ہٹائیں» ان ویجیٹس کے لیے جو اب اسکرین پر نہیں",
+        "اصلاحات اور بہتریاں"
+      ],
+      "items_in": [
+        "Naqsh kini diatur sepenuhnya di tempat yang sama dengan widget lain; ketuk bagian mana pun untuk mengubahnya",
+        "Nama hari dengan huruf Mithana memanjang dengan kasyidah, seperti kaligrafi tangan",
+        "Panel mengambang: ubah ukurannya, kecilkan lalu kembalikan, atau tutup",
+        "“Hapus dari daftar” untuk widget yang sudah tidak ada di layar",
+        "Perbaikan dan peningkatan"
+      ],
+      "items_tr": [
+        "Nakış artık diğer widget'larla aynı yerden tamamen özelleştirilir; düzenlemek için herhangi bir bölümüne dokunun",
+        "Mithana yazısındaki gün adları, el hattı gibi keşideyle uzar",
+        "Yüzen paneller: boyutlandırın, küçültüp geri getirin ya da kapatın",
+        "Artık ekranda olmayan widget'lar için “Listeden kaldır”",
+        "Düzeltmeler ve iyileştirmeler"
+      ],
+      "items_fr": [
+        "Naqsh se personnalise entièrement au même endroit que les autres widgets ; touchez une partie pour la modifier",
+        "Les noms des jours en calligraphie Mithana s'allongent par la kashida, comme à la main",
+        "Panneaux flottants : redimensionnez-les, réduisez-les puis rétablissez-les, ou fermez-les",
+        "« Retirer de la liste » pour les widgets qui ne sont plus sur l'écran",
+        "Corrections et améliorations"
+      ],
+      "items_ms": [
+        "Naqsh kini disesuaikan sepenuhnya di tempat yang sama dengan widget lain; ketik mana-mana bahagian untuk mengubahnya",
+        "Nama hari dalam tulisan Mithana memanjang dengan kasyidah, seperti khat tangan",
+        "Panel terapung: ubah saiz, kecilkan dan pulihkan, atau tutup",
+        "“Buang daripada senarai” untuk widget yang tiada lagi di skrin",
+        "Pembaikan dan penambahbaikan"
+      ]
+    },
+    {
+      "version": "3.1",
+      "items": [
+        "اختر الويدجت حسب الحجم أو حسب الشكل، ومقاسات جديدة بعرض الشاشة حتى 5×5",
+        "الويدجت بألوان مِئذنة، وحواف مشطوفة أو دائرية تختارها",
+        "خط «مِئذنة» في ويدجت نقش أوضح وأنعم",
+        "بطاقة اليوم في الرئيسية تتلوّن بحسب وقت اليوم",
+        "على الفولد والشاشات العريضة: المصحف صفحتين جنب بعض",
+        "إصلاحات وتحسينات"
+      ],
+      "items_en": [
+        "Choose a widget by size or by design, with new full-width sizes up to 5×5",
+        "Widgets in Mithana's colours, with cut or rounded corners as you like",
+        "The Mithana lettering in the Naqsh widget is clearer and smoother",
+        "The day card on the home screen takes the colours of the time of day",
+        "On folds and wide screens: the Mushaf shows two pages side by side",
+        "Fixes and improvements"
+      ],
+      "items_ur": [
+        "ویجیٹ سائز یا ڈیزائن کے لحاظ سے چنیں، اور 5×5 تک پوری چوڑائی کے نئے سائز",
+        "ویجیٹس مِئذنة کے رنگوں میں، کٹے ہوئے یا گول کونوں کے ساتھ جیسے آپ چاہیں",
+        "نقش ویجیٹ میں مِئذنة کا خط زیادہ واضح اور ہموار",
+        "ہوم اسکرین پر دن کا کارڈ دن کے وقت کے رنگ لیتا ہے",
+        "فولڈ اور چوڑی اسکرینوں پر: مصحف کے دو صفحے ساتھ ساتھ",
+        "اصلاحات اور بہتریاں"
+      ],
+      "items_in": [
+        "Pilih widget menurut ukuran atau desain, dengan ukuran selebar layar baru hingga 5×5",
+        "Widget dengan warna Mithana, sudut terpotong atau bulat sesuai pilihan",
+        "Tulisan Mithana di widget Naqsh lebih jelas dan halus",
+        "Kartu hari di layar utama berwarna sesuai waktu hari",
+        "Di ponsel lipat dan layar lebar: Mushaf dua halaman berdampingan",
+        "Perbaikan dan peningkatan"
+      ],
+      "items_tr": [
+        "Widget'ı boyuta ya da tasarıma göre seçin; 5×5'e kadar yeni tam genişlik boyutlar",
+        "Mithana renklerinde widget'lar, dilediğiniz gibi kesik ya da yuvarlak köşeler",
+        "Naqsh widget'ındaki Mithana yazısı daha net ve pürüzsüz",
+        "Ana ekrandaki gün kartı günün saatine göre renkleniyor",
+        "Katlanabilir ve geniş ekranlarda: Mushaf iki sayfa yan yana",
+        "Düzeltmeler ve iyileştirmeler"
+      ],
+      "items_fr": [
+        "Choisissez un widget par taille ou par design, avec de nouvelles tailles pleine largeur jusqu'à 5×5",
+        "Des widgets aux couleurs de Mithana, coins biseautés ou arrondis au choix",
+        "Le lettrage Mithana du widget Naqsh est plus net et plus doux",
+        "La carte du jour sur l'accueil prend les couleurs du moment de la journée",
+        "Sur les pliables et grands écrans : le Mushaf sur deux pages côte à côte",
+        "Corrections et améliorations"
+      ],
+      "items_ms": [
+        "Pilih widget ikut saiz atau reka bentuk, dengan saiz selebar skrin baharu hingga 5×5",
+        "Widget dalam warna Mithana, bucu serong atau bulat mengikut pilihan",
+        "Tulisan Mithana dalam widget Naqsh lebih jelas dan licin",
+        "Kad hari di skrin utama berwarna mengikut waktu hari",
+        "Pada telefon lipat dan skrin lebar: Mushaf dua halaman bersebelahan",
+        "Pembaikan dan penambahbaikan"
+      ]
+    },
+    {
+      "version": "3.0",
+      "items": [
+        "إصلاحات وتحسينات"
+      ],
+      "items_en": [
+        "Fixes and improvements"
+      ],
+      "items_ur": [
+        "اصلاحات اور بہتریاں"
+      ],
+      "items_in": [
+        "Perbaikan dan peningkatan"
+      ],
+      "items_tr": [
+        "Düzeltmeler ve iyileştirmeler"
+      ],
+      "items_fr": [
+        "Corrections et améliorations"
+      ],
+      "items_ms": [
+        "Pembaikan dan penambahbaikan"
+      ]
+    },
+    {
       "version": "2.27",
       "items": [
         "سطور المصحف تمتد إلى حافتي الشاشة كما في المصحف المطبوع.",

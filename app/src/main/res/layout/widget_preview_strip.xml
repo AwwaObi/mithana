@@ -3,7 +3,7 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_preview_bg"
+    android:background="@drawable/widget_preview_cut"
     android:gravity="center"
     android:layoutDirection="locale"
     android:orientation="horizontal"
@@ -14,7 +14,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:text="@string/ui_123"
-        android:textColor="#1C1C1E"
+        android:textColor="#1C1B19"
         android:textSize="16sp"
         android:textStyle="bold" />
 
@@ -23,7 +23,7 @@
         android:layout_height="wrap_content"
         android:layout_marginStart="8dp"
         android:text="2:53"
-        android:textColor="#6B6B70"
+        android:textColor="#6B655A"
         android:textSize="14sp" />
 
     <TextView
@@ -31,7 +31,7 @@
         android:layout_height="wrap_content"
         android:layout_marginStart="12dp"
         android:text="1:24:10"
-        android:textColor="#3E91FF"
+        android:textColor="#2F7F78"
         android:textSize="14sp"
         android:textStyle="bold" />
 </LinearLayout>

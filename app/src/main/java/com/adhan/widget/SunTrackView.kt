@@ -89,7 +89,6 @@ class SunTrackView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? 
     private val lit = Path()
     private val bodyCutout = Path()
     private val disc = RectF()
-    private val cardTop = ctx.getColor(R.color.hero_top)
     private var phase = MoonPhase.of(System.currentTimeMillis())
     private val riseIcon = ctx.getDrawable(R.drawable.ic_p_sunrise)!!.mutate()
     private val setIcon = ctx.getDrawable(R.drawable.ic_p_maghrib)!!.mutate()
@@ -114,6 +113,16 @@ class SunTrackView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? 
         invalidate()
     }
 
+    /**
+     * The lower part of the card under the banner (day, date, countdown), from top to bottom: the
+     * hills' colour for this time of day, darkened so white text always reads clearly on it.
+     */
+    fun lowerColors(): Pair<Int, Int> {
+        val sky = skyAt(if (cycle.known) SkyColors.place(cycle) else 0.75f)
+        val hill = mix(sky.bottom, 0xFF05070D.toInt(), 0.72f)
+        return mix(hill, 0xFF05070D.toInt(), 0.1f) to mix(hill, 0xFF05070D.toInt(), 0.5f)
+    }
+
     /** Moves the sun or moon ([m]: tonight's phase); redraws only when it has visibly moved. */
     fun update(c: SunProgress.Cycle, m: MoonPhase.Phase) {
         if (c.day == cycle.day && c.known == cycle.known && abs(c.fraction - cycle.fraction) < 0.002f &&
@@ -121,6 +130,8 @@ class SunTrackView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? 
         ) return
         cycle = c
         phase = m
+        // The lower part of the card takes the same time of day.
+        rootView.findViewById<View>(R.id.heroSky)?.invalidate()
         contentDescription = when {
             !c.known -> t("وقت الشروق والغروب غير متاح")
             c.day -> t("الشمس: مضى {0}٪ من النهار · الشروق {1} · الغروب {2}", (c.fraction * 100).toInt(), riseTime, setTime)
@@ -337,10 +348,11 @@ class SunTrackView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? 
         // The nearer mountain range, lower and darker, in front of the sun or moon low in the sky.
         mountains(canvas, w, base, 16 * d, 1.25f, 4.1f, alpha(hill, 0.98f))
 
-        // The ground: from the hills down into the card's own colour, so the sections meet smoothly.
+        // The ground: from the hills down into the lower part's colour for this time of day.
+        val groundTop = lowerColors().first
         fill.shader = LinearGradient(
             0f, base, 0f, h,
-            intArrayOf(alpha(hill, 0.98f), mix(hill, cardTop, 0.6f), cardTop),
+            intArrayOf(alpha(hill, 0.98f), mix(hill, groundTop, 0.6f), groundTop),
             floatArrayOf(0f, 0.45f, 1f),
             Shader.TileMode.CLAMP,
         )

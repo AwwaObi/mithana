@@ -90,6 +90,28 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
      * The home screen's Andalusian dress: a very slight fade where the hero meets the page, and the
      * star where the four shortcut cards meet. (The lattice behind is the activity's, on every screen.)
      */
+    /**
+     * A wide screen: the day card keeps the full width (its sky edge to edge), while the text in it
+     * and the rest of the page sit in the middle at [WideScreen.MAX_DP], as on every other screen.
+     */
+    private fun widenHome(view: View) {
+        val pad = WideScreen.sidePadding(view.context)
+        if (pad == 0) return
+        val page = (view as ViewGroup).getChildAt(0) as ViewGroup
+        page.setPaddingRelative(page.paddingStart + pad, page.paddingTop, page.paddingEnd + pad, page.paddingBottom)
+        val hero = view.findViewById<View>(R.id.hero)
+        (hero.layoutParams as ViewGroup.MarginLayoutParams).apply {
+            marginStart -= pad
+            marginEnd -= pad
+        }
+        val inside = (hero as ViewGroup).getChildAt(1) as ViewGroup
+        inside.setPaddingRelative(inside.paddingStart + pad, inside.paddingTop, inside.paddingEnd + pad, inside.paddingBottom)
+        (view.findViewById<View>(R.id.skyBanner).layoutParams as ViewGroup.MarginLayoutParams).apply {
+            marginStart -= pad
+            marginEnd -= pad
+        }
+    }
+
     private fun dressHome(view: View) {
         val ctx = view.context
         val d = resources.displayMetrics.density
@@ -136,6 +158,7 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
         sunTrack = view.findViewById(R.id.sunTrack)
         sunTrack.typeface = tvCity.typeface
         dressHome(view)
+        widenHome(view)
         val titleTaps = ArrayDeque<Long>(5)
         view.findViewById<View>(R.id.homeAppTitle).setOnClickListener {
             val now = SystemClock.uptimeMillis()

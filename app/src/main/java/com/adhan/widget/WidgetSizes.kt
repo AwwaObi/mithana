@@ -29,3 +29,12 @@ class PrayerWidgetLarge : PrayerWidgetProvider()
 
 /** 4x2 entry with the «الأذان» wordmark layout by default. */
 class PrayerWidgetAthan : PrayerWidgetProvider()
+
+/** 5x3: a large board across the screen. */
+class PrayerWidgetWide3 : PrayerWidgetProvider()
+
+/** 5x4: a board across the screen. */
+class PrayerWidgetWide4 : PrayerWidgetProvider()
+
+/** 5x5: fills the home screen. */
+class PrayerWidgetFull : PrayerWidgetProvider()

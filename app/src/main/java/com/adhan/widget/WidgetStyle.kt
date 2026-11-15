@@ -19,6 +19,8 @@ data class WidgetStyle(
     /** Outline around the widget, 0 = none. */
     var borderDp: Int = 0,
     var borderColor: Int = 0xFFFFFFFF.toInt(),
+    /** Chamfered (cut) corners, the app's Andalusian shape, instead of rounded ones. */
+    var cut: Boolean = false,
     var textColor: Int = 0xFF1C1C1E.toInt(),
     /** Colour of the prayer times; 0 = same as [textColor]. */
     var numberColor: Int = 0,
@@ -147,6 +149,7 @@ data class WidgetStyle(
         radiusDp = o.radiusDp
         borderDp = o.borderDp
         borderColor = o.borderColor
+        // [cut] is the corner shape the user chose, kept when a colour preset is applied.
         textColor = o.textColor
         numberColor = o.numberColor
         accentColor = o.accentColor
@@ -158,14 +161,10 @@ data class WidgetStyle(
     fun resolveAppearance(ctx: Context): WidgetStyle {
         if (!followSystem) return this
         val night = systemNight(ctx)
-        applyVisual(if (night) Presets.ONE_UI_DARK else Presets.ONE_UI_LIGHT)
-        if (android.os.Build.VERSION.SDK_INT >= 31) {
-            fun c(id: Int) = ctx.getColor(id)
-            color1 = c(if (night) android.R.color.system_neutral1_900 else android.R.color.system_neutral1_10)
-            textColor = c(if (night) android.R.color.system_neutral1_50 else android.R.color.system_neutral1_900)
-            accentColor = c(if (night) android.R.color.system_accent1_200 else android.R.color.system_accent1_600)
-            numberColor = 0
-        }
+        // The app's own Andalusian look, light or dark with the phone; the corners stay as chosen.
+        val keepRadius = radiusDp
+        applyVisual(if (night) Presets.MITHANA_DARK else Presets.MITHANA_LIGHT)
+        radiusDp = keepRadius
         return this
     }
 
@@ -220,6 +219,7 @@ data class WidgetStyle(
             .putInt(k + "dim", dim)
             .putInt(k + "borderDp", borderDp)
             .putInt(k + "borderColor", borderColor)
+            .putBoolean(k + "cut", cut)
             .putInt(k + "textColor", textColor)
             .putInt(k + "numberColor", numberColor)
             .putInt(k + "accentColor", accentColor)
@@ -406,6 +406,8 @@ data class WidgetStyle(
                 dim = p.getInt(k + "dim", d.dim),
                 borderDp = p.getInt(k + "borderDp", d.borderDp),
                 borderColor = p.getInt(k + "borderColor", d.borderColor),
+                // Widgets saved before the choice existed take the app's cut corners too.
+                cut = p.getBoolean(k + "cut", true),
                 textColor = p.getInt(k + "textColor", d.textColor),
                 numberColor = p.getInt(k + "numberColor", d.numberColor),
                 accentColor = p.getInt(k + "accentColor", d.accentColor),
@@ -507,12 +509,24 @@ data class WidgetStyle(
 
         /** New widgets follow the phone's light/dark mode, like the system's own widgets. */
         fun default(ctx: Context): WidgetStyle =
-            Presets.ONE_UI_LIGHT.copy(followSystem = true).resolveAppearance(ctx)
+            Presets.MITHANA_LIGHT.copy(followSystem = true).resolveAppearance(ctx)
     }
 }
 
 object Presets {
     private fun c(v: Long) = v.toInt()
+
+    /** The app's identity: cream / navy, brown-gold, the zellige teal for the next prayer, cut corners. */
+    val MITHANA_LIGHT = WidgetStyle(
+        color1 = c(0xFFF6F2EA), opacity = 97, radiusDp = 14, cut = true,
+        borderDp = 1, borderColor = c(0x6683631F),
+        textColor = c(0xFF1C1B19), numberColor = c(0xFF5C4511), accentColor = c(0xFF2F7F78),
+    )
+    val MITHANA_DARK = WidgetStyle(
+        color1 = c(0xFF121726), opacity = 97, radiusDp = 14, cut = true,
+        borderDp = 1, borderColor = c(0x55E0B84F),
+        textColor = c(0xFFECE9E2), numberColor = c(0xFFE0B84F), accentColor = c(0xFF6FC2B8),
+    )
 
     val ONE_UI_LIGHT = WidgetStyle(
         color1 = c(0xFFFFFFFF), opacity = 92, radiusDp = -1,
@@ -524,6 +538,8 @@ object Presets {
     )
 
     val all: List<Pair<String, WidgetStyle>> = listOf(
+        t("مِئذنة فاتح") to MITHANA_LIGHT,
+        t("مِئذنة داكن") to MITHANA_DARK,
         t("فاتح") to ONE_UI_LIGHT,
         t("داكن") to ONE_UI_DARK,
         t("شفاف") to WidgetStyle(

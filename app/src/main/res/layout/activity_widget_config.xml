@@ -788,20 +788,6 @@
                 android:orientation="vertical"
                 android:visibility="gone">
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnRoofaShortcut"
-                    style="@style/Widget.Adhan.Press.Outlined"
-                    android:layout_width="match_parent"
-                    android:layout_height="48dp"
-                    android:layout_marginBottom="8dp"
-                    android:text="@string/ui_037"
-                    android:textAppearance="@style/Text.LabelLarge"
-                    android:visibility="gone"
-                    app:cornerRadius="10dp"
-                    app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.Adhan.Cut"
-                    app:icon="@drawable/ic_palette"
-                    app:iconGravity="textStart" />
-
                 <com.google.android.material.card.MaterialCardView
                     style="@style/GroupCard"
                     android:layout_width="match_parent"

@@ -3,7 +3,7 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_preview_bg"
+    android:background="@drawable/widget_preview_cut"
     android:gravity="center"
     android:layoutDirection="locale"
     android:orientation="vertical"
@@ -13,14 +13,14 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:text="@string/ui_127"
-        android:textColor="#1C1C1E"
+        android:textColor="#1C1B19"
         android:textSize="12sp" />
 
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:text="@string/ui_123"
-        android:textColor="#1C1C1E"
+        android:textColor="#1C1B19"
         android:textSize="24sp"
         android:textStyle="bold" />
 
@@ -28,14 +28,14 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:text="@string/ui_132"
-        android:textColor="#1C1C1E"
+        android:textColor="#1C1B19"
         android:textSize="16sp" />
 
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:text="1:24:10"
-        android:textColor="#3E91FF"
+        android:textColor="#2F7F78"
         android:textSize="14sp"
         android:textStyle="bold" />
 </LinearLayout>

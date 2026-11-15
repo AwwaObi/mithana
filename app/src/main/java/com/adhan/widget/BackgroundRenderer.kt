@@ -9,6 +9,7 @@ import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
 import android.os.Build
@@ -36,6 +37,24 @@ object BackgroundRenderer {
         }
     }
 
+    /** The widget's outline in [rect]: chamfered corners [r] deep when [cut], else rounded. */
+    fun outline(rect: RectF, r: Float, cut: Boolean): Path = Path().apply {
+        if (!cut) {
+            addRoundRect(rect, r, r, Path.Direction.CW)
+            return@apply
+        }
+        val c = min(r, min(rect.width(), rect.height()) / 2f)
+        moveTo(rect.left + c, rect.top)
+        lineTo(rect.right - c, rect.top)
+        lineTo(rect.right, rect.top + c)
+        lineTo(rect.right, rect.bottom - c)
+        lineTo(rect.right - c, rect.bottom)
+        lineTo(rect.left + c, rect.bottom)
+        lineTo(rect.left, rect.bottom - c)
+        lineTo(rect.left, rect.top + c)
+        close()
+    }
+
     fun render(ctx: Context, style: WidgetStyle, imageFile: File, wDp: Int, hDp: Int): Bitmap {
         val density = ctx.resources.displayMetrics.density
         val rawW = wDp * density
@@ -56,10 +75,7 @@ object BackgroundRenderer {
             border.style = Paint.Style.STROKE
             border.strokeWidth = stroke
             border.color = style.borderColor
-            canvas.drawRoundRect(
-                RectF(half, half, w - half, h - half),
-                max(0f, r - half), max(0f, r - half), border,
-            )
+            canvas.drawPath(outline(RectF(half, half, w - half, h - half), max(0f, r - half), style.cut), border)
         }
         return out
     }
@@ -86,7 +102,7 @@ object BackgroundRenderer {
             else -> paint.color = style.color1
         }
         paint.alpha = style.opacity * 255 / 100
-        canvas.drawRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), r, r, paint)
+        canvas.drawPath(outline(RectF(0f, 0f, w.toFloat(), h.toFloat()), r, style.cut), paint)
     }
 
     /**
@@ -105,8 +121,8 @@ object BackgroundRenderer {
         val content = crop(src, w, h, 45)
         val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val r = radiusPx(ctx, style) * scale
-        Canvas(out).drawRoundRect(
-            RectF(0f, 0f, w.toFloat(), h.toFloat()), r, r,
+        Canvas(out).drawPath(
+            outline(RectF(0f, 0f, w.toFloat(), h.toFloat()), r, style.cut),
             Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = BitmapShader(content, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP) },
         )
         return out

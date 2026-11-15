@@ -49,7 +49,10 @@
             android:ellipsize="end"
             android:maxLines="2"
             android:minWidth="0dp"
-            android:paddingHorizontal="4dp" />
+            android:paddingHorizontal="4dp"
+            app:autoSizeMaxTextSize="14sp"
+            app:autoSizeMinTextSize="9sp"
+            app:autoSizeTextType="uniform" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnResume"
@@ -62,6 +65,9 @@
             android:maxLines="2"
             android:minWidth="0dp"
             android:paddingHorizontal="4dp"
+            app:autoSizeMaxTextSize="14sp"
+            app:autoSizeMinTextSize="9sp"
+            app:autoSizeTextType="uniform"
             android:text="@string/ui_063"
             android:visibility="invisible" />
 

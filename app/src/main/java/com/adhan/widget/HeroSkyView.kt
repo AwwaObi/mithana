@@ -100,6 +100,9 @@ class HeroSkyView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? =
     private val topColor = ctx.getColor(R.color.hero_top)
     private val baseColor = ctx.getColor(R.color.hero_base)
 
+    /** The banner above: its colours for this time of day, or the theme's when it isn't there. */
+    private fun banner() = (parent as? ViewGroup)?.findViewById<SunTrackView>(R.id.sunTrack)
+
     init {
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     }
@@ -110,9 +113,10 @@ class HeroSkyView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? =
         val d = resources.displayMetrics.density
         val start = (parent as? ViewGroup)?.findViewById<View>(R.id.skyBanner)?.height?.toFloat()
             ?.takeIf { it > 0f } ?: 196 * d
+        val (top, bottom) = banner()?.lowerColors() ?: (topColor to baseColor)
         paint.shader = LinearGradient(
             0f, start, 0f, h,
-            topColor, baseColor, Shader.TileMode.CLAMP,
+            top, bottom, Shader.TileMode.CLAMP,
         )
         canvas.drawRect(0f, 0f, w, h, paint)
         paint.shader = null

@@ -24,6 +24,12 @@
     <string name="widget_square_description">A 3×3 square with the next prayer and all six times.</string>
     <string name="widget_board_description">A 4×3 board: more breathing room for the whole day.</string>
     <string name="widget_wide_description">A 5×2 dashboard for wide home screens and tablets.</string>
+    <string name="widget_wide3_name">Large board 5×3</string>
+    <string name="widget_wide3_description">A 5×3 board across the screen.</string>
+    <string name="widget_wide4_name">Full-width board 5×4</string>
+    <string name="widget_wide4_description">A 5×4 board across the screen.</string>
+    <string name="widget_full_name">Full screen 5×5</string>
+    <string name="widget_full_description">A 5×5 widget that fills the screen.</string>
     <string name="widget_large_description">Big countdown with all six times.</string>
     <string name="customize_widget">Customize widget</string>
     <string name="nav_home">Home</string>

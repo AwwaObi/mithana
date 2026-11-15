@@ -75,7 +75,9 @@ class SettingsFragment : GroupedFragment() {
             return false
         }
         var visibleGroups = 0
-        for (i in 3 until groups.childCount - 1 step 2) {
+        // Each group is a heading followed by its card; found by type, not position, so views added
+        // above the groups (the zellige strip, the search field) never throw the pairs off.
+        for (i in 0 until groups.childCount - 1) {
             val heading = groups.getChildAt(i) as? TextView ?: continue
             val card = groups.getChildAt(i + 1) as? MaterialCardView ?: continue
             val showGroup = heading.text.toString().lowercase().contains(query)
@@ -352,7 +354,7 @@ class SettingsFragment : GroupedFragment() {
                     .setPositiveButton(t("فهمت"), null)
                     .show()
             }
-            row(R.drawable.ic_update, t("البحث عن تحديث"), t("من Google Play")) { AppUpdates.check(main, force = true) }
+            row(R.drawable.ic_update, t("البحث عن تحديث"), t("من Google Play")) { AppUpdates.openStore(main) }
             row(R.drawable.ic_history, t("سجل التحديثات"), t("ما الجديد في كل إصدار")) { main.push(ChangelogFragment()) }
             row(R.drawable.ic_shield, t("سياسة الخصوصية"), t("لا حسابات ولا إعلانات ولا تتبّع")) {
                 open(Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY_URL)))

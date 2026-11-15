@@ -24,6 +24,12 @@
     <string name="widget_square_description">اگلی نماز اور چھ اوقات کے ساتھ 3×3 مربع۔</string>
     <string name="widget_board_description">4×3 بورڈ: پورے دن کے لیے زیادہ کشادہ جگہ۔</string>
     <string name="widget_wide_description">چوڑی ہوم اسکرینوں اور ٹیبلٹ کے لیے 5×2 ڈیش بورڈ۔</string>
+    <string name="widget_wide3_name">بڑا ڈیش بورڈ 5×3</string>
+    <string name="widget_wide3_description">اسکرین کی پوری چوڑائی میں 5×3 ڈیش بورڈ۔</string>
+    <string name="widget_wide4_name">پوری چوڑائی کا ڈیش بورڈ 5×4</string>
+    <string name="widget_wide4_description">اسکرین کی پوری چوڑائی میں 5×4 ڈیش بورڈ۔</string>
+    <string name="widget_full_name">پوری اسکرین 5×5</string>
+    <string name="widget_full_description">5×5 ویجیٹ جو اسکرین بھر دیتا ہے۔</string>
     <string name="widget_large_description">تمام چھ اوقات کے ساتھ بڑی الٹی گنتی۔</string>
     <string name="customize_widget">ویجیٹ کی تخصیص</string>
     <string name="nav_home">ہوم</string>

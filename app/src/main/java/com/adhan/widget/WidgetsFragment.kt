@@ -121,6 +121,7 @@ class WidgetsFragment : Fragment(R.layout.fragment_widgets), Refreshable {
             preview.layoutParams.height = ((h * scale + 32) * density).toInt()
             val rv = WidgetRenderer.build(ctx, style, w, h, WidgetStyle.imageFile(ctx, id), forHomeScreen = false)
             val v = rv.apply(ctx.applicationContext, preview)
+            WidgetRenderer.matchCountdownDigits(v, style.digits)
             v.scaleX = scale
             v.scaleY = scale
             preview.addView(v, FrameLayout.LayoutParams(dp(w), dp(h), Gravity.CENTER))
@@ -132,6 +133,7 @@ class WidgetsFragment : Fragment(R.layout.fragment_widgets), Refreshable {
             card.findViewById<View>(R.id.btnCustomize).setOnClickListener {
                 openConfig(id)
             }
+            bindRemove(card, id) { WidgetStyle.delete(ctx, id) }
             list.addView(card)
         }
 
@@ -154,7 +156,34 @@ class WidgetsFragment : Fragment(R.layout.fragment_widgets), Refreshable {
             card.findViewById<View>(R.id.btnCustomize).setOnClickListener {
                 startActivity(Intent(ctx, KhatmaWidgetConfigActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
             }
+            bindRemove(card, id) {}
             list.addView(card)
+        }
+    }
+
+    /**
+     * «حذف من القائمة»: an app cannot take a widget off the home screen, so this is for one the
+     * launcher still lists though it is gone. A widget still on the screen is removed there.
+     */
+    private fun bindRemove(card: View, id: Int, forget: () -> Unit) {
+        card.findViewById<MaterialButton>(R.id.btnRemove).apply {
+            text = t("حذف من القائمة")
+            setOnClickListener {
+                val ctx = requireContext()
+                MaterialAlertDialogBuilder(ctx)
+                    .setTitle(t("حذف الويدجت من القائمة؟"))
+                    .setMessage(
+                        t("إذا كانت الويدجت على شاشتك الرئيسية: اضغط عليها مطوّلاً ثم «إزالة»، فالتطبيق لا يقدر يزيلها من الشاشة بنفسه.") + "\n\n" +
+                            t("إذا لم تكن على الشاشة وتظهر هنا بالخطأ: احذفها من القائمة، وتُمسح إعداداتها."),
+                    )
+                    .setNegativeButton(t("إلغاء"), null)
+                    .setPositiveButton(t("حذف من القائمة")) { _, _ ->
+                        HiddenWidgets.hide(ctx, id)
+                        forget()
+                        refresh()
+                    }
+                    .show()
+            }
         }
     }
 

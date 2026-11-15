@@ -331,6 +331,10 @@ object WidgetRenderer {
      * screen would otherwise lay it out in the phone's language (left to right on an English
      * phone, putting Fajr on the wrong side).
      */
+    /** The next-prayer highlight and the small chips, in the widget's corner shape. */
+    private fun WidgetStyle.highlightBg() = if (cut) R.drawable.cell_highlight_cut else R.drawable.cell_highlight
+    private fun WidgetStyle.chipBg() = if (cut) R.drawable.widget_chip_cut else R.drawable.widget_chip_bg
+
     fun build(
         ctx: Context,
         style: WidgetStyle,
@@ -484,6 +488,7 @@ object WidgetRenderer {
         val hT = (hDp - dhikrH - if (window != null) 26 else 0)
             .coerceAtLeast(40)
         visible(R.id.dhikr_box, dhikr != null)
+        if (dhikr != null && style.cut) rv.setInt(R.id.dhikr_box, "setBackgroundResource", R.drawable.dhikr_bg_cut)
         var dhikrTap: PendingIntent? = null
         if (dhikr != null) {
             setText(R.id.dhikr, dhikr.text)
@@ -1119,7 +1124,7 @@ object WidgetRenderer {
         val open = homeTap(ctx, style)
         rv.setTextViewText(R.id.qibla_bearing, "\u2066${Math.round(bearing)}°\u2069")
         rv.setTextViewText(R.id.qibla_city, loc.name + weatherSuffix(ctx, style))
-        rv.setTextViewText(R.id.qibla_distance, t("{0} كم إلى مكة", "%,d".format(Math.round(km))))
+        rv.setTextViewText(R.id.qibla_distance, t("{0} كم إلى مكة", convertDigits("%,d".format(Math.round(km)), style.digits)))
         rv.setTextViewText(
             R.id.qibla_next,
             "${PrayerRepo.name(next.index, next.date)} ${PrayerRepo.formatTime(ctx, next.millis, style.showAmPm)}",
@@ -1399,7 +1404,7 @@ object WidgetRenderer {
             val checked = PrayerLog.isChecked(ctx, today, idx)
             rv.setTextViewText(ids[i], (if (checked) "✓ " else "") + PrayerRepo.name(idx, today))
             rv.setTextColor(ids[i], if (checked) style.textColor else style.textColor)
-            rv.setInt(ids[i], "setBackgroundResource", if (checked) R.drawable.cell_highlight else R.drawable.widget_chip_bg)
+            rv.setInt(ids[i], "setBackgroundResource", if (checked) style.highlightBg() else style.chipBg())
             val pi = PendingIntent.getBroadcast(
                 ctx, style.widgetId * 10 + i,
                 Intent(ctx, PrayerWidgetProvider::class.java)
@@ -1453,7 +1458,7 @@ object WidgetRenderer {
             rv.setViewVisibility(ids[i], View.VISIBLE)
             rv.setTextViewText(ids[i], (if (done) "✓ " else "") + convertDigits(Sunnah.short(item, today), style.digits))
             rv.setTextColor(ids[i], if (due) style.accentColor else style.textColor)
-            rv.setInt(ids[i], "setBackgroundResource", if (done) R.drawable.cell_highlight else R.drawable.widget_chip_bg)
+            rv.setInt(ids[i], "setBackgroundResource", if (done) style.highlightBg() else style.chipBg())
             rv.setOnClickPendingIntent(
                 ids[i],
                 PendingIntent.getBroadcast(
@@ -1910,7 +1915,7 @@ object WidgetRenderer {
             sizes[TIME[i]] = timeSp
             val box = isNext && style.highlight == WidgetStyle.HIGHLIGHT_BOX
             val background = when {
-                box -> R.drawable.cell_highlight
+                box -> style.highlightBg()
                 visualLayout == WidgetStyle.LAYOUT_CARDS -> R.drawable.widget_prayer_card
                 visualLayout == WidgetStyle.LAYOUT_TIMELINE -> R.drawable.widget_timeline_row
                 else -> 0
@@ -1951,6 +1956,24 @@ object WidgetRenderer {
         style.fontKey.ifEmpty { AppFonts.key(ctx) }
 
     /** Latin 123 ⇄ Arabic-Indic ١٢٣ */
+    /**
+     * In-app previews: Android writes a countdown in the language's own digits (١٢٣ in Arabic);
+     * this makes the ones under [v] follow the widget's «123 / ١٢٣» choice, like the times beside them.
+     */
+    fun matchCountdownDigits(v: android.view.View, digits: Int) {
+        if (v is android.widget.Chronometer) {
+            val fix = android.widget.Chronometer.OnChronometerTickListener { c ->
+                val s = c.text?.toString() ?: return@OnChronometerTickListener
+                val d = convertDigits(s, digits)
+                if (d != s) c.text = d
+            }
+            v.onChronometerTickListener = fix
+            fix.onChronometerTick(v)
+        } else if (v is android.view.ViewGroup) {
+            for (i in 0 until v.childCount) matchCountdownDigits(v.getChildAt(i), digits)
+        }
+    }
+
     fun convertDigits(s: String, digits: Int): String = buildString(s.length) {
         for (c in s) {
             append(

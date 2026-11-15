@@ -24,6 +24,12 @@
     <string name="widget_square_description">Un carré 3×3 avec la prochaine prière et les six horaires.</string>
     <string name="widget_board_description">Un tableau 4×3 : plus d’espace pour toute la journée.</string>
     <string name="widget_wide_description">Un tableau de bord 5×2 pour les écrans larges et les tablettes.</string>
+    <string name="widget_wide3_name">Grand tableau 5×3</string>
+    <string name="widget_wide3_description">Un tableau 5×3 sur toute la largeur.</string>
+    <string name="widget_wide4_name">Tableau pleine largeur 5×4</string>
+    <string name="widget_wide4_description">Un tableau 5×4 sur toute la largeur.</string>
+    <string name="widget_full_name">Plein écran 5×5</string>
+    <string name="widget_full_description">Un widget 5×5 qui remplit l\'écran.</string>
     <string name="widget_large_description">Un grand compte à rebours avec les six horaires.</string>
     <string name="customize_widget">Personnaliser le widget</string>
     <string name="nav_home">Accueil</string>

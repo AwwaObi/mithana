@@ -1162,7 +1162,7 @@ class AlertsFragment : GroupedFragment() {
             AlertPrefs.setReminderMinutes(ctx, i, v)
             if (!onSwitch.isChecked) onSwitch.isChecked = true
         }.apply { setPadding(0, 0, 0, 0) })
-        root.addView(com.google.android.material.button.MaterialButton(ctx, null, com.google.android.material.R.attr.borderlessButtonStyle).apply {
+        root.addView(com.google.android.material.button.MaterialButton(ctx, null, androidx.appcompat.R.attr.borderlessButtonStyle).apply {
             text = t("استخدم هذه المدة لكل الصلوات")
             setOnClickListener {
                 val m = AlertPrefs.reminderMinutes(ctx, i)

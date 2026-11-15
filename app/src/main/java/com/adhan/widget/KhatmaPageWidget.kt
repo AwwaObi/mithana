@@ -41,8 +41,10 @@ import kotlin.math.roundToInt
 class KhatmaPageWidget : AppWidgetProvider() {
     override fun onUpdate(ctx: Context, manager: AppWidgetManager, ids: IntArray) = renderAsync(ctx, ids)
 
-    override fun onAppWidgetOptionsChanged(ctx: Context, manager: AppWidgetManager, id: Int, options: Bundle?) =
+    override fun onAppWidgetOptionsChanged(ctx: Context, manager: AppWidgetManager, id: Int, options: Bundle?) {
+        HiddenWidgets.show(ctx, id)
         renderAsync(ctx, intArrayOf(id))
+    }
 
     override fun onReceive(ctx: Context, intent: Intent) {
         when (intent.action) {
@@ -126,19 +128,12 @@ class KhatmaPageWidget : AppWidgetProvider() {
         const val SPLIT_BY_SIZE = 1
 
         /**
-         * «حسب الجوال»: the phone's own colours (Material You, Android 12+), light or dark with it;
-         * older phones get the parchment by day and dark green by night.
+         * «حسب الجوال»: the app's identity colours, light or dark with the phone.
          */
         private fun autoPaper(ctx: Context, night: Boolean): Paper {
-            if (android.os.Build.VERSION.SDK_INT >= 31) {
-                fun c(id: Int) = ctx.getColor(id)
-                return if (night) Paper("auto", "", c(android.R.color.system_neutral1_900), c(android.R.color.system_neutral1_100),
-                    c(android.R.color.system_accent1_200), c(android.R.color.system_neutral2_300))
-                else Paper("auto", "", c(android.R.color.system_accent1_50), c(android.R.color.system_neutral1_900),
-                    c(android.R.color.system_accent1_600), c(android.R.color.system_neutral2_600))
-            }
-            return if (night) Paper("auto", "", 0xFF242822.toInt(), 0xFFE0DACC.toInt(), ctx.getColor(R.color.quran_gold), 0xFFB0AB9C.toInt())
-            else Paper("auto", "", 0xFFF2EADB.toInt(), 0xFF302B24.toInt(), 0xFF765C3D.toInt(), 0xFF665A4A.toInt())
+            // The app's identity, like the prayer widgets: cream by day, navy by night.
+            return if (night) Paper("auto", "", 0xFF121726.toInt(), 0xFFECE9E2.toInt(), 0xFFE0B84F.toInt(), 0xFFA9A49A.toInt())
+            else Paper("auto", "", 0xFFF6F2EA.toInt(), 0xFF1C1B19.toInt(), 0xFF83631F.toInt(), 0xFF6B655A.toInt())
         }
 
         /** The colours drawn now: the chosen background, or the phone's. */
@@ -168,7 +163,7 @@ class KhatmaPageWidget : AppWidgetProvider() {
         )
 
         fun ids(ctx: Context): IntArray =
-            AppWidgetManager.getInstance(ctx).getAppWidgetIds(ComponentName(ctx, KhatmaPageWidget::class.java))
+            HiddenWidgets.filter(ctx, AppWidgetManager.getInstance(ctx).getAppWidgetIds(ComponentName(ctx, KhatmaPageWidget::class.java)))
 
         /** After reading in the app or changing the plan. */
         fun refresh(ctx: Context) {
@@ -361,8 +356,9 @@ class KhatmaPageWidget : AppWidgetProvider() {
             val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             val c = Canvas(out)
             val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = paper }
-            c.drawRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), 22 * scale, 22 * scale, bg)
-            c.drawRoundRect(RectF(scale, scale, w - scale, h - scale), 21 * scale, 21 * scale,
+            // The app's chamfered corners, like the other widgets.
+            c.drawPath(BackgroundRenderer.outline(RectF(0f, 0f, w.toFloat(), h.toFloat()), 14 * scale, true), bg)
+            c.drawPath(BackgroundRenderer.outline(RectF(scale, scale, w - scale, h - scale), 13.5f * scale, true),
                 Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.2f * scale; color = (accent and 0x00FFFFFF) or 0x55000000 })
 
             val ui = ResourcesCompat.getFont(ctx, R.font.amiri) ?: Typeface.DEFAULT

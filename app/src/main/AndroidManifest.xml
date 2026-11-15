@@ -229,6 +229,42 @@
         </receiver>
 
         <receiver
+            android:name=".PrayerWidgetWide3"
+            android:exported="false"
+            android:label="@string/widget_wide3_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/prayer_widget_wide3_info" />
+        </receiver>
+
+        <receiver
+            android:name=".PrayerWidgetWide4"
+            android:exported="false"
+            android:label="@string/widget_wide4_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/prayer_widget_wide4_info" />
+        </receiver>
+
+        <receiver
+            android:name=".PrayerWidgetFull"
+            android:exported="false"
+            android:label="@string/widget_full_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/prayer_widget_full_info" />
+        </receiver>
+
+        <receiver
             android:name=".PrayerWidgetLarge"
             android:exported="false"
             android:label="@string/widget_large_name">

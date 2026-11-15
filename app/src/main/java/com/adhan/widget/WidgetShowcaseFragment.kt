@@ -61,7 +61,24 @@ class WidgetShowcaseFragment : Fragment(R.layout.fragment_widget_showcase) {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         backOnToolbar(view.findViewById(R.id.toolbar))
         val gallery = view.findViewById<LinearLayout>(R.id.gallery)
-        view.findViewById<TextView>(R.id.galleryTitle).text =
+        val intro = view.findViewById<TextView>(R.id.showcaseIntro)
+        val title = view.findViewById<TextView>(R.id.galleryTitle)
+        // Adding a widget starts with a choice: by size or by design.
+        if (pick) when (mode) {
+            null -> {
+                intro.text = t("اختر طريقتك: حجم يناسب مكانه في شاشتك، أو تصميم يعجبك.")
+                title.visibility = View.GONE
+                gallery.addView(choiceCard(sizeIcon(4, 4, 44), t("حسب الحجم"), t("اختر المقاس، وبعدها كل التصاميم اللي تركب عليه")) { open(MODE_SIZE) })
+                gallery.addView(choiceCard(designIcon(), t("حسب الشكل"), t("اختر التصميم، وبعدها المقاسات اللي تناسبه")) { open(MODE_DESIGN) })
+                return
+            }
+            MODE_SIZE -> {
+                val size = sizes.getOrNull(arguments?.getInt(ARG_SIZE, -1) ?: -1)
+                if (size == null) showSizes(intro, title, gallery) else showDesignsFor(size, intro, title, gallery)
+                return
+            }
+        }
+        title.text =
             if (pick) t("اختر تصميم الويدجت، وبعدها المقاس ({0} تصميماً)", designs.size) else t("التصاميم المتوفرة ({0})", designs.size)
         // The most useful designs first; the other ideas open with a button below them.
         val main = designs.filter { it.featured }
@@ -89,11 +106,11 @@ class WidgetShowcaseFragment : Fragment(R.layout.fragment_widget_showcase) {
     }
 
     /** Builds the live previews a few at a time so the gallery stays smooth, then [done]. */
-    private fun addInBatches(gallery: LinearLayout, list: List<Design>, done: () -> Unit) {
+    private fun addInBatches(gallery: LinearLayout, list: List<Design>, size: WidgetPin.Size? = null, done: () -> Unit) {
         var index = 0
         fun addBatch() {
             repeat(3) {
-                if (index < list.size) gallery.addView(card(list[index++]))
+                if (index < list.size) gallery.addView(card(list[index++], size))
             }
             if (index < list.size) gallery.post { if (isAdded) addBatch() } else done()
         }
@@ -110,7 +127,130 @@ class WidgetShowcaseFragment : Fragment(R.layout.fragment_widget_showcase) {
         }
     }
 
-    private fun card(design: Design): View {
+    /** The next step of adding a widget, with back returning to this one. */
+    private fun open(mode: String, size: Int = -1) {
+        (activity as? MainActivity)?.push(WidgetShowcaseFragment().apply {
+            arguments = Bundle().apply {
+                putBoolean(ARG_PICK, true)
+                putString(ARG_MODE, mode)
+                putInt(ARG_SIZE, size)
+            }
+        })
+    }
+
+    /** One home-screen size per row, drawn as the cells it takes on a 5×5 home grid. */
+    private fun showSizes(intro: TextView, title: TextView, gallery: LinearLayout) {
+        intro.text = t("المقاس بعدد خانات الشاشة الرئيسية: العرض × الارتفاع.")
+        title.visibility = View.GONE
+        var index = 0
+        WidgetPin.groups().forEach { (group, list) ->
+            gallery.addView(sectionHeader(group))
+            list.forEach { size ->
+                val i = index++
+                val count = designsFor(size).size
+                gallery.addView(choiceCard(
+                    sizeIcon(size.cols, size.rows, 40),
+                    "${WidgetsFragment.cells(size.cells)}  ${size.note}",
+                    t("{0} تصميم", L.digits(count.toString())),
+                ) { open(MODE_SIZE, i) })
+            }
+        }
+    }
+
+    /** Every design that fits [size], previewed at that size; a tap adds it. */
+    private fun showDesignsFor(size: WidgetPin.Size, intro: TextView, title: TextView, gallery: LinearLayout) {
+        intro.text = t("كل التصاميم اللي تركب على مقاس {0}. اضغط على التصميم لإضافته.", WidgetsFragment.cells(size.cells))
+        val list = designsFor(size)
+        title.text = t("مقاس {0} ({1} تصميم)", WidgetsFragment.cells(size.cells), L.digits(list.size.toString()))
+        addInBatches(gallery, list.map { it.copy(w = size.wDp, h = size.hDp) }, size) {}
+    }
+
+    /** The designs [size] suits; today's times once (its three entries are one layout). */
+    private fun designsFor(size: WidgetPin.Size): List<Design> =
+        designs.filter { it.layout != KHATMA && (it.layout == WidgetStyle.LAYOUT_AUTO || WidgetRenderer.extraLayoutSuits(it.layout, size.wDp, size.hDp)) }
+            .distinctBy { it.layout }
+            .map { if (it.layout == WidgetStyle.LAYOUT_AUTO) it.copy(title = t("مواقيت اليوم"), subtitle = t("الصلاة القادمة وكل الأوقات")) else it }
+
+    private val sizes: List<WidgetPin.Size> get() = WidgetPin.groups().values.flatten()
+
+    /** A large choice row: icon, title and a line under it. */
+    private fun choiceCard(icon: View, title: String, line: String, onClick: () -> Unit): View {
+        val ctx = requireContext()
+        val card = MaterialCardView(ctx).apply {
+            cutCorners(dp(12).toFloat())
+            cardElevation = 0f
+            setCardBackgroundColor(ContextCompat.getColor(ctx, R.color.surface))
+            strokeColor = ContextCompat.getColor(ctx, R.color.outline)
+            strokeWidth = dp(1)
+            isClickable = true
+            isFocusable = true
+            foreground = ContextCompat.getDrawable(ctx, R.drawable.row_ripple)
+            contentDescription = "$title. $line"
+            setOnClickListener { onClick() }
+        }
+        val row = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+        }
+        row.addView(FrameLayout(ctx).apply {
+            background = ContextCompat.getDrawable(ctx, R.drawable.icon_octagon)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            addView(icon, ((icon.layoutParams as? FrameLayout.LayoutParams) ?: FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT)).apply { gravity = Gravity.CENTER })
+        }, LinearLayout.LayoutParams(dp(64), dp(64)))
+        row.addView(LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPaddingRelative(dp(16), 0, 0, 0)
+            addView(TextView(ctx).apply {
+                text = title
+                setTextAppearance(R.style.Text_TitleMedium)
+                setTextColor(ContextCompat.getColor(ctx, R.color.on_surface))
+            })
+            addView(TextView(ctx).apply {
+                text = line
+                setTextAppearance(R.style.Text_BodySmall)
+                setTextColor(ContextCompat.getColor(ctx, R.color.on_surface_variant))
+                setPadding(0, dp(4), 0, 0)
+            })
+        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(android.widget.ImageView(ctx).apply {
+            setImageResource(R.drawable.ic_chevron)
+            imageTintList = android.content.res.ColorStateList.valueOf(ContextCompat.getColor(ctx, R.color.on_surface_variant))
+        }, LinearLayout.LayoutParams(dp(18), dp(18)))
+        card.addView(row)
+        card.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            .apply { bottomMargin = dp(12) }
+        return card
+    }
+
+    /** A 5×5 home grid with the [cols]×[rows] cells a widget takes filled in teal. */
+    private fun sizeIcon(cols: Int, rows: Int, sideDp: Int): View = object : View(requireContext()) {
+        private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        private val on = ContextCompat.getColor(context, R.color.zellige)
+        private val off = ContextCompat.getColor(context, R.color.outline)
+        override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(dp(sideDp), dp(sideDp))
+        override fun onDraw(c: android.graphics.Canvas) {
+            val gap = dp(2).toFloat()
+            val cell = (width - gap * 4) / 5f
+            val top = (height - (cell * 5 + gap * 4)) / 2f
+            for (r in 0 until 5) for (col in 0 until 5) {
+                // Filled from the start edge, the way a widget sits on the grid.
+                val x = if (layoutDirection == LAYOUT_DIRECTION_RTL) width - (col + 1) * cell - col * gap else col * (cell + gap)
+                val y = top + r * (cell + gap)
+                paint.color = if (col < cols && r < rows) on else off
+                paint.alpha = if (col < cols && r < rows) 255 else 90
+                c.drawRoundRect(x, y, x + cell, y + cell, gap, gap, paint)
+            }
+        }
+    }
+
+    private fun designIcon(): View = android.widget.ImageView(requireContext()).apply {
+        setImageResource(R.drawable.ic_palette)
+        imageTintList = android.content.res.ColorStateList.valueOf(ContextCompat.getColor(context, R.color.zellige))
+        layoutParams = FrameLayout.LayoutParams(dp(30), dp(30))
+    }
+
+    private fun card(design: Design, size: WidgetPin.Size? = null): View {
         val ctx = requireContext()
         val density = resources.displayMetrics.density
         val card = MaterialCardView(ctx).apply {
@@ -127,10 +267,7 @@ class WidgetShowcaseFragment : Fragment(R.layout.fragment_widget_showcase) {
         val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         val preview = FrameLayout(ctx).apply {
             clipToOutline = true
-            background = android.graphics.drawable.GradientDrawable().apply {
-                cornerRadius = dp(16).toFloat()
-                setColor(ContextCompat.getColor(ctx, R.color.surface_variant))
-            }
+            background = cutShape(ContextCompat.getColor(ctx, R.color.surface_variant), dp(12).toFloat())
         }
         val availDp = resources.displayMetrics.widthPixels / density - 64
         val scale = min(1f, min(availDp / design.w, 210f / design.h))
@@ -158,6 +295,7 @@ class WidgetShowcaseFragment : Fragment(R.layout.fragment_widget_showcase) {
                     forHomeScreen = false,
                 )
                 val v = rv.apply(ctx.applicationContext, preview)
+                WidgetRenderer.matchCountdownDigits(v, style.digits)
                 v.scaleX = scale
                 v.scaleY = scale
                 preview.addView(v, FrameLayout.LayoutParams(dp(design.w), dp(design.h), Gravity.CENTER))
@@ -169,6 +307,13 @@ class WidgetShowcaseFragment : Fragment(R.layout.fragment_widget_showcase) {
                 setTextColor(ContextCompat.getColor(ctx, R.color.on_surface_variant))
             }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         }
+        // A cover over the live preview: its own taps (open the app, next dhikr…) would otherwise
+        // fire instead of choosing the design.
+        preview.addView(View(ctx).apply {
+            isClickable = true
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            setOnClickListener { (preview.parent?.parent as? View)?.performClick() }
+        }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         box.addView(preview)
         box.addView(TextView(ctx).apply {
             text = design.title
@@ -177,24 +322,21 @@ class WidgetShowcaseFragment : Fragment(R.layout.fragment_widget_showcase) {
             setPadding(0, dp(8), 0, 0)
         })
         box.addView(TextView(ctx).apply {
-            text = "${design.subtitle} · ${design.w}×${design.h} dp"
+            text = if (size != null) design.subtitle else "${design.subtitle} · ${design.w}×${design.h} dp"
             setTextAppearance(R.style.Text_BodySmall)
             setTextColor(ContextCompat.getColor(ctx, R.color.on_surface_variant))
             setPadding(0, dp(4), 0, 0)
         })
-        if (design.layout == WidgetStyle.LAYOUT_ROOFA) {
-            box.addView(com.google.android.material.button.MaterialButton(ctx).apply {
-                text = t("تخصيص نقش")
-                setOnClickListener { (activity as? MainActivity)?.openRoofaConfig() }
-            })
-        }
         card.addView(box)
         card.setOnClickListener {
+            // Remember how many widgets there are, to go back to the Widgets tab once one is added.
+            pendingCount = placedCount()
             // The khatma page opens its look first; «إضافة» at the bottom of it pins the widget.
             if (design.layout == KHATMA) customizeKhatma {
                 (preview.getChildAt(0) as? android.widget.ImageView)
                     ?.setImageBitmap(KhatmaPageWidget.preview(ctx, design.w, design.h))
             }
+            else if (size != null) pinAt(size, design.layout)
             else if (pick) WidgetPin.chooseSize(requireActivity() as MainActivity, design.layout, design.title) else details(design)
         }
         card.layoutParams = LinearLayout.LayoutParams(
@@ -256,6 +398,38 @@ class WidgetShowcaseFragment : Fragment(R.layout.fragment_widget_showcase) {
     }
 
     private val pick get() = arguments?.getBoolean(ARG_PICK) == true
+    private val mode get() = arguments?.getString(ARG_MODE)
+
+    /** Adds [layout] at [size] through the launcher, or says how when it can't. */
+    /** How many of the app's widgets are on the home screen now. */
+    private fun placedCount(): Int {
+        val ctx = context ?: return 0
+        return PrayerWidgetProvider.ids(ctx).size + KhatmaPageWidget.ids(ctx).size
+    }
+
+    /** Set when a design is chosen; once the launcher has added the widget, back to the Widgets tab. */
+    private var pendingCount: Int? = null
+
+    override fun onResume() {
+        super.onResume()
+        val before = pendingCount ?: return
+        fun check() {
+            if (!isAdded || pendingCount == null) return
+            if (placedCount() > before) {
+                pendingCount = null
+                parentFragmentManager.popBackStack(null, androidx.fragment.app.FragmentManager.POP_BACK_STACK_INCLUSIVE)
+            }
+        }
+        check()
+        // The launcher may finish placing it a moment after the app is back.
+        view?.postDelayed({ check() }, 900)
+    }
+
+    private fun pinAt(size: WidgetPin.Size, layout: Int) {
+        val main = activity as? MainActivity ?: return
+        if (!WidgetPin.supported(main)) main.toast(t("اضغط مطولاً على الشاشة الرئيسية ← الأدوات ← الأذان"))
+        else WidgetPin.pin(main, size, layout)
+    }
 
     /** The khatma widget is a widget of its own (not a layout of the prayer widget). */
     private fun pinKhatma() {
@@ -277,6 +451,10 @@ class WidgetShowcaseFragment : Fragment(R.layout.fragment_widget_showcase) {
         private const val KHATMA = -100
         /** Opened to add a widget: tapping a design goes on to its sizes. */
         const val ARG_PICK = "pick"
+        const val ARG_MODE = "mode"
+        const val ARG_SIZE = "size"
+        const val MODE_SIZE = "size"
+        const val MODE_DESIGN = "design"
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()

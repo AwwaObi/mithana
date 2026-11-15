@@ -82,7 +82,9 @@ class WidgetConfigActivity : AppCompatActivity() {
     private lateinit var swSystemRadius: MaterialSwitch
     private lateinit var btnFont: MaterialButton
     /** Roofa's separate clock/day editor, built only when that composition is selected. */
-    private lateinit var roofaCard: MaterialCardView
+    /** Naqsh's groups in the tabs, by part ([PART_CLOCK] …); shown only for Naqsh. */
+    private val roofaGroups = linkedMapOf<String, View>()
+    private var roofaBuilt = false
     private lateinit var roofaClockColors: LinearLayout
     private lateinit var roofaDayColors: LinearLayout
     private lateinit var btnRoofaDayFont: MaterialButton
@@ -230,20 +232,16 @@ class WidgetConfigActivity : AppCompatActivity() {
         val previewWall = findViewById<View>(R.id.previewWall)
         compactPreview = findViewById(R.id.compactPreview)
         compactPreview.clipToOutline = true
+        floatCompactPreview(appBar)
         appBar.addOnOffsetChangedListener(AppBarLayout.OnOffsetChangedListener { _, offset ->
             if (previewWall.height == 0) return@OnOffsetChangedListener
-            val showCompact = previewWall.bottom + offset <= 0
-            if (showCompact == (compactPreview.visibility == View.VISIBLE)) return@OnOffsetChangedListener
-            compactPreview.animate().cancel()
-            compactPreview.visibility = if (showCompact) View.VISIBLE else View.GONE
-            if (showCompact) {
-                latestPreview?.let(::renderCompactPreview)
-                compactPreview.alpha = 0f
-                compactPreview.animate().alpha(1f).setDuration(150).start()
-            } else {
-                compactPreview.removeAllViews()
-            }
+            setCompact(previewWall.bottom + offset <= 0)
         })
+        // A closed floating preview comes back from here (it stays closed until then).
+        compactRestore = FloatControls.restoreButton(appBar.parent as ViewGroup, Gravity.BOTTOM or Gravity.START, dp(16)) {
+            FloatControls.setClosed(this, COMPACT_KEY, false)
+            setCompact(compactWanted)
+        }
         groupColors = findViewById(R.id.groupColors)
         groupColor2 = findViewById(R.id.groupColor2)
         groupImage = findViewById(R.id.groupImage)
@@ -259,6 +257,7 @@ class WidgetConfigActivity : AppCompatActivity() {
         slBorder = findViewById(R.id.slBorder)
         slTextSize = findViewById(R.id.slTextSize)
         swSystemRadius = findViewById(R.id.swSystemRadius)
+        (swSystemRadius.parent as ViewGroup).addView(cornerShapeChoice(), 0)
         btnFont = findViewById(R.id.btnFont)
         buildSizeSliders()
         findViewById<MaterialButton>(R.id.btnMoreSizes).setOnClickListener {
@@ -315,10 +314,36 @@ class WidgetConfigActivity : AppCompatActivity() {
         updateAppearanceNote()
     }
 
+    /** Rounded or chamfered (the app's Andalusian shape) corners; colour presets leave it as is. */
+    /** Re-checks every corner-shape toggle after the style changes as a whole (reset, preset). */
+    private val shapeSyncs = mutableListOf<() -> Unit>()
+
+    private fun cornerShapeChoice(): View = com.google.android.material.button.MaterialButtonToggleGroup(this).apply {
+        isSingleSelection = true
+        isSelectionRequired = true
+        val round = MaterialButton(this@WidgetConfigActivity, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            id = View.generateViewId()
+            text = t("دائرية")
+        }
+        val cut = MaterialButton(this@WidgetConfigActivity, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            id = View.generateViewId()
+            text = t("مشطوفة")
+        }
+        addView(cut, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        addView(round, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        check(if (style.cut) cut.id else round.id)
+        shapeSyncs += { if (checkedButtonId != (if (style.cut) cut.id else round.id)) check(if (style.cut) cut.id else round.id) }
+        addOnButtonCheckedListener { _, id, checked ->
+            if (!checked) return@addOnButtonCheckedListener
+            style.cut = id == cut.id
+            updatePreview()
+        }
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) }
+    }
+
     private fun updateAppearanceNote() {
         findViewById<TextView>(R.id.lblAppearance).text = if (style.followSystem) {
-            if (android.os.Build.VERSION.SDK_INT >= 31) t("بألوان خلفية جوالك، فاتح في الوضع الفاتح وداكن في الوضع الداكن، ويتبدّل معه تلقائياً.")
-            else t("فاتح في الوضع الفاتح وداكن في الوضع الداكن، ويتبدّل مع جوالك تلقائياً.")
+            t("بألوان مِئذنة: فاتح في الوضع الفاتح وداكن في الوضع الداكن، ويتبدّل مع جوالك تلقائياً.")
         } else {
             t("ألوانك أنت: اختر قالباً جاهزاً أو لوّن الخلفية والنص كما تحب.")
         }
@@ -357,7 +382,6 @@ class WidgetConfigActivity : AppCompatActivity() {
 
         buildPresetTiles()
         setupTextTab()
-        findViewById<MaterialButton>(R.id.btnRoofaShortcut).setOnClickListener { openRoofaSection() }
 
         bgType = Choices(findViewById(R.id.cgBgType), listOf(t("لون"), t("تدرّج"), t("صورة"))) {
             custom()
@@ -378,7 +402,11 @@ class WidgetConfigActivity : AppCompatActivity() {
         footer = Choices(
             findViewById(R.id.cgFooter),
             listOf(t("بدون"), t("تاريخ هجري"), t("الصلاة القادمة"), t("ذكر / دعاء"), t("الطقس")),
-        ) { style.footer = it }
+        ) {
+            // One bottom line: the dhikr here is the same as the «أذكار» switch, so they move together.
+            style.footer = it
+            style.showDhikr = it == WidgetStyle.FOOTER_DHIKR
+        }
         cgLayout = findViewById(R.id.cgLayout)
         cgExtraLayout = findViewById(R.id.cgExtraLayout)
         btnMoreLayouts = findViewById(R.id.btnMoreLayouts)
@@ -461,6 +489,7 @@ class WidgetConfigActivity : AppCompatActivity() {
 
     /** Pushes [style] into every control. */
     private fun syncControls() {
+        shapeSyncs.forEach { it() }
         syncing = true
         appearance.select(if (style.followSystem) 0 else 1)
         bgType.select(style.bgType)
@@ -468,7 +497,7 @@ class WidgetConfigActivity : AppCompatActivity() {
         font.select(style.fontStyle)
         digits.select(style.digits)
         highlight.select(style.highlight)
-        footer.select(style.footer)
+        footer.select(if (style.footer == WidgetStyle.FOOTER_NONE && style.showDhikr) WidgetStyle.FOOTER_DHIKR else style.footer)
 
 
         groupColors.visibility = if (style.bgType == WidgetStyle.BG_IMAGE) View.GONE else View.VISIBLE
@@ -561,9 +590,11 @@ class WidgetConfigActivity : AppCompatActivity() {
         show(R.id.swSunrise, names && kind != WidgetRenderer.Kind.STRIP && !noSunrise)
         show(R.id.swCountdown, countdown)
         show(R.id.swAmPm, times)
-        show(R.id.swDhikr, dhikr)
+        // The dhikr is one of the bottom-line choices below, not a switch of its own.
+        show(R.id.swDhikr, false)
         show(R.id.swWeather, true)
-        show(R.id.swRoofaDetails, style.layout == WidgetStyle.LAYOUT_ROOFA)
+        // Naqsh's bottom line has its own group («السطر السفلي») now.
+        show(R.id.swRoofaDetails, false)
         show(R.id.swImams, style.layout == WidgetStyle.LAYOUT_MOSQUE && Imams.haramOf(AppPrefs.mosqueName(this)) != null)
         show(R.id.grpFooter, dhikr)
         show(R.id.cgFooter, dhikr)
@@ -649,7 +680,7 @@ class WidgetConfigActivity : AppCompatActivity() {
     private fun updateLabels() {
         lblDim.text = valueLabel(t("تعتيم الصورة"), "${style.dim}٪")
         lblTransparency.text = valueLabel(t("الشفافية"), "${100 - style.opacity}٪")
-        lblRadius.text = valueLabel(t("استدارة الزوايا"), if (style.radiusDp < 0) t("حسب النظام") else "${style.radiusDp}")
+        lblRadius.text = valueLabel(t("حجم الزوايا"), if (style.radiusDp < 0) t("حسب النظام") else "${style.radiusDp}")
         lblBorder.text = valueLabel(t("الإطار"), if (style.borderDp == 0) t("بدون") else "${style.borderDp}")
         lblTextSize.text = valueLabel(t("الحجم العام"), "${style.textScale}٪")
         SIZE_PARTS.zip(sizeSliders).forEach { (part, views) -> views.first.text = valueLabel(part.first, "${part.second(style)}٪") }
@@ -662,6 +693,13 @@ class WidgetConfigActivity : AppCompatActivity() {
             ?: android.graphics.Typeface.DEFAULT
         // Light and condensed are variants of the phone's font only.
         findViewById<TextView>(R.id.lblFontStyle).text = if (font == null) t("السماكة") else t("السماكة (عادي أو عريض لهذا الخط)")
+        // Light and condensed do nothing with a chosen font, so only normal and bold are offered then.
+        val styles = findViewById<ChipGroup>(R.id.cgFont)
+        for (i in 2 until styles.childCount) styles.getChildAt(i).visibility = if (font == null) View.VISIBLE else View.GONE
+        if (font != null && (style.fontStyle == WidgetStyle.FONT_LIGHT || style.fontStyle == WidgetStyle.FONT_CONDENSED)) {
+            style.fontStyle = WidgetStyle.FONT_NORMAL
+            this.font.select(style.fontStyle)
+        }
     }
 
     private fun refreshSwatches() {
@@ -691,17 +729,137 @@ class WidgetConfigActivity : AppCompatActivity() {
         updateDraftState()
     }
 
-    private fun renderCompactPreview(rv: RemoteViews) {
-        renderPreview(rv, compactPreview, 80)
+    /** The small floating preview, while the big one is scrolled away (unless closed). */
+    private var compactWanted = false
+    private var compactRestore: View? = null
+    /** Closed by its «×»: gone until this screen opens again. */
+    private var compactDismissed = false
+
+    private fun setCompact(wanted: Boolean) {
+        compactWanted = wanted
+        val minimized = FloatControls.closed(this, COMPACT_KEY)
+        val show = wanted && !minimized && !compactDismissed
+        compactRestore?.visibility = if (wanted && minimized && !compactDismissed) View.VISIBLE else View.GONE
+        if (show == (compactPreview.visibility == View.VISIBLE)) return
+        compactPreview.animate().cancel()
+        compactPreview.visibility = if (show) View.VISIBLE else View.GONE
+        if (show) {
+            latestPreview?.let(::renderCompactPreview)
+            compactPreview.alpha = 0f
+            compactPreview.animate().alpha(1f).setDuration(150).start()
+        } else {
+            compactPreview.removeAllViews()
+        }
     }
 
-    private fun renderPreview(rv: RemoteViews, area: FrameLayout, boxHeight: Int): View {
+    private fun renderCompactPreview(rv: RemoteViews) {
+        // The floating card: at most 220dp on its longer side (times the size set by its grip),
+        // sized to the widget's shape.
+        val (w, h) = previewSize
+        val k = FloatControls.size(this, COMPACT_KEY)
+        val s = minOf(220f * k / w, 220f * k / h, k)
+        compactPreview.layoutParams = compactPreview.layoutParams.apply {
+            width = dp((w * s).toInt() + 16)
+            height = dp((h * s).toInt() + 16)
+        }
+        renderPreview(rv, compactPreview, (h * s).toInt(), boxWidth = w * s)
+        // A cover over the live widget, which would otherwise take the touches for its own taps.
+        compactPreview.addView(View(this).apply { setOnTouchListener(compactDrag) },
+            FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        // Its size from the grip in the corner, and a × that closes it.
+        compactPreview.addView(FloatControls.grip(this, { compactPreview }, { FloatControls.size(this, COMPACT_KEY) }, 0.6f, 1.8f,
+            live = { now ->
+                val r = now / k
+                compactPreview.pivotX = if (compactPreview.layoutDirection == View.LAYOUT_DIRECTION_RTL) compactPreview.width.toFloat() else 0f
+                compactPreview.pivotY = compactPreview.height.toFloat()
+                compactPreview.scaleX = r
+                compactPreview.scaleY = r
+            },
+            done = { now ->
+                FloatControls.setSize(this, COMPACT_KEY, now)
+                // After the touch is done: the redraw replaces the grip that is handling it.
+                compactPreview.post {
+                    compactPreview.scaleX = 1f
+                    compactPreview.scaleY = 1f
+                    latestPreview?.let(::renderCompactPreview)
+                }
+            }),
+            FrameLayout.LayoutParams(dp(28), dp(28), Gravity.BOTTOM or Gravity.END).apply { setMargins(dp(6), dp(6), dp(6), dp(6)) })
+        // «—» tucks it away until «إرجاع»; «×» closes it for this visit, with no «إرجاع».
+        compactPreview.addView(FloatControls.windowButtons(this, dp(28),
+            onMinimize = {
+                FloatControls.setClosed(this, COMPACT_KEY, true)
+                compactPreview.post { setCompact(compactWanted) }
+            },
+            onClose = {
+                compactDismissed = true
+                compactPreview.post { setCompact(compactWanted) }
+            },
+        ), FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, dp(28), Gravity.TOP or Gravity.END).apply { setMargins(dp(6), dp(6), dp(6), dp(6)) })
+    }
+
+    /**
+     * Once the big preview scrolls away, a small copy floats over the options (not a strip at the
+     * bottom): it can be dragged anywhere, and a tap brings the big preview back.
+     */
+    private var compactDrag: View.OnTouchListener? = null
+
+    private fun floatCompactPreview(appBar: AppBarLayout) {
+        val coordinator = appBar.parent as CoordinatorLayout
+        (compactPreview.parent as ViewGroup).removeView(compactPreview)
+        coordinator.addView(compactPreview, CoordinatorLayout.LayoutParams(dp(236), dp(236)).apply {
+            gravity = Gravity.BOTTOM or Gravity.START
+            setMargins(dp(16), dp(16), dp(16), dp(16))
+        })
+        compactPreview.elevation = dp(8).toFloat()
+        compactPreview.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+        compactPreview.contentDescription = t("معاينة الويدجت")
+        var downX = 0f
+        var downY = 0f
+        var startX = 0f
+        var startY = 0f
+        compactPreview.setOnClickListener {
+            appBar.setExpanded(true, true)
+            findViewById<androidx.core.widget.NestedScrollView>(R.id.scroll).smoothScrollTo(0, 0)
+        }
+        var moved = false
+        compactDrag = View.OnTouchListener { _, e ->
+            val v = compactPreview
+            when (e.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    downX = e.rawX; downY = e.rawY; startX = v.translationX; startY = v.translationY; moved = false
+                }
+                android.view.MotionEvent.ACTION_MOVE -> {
+                    val dx = e.rawX - downX
+                    val dy = e.rawY - downY
+                    if (!moved && Math.hypot(dx.toDouble(), dy.toDouble()) > dp(6)) moved = true
+                    if (moved) {
+                        // Kept inside the options area.
+                        val parent = v.parent as View
+                        // From where the card sits (either side, RTL or LTR) to 8dp short of each edge.
+                        val pad = dp(8)
+                        val minX = (pad - v.left).toFloat()
+                        val maxX = (parent.width - pad - v.right).toFloat()
+                        val minY = (pad - v.top).toFloat()
+                        val maxY = (parent.height - pad - v.bottom).toFloat()
+                        v.translationX = (startX + dx).coerceIn(minX, maxX)
+                        v.translationY = (startY + dy).coerceIn(minY, maxY)
+                    }
+                }
+                android.view.MotionEvent.ACTION_UP -> if (!moved) compactPreview.performClick()
+            }
+            true
+        }
+    }
+
+    private fun renderPreview(rv: RemoteViews, area: FrameLayout, boxHeight: Int, boxWidth: Float? = null): View {
         val (w, h) = previewSize
         // Application context: the activity's AppCompat inflater would swap in views RemoteViews can't drive.
         val view = rv.apply(applicationContext, area)
+        WidgetRenderer.matchCountdownDigits(view, style.digits)
         // Render at the real size (so the layout matches the home screen), then shrink to fit the box.
         val density = resources.displayMetrics.density
-        val boxW = resources.displayMetrics.widthPixels / density - 32 - 24
+        val boxW = boxWidth ?: (resources.displayMetrics.widthPixels / density - 32 - 24)
         val scale = minOf(1f, boxW / w, boxHeight.toFloat() / h)
         view.scaleX = scale
         view.scaleY = scale
@@ -786,76 +944,40 @@ class WidgetConfigActivity : AppCompatActivity() {
     )
 
     private fun buildRoofaEditor() {
-        val parent = findViewById<LinearLayout>(R.id.tabText)
-        roofaCard = MaterialCardView(this).apply {
-            cutCorners(dp(12).toFloat())
-            cardElevation = 0f
-            setCardBackgroundColor(getColor(R.color.surface))
-            strokeColor = getColor(R.color.outline)
-            strokeWidth = dp(1)
-        }
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutDirection = L.direction
-            setPadding(dp(16), dp(16), dp(16), dp(12))
-        }
-        card.addView(TextView(this).apply {
-            text = t("نقش")
-            setTextAppearance(R.style.Text_TitleMedium)
-            setTextColor(getColor(R.color.on_surface))
-        })
-        card.addView(TextView(this).apply {
-            text = t("كل جزء له إعداداته: الساعة، اسم اليوم، السطر العلوي والسفلي. اضغط أي قسم لفتحه. خط السطرين من «خط الويدجت» أسفل هذا التبويب، والخلفية من تبويب الخلفية.")
-            setTextAppearance(R.style.Text_BodySmall)
-            setTextColor(getColor(R.color.on_surface_variant))
-            setPadding(0, dp(4), 0, dp(8))
-        })
-        (card.getChildAt(card.childCount - 1) as? TextView)?.let { InfoHints.fold(it) }
-        var box = card
+        // Naqsh's settings are ordinary groups in the ordinary tabs (no card of its own): the clock,
+        // the day and the text in «النص», the two lines in «التخطيط». Shown only for Naqsh.
+        val textTab = findViewById<LinearLayout>(R.id.tabText)
+        val contentTab = findViewById<LinearLayout>(R.id.tabContent)
+        var textAt = 0
+        var contentAt = 0
+        var box = LinearLayout(this)
 
-        /** A section whose rows fold under its title; [open] at first. */
-        fun section(title: String, summary: String, open: Boolean = false) {
+        /** A group (title + card) like the tab's others; its rows go in [box]. */
+        fun section(key: String, title: String, summary: String, inContent: Boolean = false) {
+            // The same card as the tab's other groups: its title inside, at the top.
+            val group = MaterialCardView(this).apply {
+                cutCorners(dp(12).toFloat())
+                cardElevation = 0f
+                setCardBackgroundColor(getColor(R.color.surface))
+                strokeColor = getColor(R.color.outline)
+                strokeWidth = dp(1)
+            }
             val rows = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                visibility = if (open) View.VISIBLE else View.GONE
-                setPadding(0, 0, 0, dp(8))
-            }
-            val header = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
                 layoutDirection = L.direction
-                minimumHeight = dp(52)
-                background = androidx.core.content.ContextCompat.getDrawable(context, R.drawable.row_ripple)
-                isClickable = true
+                setPadding(dp(16), dp(16), dp(16), dp(12))
             }
-            val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            val titleView = TextView(this).apply {
-                text = title
-                setTextAppearance(R.style.Text_LabelLarge)
-                setTextColor(getColor(R.color.primary))
-            }
-            texts.addView(titleView)
-            // What the section holds opens from the (!) after its title.
+            group.addView(rows)
+            val titleView = TextView(this, null, 0, R.style.FieldLabel).apply { text = title }
+            rows.addView(titleView, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { bottomMargin = dp(6) })
+            // What the group holds opens from the (!) after its title, as elsewhere.
             InfoHints.attach(titleView, InfoHints.button(titleView, { title }, { summary }))
-            // The same chevron as the app's other folding sections: it turns as the rows open.
-            val chevron = ImageView(this).apply {
-                setImageResource(R.drawable.ic_chevron)
-                imageTintList = android.content.res.ColorStateList.valueOf(getColor(R.color.on_surface_variant))
-                rotation = if (open) 90f else 0f
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            }
-            header.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            header.addView(chevron, LinearLayout.LayoutParams(dp(20), dp(20)))
-            header.contentDescription = "$title، $summary"
-            header.setOnClickListener {
-                val show = rows.visibility != View.VISIBLE
-                rows.visibility = if (show) View.VISIBLE else View.GONE
-                chevron.animate().rotation(if (show) 90f else 0f).setDuration(160).start()
-            }
-            card.addView(View(this).apply { setBackgroundColor(getColor(R.color.outline)) },
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1))
-            card.addView(header)
-            card.addView(rows)
+            val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { bottomMargin = dp(12) }
+            if (inContent) contentTab.addView(group, contentAt++, params) else textTab.addView(group, textAt++, params)
+            roofaGroups[key] = group
             box = rows
         }
 
@@ -948,8 +1070,8 @@ class WidgetConfigActivity : AppCompatActivity() {
             roofaSwitches += RoofaSwitch(view, read, write)
         }
 
-        section(t("عام"), t("لون من خلفية الجوال، الحجم الكلي، وترتيب الطبقات") + "\n\n" +
-            t("مثل الأصل: الساعة واليوم والسطران يأخذون لون خلفيتك. أطفئه لتستخدم لون النص أو لون كل جزء."), open = true)
+        section(PART_GENERAL, t("عام"), t("لون من خلفية الجوال، الحجم الكلي، وترتيب الطبقات") + "\n\n" +
+            t("مثل الأصل: الساعة واليوم والسطران يأخذون لون خلفيتك. أطفئه لتستخدم لون النص أو لون كل جزء."))
         addSwitch(t("لون من خلفية الجوال"), { it.roofaDynamic }, { s, v -> s.roofaDynamic = v })
         addSlider(t("الحجم الكلي"), 40, 160, { it.roofaScale }, { s, v -> s.roofaScale = v })
         roofaOrder = addChoices(t("الترتيب"), listOf(t("اليوم فوق الساعة"), t("الساعة فوق اليوم"))) {
@@ -958,8 +1080,9 @@ class WidgetConfigActivity : AppCompatActivity() {
         addSwitch(t("فصل الكلمة العليا عن اللي تحتها"), { it.roofaKnockout }, { s, v -> s.roofaKnockout = v })
         roofaKnockGapRow = addSlider(t("عرض الفاصل"), 2, 20, { it.roofaKnockGap }, { s, v -> s.roofaKnockGap = v })
         addSlider(t("ظل الساعة واليوم"), 0, 100, { it.roofaGlow }, { s, v -> s.roofaGlow = v })
+        val generalBox = box
 
-        section(t("الساعة"), t("الخط والعرض والسماكة واللون والحجم والمكان"), open = true)
+        section(PART_CLOCK, t("الساعة"), t("الخط والعرض والسماكة واللون والحجم والمكان"))
         addSwitch(t("إظهار الساعة"), { it.roofaClockShow }, { s, v -> s.roofaClockShow = v })
         roofaTimeFormat = addChoices(t("شكل الوقت"), listOf("04:52", "4:52", "16:52")) { style.roofaTimeFormat = it }.second
         btnRoofaClockFont = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
@@ -988,7 +1111,7 @@ class WidgetConfigActivity : AppCompatActivity() {
         roofaClockInk = addChoices(t("التعبئة"), listOf(t("ممتلئ"), t("إطار"), t("ممتلئ + إطار"))) { style.roofaClockInk = it }.second
         roofaClockStrokeRow = addSlider(t("سماكة الإطار"), 1, 12, { it.roofaClockStroke }, { s, v -> s.roofaClockStroke = v })
 
-        section(t("اسم اليوم"), t("الخط والعرض والسماكة واللون والحجم والمكان"))
+        section(PART_DAY, t("اسم اليوم"), t("الخط والعرض والسماكة واللون والحجم والمكان"))
         addSwitch(t("إظهار اسم اليوم"), { it.roofaDayShow }, { s, v -> s.roofaDayShow = v })
         btnRoofaDayFont = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
             setTextAppearance(R.style.Text_LabelLarge)
@@ -1017,12 +1140,12 @@ class WidgetConfigActivity : AppCompatActivity() {
         roofaDayInkRow = dayInkRow
         roofaDayStrokeRow = addSlider(t("سماكة الإطار"), 1, 12, { it.roofaDayStroke }, { s, v -> s.roofaDayStroke = v })
 
-        section(t("السطر العلوي"), t("الصلاة القادمة، مكان المنبّه في الأصل"))
+        section(PART_TOP, t("السطر العلوي"), t("الصلاة القادمة، مكان المنبّه في الأصل"), inContent = true)
         addSwitch(t("إظهار السطر العلوي"), { it.showRoofaNext }, { s, v -> s.showRoofaNext = v })
         roofaNextMode = addChoices(t("يعرض"), listOf(t("وقت الصلاة القادمة"), t("الوقت الباقي عليها"))) { style.roofaNextMode = it }.second
         addSlider(t("المكان (أعلى / أسفل)"), -40, 40, { it.roofaTopOffset }, { s, v -> s.roofaTopOffset = v }, suffix = "")
 
-        section(t("السطر السفلي"), t("الطقس، التاريخ، الهجري، المدينة"))
+        section(PART_BOTTOM, t("السطر السفلي"), t("الطقس، التاريخ، الهجري، المدينة"), inContent = true)
         addSwitch(t("إظهار السطر السفلي"), { it.showRoofaDetails }, { s, v -> s.showRoofaDetails = v })
         addSwitch(t("الطقس"), { it.showRoofaWeather }, { s, v -> s.showRoofaWeather = v; if (v) s.showRoofaDetails = true })
         addSwitch(t("التاريخ الميلادي"), { it.showRoofaDate }, { s, v -> s.showRoofaDate = v; if (v) s.showRoofaDetails = true })
@@ -1030,16 +1153,15 @@ class WidgetConfigActivity : AppCompatActivity() {
         addSwitch(t("المدينة"), { it.showRoofaCity }, { s, v -> s.showRoofaCity = v; if (v) s.showRoofaDetails = true })
         addSlider(t("المكان (أعلى / أسفل)"), -40, 40, { it.roofaBottomOffset }, { s, v -> s.roofaBottomOffset = v }, suffix = "")
 
-        section(t("نص السطرين"), t("اللون والأيقونات والحجم والظل"))
+        section(PART_LINES, t("نص السطرين"), t("اللون والأيقونات والحجم والظل"))
         roofaLineColors = colourRow(t("لون النص (= اللون العام)"))
         roofaIconColors = colourRow(t("لون الأيقونات (= لون التمييز)"))
         addSlider(t("الحجم"), 40, 250, { it.roofaLinesSize }, { s, v -> s.roofaLinesSize = v })
         addSlider(t("الشفافية"), 0, 100, { it.roofaLinesAlpha }, { s, v -> s.roofaLinesAlpha = v })
         addSwitch(t("ظل خفيف تحت النص"), { it.roofaShadow }, { s, v -> s.roofaShadow = v })
 
-        card.addView(View(this).apply { setBackgroundColor(getColor(R.color.outline)) },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1))
-        card.addView(MaterialButton(this, null, com.google.android.material.R.attr.borderlessButtonStyle).apply {
+        // Back to the preset, at the end of «عام».
+        generalBox.addView(MaterialButton(this, null, androidx.appcompat.R.attr.borderlessButtonStyle).apply {
             text = t("رجّع نقش مثل الأصل")
             setOnClickListener {
                 resetRoofa()
@@ -1047,13 +1169,7 @@ class WidgetConfigActivity : AppCompatActivity() {
                 updatePreview()
             }
         })
-
-        roofaCard.addView(card)
-        // First in its tab, so «تخصيص نقش» lands on it directly.
-        parent.addView(roofaCard, 0, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-        ).apply { bottomMargin = dp(12) })
+        roofaBuilt = true
     }
 
     /** Positions read as +/−, the rest as percent. */
@@ -1110,10 +1226,9 @@ class WidgetConfigActivity : AppCompatActivity() {
     }
 
     private fun syncRoofaControls() {
-        if (!::roofaCard.isInitialized) return
+        if (!roofaBuilt) return
         val roofa = style.layout == WidgetStyle.LAYOUT_ROOFA
-        roofaCard.visibility = if (roofa) View.VISIBLE else View.GONE
-        findViewById<View>(R.id.btnRoofaShortcut).visibility = if (roofa) View.VISIBLE else View.GONE
+        roofaGroups.values.forEach { it.visibility = if (roofa) View.VISIBLE else View.GONE }
         roofaSwitches.forEach { it.view.isChecked = it.read(style) }
         roofaSliders.forEach { item ->
             item.slider.setSafe(item.read(style))
@@ -1195,7 +1310,11 @@ class WidgetConfigActivity : AppCompatActivity() {
             )
             name.startsWith("dhikr") -> Part(
                 t("الأذكار والأدعية"), SIZE_PARTS[6], listOf(text),
-                listOf(Triple(t("إظهار الأذكار والأدعية"), { s: WidgetStyle -> s.showDhikr }, { s: WidgetStyle, v: Boolean -> s.showDhikr = v })),
+                listOf(Triple(t("إظهار الأذكار والأدعية"), { s: WidgetStyle -> s.showDhikr || s.footer == WidgetStyle.FOOTER_DHIKR }, { s: WidgetStyle, v: Boolean ->
+                    // The same bottom line as «السطر السفلي»: on puts the dhikr there, off empties it.
+                    s.showDhikr = v
+                    s.footer = if (v) WidgetStyle.FOOTER_DHIKR else WidgetStyle.FOOTER_NONE
+                })),
             )
             name.endsWith("_name") -> Part(
                 t("أسماء الصلوات"), SIZE_PARTS[3], listOf(text),
@@ -1210,17 +1329,39 @@ class WidgetConfigActivity : AppCompatActivity() {
         }
     }
 
-    /** The Roofa card, first in the text tab. */
-    private fun openRoofaSection() {
-        findViewById<TabLayout>(R.id.tabs).getTabAt(1)?.select()
-        findViewById<androidx.core.widget.NestedScrollView>(R.id.scroll).post { findViewById<androidx.core.widget.NestedScrollView>(R.id.scroll).scrollTo(0, 0) }
+    /** Naqsh's group for [part]: its tab, scrolled to it, with a short flash. */
+    private fun openRoofaSection(part: String = PART_CLOCK) {
+        val group = roofaGroups[part] ?: return
+        val inContent = part == PART_TOP || part == PART_BOTTOM
+        findViewById<TabLayout>(R.id.tabs).getTabAt(if (inContent) 2 else 1)?.select()
+        val scroll = findViewById<androidx.core.widget.NestedScrollView>(R.id.scroll)
+        // The preview folds away so the group shows; the small floating copy takes its place.
+        findViewById<AppBarLayout>(R.id.widgetConfigAppBar)?.setExpanded(false, true)
+        scroll.post {
+            val r = android.graphics.Rect()
+            group.getDrawingRect(r)
+            (scroll.getChildAt(0) as ViewGroup).offsetDescendantRectToMyCoords(group, r)
+            scroll.smoothScrollTo(0, (r.top - dp(8)).coerceAtLeast(0))
+            group.animate().alpha(0.4f).setDuration(140).withEndAction {
+                group.animate().alpha(1f).setDuration(240).start()
+            }.start()
+        }
     }
 
     /** A sheet with just the settings of the tapped part; changes show in the preview at once. */
     private fun editPart(id: Int) {
-        // Roofa is one picture: a tap on it opens all of its settings.
+        // Naqsh is one picture: where it was tapped picks the part (top line, day, clock, bottom line).
         if (runCatching { resources.getResourceEntryName(id) }.getOrNull() == "roofa_canvas") {
-            openRoofaSection()
+            val y = findViewById<PreviewTapLayer>(R.id.previewTap).lastFraction
+            // The clock is always above the day («الترتيب» is which one is drawn over the other).
+            openRoofaSection(
+                when {
+                    y < 0.26f -> PART_TOP
+                    y > 0.73f -> PART_BOTTOM
+                    y < 0.53f -> PART_CLOCK
+                    else -> PART_DAY
+                },
+            )
             return
         }
         val part = partFor(id)
@@ -1326,7 +1467,9 @@ class WidgetConfigActivity : AppCompatActivity() {
                     changed()
                 }
             })
-            val radius = heading(valueLabel(t("استدارة الزوايا"), if (style.radiusDp < 0) t("حسب النظام") else "${style.radiusDp}"))
+            box.addView(heading(t("شكل الزوايا")))
+            box.addView(cornerShapeChoice())
+            val radius = heading(valueLabel(t("حجم الزوايا"), if (style.radiusDp < 0) t("حسب النظام") else "${style.radiusDp}"))
             box.addView(radius)
             box.addView(Slider(this).apply {
                 valueFrom = 0f
@@ -1338,7 +1481,7 @@ class WidgetConfigActivity : AppCompatActivity() {
                 addOnChangeListener { _, v, fromUser ->
                     if (!fromUser) return@addOnChangeListener
                     style.radiusDp = v.toInt()
-                    radius.text = valueLabel(t("استدارة الزوايا"), "${v.toInt()}")
+                    radius.text = valueLabel(t("حجم الزوايا"), "${v.toInt()}")
                     updatePreview()
                 }
             })
@@ -1504,7 +1647,10 @@ class WidgetConfigActivity : AppCompatActivity() {
         val row = findViewById<LinearLayout>(R.id.presets)
         Presets.all.forEach { (name, preset) ->
             val sample = FrameLayout(this).apply {
-                background = GradientDrawable().apply {
+                background = if (preset.cut) cutShape(
+                    (preset.color1 and 0x00FFFFFF) or ((preset.opacity * 255 / 100).coerceIn(0, 255) shl 24), dp(10).toFloat(),
+                    dp(preset.borderDp).toFloat(), preset.borderColor,
+                ) else GradientDrawable().apply {
                     cornerRadius = dp(16).toFloat()
                     val alpha = (preset.opacity * 255 / 100).coerceIn(0, 255) shl 24
                     if (preset.bgType == WidgetStyle.BG_GRADIENT) {
@@ -1530,7 +1676,7 @@ class WidgetConfigActivity : AppCompatActivity() {
             }
             // One rounded card per design, on a dark ground so clear designs still show.
             val holder = com.google.android.material.card.MaterialCardView(this).apply {
-                radius = dp(16).toFloat()
+                if (preset.cut) cutCorners(dp(12).toFloat()) else { radius = dp(16).toFloat() }
                 cardElevation = 0f
                 strokeWidth = 0
                 setCardBackgroundColor(0xFF1C1B22.toInt())
@@ -1592,6 +1738,7 @@ class WidgetConfigActivity : AppCompatActivity() {
                 gravity = Gravity.CENTER
                 textSize = 20f
                 text = if (selected == 0) "✓" else "="
+                typeface = android.graphics.Typeface.DEFAULT
                 contentDescription = t("مثل لون النص")
                 setTextColor(getColor(R.color.on_surface))
                 background = GradientDrawable().apply {
@@ -1615,6 +1762,7 @@ class WidgetConfigActivity : AppCompatActivity() {
                 gravity = Gravity.CENTER
                 textSize = 16f
                 text = if (c == selected) "✓" else ""
+                typeface = android.graphics.Typeface.DEFAULT  // the app font draws ✓ like a V
                 setTextColor(if (ColorUtils.calculateLuminance(c) > 0.5) Color.BLACK else Color.WHITE)
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
@@ -1745,6 +1893,13 @@ class WidgetConfigActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_OPEN_ROOFA = "open_roofa"
+        private const val COMPACT_KEY = "widget_preview"
+        private const val PART_GENERAL = "general"
+        private const val PART_CLOCK = "clock"
+        private const val PART_DAY = "day"
+        private const val PART_TOP = "top"
+        private const val PART_BOTTOM = "bottom"
+        private const val PART_LINES = "lines"
 
         private data class SizePreset(val cells: String, val w: Int, val h: Int)
 
@@ -1797,6 +1952,8 @@ class WidgetConfigActivity : AppCompatActivity() {
         )
 
         private val PALETTE = listOf(
+            // The app's own colours first: cream, navy, brown-gold, gold, the zellige teal (day and night).
+            0xFFF6F2EA, 0xFF121726, 0xFF83631F, 0xFF2F7F78, 0xFF6FC2B8,
             0xFFFFFFFF, 0xFFF2F2F7, 0xFF8E8E93, 0xFF1F1F21, 0xFF000000,
             0xFFE0B84F, 0xFFC9A44C, 0xFF3E91FF, 0xFF5856D6, 0xFFAF52DE,
             0xFFE91E63, 0xFFFF3B30, 0xFFFF9500, 0xFFFFD54F, 0xFF34C759,

@@ -24,8 +24,8 @@ android {
         // Android 7.0+ (java.time is back-ported by desugaring below).
         minSdk = 24
         targetSdk = 36
-        versionCode = 39
-        versionName = "2.27"
+        versionCode = 42
+        versionName = "3.2"
     }
 
     signingConfigs {
@@ -66,11 +66,10 @@ dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
-    implementation("androidx.activity:activity-ktx:1.9.3")
+    implementation("androidx.activity:activity-ktx:1.10.1")
     implementation("androidx.exifinterface:exifinterface:1.3.7")
-    implementation("com.google.android.material:material:1.12.0")
+    implementation("com.google.android.material:material:1.13.0")
     // Google Play in-app updates: offers a new version from the store inside the app.
-    implementation("com.google.android.play:app-update-ktx:2.1.0")
     implementation("com.google.android.play:review-ktx:2.0.2")
     // Quran recitation: ExoPlayer with a media session (background playback, notification, headset keys).
     implementation("androidx.media3:media3-exoplayer:1.5.1")

@@ -24,11 +24,12 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
 
     /** Called by the launcher whenever the user resizes the widget. */
     override fun onAppWidgetOptionsChanged(ctx: Context, mgr: AppWidgetManager, id: Int, newOptions: Bundle) {
+        HiddenWidgets.show(ctx, id)
         updateWidget(ctx, mgr, id)
     }
 
     override fun onDeleted(ctx: Context, ids: IntArray) {
-        ids.forEach { WidgetStyle.delete(ctx, it) }
+        ids.forEach { WidgetStyle.delete(ctx, it); HiddenWidgets.show(ctx, it) }
     }
 
     override fun onDisabled(ctx: Context) {
@@ -119,12 +120,15 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
             PrayerWidgetBoard::class.java,
             PrayerWidgetWide::class.java,
             PrayerWidgetLarge::class.java,
+            PrayerWidgetWide3::class.java,
+            PrayerWidgetWide4::class.java,
+            PrayerWidgetFull::class.java,
         )
 
         /** Every placed widget, from all picker entries. */
         fun ids(ctx: Context): IntArray {
             val mgr = AppWidgetManager.getInstance(ctx)
-            return PROVIDERS.flatMap { mgr.getAppWidgetIds(ComponentName(ctx, it)).toList() }.toIntArray()
+            return HiddenWidgets.filter(ctx, PROVIDERS.flatMap { mgr.getAppWidgetIds(ComponentName(ctx, it)).toList() }.toIntArray())
         }
 
         fun updateAll(ctx: Context) {

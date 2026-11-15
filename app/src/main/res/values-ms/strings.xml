@@ -24,6 +24,12 @@
     <string name="widget_square_description">Segi empat 3×3 dengan solat seterusnya dan keenam-enam waktu.</string>
     <string name="widget_board_description">Papan 4×3: ruang lebih lapang untuk sepanjang hari.</string>
     <string name="widget_wide_description">Papan pemuka 5×2 untuk skrin utama lebar dan tablet.</string>
+    <string name="widget_wide3_name">Papan besar 5×3</string>
+    <string name="widget_wide3_description">Papan 5×3 selebar skrin.</string>
+    <string name="widget_wide4_name">Papan selebar skrin 5×4</string>
+    <string name="widget_wide4_description">Papan 5×4 selebar skrin.</string>
+    <string name="widget_full_name">Skrin penuh 5×5</string>
+    <string name="widget_full_description">Widget 5×5 yang memenuhi skrin.</string>
     <string name="widget_large_description">Kiraan detik besar dengan keenam-enam waktu.</string>
     <string name="customize_widget">Sesuaikan widget</string>
     <string name="nav_home">Utama</string>

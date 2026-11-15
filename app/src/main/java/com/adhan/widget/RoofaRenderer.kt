@@ -45,7 +45,14 @@ object RoofaRenderer {
         if (style.roofaDynamic && Build.VERSION.SDK_INT >= 27) {
             runCatching {
                 WallpaperManager.getInstance(ctx).getWallpaperColors(WallpaperManager.FLAG_SYSTEM)?.primaryColor?.toArgb()
-            }.getOrNull()?.let { return it or 0xFF000000.toInt() }
+            }.getOrNull()?.let { wall ->
+                val c = wall or 0xFF000000.toInt()
+                // On a solid background of about the same shade the wallpaper's colour would vanish
+                // (navy on the night widget): then the text colour is used instead.
+                val solid = style.bgType == WidgetStyle.BG_SOLID && style.opacity >= 40
+                val clash = solid && ColorUtils.calculateContrast(c, style.color1 or 0xFF000000.toInt()) < 2.2
+                return if (clash) style.textColor else c
+            }
         }
         return style.textColor
     }
@@ -172,9 +179,13 @@ object RoofaRenderer {
         ctx: Context, canvas: Canvas, style: WidgetStyle, today: LocalDate,
         cx: Float, cy: Float, unit: Float, scale: Float, color: Int, knockout: Boolean,
     ) {
-        val bmp = android.graphics.BitmapFactory.decodeResource(ctx.resources, RoofaFonts.handPicture(today.dayOfWeek)) ?: return
+        val pictureId = RoofaFonts.handPicture(today.dayOfWeek)
+        val picture = android.graphics.BitmapFactory.decodeResource(ctx.resources, pictureId) ?: return
+        val factor = style.roofaDayWidth.coerceIn(40, 250) / 100f
+        // Wider: the joins between the letters grow (kashida), the letters keep their drawn shape.
+        val bmp = if (factor > 1.01f) HandKashida.stretch(picture, factor, pictureId) else picture
         var h = 190f * unit * scale
-        var w = h * bmp.width / bmp.height * style.roofaDayWidth.coerceIn(40, 250) / 100f
+        var w = h * bmp.width / bmp.height * (if (bmp === picture) factor else 1f)
         val maxWidth = min(DAY_WIDTH * unit * scale * style.roofaDayWidth.coerceIn(40, 250) / 100f, canvas.width * 0.98f)
         if (w > maxWidth) { h *= maxWidth / w; w = maxWidth }
         val dst = android.graphics.RectF(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)

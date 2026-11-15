@@ -23,6 +23,12 @@
     <string name="widget_square_description">مربع 3×3: الصلاة القادمة وأوقات الصلوات الست</string>
     <string name="widget_board_description">لوحة 4×3: مساحة أوسع ليومك كامل</string>
     <string name="widget_wide_description">لوحة 5×2 للشاشات العريضة والأجهزة اللوحية</string>
+    <string name="widget_wide3_name">لوحة كبيرة 5×3</string>
+    <string name="widget_wide3_description">لوحة 5×3 بعرض الشاشة</string>
+    <string name="widget_wide4_name">لوحة بعرض الشاشة 5×4</string>
+    <string name="widget_wide4_description">لوحة 5×4 بعرض الشاشة</string>
+    <string name="widget_full_name">شاشة كاملة 5×5</string>
+    <string name="widget_full_description">ويدجت 5×5 يملأ الشاشة</string>
     <string name="widget_large_description">عد تنازلي كبير مع أوقات الصلوات الست</string>
     <string name="customize_widget">تخصيص الويدجت</string>
     <string name="nav_home">الرئيسية</string>

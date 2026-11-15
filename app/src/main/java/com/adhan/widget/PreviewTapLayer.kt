@@ -19,6 +19,8 @@ class PreviewTapLayer @JvmOverloads constructor(ctx: Context, attrs: AttributeSe
     var target: View? = null
     /** Called with the id of the tapped part (or View.NO_ID for the background). */
     var onPart: ((Int) -> Unit)? = null
+    /** Height fraction of the last tap inside the tapped part. */
+    var lastFraction = 0.5f
 
     private val d = resources.displayMetrics.density
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -54,6 +56,9 @@ class PreviewTapLayer @JvmOverloads constructor(ctx: Context, attrs: AttributeSe
             postDelayed(hide, 700)
             invalidate()
         }
+        // Where in the part the finger was (0 top … 1 bottom), for parts drawn as one picture.
+        lastFraction = if (part.getGlobalVisibleRect(tmp) && tmp.height() > 0)
+            ((e.rawY - tmp.top) / tmp.height()).coerceIn(0f, 1f) else 0.5f
         performClick()
         onPart?.invoke(hit?.id ?: NO_ID)
         return true

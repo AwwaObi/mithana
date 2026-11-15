@@ -3,5 +3,6 @@
     <!-- On a Quran text view: where each ayah starts, and the ayahs it shows. -->
     <item name="tag_starts" type="id" />
     <item name="tag_font_scaled" type="id" />
+    <item name="tag_wide_centered" type="id" />
     <item name="tag_ayahs" type="id" />
 </resources>
