@@ -5,10 +5,10 @@ import android.graphics.Typeface
 import androidx.core.content.res.ResourcesCompat
 
 /** The Arabic faces offered for the day's name in «نقش». */
-object RoofaFonts {
+object NaqshFonts {
     class Option(val key: String, val label: String, val font: Int)
 
-    /** The day's names drawn by hand for the app (pictures, not a font): res/drawable-nodpi/roofa_day_hand_*. */
+    /** The day's names drawn by hand for the app (pictures, not a font): res/drawable-nodpi/naqsh_day_hand_*. */
     const val HAND = "hand"
 
     val all = listOf(
@@ -34,13 +34,13 @@ object RoofaFonts {
 
     /** The hand-drawn name of the day of [day] (Sunday first, as the pictures are numbered). */
     fun handPicture(day: java.time.DayOfWeek): Int = when (day.value % 7) {
-        0 -> R.drawable.roofa_day_hand_0
-        1 -> R.drawable.roofa_day_hand_1
-        2 -> R.drawable.roofa_day_hand_2
-        3 -> R.drawable.roofa_day_hand_3
-        4 -> R.drawable.roofa_day_hand_4
-        5 -> R.drawable.roofa_day_hand_5
-        else -> R.drawable.roofa_day_hand_6
+        0 -> R.drawable.naqsh_day_hand_0
+        1 -> R.drawable.naqsh_day_hand_1
+        2 -> R.drawable.naqsh_day_hand_2
+        3 -> R.drawable.naqsh_day_hand_3
+        4 -> R.drawable.naqsh_day_hand_4
+        5 -> R.drawable.naqsh_day_hand_5
+        else -> R.drawable.naqsh_day_hand_6
     }
 
     /** Faces for the big clock: bold display faces whose digits read from across a room. */

@@ -37,6 +37,38 @@ object BackgroundRenderer {
         }
     }
 
+    /**
+     * The clear margin (dp) the widget keeps on each side so the launcher's own corner rounding
+     * (Android 12+, Samsung included) falls on empty space instead of cutting into the drawn
+     * border and cut corners. 0 when there is nothing drawn at the corners or no rounding.
+     */
+    fun clipInsetDp(ctx: Context, style: WidgetStyle): Int {
+        if (Build.VERSION.SDK_INT < 31) return 0
+        if (style.opacity <= 0 && style.borderDp <= 0) return 0
+        return clipInsetDp(ctx, radiusPx(ctx, style) / ctx.resources.displayMetrics.density, style.cut)
+    }
+
+    /** As above for a widget drawn with corners [ours] dp deep, chamfered when [cut]. */
+    fun clipInsetDp(ctx: Context, ours: Float, cut: Boolean): Int {
+        if (Build.VERSION.SDK_INT < 31) return 0
+        val density = ctx.resources.displayMetrics.density
+        val launcher = ctx.resources.getDimension(android.R.dimen.system_app_widget_background_radius) / density
+        // Smallest margin that keeps our corner inside the launcher's rounded corner.
+        var d = 0f
+        while (d < launcher) {
+            val fits = if (cut) {
+                val a = launcher - d
+                val b = launcher - d - ours
+                a * a + (if (b > 0) b * b else 0f) <= launcher * launcher
+            } else {
+                (launcher - d - ours) * Math.sqrt(2.0).toFloat() + ours <= launcher || launcher - d - ours <= 0f
+            }
+            if (fits) break
+            d += 0.5f
+        }
+        return if (d <= 0f) 0 else kotlin.math.ceil(d + 1f).toInt()
+    }
+
     /** The widget's outline in [rect]: chamfered corners [r] deep when [cut], else rounded. */
     fun outline(rect: RectF, r: Float, cut: Boolean): Path = Path().apply {
         if (!cut) {

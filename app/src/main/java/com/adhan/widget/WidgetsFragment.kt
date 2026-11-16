@@ -29,7 +29,7 @@ class WidgetsFragment : Fragment(R.layout.fragment_widgets), Refreshable {
         view.findViewById<MaterialButton>(R.id.btnGallery).setOnClickListener {
             (activity as? MainActivity)?.push(WidgetShowcaseFragment())
         }
-        view.findViewById<MaterialButton>(R.id.btnRoofa).setOnClickListener { openRoofaEditor() }
+        view.findViewById<MaterialButton>(R.id.btnNaqsh).setOnClickListener { openNaqshEditor() }
         // Also in the settings; kept here too, where widget trouble is noticed.
         view.findViewById<TextView>(R.id.lblLegacyHint)?.let { InfoHints.fold(it) }
         view.findViewById<com.google.android.material.materialswitch.MaterialSwitch>(R.id.swLegacy)
@@ -128,7 +128,7 @@ class WidgetsFragment : Fragment(R.layout.fragment_widgets), Refreshable {
 
             card.findViewById<TextView>(R.id.title).text = t("ويدجت {0}", n + 1)
             card.findViewById<TextView>(R.id.subtitle).text =
-                (if (style.layout == WidgetStyle.LAYOUT_ROOFA) t("نقش · ") else "") +
+                (if (style.layout == WidgetStyle.LAYOUT_NAQSH) t("نقش · ") else "") +
                     "${WidgetRenderer.kindFor(style, w, h).label} · ${w}×${h} dp"
             card.findViewById<View>(R.id.btnCustomize).setOnClickListener {
                 openConfig(id)
@@ -162,36 +162,40 @@ class WidgetsFragment : Fragment(R.layout.fragment_widgets), Refreshable {
     }
 
     /**
-     * «حذف من القائمة»: an app cannot take a widget off the home screen, so this is for one the
-     * launcher still lists though it is gone. A widget still on the screen is removed there.
+     * «حذف من القائمة»: an app cannot take a widget off the home screen. The app looks for the
+     * widget first: not on the screen → it leaves the list at once; still there → the user is told
+     * to remove it from the home screen, with a small way out in case it cannot be found there.
      */
     private fun bindRemove(card: View, id: Int, forget: () -> Unit) {
         card.findViewById<MaterialButton>(R.id.btnRemove).apply {
             text = t("حذف من القائمة")
             setOnClickListener {
                 val ctx = requireContext()
+                val remove = {
+                    HiddenWidgets.hide(ctx, id)
+                    forget()
+                    refresh()
+                }
+                if (!HiddenWidgets.onScreen(ctx, id)) {
+                    remove()
+                    android.widget.Toast.makeText(ctx, t("الويدجت ليست على شاشتك، حُذفت من القائمة"), android.widget.Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
                 MaterialAlertDialogBuilder(ctx)
-                    .setTitle(t("حذف الويدجت من القائمة؟"))
-                    .setMessage(
-                        t("إذا كانت الويدجت على شاشتك الرئيسية: اضغط عليها مطوّلاً ثم «إزالة»، فالتطبيق لا يقدر يزيلها من الشاشة بنفسه.") + "\n\n" +
-                            t("إذا لم تكن على الشاشة وتظهر هنا بالخطأ: احذفها من القائمة، وتُمسح إعداداتها."),
-                    )
-                    .setNegativeButton(t("إلغاء"), null)
-                    .setPositiveButton(t("حذف من القائمة")) { _, _ ->
-                        HiddenWidgets.hide(ctx, id)
-                        forget()
-                        refresh()
-                    }
+                    .setTitle(t("الويدجت موجودة على شاشتك الرئيسية"))
+                    .setMessage(t("احذفها من الشاشة الرئيسية في جوالك: اضغط عليها مطوّلاً ثم «إزالة». التطبيق لا يقدر يزيلها بنفسه."))
+                    .setPositiveButton(t("حسنًا"), null)
+                    .setNeutralButton(t("ما لقيتها، احذفها من القائمة")) { _, _ -> remove() }
                     .show()
             }
         }
     }
 
-    /** Direct route to the Roofa editor, even for users who never opened a widget card. */
-    private fun openRoofaEditor() {
+    /** Direct route to the Naqsh editor, even for users who never opened a widget card. */
+    private fun openNaqshEditor() {
         val ctx = requireContext()
         val ids = PrayerWidgetProvider.ids(ctx)
-            .filter { WidgetStyle.load(ctx, it).layout == WidgetStyle.LAYOUT_ROOFA }
+            .filter { WidgetStyle.load(ctx, it).layout == WidgetStyle.LAYOUT_NAQSH }
         when {
             ids.isEmpty() -> MaterialAlertDialogBuilder(ctx)
                 .setTitle(t("تخصيص نقش"))
@@ -201,24 +205,24 @@ class WidgetsFragment : Fragment(R.layout.fragment_widgets), Refreshable {
                 )
                 .setPositiveButton(t("فهمت"), null)
                 .show()
-            ids.size == 1 -> openConfig(ids.first(), roofa = true)
+            ids.size == 1 -> openConfig(ids.first(), naqsh = true)
             else -> {
                 val labels = ids.mapIndexed { i, _ -> t("ويدجت {0}", i + 1) }.toTypedArray()
                 MaterialAlertDialogBuilder(ctx)
                     .setTitle(t("أي ويدجت نقش تريد تخصيصه؟"))
-                    .setItems(labels) { _, which -> openConfig(ids[which], roofa = true) }
+                    .setItems(labels) { _, which -> openConfig(ids[which], naqsh = true) }
                     .show()
             }
         }
     }
 
-    /** [roofa]: open on Roofa's own settings. */
-    private fun openConfig(id: Int, roofa: Boolean = false) {
+    /** [naqsh]: open on Naqsh's own settings. */
+    private fun openConfig(id: Int, naqsh: Boolean = false) {
         val ctx = requireContext()
         startActivity(
             Intent(ctx, WidgetConfigActivity::class.java)
                 .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
-                .putExtra(WidgetConfigActivity.EXTRA_OPEN_ROOFA, roofa),
+                .putExtra(WidgetConfigActivity.EXTRA_OPEN_NAQSH, naqsh),
         )
     }
 

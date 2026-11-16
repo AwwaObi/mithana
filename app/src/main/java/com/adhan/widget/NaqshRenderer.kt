@@ -27,7 +27,7 @@ import kotlin.math.min
  * the time, the chosen Arabic face for the day). Every part's colour, size, place and visibility
  * comes from [WidgetStyle]; the 936 × 525 frame below is scaled to fit the widget.
  */
-object RoofaRenderer {
+object NaqshRenderer {
     private const val FRAME_W = 936f
     private const val FRAME_H = 525f
     private const val CLOCK_SIZE = 360f
@@ -42,7 +42,7 @@ object RoofaRenderer {
      * preset's «dynamic» switch), else the widget's text colour.
      */
     fun mainColor(ctx: Context, style: WidgetStyle): Int {
-        if (style.roofaDynamic && Build.VERSION.SDK_INT >= 27) {
+        if (style.naqshDynamic && Build.VERSION.SDK_INT >= 27) {
             runCatching {
                 WallpaperManager.getInstance(ctx).getWallpaperColors(WallpaperManager.FLAG_SYSTEM)?.primaryColor?.toArgb()
             }.getOrNull()?.let { wall ->
@@ -68,8 +68,12 @@ object RoofaRenderer {
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
 
+        // Everything stays inside the widget's border with a little room, clear of its corners.
+        val margin = (style.borderDp.coerceAtLeast(0) + 4) * density
+        val corner = BackgroundRenderer.radiusPx(ctx, style) / ctx.resources.displayMetrics.density * density
         // The preset's frame, centred and scaled to fit, then the user's overall size.
-        val unit = min(w / FRAME_W, h / FRAME_H) * style.roofaScale.coerceIn(40, 160) / 100f
+        val unit = min((w - 2 * margin) / FRAME_W, (h - 2 * margin) / FRAME_H).coerceAtLeast(0.01f) *
+            style.naqshScale.coerceIn(40, 160) / 100f
         val cx = w / 2f
         val cy = h / 2f
         fun y(frameY: Float, offsetPercent: Int) = cy + (frameY + offsetPercent * FRAME_H / 100f) * unit
@@ -78,37 +82,37 @@ object RoofaRenderer {
         val loc = AppPrefs.location(ctx)
         val today = LocalDate.now(loc.zoneId)
         val main = mainColor(ctx, style)
-        val clockColor = withAlpha(if (style.roofaClockColor != 0) style.roofaClockColor else main, style.roofaClockAlpha)
-        val dayColor = withAlpha(if (style.roofaDayColor != 0) style.roofaDayColor else main, style.roofaDayAlpha)
-        val lineColor = withAlpha(if (style.roofaLinesColor != 0) style.roofaLinesColor else main, style.roofaLinesAlpha)
-        val iconColor = if (style.roofaIconColor != 0) style.roofaIconColor else style.accentColor
+        val clockColor = withAlpha(if (style.naqshClockColor != 0) style.naqshClockColor else main, style.naqshClockAlpha)
+        val dayColor = withAlpha(if (style.naqshDayColor != 0) style.naqshDayColor else main, style.naqshDayAlpha)
+        val lineColor = withAlpha(if (style.naqshLinesColor != 0) style.naqshLinesColor else main, style.naqshLinesAlpha)
+        val iconColor = if (style.naqshIconColor != 0) style.naqshIconColor else style.accentColor
 
-        val drawClock = { knock: Boolean -> if (style.roofaClockShow) drawClock(ctx, canvas, style, now, x(style.roofaClockX), y(CLOCK_Y, style.roofaClockOffset), unit, clockColor, knock) }
-        val drawDay = { knock: Boolean -> if (style.roofaDayShow) drawDay(ctx, canvas, style, today, x(style.roofaDayX), y(DAY_Y, style.roofaDayOffset), unit, dayColor, knock) }
+        val drawClock = { knock: Boolean -> if (style.naqshClockShow) drawClock(ctx, canvas, style, now, x(style.naqshClockX), y(CLOCK_Y, style.naqshClockOffset), unit, clockColor, knock, margin) }
+        val drawDay = { knock: Boolean -> if (style.naqshDayShow) drawDay(ctx, canvas, style, today, x(style.naqshDayX), y(DAY_Y, style.naqshDayOffset), unit, dayColor, knock, margin) }
         // The day lies over the clock (or under it); whichever is on top is cut out of the other.
-        if (style.roofaDayOnTop) { drawClock(false); drawDay(style.roofaKnockout) } else { drawDay(false); drawClock(style.roofaKnockout) }
+        if (style.naqshDayOnTop) { drawClock(false); drawDay(style.naqshKnockout) } else { drawDay(false); drawClock(style.naqshKnockout) }
 
-        val lineSize = LINE_SIZE * unit * style.roofaLinesSize.coerceIn(40, 250) / 100f
+        val lineSize = LINE_SIZE * unit * style.naqshLinesSize.coerceIn(40, 250) / 100f
         val font = FontCatalog.byKey(WidgetRenderer.fontKey(ctx, style))
             ?.let { runCatching { ResourcesCompat.getFont(ctx, it.font) }.getOrNull() }
         val lineFace = Typeface.create(font ?: Typeface.DEFAULT, Typeface.BOLD)
-        if (style.showRoofaNext) {
-            drawLine(ctx, canvas, style, topLine(ctx, style, now), cx, y(-LINE_Y, style.roofaTopOffset), lineSize, lineFace, lineColor, iconColor)
+        if (style.showNaqshNext) {
+            drawLine(ctx, canvas, style, topLine(ctx, style, now), cx, y(-LINE_Y, style.naqshTopOffset), lineSize, lineFace, lineColor, iconColor, margin, corner)
         }
-        if (style.showRoofaDetails) {
+        if (style.showNaqshDetails) {
             val parts = bottomLine(ctx, style, today)
             if (parts.isNotEmpty()) {
-                drawLine(ctx, canvas, style, parts, cx, y(LINE_Y, style.roofaBottomOffset), lineSize, lineFace, lineColor, iconColor)
+                drawLine(ctx, canvas, style, parts, cx, y(LINE_Y, style.naqshBottomOffset), lineSize, lineFace, lineColor, iconColor, margin, corner)
             }
         }
         return bmp
     }
 
     /** The time in the chosen display face (Lalezar at first), narrowed into a tall poster figure, filled and/or outlined, fading towards its foot. */
-    private fun drawClock(ctx: Context, canvas: Canvas, style: WidgetStyle, now: Long, cx: Float, cy: Float, unit: Float, color: Int, knockout: Boolean) {
-        val pattern = when (style.roofaTimeFormat) {
-            WidgetStyle.ROOFA_TIME_12_SHORT -> "h:mm"
-            WidgetStyle.ROOFA_TIME_24 -> "HH:mm"
+    private fun drawClock(ctx: Context, canvas: Canvas, style: WidgetStyle, now: Long, cx: Float, cy: Float, unit: Float, color: Int, knockout: Boolean, margin: Float) {
+        val pattern = when (style.naqshTimeFormat) {
+            WidgetStyle.NAQSH_TIME_12_SHORT -> "h:mm"
+            WidgetStyle.NAQSH_TIME_24 -> "HH:mm"
             else -> "hh:mm"
         }
         val text = WidgetRenderer.convertDigits(
@@ -117,21 +121,21 @@ object RoofaRenderer {
             style.digits,
         )
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = RoofaFonts.clockTypeface(ctx, style.roofaClockFont)
+            typeface = NaqshFonts.clockTypeface(ctx, style.naqshClockFont)
             textAlign = Paint.Align.CENTER
-            textSize = CLOCK_SIZE * unit * style.roofaClockSize.coerceIn(30, 250) / 100f
-            textScaleX = style.roofaClockWidth.coerceIn(40, 250) / 100f
-            letterSpacing = style.roofaClockSpacing.coerceIn(-30, 60) / 100f
+            textSize = CLOCK_SIZE * unit * style.naqshClockSize.coerceIn(30, 250) / 100f
+            textScaleX = style.naqshClockWidth.coerceIn(40, 250) / 100f
+            letterSpacing = style.naqshClockSpacing.coerceIn(-30, 60) / 100f
         }
         // Never wider than the widget.
-        val maxWidth = canvas.width * 0.98f
-        val width = paint.measureText(text) + weightPx(paint, style.roofaClockWeight)
+        val maxWidth = (canvas.width - 2 * margin)
+        val width = paint.measureText(text) + weightPx(paint, style.naqshClockWeight)
         if (width > maxWidth) paint.textSize *= maxWidth / width
         val fm = paint.fontMetrics
         val baseline = cy - (fm.ascent + fm.descent) / 2f
         val top = baseline + fm.ascent * 0.72f  // digits sit below the font's full ascent
         val bottom = baseline + fm.descent * 0.2f
-        val fade = style.roofaClockFade.coerceIn(0, 100) / 100f
+        val fade = style.naqshClockFade.coerceIn(0, 100) / 100f
         paint.shader = if (fade <= 0f) null else LinearGradient(
             0f, top, 0f, bottom,
             intArrayOf(color, color, ColorUtils.setAlphaComponent(color, Color.alpha(color) / 12)),
@@ -139,35 +143,35 @@ object RoofaRenderer {
             Shader.TileMode.CLAMP,
         )
         paint.color = color
-        val weight = weightPx(paint, style.roofaClockWeight)
-        if (knockout) knockOut(canvas, text, cx, baseline, paint, style.roofaKnockGap, weight)
-        glow(canvas, text, cx, baseline, paint, style.roofaGlow, weight)
-        ink(canvas, text, cx, baseline, paint, style.roofaClockInk, style.roofaClockStroke, weight)
+        val weight = weightPx(paint, style.naqshClockWeight)
+        if (knockout) knockOut(canvas, text, cx, baseline, paint, style.naqshKnockGap, weight)
+        glow(canvas, text, cx, baseline, paint, style.naqshGlow, weight)
+        ink(canvas, text, cx, baseline, paint, style.naqshClockInk, style.naqshClockStroke, weight)
     }
 
     /** The day's name, written in the chosen Arabic face (bold), as wide as the clock above it. */
-    private fun drawDay(ctx: Context, canvas: Canvas, style: WidgetStyle, today: LocalDate, cx: Float, cy: Float, unit: Float, color: Int, knockout: Boolean) {
-        val scale = style.roofaDaySize.coerceIn(30, 250) / 100f
-        if (style.roofaDayFont == RoofaFonts.HAND) {
-            drawHandDay(ctx, canvas, style, today, cx, cy, unit, scale, color, knockout)
+    private fun drawDay(ctx: Context, canvas: Canvas, style: WidgetStyle, today: LocalDate, cx: Float, cy: Float, unit: Float, color: Int, knockout: Boolean, margin: Float) {
+        val scale = style.naqshDaySize.coerceIn(30, 250) / 100f
+        if (style.naqshDayFont == NaqshFonts.HAND) {
+            drawHandDay(ctx, canvas, style, today, cx, cy, unit, scale, color, knockout, margin)
             return
         }
         val text = PrayerRepo.dayName(today)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = Typeface.create(RoofaFonts.typeface(ctx, style.roofaDayFont), Typeface.BOLD)
+            typeface = Typeface.create(NaqshFonts.typeface(ctx, style.naqshDayFont), Typeface.BOLD)
             textAlign = Paint.Align.CENTER
             this.color = color
             textSize = 220f * unit * scale
-            textScaleX = style.roofaDayWidth.coerceIn(40, 250) / 100f
+            textScaleX = style.naqshDayWidth.coerceIn(40, 250) / 100f
         }
-        val maxWidth = min(DAY_WIDTH * unit * scale * paint.textScaleX, canvas.width * 0.98f)
-        val width = paint.measureText(text) + weightPx(paint, style.roofaDayWeight)
+        val maxWidth = min(DAY_WIDTH * unit * scale * paint.textScaleX, (canvas.width - 2 * margin))
+        val width = paint.measureText(text) + weightPx(paint, style.naqshDayWeight)
         if (width > maxWidth) paint.textSize *= maxWidth / width
         val baseline = cy - (paint.ascent() + paint.descent()) / 2f
-        val weight = weightPx(paint, style.roofaDayWeight)
-        if (knockout) knockOut(canvas, text, cx, baseline, paint, style.roofaKnockGap, weight)
-        glow(canvas, text, cx, baseline, paint, style.roofaGlow, weight)
-        ink(canvas, text, cx, baseline, paint, style.roofaDayInk, style.roofaDayStroke, weight)
+        val weight = weightPx(paint, style.naqshDayWeight)
+        if (knockout) knockOut(canvas, text, cx, baseline, paint, style.naqshKnockGap, weight)
+        glow(canvas, text, cx, baseline, paint, style.naqshGlow, weight)
+        ink(canvas, text, cx, baseline, paint, style.naqshDayInk, style.naqshDayStroke, weight)
     }
 
     /**
@@ -177,22 +181,22 @@ object RoofaRenderer {
      */
     private fun drawHandDay(
         ctx: Context, canvas: Canvas, style: WidgetStyle, today: LocalDate,
-        cx: Float, cy: Float, unit: Float, scale: Float, color: Int, knockout: Boolean,
+        cx: Float, cy: Float, unit: Float, scale: Float, color: Int, knockout: Boolean, margin: Float,
     ) {
-        val pictureId = RoofaFonts.handPicture(today.dayOfWeek)
+        val pictureId = NaqshFonts.handPicture(today.dayOfWeek)
         val picture = android.graphics.BitmapFactory.decodeResource(ctx.resources, pictureId) ?: return
-        val factor = style.roofaDayWidth.coerceIn(40, 250) / 100f
+        val factor = style.naqshDayWidth.coerceIn(40, 250) / 100f
         // Wider: the joins between the letters grow (kashida), the letters keep their drawn shape.
         val bmp = if (factor > 1.01f) HandKashida.stretch(picture, factor, pictureId) else picture
         var h = 190f * unit * scale
         var w = h * bmp.width / bmp.height * (if (bmp === picture) factor else 1f)
-        val maxWidth = min(DAY_WIDTH * unit * scale * style.roofaDayWidth.coerceIn(40, 250) / 100f, canvas.width * 0.98f)
+        val maxWidth = min(DAY_WIDTH * unit * scale * style.naqshDayWidth.coerceIn(40, 250) / 100f, (canvas.width - 2 * margin))
         if (w > maxWidth) { h *= maxWidth / w; w = maxWidth }
         val dst = android.graphics.RectF(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         if (knockout) {
             // The letters' shape stamped round in a small circle clears a margin that follows them.
-            val gap = h * style.roofaKnockGap.coerceIn(1, 25) / 200f
+            val gap = h * style.naqshKnockGap.coerceIn(1, 25) / 200f
             val cut = Paint(paint).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT) }
             for (i in 0 until 16) {
                 val a = Math.PI * 2 * i / 16
@@ -202,9 +206,9 @@ object RoofaRenderer {
             }
             canvas.drawBitmap(bmp, null, dst, cut)
         }
-        if (style.roofaGlow > 0) {
+        if (style.naqshGlow > 0) {
             val shadow = Paint(paint).apply {
-                colorFilter = android.graphics.PorterDuffColorFilter(Color.argb(style.roofaGlow.coerceIn(0, 100) * 150 / 100, 0, 0, 0), PorterDuff.Mode.SRC_IN)
+                colorFilter = android.graphics.PorterDuffColorFilter(Color.argb(style.naqshGlow.coerceIn(0, 100) * 150 / 100, 0, 0, 0), PorterDuff.Mode.SRC_IN)
                 maskFilter = android.graphics.BlurMaskFilter(h * 0.05f, android.graphics.BlurMaskFilter.Blur.NORMAL)
             }
             val r = android.graphics.RectF(dst).apply { offset(0f, h * 0.025f) }
@@ -212,7 +216,7 @@ object RoofaRenderer {
         }
         paint.colorFilter = android.graphics.PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN)
         // Extra weight: the picture stamped round its own edge, like the fonts' extra stroke.
-        val weight = h * style.roofaDayWeight.coerceIn(0, 20) / 400f
+        val weight = h * style.naqshDayWeight.coerceIn(0, 20) / 400f
         if (weight > 0f) {
             for (i in 0 until 12) {
                 val a = Math.PI * 2 * i / 12
@@ -222,7 +226,9 @@ object RoofaRenderer {
             }
         }
         canvas.drawBitmap(bmp, null, dst, paint)
-        bmp.recycle()
+        // Only the freshly decoded picture is ours to free: a widened one is kept by HandKashida
+        // for the next update, and freeing it made the next drawing crash.
+        picture.recycle()
     }
 
     /** The extra stroke that makes a face heavier: [weight] 0–20, in two-hundredths of its size. */
@@ -286,7 +292,7 @@ object RoofaRenderer {
     private fun topLine(ctx: Context, style: WidgetStyle, now: Long): List<Piece> {
         val next = PrayerRepo.next(ctx, now)
         val name = PrayerRepo.name(next.index, next.date)
-        val text = if (style.roofaNextMode == WidgetStyle.ROOFA_NEXT_LEFT) {
+        val text = if (style.naqshNextMode == WidgetStyle.NAQSH_NEXT_LEFT) {
             val minutes = ((next.millis - now) / 60_000L).coerceAtLeast(0)
             val left = if (minutes >= 60) "%d:%02d".format(minutes / 60, minutes % 60) else t("{0} د", minutes)
             t("{0} بعد {1}", name, left)
@@ -301,13 +307,13 @@ object RoofaRenderer {
         val loc = AppPrefs.location(ctx)
         val out = mutableListOf<Piece>()
         // Nothing until the first report: an empty «—°» says less than leaving it out.
-        if (style.showRoofaWeather) WeatherRepo.cached(ctx)?.let { w ->
+        if (style.showNaqshWeather) WeatherRepo.cached(ctx)?.let { w ->
             out += Piece.Image(WeatherRepo.icon(ctx, w.code))
             out += Piece.Text(WidgetRenderer.convertDigits("${w.temp}°", style.digits))
         }
         val dates = mutableListOf<String>()
-        if (style.showRoofaDate) dates += DateTimeFormatter.ofPattern("d MMMM yyyy", PrayerRepo.AR).format(today)
-        if (style.showRoofaHijri) {
+        if (style.showNaqshDate) dates += DateTimeFormatter.ofPattern("d MMMM yyyy", PrayerRepo.AR).format(today)
+        if (style.showNaqshHijri) {
             val p = Hijri.parts(today, loc.zoneId)
             val year = Hijri.year(today, loc.zoneId)
             dates += "${p.day} ${p.monthName} ${year}"
@@ -316,7 +322,7 @@ object RoofaRenderer {
             if (i > 0) out += Piece.Bar
             out += Piece.Text(WidgetRenderer.convertDigits(d, style.digits))
         }
-        if (style.showRoofaCity) {
+        if (style.showNaqshCity) {
             out += Piece.Icon(R.drawable.ic_location)
             out += Piece.Text(loc.name)
         }
@@ -326,28 +332,40 @@ object RoofaRenderer {
     /** Lays [pieces] out right to left, centred on [cx], each with a small gap like the preset's margin. */
     private fun drawLine(
         ctx: Context, canvas: Canvas, style: WidgetStyle, pieces: List<Piece>,
-        cx: Float, cy: Float, size: Float, face: Typeface, color: Int, iconColor: Int,
+        cx: Float, lineY: Float, size: Float, face: Typeface, color: Int, iconColor: Int,
+        margin: Float, corner: Float,
     ) {
+        // Kept inside the border: never closer to the top or bottom than [margin], and narrower
+        // where it passes a corner (cut or rounded), so nothing crosses the frame.
+        val half = size * 1.35f / 2f
+        val cy = if (canvas.height - 2 * (margin + half) > 0) lineY.coerceIn(margin + half, canvas.height - margin - half) else canvas.height / 2f
+        val edge = min(cy - half, canvas.height - cy - half)  // the line's distance from the nearer edge
+        val into = (corner - edge).coerceAtLeast(0f)
+        val sideInset = when {
+            into <= 0f -> 0f
+            style.cut -> into
+            else -> corner - kotlin.math.sqrt((corner * corner - (corner - edge).let { it * it }).coerceAtLeast(0f))
+        }
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = face
             textSize = size
             this.color = color
-            if (style.roofaShadow) setShadowLayer(size * 0.45f, 0f, size * 0.06f, 0x6B000000)
+            if (style.naqshShadow) setShadowLayer(size * 0.45f, 0f, size * 0.06f, 0x6B000000)
         }
         val gap = size * 0.28f
         fun widthOf(p: Piece) = when (p) {
             is Piece.Text -> paint.measureText(p.text)
-            is Piece.Image -> size * 1.35f
-            is Piece.Icon -> size * 1.05f
+            is Piece.Image -> paint.textSize * 1.35f
+            is Piece.Icon -> paint.textSize * 1.05f
             Piece.Bar -> paint.measureText("|")
         }
         var total = pieces.sumOf { widthOf(it).toDouble() }.toFloat() + gap * (pieces.size - 1)
-        // Too long for the widget: shrink the whole line rather than cut it.
-        val maxWidth = canvas.width * 0.96f
+        // Too long for the widget: shrink the whole line (text and icons) rather than cut it.
+        val maxWidth = (canvas.width - 2 * (margin + sideInset)).coerceAtLeast(1f)
         if (total > maxWidth) {
             val k = maxWidth / total
             paint.textSize *= k
-            if (style.roofaShadow) paint.setShadowLayer(paint.textSize * 0.45f, 0f, paint.textSize * 0.06f, 0x6B000000)
+            if (style.naqshShadow) paint.setShadowLayer(paint.textSize * 0.45f, 0f, paint.textSize * 0.06f, 0x6B000000)
             total = pieces.sumOf { widthOf(it).toDouble() }.toFloat() + gap * k * (pieces.size - 1)
         }
         val k = paint.textSize / size

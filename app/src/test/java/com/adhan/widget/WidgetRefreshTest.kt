@@ -66,7 +66,7 @@ class WidgetRefreshTest {
         assertTrue(WidgetRenderer.extraLayoutSuits(WidgetStyle.LAYOUT_WEATHER, 300, 140))
         assertTrue(WidgetRenderer.extraLayoutSuits(WidgetStyle.LAYOUT_MOSQUE, 300, 140))
         assertTrue(WidgetRenderer.extraLayoutSuits(WidgetStyle.LAYOUT_HORIZONTAL, 300, 140))
-        assertTrue(WidgetRenderer.extraLayoutSuits(WidgetStyle.LAYOUT_ROOFA, 300, 170))
+        assertTrue(WidgetRenderer.extraLayoutSuits(WidgetStyle.LAYOUT_NAQSH, 300, 170))
     }
 
     @Test fun specialLayoutsNeverShowDhikrOrIqama() {
@@ -77,7 +77,7 @@ class WidgetRefreshTest {
             WidgetStyle.LAYOUT_PARENTS, WidgetStyle.LAYOUT_QURAN_PROGRESS,
             WidgetStyle.LAYOUT_WORLD, WidgetStyle.LAYOUT_TRAVEL, WidgetStyle.LAYOUT_WEATHER,
             WidgetStyle.LAYOUT_MOSQUE, WidgetStyle.LAYOUT_HORIZONTAL,
-            WidgetStyle.LAYOUT_ROOFA,
+            WidgetStyle.LAYOUT_NAQSH,
         ).forEach { layout ->
             val s = style.copy(layout = layout, showDhikr = true, showIqamaBar = true)
             assertFalse("$layout dhikr", WidgetRenderer.showsDhikr(s, 300, 160))
@@ -217,8 +217,8 @@ class WidgetRefreshTest {
         assertEquals(nextHalf + 1_000, UpdateScheduler.nextAt(now, prayer, midnight, dhikr = false, iqamaAt = null, weather = true))
     }
 
-    @Test fun aRoofaClockWakesAtTheNextMinute() {
-        assertEquals(now + 30_000 + 1_000, UpdateScheduler.nextAt(now, prayer, midnight, dhikr = false, iqamaAt = null, roofaClock = true))
+    @Test fun aNaqshClockWakesAtTheNextMinute() {
+        assertEquals(now + 30_000 + 1_000, UpdateScheduler.nextAt(now, prayer, midnight, dhikr = false, iqamaAt = null, naqshClock = true))
     }
 
     @Test fun aHaramPhotoWakesOnTheHourAndChangesEveryHour() {

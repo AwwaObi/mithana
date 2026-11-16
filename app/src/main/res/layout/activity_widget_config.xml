@@ -986,7 +986,7 @@
                             android:visibility="gone" />
 
                         <com.google.android.material.materialswitch.MaterialSwitch
-                            android:id="@+id/swRoofaDetails"
+                            android:id="@+id/swNaqshDetails"
                             android:layout_width="match_parent"
                             android:layout_height="48dp"
                             android:text="@string/ui_050"

@@ -19,7 +19,7 @@ object HandKashida {
      * Strokes that look like joins but are not, by picture (column ranges as drawn): in
      * «الأربعاء» the ra's tail running under the ba, and the base of the lam-alef.
      */
-    private val notJoins = mapOf(R.drawable.roofa_day_hand_3 to listOf(1080..1135, 1290..1325))
+    private val notJoins = mapOf(R.drawable.naqsh_day_hand_3 to listOf(1080..1135, 1290..1325))
 
     private class Shape(val w: Int, val h: Int, val px: IntArray) {
         fun ink(x: Int, y: Int) = (px[y * w + x] ushr 24) > INK

@@ -118,6 +118,12 @@
                 android:resource="@xml/prayer_widget_info" />
         </receiver>
 
+        <!-- Fetches the khatma widget's benefit when the phone allows the network. -->
+        <service
+            android:name=".KhatmaLessonJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <!-- The khatma: today's Mushaf page, a tap for the next one. -->
         <receiver
             android:name=".KhatmaPageWidget"

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Roofa: the background, then the whole composition as one picture (RoofaRenderer). -->
+<!-- Naqsh: the background, then the whole composition as one picture (NaqshRenderer). -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@android:id/background"
     android:layout_width="match_parent"
@@ -13,7 +13,7 @@
         android:scaleType="fitXY" />
 
     <ImageView
-        android:id="@+id/roofa_canvas"
+        android:id="@+id/naqsh_canvas"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:contentDescription="@string/widget_name"

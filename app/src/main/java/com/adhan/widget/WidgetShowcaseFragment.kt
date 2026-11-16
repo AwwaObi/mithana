@@ -23,7 +23,7 @@ class WidgetShowcaseFragment : Fragment(R.layout.fragment_widget_showcase) {
 
     private val designs: List<Design> = buildList {
         // First «نقش», then today's times from the largest to the smallest.
-        add(Design(t("نقش"), t("ساعة كبيرة واسم اليوم بخط عربي"), WidgetStyle.LAYOUT_ROOFA, 300, 170, featured = true))
+        add(Design(t("نقش"), t("ساعة كبيرة واسم اليوم بخط عربي"), WidgetStyle.LAYOUT_NAQSH, 300, 170, featured = true))
         add(Design(t("مواقيت اليوم — كبير"), t("لوحة كبيرة"), WidgetStyle.LAYOUT_AUTO, 300, 300, featured = true))
         add(Design(t("مواقيت اليوم — عريض"), t("كل الأوقات"), WidgetStyle.LAYOUT_AUTO, 330, 110, featured = true))
         add(Design(t("مواقيت اليوم — صغير"), t("الصلاة القادمة"), WidgetStyle.LAYOUT_AUTO, 180, 180, featured = true))

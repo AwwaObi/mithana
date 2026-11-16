@@ -22,6 +22,19 @@ object HiddenWidgets {
         if (id in now) save(ctx, now - id)
     }
 
+    /**
+     * Whether the home screen still shows widget [id]: a launcher tells a widget it shows its
+     * size, a left-over id never gets one. Almost always right; a widget removed in a way the
+     * launcher did not report may keep the size it last had.
+     */
+    fun onScreen(ctx: Context, id: Int): Boolean {
+        val o = runCatching { android.appwidget.AppWidgetManager.getInstance(ctx).getAppWidgetOptions(id) }.getOrNull()
+            ?: return false
+        val w = o.getInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
+        val h = o.getInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
+        return w > 0 || h > 0
+    }
+
     fun filter(ctx: Context, ids: IntArray): IntArray {
         val hidden = all(ctx)
         return if (hidden.isEmpty()) ids else ids.filterNot { it in hidden }.toIntArray()

@@ -21,4 +21,18 @@
         android:alpha="0.7"
         android:contentDescription="@string/khatma_widget_open"
         android:src="@drawable/ic_nav_quran" />
+
+    <!-- After the wird: shows another benefit from the same pages (text set in code). -->
+    <TextView
+        android:id="@+id/khatma_more"
+        android:layout_width="wrap_content"
+        android:layout_height="36dp"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginBottom="4dp"
+        android:gravity="center"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:textSize="13sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
 </FrameLayout>

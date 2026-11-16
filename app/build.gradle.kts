@@ -24,8 +24,8 @@ android {
         // Android 7.0+ (java.time is back-ported by desugaring below).
         minSdk = 24
         targetSdk = 36
-        versionCode = 42
-        versionName = "3.2"
+        versionCode = 44
+        versionName = "3.4"
     }
 
     signingConfigs {
@@ -49,6 +49,11 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release")
+        }
+        debug {
+            // A test copy that installs beside the Play version without touching its data.
+            applicationIdSuffix = ".test"
+            versionNameSuffix = "-test"
         }
     }
 

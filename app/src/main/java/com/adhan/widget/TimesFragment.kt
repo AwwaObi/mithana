@@ -87,7 +87,7 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
     }
 
     /**
-     * The home screen's Andalusian dress: a very slight fade where the hero meets the page, and the
+     * The home screen's dress: a very slight fade where the hero meets the page, and the
      * star where the four shortcut cards meet. (The lattice behind is the activity's, on every screen.)
      */
     /**
@@ -238,9 +238,33 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
         pill.contentDescription = t("{0}، {1}°", w.label, w.temp)
     }
 
+    /** «ترتيب الصفحة الرئيسية»: the blocks under the day card in the user's order, hidden ones gone. */
+    private fun applyHomeLayout() {
+        val v = view ?: return
+        val ctx = requireContext()
+        val parent = v.findViewById<View>(R.id.todayCard).parent as? ViewGroup ?: return
+        val blocks = mapOf(
+            HomeLayout.TODAY to listOf(R.id.tvTodayTitle, R.id.todayButtons, R.id.todayCard),
+            HomeLayout.SHORTCUTS to listOf(R.id.shortcutsBlock),
+            HomeLayout.HADITH to listOf(R.id.hadithCard),
+            HomeLayout.SUNNAH to listOf(R.id.sunnahCard),
+        ).mapValues { (_, ids) -> ids.map { v.findViewById<View>(it) } }
+        val all = blocks.values.flatten()
+        // They go back where the first of them was (after the day card), in the chosen order.
+        val at = all.minOf { parent.indexOfChild(it) }
+        all.forEach { parent.removeView(it) }
+        var i = at
+        for (key in HomeLayout.order(ctx)) for (view in blocks.getValue(key)) {
+            parent.addView(view, i++)
+            // The rawatib card shows or hides itself (bindSunnah), with this choice in it.
+            if (key != HomeLayout.SUNNAH) view.visibility = if (HomeLayout.shown(ctx, key)) View.VISIBLE else View.GONE
+        }
+    }
+
     override fun refresh() {
         if (view == null) return
         val ctx = requireContext()
+        applyHomeLayout()
         val loc = AppPrefs.location(ctx)
         val today = PrayerRepo.today(ctx)
         val times = PrayerRepo.timesFor(ctx, today)

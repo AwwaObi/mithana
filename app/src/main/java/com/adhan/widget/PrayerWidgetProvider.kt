@@ -171,7 +171,7 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
             style.widgetId = id
             if (style.showTimeColors) style.applyTimeColors(ctx)
             if (style.layout == WidgetStyle.LAYOUT_WEATHER ||
-                style.layout == WidgetStyle.LAYOUT_ROOFA ||
+                style.layout == WidgetStyle.LAYOUT_NAQSH ||
                 style.showWeather
             ) WeatherRepo.refreshIfNeeded(ctx)
             val image = WidgetStyle.imageFile(ctx, id)

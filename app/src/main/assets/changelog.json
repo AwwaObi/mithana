@@ -1,6 +1,131 @@
 {
   "versions": [
     {
+      "version": "3.4",
+      "items": [
+        "الورد ما يتقدّم بنفسه: إذا ما كمّلت ورد يوم تختار تكمّل من حيث وقفت أو تنتقل لورد اليوم، وتبقى الصفحات في «ما فاتك»",
+        "القراءة في المصحف تُحسب من الورد بعد «ابدأ حساب الورد» فقط، فقراءة الكهف وغيرها ما تغيّر وردك، وتقدر توقف الحساب متى شئت",
+        "ويدجت الختمة: زر «فائدة أخرى» يعرض فائدة جديدة من الآيات التي قرأتها",
+        "تتبّع القارئ أثناء الاستماع: المصحف ينتقل مع الآية ويقلب الصفحة (من خيارات القراءة)",
+        "رتّب أقسام الأذكار كما تحب",
+        "رتّب بطاقات الصفحة الرئيسية وأخفِ ما لا تحتاجه من الإعدادات",
+        "إصلاحات وتحسينات"
+      ],
+      "items_en": [
+        "The wird no longer moves on by itself: if a day isn't finished, choose to go on from where you stopped or move to today's wird, and those pages stay under “Missed”",
+        "Reading in the Mushaf counts toward the wird only after “Start counting the wird”, so reading al-Kahf and others doesn't change it, and you can stop counting any time",
+        "Khatma widget: an “Another benefit” button shows a new benefit from the ayahs you read",
+        "Follow the reciter while listening: the Mushaf moves with the ayah and turns the page (in reading options)",
+        "Order the adhkar sections as you like",
+        "Order the home screen cards and hide what you don't need, from Settings",
+        "Fixes and improvements"
+      ],
+      "items_ur": [
+        "ورد خود آگے نہیں بڑھتا: اگر کسی دن کا ورد مکمل نہ ہو تو جہاں رکے وہیں سے جاری رکھیں یا آج کے ورد پر جائیں، اور وہ صفحات «رہ گئے» میں رہتے ہیں",
+        "مصحف میں پڑھنا «ورد کی گنتی شروع کریں» کے بعد ہی ورد میں گنا جاتا ہے، اس لیے سورۂ کہف وغیرہ پڑھنے سے ورد نہیں بدلتا، اور آپ گنتی کبھی بھی روک سکتے ہیں",
+        "ختمہ ویجیٹ: «ایک اور فائدہ» بٹن پڑھی ہوئی آیات سے نیا فائدہ دکھاتا ہے",
+        "سنتے وقت قاری کے ساتھ چلیں: مصحف آیت کے ساتھ چلتا اور صفحہ پلٹتا ہے (پڑھنے کے اختیارات میں)",
+        "اذکار کے حصوں کو اپنی مرضی سے ترتیب دیں",
+        "ترتیبات سے ہوم اسکرین کے کارڈز ترتیب دیں اور غیر ضروری چھپائیں",
+        "اصلاحات اور بہتریاں"
+      ],
+      "items_in": [
+        "Wirid tidak lagi maju sendiri: jika wirid suatu hari belum selesai, pilih lanjutkan dari tempat berhenti atau pindah ke wirid hari ini, dan halaman itu tetap di “Yang terlewat”",
+        "Bacaan di Mushaf dihitung untuk wirid hanya setelah “Mulai menghitung wirid”, jadi membaca al-Kahfi dan lainnya tidak mengubahnya, dan Anda bisa berhenti menghitung kapan saja",
+        "Widget khatam: tombol “Faedah lain” menampilkan faedah baru dari ayat yang Anda baca",
+        "Ikuti qari saat mendengarkan: Mushaf berpindah bersama ayat dan membalik halaman (di opsi bacaan)",
+        "Atur urutan bagian zikir sesuka Anda",
+        "Atur kartu layar utama dan sembunyikan yang tidak perlu, dari Pengaturan",
+        "Perbaikan dan peningkatan"
+      ],
+      "items_tr": [
+        "Vird artık kendiliğinden ilerlemiyor: bir günün virdi bitmezse kaldığınız yerden devam etmeyi veya bugünün virdine geçmeyi seçin; o sayfalar “Kaçırılanlar”da kalır",
+        "Mushaf'ta okumak yalnızca “Virdi saymaya başla”dan sonra virde sayılır; Kehf ve diğerlerini okumak virdinizi değiştirmez ve saymayı istediğiniz zaman durdurabilirsiniz",
+        "Hatim widget'ı: “Başka bir fayda” düğmesi okuduğunuz âyetlerden yeni bir fayda gösterir",
+        "Dinlerken kârîyi takip et: Mushaf âyetle birlikte ilerler ve sayfayı çevirir (okuma seçeneklerinde)",
+        "Zikir bölümlerini istediğiniz gibi sıralayın",
+        "Ayarlar'dan ana ekran kartlarını sıralayın ve gerekmeyenleri gizleyin",
+        "Düzeltmeler ve iyileştirmeler"
+      ],
+      "items_fr": [
+        "Le wird n'avance plus tout seul : si un jour n'est pas terminé, choisissez de reprendre là où vous vous êtes arrêté ou de passer au wird du jour ; ces pages restent dans « Manqué »",
+        "La lecture dans le Moushaf ne compte pour le wird qu'après « Commencer à compter le wird » : lire al-Kahf ou autre ne le change pas, et vous pouvez arrêter le comptage à tout moment",
+        "Widget de khatma : un bouton « Un autre bienfait » affiche un nouveau bienfait tiré des versets lus",
+        "Suivre le récitateur pendant l'écoute : le Moushaf suit le verset et tourne la page (dans les options de lecture)",
+        "Ordonnez les sections d'adhkar comme vous voulez",
+        "Ordonnez les cartes de l'écran d'accueil et masquez celles inutiles, depuis les Paramètres",
+        "Corrections et améliorations"
+      ],
+      "items_ms": [
+        "Wirid tidak lagi maju sendiri: jika wirid sesuatu hari belum selesai, pilih teruskan dari tempat anda berhenti atau beralih ke wirid hari ini, dan halaman itu kekal di “Yang tertinggal”",
+        "Bacaan dalam Mushaf dikira untuk wirid hanya selepas “Mula mengira wirid”, jadi membaca al-Kahfi dan lain-lain tidak mengubahnya, dan anda boleh berhenti mengira bila-bila masa",
+        "Widget khatam: butang “Faedah lain” memaparkan faedah baharu daripada ayat yang anda baca",
+        "Ikut qari semasa mendengar: Mushaf bergerak bersama ayat dan menyelak halaman (dalam pilihan bacaan)",
+        "Susun bahagian zikir mengikut kehendak anda",
+        "Susun kad skrin utama dan sembunyikan yang tidak perlu, dari Tetapan",
+        "Pembetulan dan penambahbaikan"
+      ]
+    },
+    {
+      "version": "3.3",
+      "items": [
+        "إصلاح توقف التطبيق والويدجت بعد التحديث الأخير",
+        "زوايا الويدجت وإطارها تظهر كاملة، والزوايا المقصوصة تبقى مقصوصة على كل الجوالات",
+        "محتوى «نقش» يبقى دائماً داخل إطاره",
+        "ويدجت الختمة: بدون خطة يفتح لك إعدادها، والرجوع منه يوصلك للرئيسية",
+        "«حذف من القائمة» يتأكد أولاً إذا كانت الويدجت على شاشتك",
+        "إصلاحات وتحسينات"
+      ],
+      "items_en": [
+        "Fixed the app and widgets stopping after the last update",
+        "Widget corners and borders show in full, and cut corners stay cut on every phone",
+        "Naqsh always stays inside its frame",
+        "Khatma widget: with no plan it opens the plan setup, and back takes you home",
+        "“Remove from list” first checks whether the widget is on your screen",
+        "Fixes and improvements"
+      ],
+      "items_ur": [
+        "پچھلی اپ ڈیٹ کے بعد ایپ اور ویجیٹس کے رک جانے کا مسئلہ حل",
+        "ویجیٹ کے کونے اور کنارہ پورے دکھائی دیتے ہیں، اور کٹے کونے ہر فون پر کٹے ہی رہتے ہیں",
+        "«نقش» ہمیشہ اپنے فریم کے اندر رہتا ہے",
+        "ختم ویجیٹ: منصوبہ نہ ہو تو اس کی ترتیب کھولتا ہے، اور واپس جانے پر ہوم آتا ہے",
+        "«فہرست سے ہٹائیں» پہلے دیکھتا ہے کہ ویجیٹ آپ کی اسکرین پر ہے یا نہیں",
+        "اصلاحات اور بہتریاں"
+      ],
+      "items_in": [
+        "Memperbaiki aplikasi dan widget yang berhenti setelah pembaruan terakhir",
+        "Sudut dan bingkai widget tampil utuh, dan sudut potong tetap terpotong di semua ponsel",
+        "Naqsh selalu berada di dalam bingkainya",
+        "Widget khatam: tanpa rencana, membuka pengaturan rencana, dan tombol kembali membawa ke beranda",
+        "“Hapus dari daftar” memeriksa dulu apakah widget ada di layar Anda",
+        "Perbaikan dan peningkatan"
+      ],
+      "items_tr": [
+        "Son güncellemeden sonra uygulamanın ve widget'ların durması düzeltildi",
+        "Widget köşeleri ve çerçevesi tam görünür, kesik köşeler her telefonda kesik kalır",
+        "Nakış her zaman çerçevesinin içinde kalır",
+        "Hatim widget'ı: plan yoksa plan ayarını açar, geri tuşu ana ekrana götürür",
+        "“Listeden kaldır” önce widget'ın ekranınızda olup olmadığına bakar",
+        "Düzeltmeler ve iyileştirmeler"
+      ],
+      "items_fr": [
+        "Correction de l'arrêt de l'application et des widgets après la dernière mise à jour",
+        "Les coins et le contour des widgets s'affichent en entier, et les coins coupés restent coupés sur tous les téléphones",
+        "Naqsh reste toujours dans son cadre",
+        "Widget de khatma : sans plan, il ouvre son réglage, et le retour ramène à l'accueil",
+        "« Retirer de la liste » vérifie d'abord si le widget est sur votre écran",
+        "Corrections et améliorations"
+      ],
+      "items_ms": [
+        "Membaiki aplikasi dan widget yang terhenti selepas kemas kini terakhir",
+        "Sudut dan bingkai widget dipaparkan sepenuhnya, dan sudut potong kekal terpotong pada semua telefon",
+        "Naqsh sentiasa berada di dalam bingkainya",
+        "Widget khatam: tanpa pelan, ia membuka tetapan pelan, dan butang kembali membawa ke laman utama",
+        "“Buang daripada senarai” menyemak dahulu sama ada widget ada pada skrin anda",
+        "Pembaikan dan penambahbaikan"
+      ]
+    },
+    {
       "version": "3.2",
       "items": [
         "«نقش» يتخصص كاملاً من نفس مكان باقي الويدجت، واضغط على أي جزء منه لتعديله",
@@ -183,43 +308,43 @@
     {
       "version": "2.26",
       "items": [
-        "مظهر جديد بطابع أندلسي: حواف مشطوفة، نقش زليج خفيف في الخلفية، وبطاقة الصلاة بعرض الشاشة.",
+        "مظهر جديد: حواف مشطوفة، نقش زليج خفيف في الخلفية، وبطاقة الصلاة بعرض الشاشة.",
         "اختيار المظهر أوضح: الوضع وألوان الفاتح وألوان الداكن، كل واحد في قسم بعلامة ✓.",
         "تباعد أسطر المصحف من خيارات القراءة: متقارب أو عادي أو واسع.",
         "التكبير بإصبعين في المصحف يغيّر حجم الخط نفسه بدون تكبير الشاشة."
       ],
       "items_en": [
-        "A new Andalusian look: chamfered corners, a faint zellige pattern in the background, and a full-width prayer card.",
+        "A new look: chamfered corners, a faint zellige pattern in the background, and a full-width prayer card.",
         "A clearer appearance picker: mode, light colours and dark colours, each in its own section with a ✓.",
         "Quran line spacing in the reading options: close, regular or wide.",
         "Pinching in the Quran changes the text size itself, without zooming the screen."
       ],
       "items_ur": [
-        "اندلسی انداز کی نئی شکل: کٹے ہوئے کونے، پس منظر میں ہلکا زلیج نقش، اور پوری چوڑائی کا نماز کارڈ۔",
+        "نئی شکل: کٹے ہوئے کونے، پس منظر میں ہلکا زلیج نقش، اور پوری چوڑائی کا نماز کارڈ۔",
         "ظاہری شکل کا انتخاب مزید واضح: موڈ، ہلکے رنگ اور گہرے رنگ، ہر ایک الگ حصے میں ✓ کے ساتھ۔",
         "پڑھنے کے اختیارات میں قرآن کی سطروں کا فاصلہ: قریب، عام یا کشادہ۔",
         "قرآن میں دو انگلیوں سے صرف خط کا سائز بدلتا ہے، اسکرین زوم نہیں ہوتی۔"
       ],
       "items_in": [
-        "Tampilan baru bergaya Andalusia: sudut terpotong, pola zellige samar di latar, dan kartu salat selebar layar.",
+        "Tampilan baru: sudut terpotong, pola zellige samar di latar, dan kartu salat selebar layar.",
         "Pemilih tampilan lebih jelas: mode, warna terang, dan warna gelap, masing-masing di bagiannya dengan tanda ✓.",
         "Jarak baris Al-Qur'an di opsi membaca: rapat, biasa, atau lebar.",
         "Mencubit di Al-Qur'an mengubah ukuran teks itu sendiri, tanpa memperbesar layar."
       ],
       "items_tr": [
-        "Endülüs esintili yeni görünüm: pahlı köşeler, arka planda hafif zellij deseni ve tam genişlikte namaz kartı.",
+        "Yeni görünüm: pahlı köşeler, arka planda hafif zellij deseni ve tam genişlikte namaz kartı.",
         "Daha anlaşılır görünüm seçimi: mod, açık renkler ve koyu renkler, her biri kendi bölümünde ✓ işaretiyle.",
         "Okuma seçeneklerinde Kur'an satır aralığı: sıkı, normal veya geniş.",
         "Kur'an'da iki parmakla sıkıştırma ekranı yakınlaştırmadan yazı boyutunu değiştirir."
       ],
       "items_fr": [
-        "Nouvelle apparence d'inspiration andalouse : coins biseautés, léger motif de zellige en arrière-plan et carte de prière sur toute la largeur.",
+        "Nouvelle apparence : coins biseautés, léger motif de zellige en arrière-plan et carte de prière sur toute la largeur.",
         "Choix de l'apparence plus clair : mode, couleurs claires et couleurs sombres, chacun dans sa section avec un ✓.",
         "Interligne du Coran dans les options de lecture : serré, normal ou large.",
         "Pincer dans le Coran change la taille du texte lui-même, sans zoomer l'écran."
       ],
       "items_ms": [
-        "Rupa baharu bergaya Andalusia: bucu terpotong, corak zellige samar di latar, dan kad solat selebar skrin.",
+        "Rupa baharu: bucu terpotong, corak zellige samar di latar, dan kad solat selebar skrin.",
         "Pemilih rupa lebih jelas: mod, warna cerah dan warna gelap, setiap satu dalam bahagiannya dengan tanda ✓.",
         "Jarak baris al-Quran dalam pilihan bacaan: rapat, biasa atau lebar.",
         "Mencubit dalam al-Quran mengubah saiz teks itu sendiri, tanpa mengezum skrin."

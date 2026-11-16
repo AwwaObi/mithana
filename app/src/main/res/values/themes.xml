@@ -211,7 +211,7 @@
         <item name="cornerSize">9dp</item>
     </style>
 
-    <!-- The Andalusian chamfer: corners cut at 45° instead of rounded. -->
+    <!-- The chamfer: corners cut at 45° instead of rounded. -->
     <style name="ShapeAppearanceOverlay.Adhan.Cut" parent="">
         <item name="cornerFamily">?attr/adhanCornerFamily</item>
     </style>
@@ -269,7 +269,7 @@
         <item name="android:textColor">@color/primary</item>
     </style>
 
-    <!-- The group card: chamfered corners (the Andalusian cut) and a thin outline. -->
+    <!-- The group card: chamfered corners (the cut) and a thin outline. -->
     <style name="GroupCard" parent="Widget.Material3.CardView.Filled">
         <item name="cardBackgroundColor">@color/surface</item>
         <item name="cardCornerRadius">?attr/adhanCardCorner</item>

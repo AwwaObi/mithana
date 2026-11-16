@@ -81,28 +81,28 @@ class WidgetConfigActivity : AppCompatActivity() {
     private lateinit var slTextSize: Slider
     private lateinit var swSystemRadius: MaterialSwitch
     private lateinit var btnFont: MaterialButton
-    /** Roofa's separate clock/day editor, built only when that composition is selected. */
+    /** Naqsh's separate clock/day editor, built only when that composition is selected. */
     /** Naqsh's groups in the tabs, by part ([PART_CLOCK] …); shown only for Naqsh. */
-    private val roofaGroups = linkedMapOf<String, View>()
-    private var roofaBuilt = false
-    private lateinit var roofaClockColors: LinearLayout
-    private lateinit var roofaDayColors: LinearLayout
-    private lateinit var btnRoofaDayFont: MaterialButton
-    private lateinit var btnRoofaClockFont: MaterialButton
-    private lateinit var roofaLineColors: LinearLayout
-    private lateinit var roofaIconColors: LinearLayout
-    private var roofaClockInk: Choices? = null
-    private var roofaDayInk: Choices? = null
-    private var roofaOrder: Choices? = null
-    private var roofaTimeFormat: Choices? = null
-    private var roofaNextMode: Choices? = null
+    private val naqshGroups = linkedMapOf<String, View>()
+    private var naqshBuilt = false
+    private lateinit var naqshClockColors: LinearLayout
+    private lateinit var naqshDayColors: LinearLayout
+    private lateinit var btnNaqshDayFont: MaterialButton
+    private lateinit var btnNaqshClockFont: MaterialButton
+    private lateinit var naqshLineColors: LinearLayout
+    private lateinit var naqshIconColors: LinearLayout
+    private var naqshClockInk: Choices? = null
+    private var naqshDayInk: Choices? = null
+    private var naqshOrder: Choices? = null
+    private var naqshTimeFormat: Choices? = null
+    private var naqshNextMode: Choices? = null
     /** Rows shown only when they apply (outline width, the day's font and ink). */
-    private var roofaClockStrokeRow: View? = null
-    private var roofaKnockGapRow: View? = null
-    private var roofaDayInkRow: View? = null
-    private var roofaDayStrokeRow: View? = null
-    private val roofaSliders = mutableListOf<RoofaSlider>()
-    private val roofaSwitches = mutableListOf<RoofaSwitch>()
+    private var naqshClockStrokeRow: View? = null
+    private var naqshKnockGapRow: View? = null
+    private var naqshDayInkRow: View? = null
+    private var naqshDayStrokeRow: View? = null
+    private val naqshSliders = mutableListOf<NaqshSlider>()
+    private val naqshSwitches = mutableListOf<NaqshSwitch>()
     /** Per-part size sliders with their labels, in [SIZE_PARTS] order. */
     private val sizeSliders = mutableListOf<Pair<TextView, Slider>>()
     private lateinit var switches: List<Pair<MaterialSwitch, (Boolean) -> Unit>>
@@ -153,8 +153,8 @@ class WidgetConfigActivity : AppCompatActivity() {
         }
         setContentView(R.layout.activity_widget_config)
         AppFonts.enlargeTexts(window.decorView)
-        // «تخصيص نقش» from the app opens straight on Roofa's settings.
-        if (intent.getBooleanExtra(EXTRA_OPEN_ROOFA, false)) window.decorView.post { openRoofaSection() }
+        // «تخصيص نقش» from the app opens straight on Naqsh's settings.
+        if (intent.getBooleanExtra(EXTRA_OPEN_NAQSH, false)) window.decorView.post { openNaqshSection() }
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.root)) { v, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
@@ -314,7 +314,7 @@ class WidgetConfigActivity : AppCompatActivity() {
         updateAppearanceNote()
     }
 
-    /** Rounded or chamfered (the app's Andalusian shape) corners; colour presets leave it as is. */
+    /** Rounded or chamfered (the app's own shape) corners; colour presets leave it as is. */
     /** Re-checks every corner-shape toggle after the style changes as a whole (reset, preset). */
     private val shapeSyncs = mutableListOf<() -> Unit>()
 
@@ -462,7 +462,7 @@ class WidgetConfigActivity : AppCompatActivity() {
             findViewById<MaterialSwitch>(R.id.swAmPm) to { v: Boolean -> style.showAmPm = v },
             findViewById<MaterialSwitch>(R.id.swDhikr) to { v: Boolean -> style.showDhikr = v },
             findViewById<MaterialSwitch>(R.id.swWeather) to { v: Boolean -> style.showWeather = v },
-            findViewById<MaterialSwitch>(R.id.swRoofaDetails) to { v: Boolean -> style.showRoofaDetails = v },
+            findViewById<MaterialSwitch>(R.id.swNaqshDetails) to { v: Boolean -> style.showNaqshDetails = v },
             findViewById<MaterialSwitch>(R.id.swImams) to { v: Boolean -> style.showImams = v },
             findViewById<MaterialSwitch>(R.id.swIqamaBar) to { v: Boolean -> style.showIqamaBar = v },
             findViewById<MaterialSwitch>(R.id.swTimeColors) to { v: Boolean -> style.showTimeColors = v },
@@ -470,7 +470,7 @@ class WidgetConfigActivity : AppCompatActivity() {
         switchValues = {
             listOf(
                 style.showCity, style.showHijri, style.showGregorian, style.showSunrise, style.showCountdown,
-                style.showAmPm, style.showDhikr, style.showWeather, style.showRoofaDetails, style.showImams,
+                style.showAmPm, style.showDhikr, style.showWeather, style.showNaqshDetails, style.showImams,
                 style.showIqamaBar, style.showTimeColors,
             )
         }
@@ -514,7 +514,7 @@ class WidgetConfigActivity : AppCompatActivity() {
         slTextSize.setSafe(style.textScale)
         updateSizeSliders()
         switches.zip(switchValues()).forEach { (pair, value) -> pair.first.isChecked = value }
-        syncRoofaControls()
+        syncNaqshControls()
         syncing = false
 
         updateLabels()
@@ -594,7 +594,7 @@ class WidgetConfigActivity : AppCompatActivity() {
         show(R.id.swDhikr, false)
         show(R.id.swWeather, true)
         // Naqsh's bottom line has its own group («السطر السفلي») now.
-        show(R.id.swRoofaDetails, false)
+        show(R.id.swNaqshDetails, false)
         show(R.id.swImams, style.layout == WidgetStyle.LAYOUT_MOSQUE && Imams.haramOf(AppPrefs.mosqueName(this)) != null)
         show(R.id.grpFooter, dhikr)
         show(R.id.cgFooter, dhikr)
@@ -923,12 +923,12 @@ class WidgetConfigActivity : AppCompatActivity() {
             box.visibility = if (open) View.VISIBLE else View.GONE
             toggle.text = if (open) t("إخفاء حجم كل جزء") else t("حجم كل جزء لوحده")
         }
-        buildRoofaEditor()
+        buildNaqshEditor()
     }
 
-    // ---- Roofa: independent clock, day, ink and detail controls ----
+    // ---- Naqsh: independent clock, day, ink and detail controls ----
 
-    private class RoofaSlider(
+    private class NaqshSlider(
         val label: TextView,
         val slider: Slider,
         val title: String,
@@ -937,13 +937,13 @@ class WidgetConfigActivity : AppCompatActivity() {
         val write: (WidgetStyle, Int) -> Unit,
     )
 
-    private class RoofaSwitch(
+    private class NaqshSwitch(
         val view: MaterialSwitch,
         val read: (WidgetStyle) -> Boolean,
         val write: (WidgetStyle, Boolean) -> Unit,
     )
 
-    private fun buildRoofaEditor() {
+    private fun buildNaqshEditor() {
         // Naqsh's settings are ordinary groups in the ordinary tabs (no card of its own): the clock,
         // the day and the text in «النص», the two lines in «التخطيط». Shown only for Naqsh.
         val textTab = findViewById<LinearLayout>(R.id.tabText)
@@ -977,7 +977,7 @@ class WidgetConfigActivity : AppCompatActivity() {
             val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 .apply { bottomMargin = dp(12) }
             if (inContent) contentTab.addView(group, contentAt++, params) else textTab.addView(group, textAt++, params)
-            roofaGroups[key] = group
+            naqshGroups[key] = group
             box = rows
         }
 
@@ -1026,14 +1026,14 @@ class WidgetConfigActivity : AppCompatActivity() {
             slider.addOnChangeListener { _, value, fromUser ->
                 if (!fromUser) return@addOnChangeListener
                 write(style, value.toInt())
-                label.text = valueLabel(title, roofaValue(value.toInt(), suffix))
+                label.text = valueLabel(title, naqshValue(value.toInt(), suffix))
                 updatePreview()
             }
             val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             wrap.addView(label)
             wrap.addView(slider)
             box.addView(wrap)
-            roofaSliders += RoofaSlider(label, slider, title, suffix, read, write)
+            naqshSliders += NaqshSlider(label, slider, title, suffix, read, write)
             return wrap
         }
 
@@ -1067,208 +1067,208 @@ class WidgetConfigActivity : AppCompatActivity() {
                 }
             }
             box.addView(view)
-            roofaSwitches += RoofaSwitch(view, read, write)
+            naqshSwitches += NaqshSwitch(view, read, write)
         }
 
         section(PART_GENERAL, t("عام"), t("لون من خلفية الجوال، الحجم الكلي، وترتيب الطبقات") + "\n\n" +
             t("مثل الأصل: الساعة واليوم والسطران يأخذون لون خلفيتك. أطفئه لتستخدم لون النص أو لون كل جزء."))
-        addSwitch(t("لون من خلفية الجوال"), { it.roofaDynamic }, { s, v -> s.roofaDynamic = v })
-        addSlider(t("الحجم الكلي"), 40, 160, { it.roofaScale }, { s, v -> s.roofaScale = v })
-        roofaOrder = addChoices(t("الترتيب"), listOf(t("اليوم فوق الساعة"), t("الساعة فوق اليوم"))) {
-            style.roofaDayOnTop = it == 0
+        addSwitch(t("لون من خلفية الجوال"), { it.naqshDynamic }, { s, v -> s.naqshDynamic = v })
+        addSlider(t("الحجم الكلي"), 40, 160, { it.naqshScale }, { s, v -> s.naqshScale = v })
+        naqshOrder = addChoices(t("الترتيب"), listOf(t("اليوم فوق الساعة"), t("الساعة فوق اليوم"))) {
+            style.naqshDayOnTop = it == 0
         }.second
-        addSwitch(t("فصل الكلمة العليا عن اللي تحتها"), { it.roofaKnockout }, { s, v -> s.roofaKnockout = v })
-        roofaKnockGapRow = addSlider(t("عرض الفاصل"), 2, 20, { it.roofaKnockGap }, { s, v -> s.roofaKnockGap = v })
-        addSlider(t("ظل الساعة واليوم"), 0, 100, { it.roofaGlow }, { s, v -> s.roofaGlow = v })
+        addSwitch(t("فصل الكلمة العليا عن اللي تحتها"), { it.naqshKnockout }, { s, v -> s.naqshKnockout = v })
+        naqshKnockGapRow = addSlider(t("عرض الفاصل"), 2, 20, { it.naqshKnockGap }, { s, v -> s.naqshKnockGap = v })
+        addSlider(t("ظل الساعة واليوم"), 0, 100, { it.naqshGlow }, { s, v -> s.naqshGlow = v })
         val generalBox = box
 
         section(PART_CLOCK, t("الساعة"), t("الخط والعرض والسماكة واللون والحجم والمكان"))
-        addSwitch(t("إظهار الساعة"), { it.roofaClockShow }, { s, v -> s.roofaClockShow = v })
-        roofaTimeFormat = addChoices(t("شكل الوقت"), listOf("04:52", "4:52", "16:52")) { style.roofaTimeFormat = it }.second
-        btnRoofaClockFont = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+        addSwitch(t("إظهار الساعة"), { it.naqshClockShow }, { s, v -> s.naqshClockShow = v })
+        naqshTimeFormat = addChoices(t("شكل الوقت"), listOf("04:52", "4:52", "16:52")) { style.naqshTimeFormat = it }.second
+        btnNaqshClockFont = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
             setTextAppearance(R.style.Text_LabelLarge)
             setOnClickListener {
                 MaterialAlertDialogBuilder(this@WidgetConfigActivity)
                     .setTitle(t("خط الساعة"))
-                    .setItems(RoofaFonts.clock.map { it.label }.toTypedArray()) { _, i ->
-                        style.roofaClockFont = RoofaFonts.clock[i].key
+                    .setItems(NaqshFonts.clock.map { it.label }.toTypedArray()) { _, i ->
+                        style.naqshClockFont = NaqshFonts.clock[i].key
                         syncControls()
                         updatePreview()
                     }
                     .show()
             }
         }
-        box.addView(btnRoofaClockFont)
-        roofaClockColors = colourRow(t("لون الساعة (= اللون العام)"))
-        addSlider(t("الحجم"), 30, 200, { it.roofaClockSize }, { s, v -> s.roofaClockSize = v })
-        addSlider(t("عرض الأرقام"), 40, 250, { it.roofaClockWidth }, { s, v -> s.roofaClockWidth = v })
-        addSlider(t("سماكة الخط"), 0, 20, { it.roofaClockWeight }, { s, v -> s.roofaClockWeight = v }, suffix = "")
-        addSlider(t("المسافة بين الأرقام"), -30, 60, { it.roofaClockSpacing }, { s, v -> s.roofaClockSpacing = v }, suffix = "")
-        addSlider(t("الشفافية"), 0, 100, { it.roofaClockAlpha }, { s, v -> s.roofaClockAlpha = v })
-        addSlider(t("التلاشي للأسفل"), 0, 100, { it.roofaClockFade }, { s, v -> s.roofaClockFade = v })
-        addSlider(t("المكان (أعلى / أسفل)"), -40, 40, { it.roofaClockOffset }, { s, v -> s.roofaClockOffset = v }, suffix = "")
-        addSlider(t("المكان (يمين / يسار)"), -40, 40, { it.roofaClockX }, { s, v -> s.roofaClockX = v }, suffix = "")
-        roofaClockInk = addChoices(t("التعبئة"), listOf(t("ممتلئ"), t("إطار"), t("ممتلئ + إطار"))) { style.roofaClockInk = it }.second
-        roofaClockStrokeRow = addSlider(t("سماكة الإطار"), 1, 12, { it.roofaClockStroke }, { s, v -> s.roofaClockStroke = v })
+        box.addView(btnNaqshClockFont)
+        naqshClockColors = colourRow(t("لون الساعة (= اللون العام)"))
+        addSlider(t("الحجم"), 30, 200, { it.naqshClockSize }, { s, v -> s.naqshClockSize = v })
+        addSlider(t("عرض الأرقام"), 40, 250, { it.naqshClockWidth }, { s, v -> s.naqshClockWidth = v })
+        addSlider(t("سماكة الخط"), 0, 20, { it.naqshClockWeight }, { s, v -> s.naqshClockWeight = v }, suffix = "")
+        addSlider(t("المسافة بين الأرقام"), -30, 60, { it.naqshClockSpacing }, { s, v -> s.naqshClockSpacing = v }, suffix = "")
+        addSlider(t("الشفافية"), 0, 100, { it.naqshClockAlpha }, { s, v -> s.naqshClockAlpha = v })
+        addSlider(t("التلاشي للأسفل"), 0, 100, { it.naqshClockFade }, { s, v -> s.naqshClockFade = v })
+        addSlider(t("المكان (أعلى / أسفل)"), -40, 40, { it.naqshClockOffset }, { s, v -> s.naqshClockOffset = v }, suffix = "")
+        addSlider(t("المكان (يمين / يسار)"), -40, 40, { it.naqshClockX }, { s, v -> s.naqshClockX = v }, suffix = "")
+        naqshClockInk = addChoices(t("التعبئة"), listOf(t("ممتلئ"), t("إطار"), t("ممتلئ + إطار"))) { style.naqshClockInk = it }.second
+        naqshClockStrokeRow = addSlider(t("سماكة الإطار"), 1, 12, { it.naqshClockStroke }, { s, v -> s.naqshClockStroke = v })
 
         section(PART_DAY, t("اسم اليوم"), t("الخط والعرض والسماكة واللون والحجم والمكان"))
-        addSwitch(t("إظهار اسم اليوم"), { it.roofaDayShow }, { s, v -> s.roofaDayShow = v })
-        btnRoofaDayFont = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+        addSwitch(t("إظهار اسم اليوم"), { it.naqshDayShow }, { s, v -> s.naqshDayShow = v })
+        btnNaqshDayFont = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
             setTextAppearance(R.style.Text_LabelLarge)
             setOnClickListener {
-                val labels = RoofaFonts.all.map { it.label }
+                val labels = NaqshFonts.all.map { it.label }
                 MaterialAlertDialogBuilder(this@WidgetConfigActivity)
                     .setTitle(t("خط اليوم"))
                     .setItems(labels.toTypedArray()) { _, i ->
-                        style.roofaDayFont = RoofaFonts.all[i].key
+                        style.naqshDayFont = NaqshFonts.all[i].key
                         syncControls()
                         updatePreview()
                     }
                     .show()
             }
         }
-        box.addView(btnRoofaDayFont)
-        roofaDayColors = colourRow(t("لون اليوم (= اللون العام)"))
-        addSlider(t("الحجم"), 30, 200, { it.roofaDaySize }, { s, v -> s.roofaDaySize = v })
-        addSlider(t("عرض الكلمة"), 40, 250, { it.roofaDayWidth }, { s, v -> s.roofaDayWidth = v })
-        addSlider(t("سماكة الخط"), 0, 20, { it.roofaDayWeight }, { s, v -> s.roofaDayWeight = v }, suffix = "")
-        addSlider(t("الشفافية"), 0, 100, { it.roofaDayAlpha }, { s, v -> s.roofaDayAlpha = v })
-        addSlider(t("المكان (أعلى / أسفل)"), -40, 40, { it.roofaDayOffset }, { s, v -> s.roofaDayOffset = v }, suffix = "")
-        addSlider(t("المكان (يمين / يسار)"), -40, 40, { it.roofaDayX }, { s, v -> s.roofaDayX = v }, suffix = "")
-        val (dayInkRow, dayInk) = addChoices(t("التعبئة"), listOf(t("ممتلئ"), t("إطار"), t("ممتلئ + إطار"))) { style.roofaDayInk = it }
-        roofaDayInk = dayInk
-        roofaDayInkRow = dayInkRow
-        roofaDayStrokeRow = addSlider(t("سماكة الإطار"), 1, 12, { it.roofaDayStroke }, { s, v -> s.roofaDayStroke = v })
+        box.addView(btnNaqshDayFont)
+        naqshDayColors = colourRow(t("لون اليوم (= اللون العام)"))
+        addSlider(t("الحجم"), 30, 200, { it.naqshDaySize }, { s, v -> s.naqshDaySize = v })
+        addSlider(t("عرض الكلمة"), 40, 250, { it.naqshDayWidth }, { s, v -> s.naqshDayWidth = v })
+        addSlider(t("سماكة الخط"), 0, 20, { it.naqshDayWeight }, { s, v -> s.naqshDayWeight = v }, suffix = "")
+        addSlider(t("الشفافية"), 0, 100, { it.naqshDayAlpha }, { s, v -> s.naqshDayAlpha = v })
+        addSlider(t("المكان (أعلى / أسفل)"), -40, 40, { it.naqshDayOffset }, { s, v -> s.naqshDayOffset = v }, suffix = "")
+        addSlider(t("المكان (يمين / يسار)"), -40, 40, { it.naqshDayX }, { s, v -> s.naqshDayX = v }, suffix = "")
+        val (dayInkRow, dayInk) = addChoices(t("التعبئة"), listOf(t("ممتلئ"), t("إطار"), t("ممتلئ + إطار"))) { style.naqshDayInk = it }
+        naqshDayInk = dayInk
+        naqshDayInkRow = dayInkRow
+        naqshDayStrokeRow = addSlider(t("سماكة الإطار"), 1, 12, { it.naqshDayStroke }, { s, v -> s.naqshDayStroke = v })
 
         section(PART_TOP, t("السطر العلوي"), t("الصلاة القادمة، مكان المنبّه في الأصل"), inContent = true)
-        addSwitch(t("إظهار السطر العلوي"), { it.showRoofaNext }, { s, v -> s.showRoofaNext = v })
-        roofaNextMode = addChoices(t("يعرض"), listOf(t("وقت الصلاة القادمة"), t("الوقت الباقي عليها"))) { style.roofaNextMode = it }.second
-        addSlider(t("المكان (أعلى / أسفل)"), -40, 40, { it.roofaTopOffset }, { s, v -> s.roofaTopOffset = v }, suffix = "")
+        addSwitch(t("إظهار السطر العلوي"), { it.showNaqshNext }, { s, v -> s.showNaqshNext = v })
+        naqshNextMode = addChoices(t("يعرض"), listOf(t("وقت الصلاة القادمة"), t("الوقت الباقي عليها"))) { style.naqshNextMode = it }.second
+        addSlider(t("المكان (أعلى / أسفل)"), -40, 40, { it.naqshTopOffset }, { s, v -> s.naqshTopOffset = v }, suffix = "")
 
         section(PART_BOTTOM, t("السطر السفلي"), t("الطقس، التاريخ، الهجري، المدينة"), inContent = true)
-        addSwitch(t("إظهار السطر السفلي"), { it.showRoofaDetails }, { s, v -> s.showRoofaDetails = v })
-        addSwitch(t("الطقس"), { it.showRoofaWeather }, { s, v -> s.showRoofaWeather = v; if (v) s.showRoofaDetails = true })
-        addSwitch(t("التاريخ الميلادي"), { it.showRoofaDate }, { s, v -> s.showRoofaDate = v; if (v) s.showRoofaDetails = true })
-        addSwitch(t("التاريخ الهجري"), { it.showRoofaHijri }, { s, v -> s.showRoofaHijri = v; if (v) s.showRoofaDetails = true })
-        addSwitch(t("المدينة"), { it.showRoofaCity }, { s, v -> s.showRoofaCity = v; if (v) s.showRoofaDetails = true })
-        addSlider(t("المكان (أعلى / أسفل)"), -40, 40, { it.roofaBottomOffset }, { s, v -> s.roofaBottomOffset = v }, suffix = "")
+        addSwitch(t("إظهار السطر السفلي"), { it.showNaqshDetails }, { s, v -> s.showNaqshDetails = v })
+        addSwitch(t("الطقس"), { it.showNaqshWeather }, { s, v -> s.showNaqshWeather = v; if (v) s.showNaqshDetails = true })
+        addSwitch(t("التاريخ الميلادي"), { it.showNaqshDate }, { s, v -> s.showNaqshDate = v; if (v) s.showNaqshDetails = true })
+        addSwitch(t("التاريخ الهجري"), { it.showNaqshHijri }, { s, v -> s.showNaqshHijri = v; if (v) s.showNaqshDetails = true })
+        addSwitch(t("المدينة"), { it.showNaqshCity }, { s, v -> s.showNaqshCity = v; if (v) s.showNaqshDetails = true })
+        addSlider(t("المكان (أعلى / أسفل)"), -40, 40, { it.naqshBottomOffset }, { s, v -> s.naqshBottomOffset = v }, suffix = "")
 
         section(PART_LINES, t("نص السطرين"), t("اللون والأيقونات والحجم والظل"))
-        roofaLineColors = colourRow(t("لون النص (= اللون العام)"))
-        roofaIconColors = colourRow(t("لون الأيقونات (= لون التمييز)"))
-        addSlider(t("الحجم"), 40, 250, { it.roofaLinesSize }, { s, v -> s.roofaLinesSize = v })
-        addSlider(t("الشفافية"), 0, 100, { it.roofaLinesAlpha }, { s, v -> s.roofaLinesAlpha = v })
-        addSwitch(t("ظل خفيف تحت النص"), { it.roofaShadow }, { s, v -> s.roofaShadow = v })
+        naqshLineColors = colourRow(t("لون النص (= اللون العام)"))
+        naqshIconColors = colourRow(t("لون الأيقونات (= لون التمييز)"))
+        addSlider(t("الحجم"), 40, 250, { it.naqshLinesSize }, { s, v -> s.naqshLinesSize = v })
+        addSlider(t("الشفافية"), 0, 100, { it.naqshLinesAlpha }, { s, v -> s.naqshLinesAlpha = v })
+        addSwitch(t("ظل خفيف تحت النص"), { it.naqshShadow }, { s, v -> s.naqshShadow = v })
 
         // Back to the preset, at the end of «عام».
         generalBox.addView(MaterialButton(this, null, androidx.appcompat.R.attr.borderlessButtonStyle).apply {
             text = t("رجّع نقش مثل الأصل")
             setOnClickListener {
-                resetRoofa()
+                resetNaqsh()
                 syncControls()
                 updatePreview()
             }
         })
-        roofaBuilt = true
+        naqshBuilt = true
     }
 
     /** Positions read as +/−, the rest as percent. */
-    private fun roofaValue(v: Int, suffix: String) = if (suffix.isEmpty()) (if (v > 0) "+$v" else "$v") else "$v$suffix"
+    private fun naqshValue(v: Int, suffix: String) = if (suffix.isEmpty()) (if (v > 0) "+$v" else "$v") else "$v$suffix"
 
-    /** Every Roofa setting back to how the preset looks; the widget's colours and font are kept. */
-    private fun resetRoofa() {
+    /** Every Naqsh setting back to how the preset looks; the widget's colours and font are kept. */
+    private fun resetNaqsh() {
         val d = WidgetStyle()
-        style.roofaDynamic = d.roofaDynamic
-        style.roofaScale = d.roofaScale
-        style.roofaDayOnTop = d.roofaDayOnTop
-        style.roofaClockShow = d.roofaClockShow
-        style.roofaTimeFormat = d.roofaTimeFormat
-        style.roofaClockColor = d.roofaClockColor
-        style.roofaClockSize = d.roofaClockSize
-        style.roofaClockAlpha = d.roofaClockAlpha
-        style.roofaClockFade = d.roofaClockFade
-        style.roofaClockOffset = d.roofaClockOffset
-        style.roofaClockWidth = d.roofaClockWidth
-        style.roofaClockInk = d.roofaClockInk
-        style.roofaClockStroke = d.roofaClockStroke
-        style.roofaDayShow = d.roofaDayShow
-        style.roofaKnockout = d.roofaKnockout
-        style.roofaDayFont = d.roofaDayFont
-        style.roofaDayColor = d.roofaDayColor
-        style.roofaDaySize = d.roofaDaySize
-        style.roofaDayAlpha = d.roofaDayAlpha
-        style.roofaDayOffset = d.roofaDayOffset
-        style.roofaDayInk = d.roofaDayInk
-        style.roofaDayStroke = d.roofaDayStroke
-        style.showRoofaNext = d.showRoofaNext
-        style.roofaNextMode = d.roofaNextMode
-        style.roofaTopOffset = d.roofaTopOffset
-        style.showRoofaDetails = d.showRoofaDetails
-        style.showRoofaWeather = d.showRoofaWeather
-        style.showRoofaDate = d.showRoofaDate
-        style.showRoofaHijri = d.showRoofaHijri
-        style.showRoofaCity = d.showRoofaCity
-        style.roofaBottomOffset = d.roofaBottomOffset
-        style.roofaLinesColor = d.roofaLinesColor
-        style.roofaIconColor = d.roofaIconColor
-        style.roofaLinesSize = d.roofaLinesSize
-        style.roofaLinesAlpha = d.roofaLinesAlpha
-        style.roofaShadow = d.roofaShadow
-        style.roofaClockFont = d.roofaClockFont
-        style.roofaClockWeight = d.roofaClockWeight
-        style.roofaClockSpacing = d.roofaClockSpacing
-        style.roofaClockX = d.roofaClockX
-        style.roofaDayWidth = d.roofaDayWidth
-        style.roofaDayWeight = d.roofaDayWeight
-        style.roofaDayX = d.roofaDayX
-        style.roofaKnockGap = d.roofaKnockGap
-        style.roofaGlow = d.roofaGlow
+        style.naqshDynamic = d.naqshDynamic
+        style.naqshScale = d.naqshScale
+        style.naqshDayOnTop = d.naqshDayOnTop
+        style.naqshClockShow = d.naqshClockShow
+        style.naqshTimeFormat = d.naqshTimeFormat
+        style.naqshClockColor = d.naqshClockColor
+        style.naqshClockSize = d.naqshClockSize
+        style.naqshClockAlpha = d.naqshClockAlpha
+        style.naqshClockFade = d.naqshClockFade
+        style.naqshClockOffset = d.naqshClockOffset
+        style.naqshClockWidth = d.naqshClockWidth
+        style.naqshClockInk = d.naqshClockInk
+        style.naqshClockStroke = d.naqshClockStroke
+        style.naqshDayShow = d.naqshDayShow
+        style.naqshKnockout = d.naqshKnockout
+        style.naqshDayFont = d.naqshDayFont
+        style.naqshDayColor = d.naqshDayColor
+        style.naqshDaySize = d.naqshDaySize
+        style.naqshDayAlpha = d.naqshDayAlpha
+        style.naqshDayOffset = d.naqshDayOffset
+        style.naqshDayInk = d.naqshDayInk
+        style.naqshDayStroke = d.naqshDayStroke
+        style.showNaqshNext = d.showNaqshNext
+        style.naqshNextMode = d.naqshNextMode
+        style.naqshTopOffset = d.naqshTopOffset
+        style.showNaqshDetails = d.showNaqshDetails
+        style.showNaqshWeather = d.showNaqshWeather
+        style.showNaqshDate = d.showNaqshDate
+        style.showNaqshHijri = d.showNaqshHijri
+        style.showNaqshCity = d.showNaqshCity
+        style.naqshBottomOffset = d.naqshBottomOffset
+        style.naqshLinesColor = d.naqshLinesColor
+        style.naqshIconColor = d.naqshIconColor
+        style.naqshLinesSize = d.naqshLinesSize
+        style.naqshLinesAlpha = d.naqshLinesAlpha
+        style.naqshShadow = d.naqshShadow
+        style.naqshClockFont = d.naqshClockFont
+        style.naqshClockWeight = d.naqshClockWeight
+        style.naqshClockSpacing = d.naqshClockSpacing
+        style.naqshClockX = d.naqshClockX
+        style.naqshDayWidth = d.naqshDayWidth
+        style.naqshDayWeight = d.naqshDayWeight
+        style.naqshDayX = d.naqshDayX
+        style.naqshKnockGap = d.naqshKnockGap
+        style.naqshGlow = d.naqshGlow
     }
 
-    private fun syncRoofaControls() {
-        if (!roofaBuilt) return
-        val roofa = style.layout == WidgetStyle.LAYOUT_ROOFA
-        roofaGroups.values.forEach { it.visibility = if (roofa) View.VISIBLE else View.GONE }
-        roofaSwitches.forEach { it.view.isChecked = it.read(style) }
-        roofaSliders.forEach { item ->
+    private fun syncNaqshControls() {
+        if (!naqshBuilt) return
+        val naqsh = style.layout == WidgetStyle.LAYOUT_NAQSH
+        naqshGroups.values.forEach { it.visibility = if (naqsh) View.VISIBLE else View.GONE }
+        naqshSwitches.forEach { it.view.isChecked = it.read(style) }
+        naqshSliders.forEach { item ->
             item.slider.setSafe(item.read(style))
-            item.label.text = valueLabel(item.title, roofaValue(item.read(style), item.suffix))
+            item.label.text = valueLabel(item.title, naqshValue(item.read(style), item.suffix))
         }
-        roofaOrder?.select(if (style.roofaDayOnTop) 0 else 1)
-        roofaTimeFormat?.select(style.roofaTimeFormat)
-        roofaClockInk?.select(style.roofaClockInk)
-        roofaDayInk?.select(style.roofaDayInk)
-        roofaNextMode?.select(style.roofaNextMode)
+        naqshOrder?.select(if (style.naqshDayOnTop) 0 else 1)
+        naqshTimeFormat?.select(style.naqshTimeFormat)
+        naqshClockInk?.select(style.naqshClockInk)
+        naqshDayInk?.select(style.naqshDayInk)
+        naqshNextMode?.select(style.naqshNextMode)
         // Outline width only with an outline.
-        roofaClockStrokeRow?.visibility = if (style.roofaClockInk != WidgetStyle.INK_FILL) View.VISIBLE else View.GONE
-        val hand = style.roofaDayFont == RoofaFonts.HAND
-        roofaDayInkRow?.visibility = if (hand) View.GONE else View.VISIBLE
-        roofaDayStrokeRow?.visibility = if (!hand && style.roofaDayInk != WidgetStyle.INK_FILL) View.VISIBLE else View.GONE
-        roofaKnockGapRow?.visibility = if (style.roofaKnockout) View.VISIBLE else View.GONE
-        if (::btnRoofaClockFont.isInitialized) {
-            btnRoofaClockFont.text = t("خط الساعة: {0}", RoofaFonts.clockByKey(style.roofaClockFont).label)
-            btnRoofaClockFont.typeface = RoofaFonts.clockTypeface(this, style.roofaClockFont)
+        naqshClockStrokeRow?.visibility = if (style.naqshClockInk != WidgetStyle.INK_FILL) View.VISIBLE else View.GONE
+        val hand = style.naqshDayFont == NaqshFonts.HAND
+        naqshDayInkRow?.visibility = if (hand) View.GONE else View.VISIBLE
+        naqshDayStrokeRow?.visibility = if (!hand && style.naqshDayInk != WidgetStyle.INK_FILL) View.VISIBLE else View.GONE
+        naqshKnockGapRow?.visibility = if (style.naqshKnockout) View.VISIBLE else View.GONE
+        if (::btnNaqshClockFont.isInitialized) {
+            btnNaqshClockFont.text = t("خط الساعة: {0}", NaqshFonts.clockByKey(style.naqshClockFont).label)
+            btnNaqshClockFont.typeface = NaqshFonts.clockTypeface(this, style.naqshClockFont)
         }
-        if (::btnRoofaDayFont.isInitialized) {
-            val font = RoofaFonts.byKey(style.roofaDayFont)
-            btnRoofaDayFont.text = t("خط اليوم: {0}", font.label)
-            btnRoofaDayFont.typeface = RoofaFonts.typeface(this, style.roofaDayFont)
+        if (::btnNaqshDayFont.isInitialized) {
+            val font = NaqshFonts.byKey(style.naqshDayFont)
+            btnNaqshDayFont.text = t("خط اليوم: {0}", font.label)
+            btnNaqshDayFont.typeface = NaqshFonts.typeface(this, style.naqshDayFont)
         }
-        refreshRoofaSwatches()
+        refreshNaqshSwatches()
     }
 
-    private fun refreshRoofaSwatches() {
-        if (!::roofaClockColors.isInitialized) return
+    private fun refreshNaqshSwatches() {
+        if (!::naqshClockColors.isInitialized) return
         fun row(target: LinearLayout, read: () -> Int, write: (Int) -> Unit) =
             buildSwatches(target, read(), sameAsText = true) {
                 write(it)
-                refreshRoofaSwatches()
+                refreshNaqshSwatches()
                 updatePreview()
             }
-        row(roofaClockColors, { style.roofaClockColor }) { style.roofaClockColor = it }
-        row(roofaDayColors, { style.roofaDayColor }) { style.roofaDayColor = it }
-        row(roofaLineColors, { style.roofaLinesColor }) { style.roofaLinesColor = it }
-        row(roofaIconColors, { style.roofaIconColor }) { style.roofaIconColor = it }
+        row(naqshClockColors, { style.naqshClockColor }) { style.naqshClockColor = it }
+        row(naqshDayColors, { style.naqshDayColor }) { style.naqshDayColor = it }
+        row(naqshLineColors, { style.naqshLinesColor }) { style.naqshLinesColor = it }
+        row(naqshIconColors, { style.naqshIconColor }) { style.naqshIconColor = it }
     }
 
     // ---- tap a part of the preview to edit it ----
@@ -1330,8 +1330,8 @@ class WidgetConfigActivity : AppCompatActivity() {
     }
 
     /** Naqsh's group for [part]: its tab, scrolled to it, with a short flash. */
-    private fun openRoofaSection(part: String = PART_CLOCK) {
-        val group = roofaGroups[part] ?: return
+    private fun openNaqshSection(part: String = PART_CLOCK) {
+        val group = naqshGroups[part] ?: return
         val inContent = part == PART_TOP || part == PART_BOTTOM
         findViewById<TabLayout>(R.id.tabs).getTabAt(if (inContent) 2 else 1)?.select()
         val scroll = findViewById<androidx.core.widget.NestedScrollView>(R.id.scroll)
@@ -1351,10 +1351,10 @@ class WidgetConfigActivity : AppCompatActivity() {
     /** A sheet with just the settings of the tapped part; changes show in the preview at once. */
     private fun editPart(id: Int) {
         // Naqsh is one picture: where it was tapped picks the part (top line, day, clock, bottom line).
-        if (runCatching { resources.getResourceEntryName(id) }.getOrNull() == "roofa_canvas") {
+        if (runCatching { resources.getResourceEntryName(id) }.getOrNull() == "naqsh_canvas") {
             val y = findViewById<PreviewTapLayer>(R.id.previewTap).lastFraction
             // The clock is always above the day («الترتيب» is which one is drawn over the other).
-            openRoofaSection(
+            openNaqshSection(
                 when {
                     y < 0.26f -> PART_TOP
                     y > 0.73f -> PART_BOTTOM
@@ -1892,7 +1892,7 @@ class WidgetConfigActivity : AppCompatActivity() {
     private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
 
     companion object {
-        const val EXTRA_OPEN_ROOFA = "open_roofa"
+        const val EXTRA_OPEN_NAQSH = "open_naqsh"
         private const val COMPACT_KEY = "widget_preview"
         private const val PART_GENERAL = "general"
         private const val PART_CLOCK = "clock"

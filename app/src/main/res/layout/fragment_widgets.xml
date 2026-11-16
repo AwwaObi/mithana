@@ -93,7 +93,7 @@
                         app:iconGravity="textStart" />
 
                     <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnRoofa" android:visibility="gone"
+                        android:id="@+id/btnNaqsh" android:visibility="gone"
                         style="@style/Widget.Adhan.Press.Outlined"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"

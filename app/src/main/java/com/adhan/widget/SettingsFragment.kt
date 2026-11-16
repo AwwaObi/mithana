@@ -289,8 +289,9 @@ class SettingsFragment : GroupedFragment() {
                 AppPrefs.setUse24h(ctx, it)
                 main.onSettingsChanged()
             }
-            switchRow(R.drawable.ic_nav_times, t("السنن الرواتب في الرئيسية"), Sunnah.shown(ctx), summary = t("بطاقة تحت أوقات اليوم تسجّل فيها ما صلّيت")) {
-                Sunnah.setShown(ctx, it)
+            // The rawatib card's show/hide lives here now, with the other home blocks.
+            row(R.drawable.ic_home, t("ترتيب الصفحة الرئيسية"), t("رتّب البطاقات تحت بطاقة اليوم، وأظهر أو أخفِ ما تريد")) {
+                HomeLayout.edit(ctx)
             }
         }
 

@@ -105,7 +105,7 @@ object WeatherRepo {
     }
 
     /**
-     * The condition's icon (the Google weather set from the Roofa preset, drawn to PNG): day or
+     * The condition's icon (the Google weather set from the Naqsh preset, drawn to PNG): day or
      * night by the sun at this place now. Used where a picture fits; one-line texts keep [emoji].
      */
     fun icon(ctx: Context, code: Int, now: Long = System.currentTimeMillis()): Int {

@@ -15,6 +15,7 @@ import androidx.appcompat.widget.PopupMenu
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.MenuCompat
 import androidx.fragment.app.Fragment
+import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.appbar.MaterialToolbar
@@ -25,6 +26,8 @@ import java.time.LocalTime
 private const val KEY_FILL_ABOVE = "fill_above"
 private const val KEY_VERSE_COLOR = "verse_color"
 private const val KEY_AUTO_RESET = "auto_reset"
+/** The sections menu in the user's order: the sections' Arabic titles, one per line. */
+private const val KEY_SECTION_ORDER = "section_order"
 
 /**
  * When each section's count starts over by itself: morning and evening at Fajr and at Asr, the
@@ -52,7 +55,8 @@ object AdhkarReset {
 class AdhkarFragment : Fragment(), KeyHandler {
     private class Dhikr(val text: String, val repeat: Int, var left: Int)
     /** [source]: where the section's texts come from (Hisn al-Muslim unless it says otherwise). */
-    private class Chapter(val title: String, val items: List<Dhikr>, val source: String)
+    /** [key]: the Arabic title, kept for the user's order of the sections. */
+    private class Chapter(val key: String, val title: String, val items: List<Dhikr>, val source: String)
 
     private lateinit var chapters: List<Chapter>
     private lateinit var list: RecyclerView
@@ -79,7 +83,7 @@ class AdhkarFragment : Fragment(), KeyHandler {
         chapters = (0 until arr.length()).map { i ->
             val c = arr.getJSONObject(i)
             val items = c.getJSONArray("items")
-            Chapter(t(c.getString("title")), (0 until items.length()).map { j ->
+            Chapter(c.getString("title"), t(c.getString("title")), (0 until items.length()).map { j ->
                 val it = items.getJSONObject(j)
                 Dhikr(it.getString("text"), it.getInt("repeat"), it.getInt("repeat"))
             }, c.optString("source").ifEmpty { t("حصن المسلم (hisnmuslim.com)") })
@@ -121,7 +125,8 @@ class AdhkarFragment : Fragment(), KeyHandler {
             setIconResource(R.drawable.ic_expand_more)
             setOnClickListener { anchor ->
                 PopupMenu(ctx, anchor, Gravity.START).apply {
-                    chapters.forEachIndexed { index, chapter ->
+                    sectionOrder().forEach { index ->
+                        val chapter = chapters[index]
                         menu.add(1, index + 1, Menu.NONE, chapter.title).apply {
                             isCheckable = true
                             isChecked = index == current
@@ -201,9 +206,102 @@ class AdhkarFragment : Fragment(), KeyHandler {
         return root
     }
 
+    /** The sections' indexes in the menu's order: the user's order, new sections after it in their place. */
+    private fun sectionOrder(): List<Int> {
+        val saved = options().getString(KEY_SECTION_ORDER, null)?.split('\n').orEmpty()
+        val byKey = chapters.indices.associateBy { chapters[it].key }
+        val ordered = saved.mapNotNull { byKey[it] }.distinct()
+        return ordered + chapters.indices.filter { it !in ordered }
+    }
+
+    /** «ترتيب الأقسام»: the sections dragged into the order the menu shows them in. */
+    private fun reorderSections() {
+        val ctx = requireContext()
+        val d = resources.displayMetrics.density
+        fun dp(v: Int) = (v * d).toInt()
+        val order = sectionOrder().toMutableList()
+        lateinit var touch: ItemTouchHelper
+        val adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+            override fun getItemCount() = order.size
+            override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+                val row = LinearLayout(ctx).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    layoutDirection = L.direction
+                    minimumHeight = dp(52)
+                    setPadding(dp(20), 0, dp(12), 0)
+                    layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                }
+                row.addView(TextView(ctx).apply {
+                    setTextAppearance(R.style.Text_BodyLarge)
+                    setTextColor(getColor(R.color.on_surface))
+                    textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                row.addView(android.widget.ImageView(ctx).apply {
+                    setImageResource(R.drawable.ic_drag_handle)
+                    imageTintList = android.content.res.ColorStateList.valueOf(getColor(R.color.on_surface_variant))
+                    contentDescription = t("اسحب لتغيير الترتيب")
+                    setPadding(dp(12), dp(12), dp(12), dp(12))
+                }, LinearLayout.LayoutParams(dp(48), dp(48)))
+                return object : RecyclerView.ViewHolder(row) {}
+            }
+            @android.annotation.SuppressLint("ClickableViewAccessibility")
+            override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+                val row = holder.itemView as LinearLayout
+                (row.getChildAt(0) as TextView).text = chapters[order[position]].title
+                // The handle drags at once; a long press anywhere on the row drags too.
+                row.getChildAt(1).setOnTouchListener { _, e ->
+                    if (e.actionMasked == android.view.MotionEvent.ACTION_DOWN) touch.startDrag(holder)
+                    false
+                }
+            }
+        }
+        touch = ItemTouchHelper(object : ItemTouchHelper.SimpleCallback(ItemTouchHelper.UP or ItemTouchHelper.DOWN, 0) {
+            override fun onMove(rv: RecyclerView, from: RecyclerView.ViewHolder, to: RecyclerView.ViewHolder): Boolean {
+                val a = from.bindingAdapterPosition
+                val b = to.bindingAdapterPosition
+                if (a < 0 || b < 0) return false
+                order.add(b, order.removeAt(a))
+                adapter.notifyItemMoved(a, b)
+                return true
+            }
+            override fun onSwiped(vh: RecyclerView.ViewHolder, direction: Int) = Unit
+            override fun onSelectedChanged(vh: RecyclerView.ViewHolder?, state: Int) {
+                super.onSelectedChanged(vh, state)
+                if (state == ItemTouchHelper.ACTION_STATE_DRAG) {
+                    vh?.itemView?.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                    vh?.itemView?.setBackgroundColor(getColor(R.color.primary_container))
+                }
+            }
+            override fun clearView(rv: RecyclerView, vh: RecyclerView.ViewHolder) {
+                super.clearView(rv, vh)
+                vh.itemView.background = null
+            }
+        })
+        val rv = RecyclerView(ctx).apply {
+            layoutManager = LinearLayoutManager(ctx)
+            this.adapter = adapter
+            layoutDirection = L.direction
+            setPadding(0, dp(4), 0, dp(4))
+        }
+        touch.attachToRecyclerView(rv)
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
+            .setTitle(t("ترتيب الأقسام"))
+            .setMessage(t("اسحب القسم من العلامة ليتغير مكانه في القائمة"))
+            .setView(rv)
+            .setPositiveButton(t("حفظ")) { _, _ ->
+                options().edit().putString(KEY_SECTION_ORDER, order.joinToString("\n") { chapters[it].key }).apply()
+            }
+            .setNeutralButton(t("الترتيب الأصلي")) { _, _ -> options().edit().remove(KEY_SECTION_ORDER).apply() }
+            .setNegativeButton(t("إلغاء"), null)
+            .show()
+    }
+
     private fun addAdhkarOptions(menu: Menu) {
         val optionsGroup = 2
         menu.add(optionsGroup, Menu.NONE, Menu.NONE, t("الإعدادات")).isEnabled = false
+        menu.add(optionsGroup, Menu.NONE, Menu.NONE, t("ترتيب الأقسام"))
+            .setOnMenuItemClickListener { reorderSections(); true }
         menu.add(optionsGroup, Menu.NONE, Menu.NONE, t("لون الآيات"))
             .setOnMenuItemClickListener { chooseVerseColor(); true }
         menu.add(optionsGroup, Menu.NONE, Menu.NONE, t("إعادة العد"))
@@ -386,7 +484,7 @@ class AdhkarFragment : Fragment(), KeyHandler {
     private fun addQuranDuas() {
         if (chapters.any { it.title == t(DUAS_TITLE) }) return
         val items = QuranDuas.ALL.map { Dhikr(QuranDuas.text(it), 1, 1) }
-        chapters = chapters + Chapter(t(DUAS_TITLE), items, t("المصحف الشريف"))
+        chapters = chapters + Chapter(DUAS_TITLE, t(DUAS_TITLE), items, t("المصحف الشريف"))
         restoreCounts(only = chapters.lastIndex)
     }
 

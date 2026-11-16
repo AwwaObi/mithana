@@ -45,9 +45,9 @@ object UpdateScheduler {
             ?.takeIf { PrayerWidgetProvider.anyShows(ctx, WidgetRenderer::showsIqamaBar) }
         val world = PrayerWidgetProvider.anyShows(ctx, WidgetRenderer::showsWorldClock)
         val weather = PrayerWidgetProvider.anyShows(ctx, WidgetRenderer::showsWeather)
-        val roofa = PrayerWidgetProvider.anyShows(ctx, WidgetRenderer::showsRoofaClock)
+        val naqsh = PrayerWidgetProvider.anyShows(ctx, WidgetRenderer::showsNaqshClock)
         val haram = PrayerWidgetProvider.anyShows(ctx) { s, w, h -> WidgetRenderer.showsHaramPhoto(ctx, s, w, h) }
-        val at = nextAt(now, nextPrayer, midnight, dhikr, waiting?.iqama, world, weather, roofa, haram)
+        val at = nextAt(now, nextPrayer, midnight, dhikr, waiting?.iqama, world, weather, naqsh, haram)
 
         val am = ctx.getSystemService(AlarmManager::class.java)
         if (canExact(ctx)) {
@@ -70,7 +70,7 @@ object UpdateScheduler {
         iqamaAt: Long?,
         worldClock: Boolean = false,
         weather: Boolean = false,
-        roofaClock: Boolean = false,
+        naqshClock: Boolean = false,
         haramPhoto: Boolean = false,
     ): Long {
         var at = min(nextPrayer, midnight)
@@ -78,7 +78,7 @@ object UpdateScheduler {
         if (iqamaAt != null && iqamaAt > now) at = min(at, min((now / 60_000 + 1) * 60_000, iqamaAt))
         if (worldClock) at = min(at, (now / 60_000 + 1) * 60_000)
         if (weather) at = min(at, (now / 1_800_000 + 1) * 1_800_000)
-        if (roofaClock) at = min(at, (now / 60_000 + 1) * 60_000)
+        if (naqshClock) at = min(at, (now / 60_000 + 1) * 60_000)
         if (haramPhoto) {
             at = min(at, (now / 3_600_000 + 1) * 3_600_000)
             // The Presidency names the imam close to the prayer: look again 40 and 10 minutes before it.

@@ -86,6 +86,14 @@ class QuranFragment : QuranThemedFragment() {
         get() = prefs.getBoolean("pinch", true)
         set(v) = prefs.edit().putBoolean("pinch", v).apply()
 
+    /** While a reciter plays, the reader goes to the ayah being recited (on unless turned off in the reading options). */
+    private var followRecitation: Boolean
+        get() = prefs.getBoolean("follow_recitation", true)
+        set(v) = prefs.edit().putBoolean("follow_recitation", v).apply()
+
+    /** When the user last moved the reader by hand: following waits a moment after it. */
+    private var userMovedAt = 0L
+
     private var scrubberOn: Boolean
         get() = prefs.getBoolean("scrubber", true)
         set(v) = prefs.edit().putBoolean("scrubber", v).apply()
@@ -339,7 +347,8 @@ class QuranFragment : QuranThemedFragment() {
             setPadding((16 * dd).toInt(), (8 * dd).toInt(), (16 * dd).toInt(), (8 * dd).toInt())
             visibility = View.GONE
             setOnClickListener {
-                Khatma.nextPage(context, PrayerRepo.today(context))?.let { p -> if (items.isNotEmpty()) goToAyah(QuranData.pages[p], flash = false) }
+                // While counting, the bar offers to stop it; otherwise it starts the wird.
+                if (Khatma.counting) confirmStopCounting() else openWird()
             }
             view.findViewById<LinearLayout>(R.id.readingHeader).addView(this)
         }
@@ -451,9 +460,13 @@ class QuranFragment : QuranThemedFragment() {
         pager.adapter = PageAdapter()
         list.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) = syncPosition()
+            override fun onScrollStateChanged(rv: RecyclerView, state: Int) {
+                if (state == RecyclerView.SCROLL_STATE_DRAGGING) userMovedAt = System.currentTimeMillis()
+            }
         })
         pager.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrollStateChanged(rv: RecyclerView, state: Int) {
+                if (state == RecyclerView.SCROLL_STATE_DRAGGING) userMovedAt = System.currentTimeMillis()
                 if (state == RecyclerView.SCROLL_STATE_IDLE) syncPosition()
             }
         })
@@ -484,14 +497,14 @@ class QuranFragment : QuranThemedFragment() {
         arguments?.getInt(ARG_SURA, -1)?.takeIf { it in QuranData.suras.indices }?.let {
             arguments?.remove(ARG_SURA)
             resume.visibility = View.INVISIBLE
+            // Reading outside the wird: it never counts toward it.
+            Khatma.stopCounting()
             goToSura(it)
         }
         if (arguments?.getBoolean(ARG_WIRD) == true) {
             arguments?.remove(ARG_WIRD)
-            Khatma.nextPage(requireContext(), PrayerRepo.today(requireContext()))?.let { p ->
-                resume.visibility = View.INVISIBLE
-                goToAyah(QuranData.pages[p], flash = false)
-            }
+            if (Khatma.active(requireContext())) resume.visibility = View.INVISIBLE
+            openWird()
         }
         if (arguments?.getBoolean(ARG_PLAN) == true) {
             arguments?.remove(ARG_PLAN)
@@ -602,10 +615,16 @@ class QuranFragment : QuranThemedFragment() {
         val today = PrayerRepo.today(ctx)
         val line = Khatma.line(ctx, today)
         val plan = Khatma.today(ctx, today)
-        val reached = Khatma.reached(ctx)
+        val finished = Khatma.finished(ctx)
         // Once today's share is read the bar goes: the floating notice says so instead.
-        val done = plan != null && reached >= plan.to
-        wirdBar?.text = line.orEmpty()
+        val done = plan != null && Khatma.left(ctx, plan) == 0
+        // While counting the bar says so; otherwise a tap on it starts the wird (and counting).
+        wirdBar?.text = when {
+            line == null -> ""
+            Khatma.counting -> line + t(" · يُحسب الآن · اضغط للإيقاف")
+            Khatma.needsChoice(ctx, today) -> line + t(" · اضغط للاختيار")
+            else -> line + t(" · اضغط لتبدأ")
+        }
         wirdBar?.visibility = if (line != null && !done && !prefs.getBoolean("fullscreen", false)) View.VISIBLE else View.GONE
         memoBar?.visibility = if (memorize && !prefs.getBoolean("fullscreen", false)) View.VISIBLE else View.GONE
         // Finished just now while reading: once per share.
@@ -613,10 +632,47 @@ class QuranFragment : QuranThemedFragment() {
         if (done && wirdWasDone == false && key != null && prefs.getString("wirdDoneNotice", null) != key) {
             prefs.edit().putString("wirdDoneNotice", key).apply()
             val pages = plan!!.to - plan.from + 1
-            if (reached >= Khatma.PAGES - 1) floatingNotice(t("ختمت القرآن"), t("تقبّل الله منك، وجعله حجة لك"))
+            if (finished) floatingNotice(t("ختمت القرآن"), t("تقبّل الله منك، وجعله حجة لك"))
             else floatingNotice(t("تم ورد اليوم"), t("قرأت {0} صفحة · تقبّل الله منك", QuranData.arabicDigits(pages)))
         }
         wirdWasDone = done
+    }
+
+    /** Reading counts toward the wird from now until the reader is left; the page open now counts. */
+    private fun startWirdCounting(page: Int? = null) {
+        val ctx = context ?: return
+        val at = page ?: if (items.isNotEmpty()) currentAyah().takeIf { it >= 0 }?.let { QuranData.pageOf(it) } else null
+        Khatma.startCounting(at ?: Khatma.nextPage(ctx, PrayerRepo.today(ctx)) ?: 0)
+        // After a jump the reader settles first: the page it lands on counts.
+        view?.post { if (isAdded && items.isNotEmpty()) syncPosition() }
+        updateWird()
+        if (Khatma.active(ctx)) toast(t("بدأ حساب الورد، ويتوقف إذا خرجت من المصحف"))
+    }
+
+    /** Reading no longer counts toward the wird; what was counted stays. */
+    private fun stopWirdCounting() {
+        Khatma.stopCounting()
+        updateWird()
+        if (isAdded) toast(t("توقف حساب الورد، والصفحات التي حُسبت باقية"))
+    }
+
+    private fun confirmStopCounting() {
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(t("توقف حساب الورد؟"))
+            .setMessage(t("ما تقرؤه بعد الإيقاف لا يُحسب من الورد، والصفحات التي حُسبت باقية."))
+            .setPositiveButton(t("أوقف حساب الورد")) { _, _ -> stopWirdCounting() }
+            .setNegativeButton(t("إلغاء"), null)
+            .show()
+    }
+
+    /** Opens the wird where it goes on, counting; first the choice when a day's share was left unread. */
+    private fun openWird() {
+        val ctx = context ?: return
+        val today = PrayerRepo.today(ctx)
+        if (Khatma.needsChoice(ctx, today)) { wirdReview(); return }
+        val p = Khatma.nextPage(ctx, today) ?: return
+        if (items.isNotEmpty()) goToAyah(QuranData.pages[p], flash = false)
+        startWirdCounting(p)
     }
 
     /** Whether today's wird was read at the last check (null before the first). */
@@ -748,6 +804,8 @@ class QuranFragment : QuranThemedFragment() {
         notice?.animate()?.cancel()
         notice = null
         wirdWasDone = null
+        // Leaving the reader ends counting the wird.
+        Khatma.stopCounting()
         // The same fragment returns from Settings with a new view. RecyclerView layout managers
         // cannot remain attached to the old view when onViewCreated attaches them again.
         list.layoutManager = null
@@ -826,7 +884,7 @@ class QuranFragment : QuranThemedFragment() {
         // With two pages showing, the reading reaches the end of the left one.
         val lastShown = if (spread) (displayPage + 1).coerceAtMost(readerPages.lastIndex) else displayPage
         val lastVisibleAyah = if (pageMode) readerPages.getOrNull(lastShown)?.lastAyah ?: a else a
-        Khatma.onPage(requireContext(), QuranData.pageOf(lastVisibleAyah))
+        Khatma.onPages(requireContext(), QuranData.pageOf(a).coerceAtMost(QuranData.pageOf(lastVisibleAyah)), QuranData.pageOf(lastVisibleAyah))
         ReadingLog.onPage(requireContext(), QuranData.pageOf(lastVisibleAyah), PrayerRepo.today(requireContext()))
         updateWird()
         if (tabs.selectedTabPosition != sura) {
@@ -1482,15 +1540,15 @@ class QuranFragment : QuranThemedFragment() {
             return
         }
         lateinit var dialog: androidx.appcompat.app.AlertDialog
-        val reached = Khatma.reached(ctx)
         val total = plan.to - plan.from + 1
-        val readToday = (minOf(reached, plan.to) - plan.from + 1).coerceIn(0, total)
-        val left = total - readToday
+        val left = Khatma.left(ctx, plan)
+        val readToday = total - left
         val start = Khatma.from(ctx)
         val khatmaPages = Khatma.PAGES - start
-        val khatmaRead = (reached - start + 1).coerceIn(0, khatmaPages)
-        // Pages of the days before not read yet (the plan moves on by date).
-        val behind = (plan.from - 1 - reached).coerceAtLeast(0)
+        val khatmaRead = Khatma.readCount(ctx).coerceIn(0, khatmaPages)
+        val missed = Khatma.missedPage(ctx, plan)
+        // Pages of the days before left unread («انتقل لورد اليوم» leaves them here).
+        val behind = Khatma.behind(ctx, plan)
 
         val box = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
@@ -1516,6 +1574,39 @@ class QuranFragment : QuranThemedFragment() {
         val onSurface = ctx.getColor(R.color.on_surface)
         val dim = ctx.getColor(R.color.on_surface_variant)
 
+        // A day's share was left unread: the plan waits there until the user chooses.
+        if (Khatma.needsChoice(ctx, today)) {
+            val card = LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+                background = cutShape(ctx.getColor(R.color.primary_container), dp(8).toFloat())
+            }
+            card.addView(text(t("ما كمّلت ورد يوم سابق"), R.style.Text_LabelLarge, ctx.getColor(R.color.on_primary_container)))
+            card.addView(text(
+                t("تكمّل من حيث وقفت وتتأخر الخطة، أو تنتقل لورد اليوم وتبقى الصفحات في «ما فاتك»؟"),
+                R.style.Text_BodySmall, ctx.getColor(R.color.on_primary_container), 4,
+            ))
+            fun choice(label: String, filled: Boolean, act: () -> Unit) = card.addView(
+                (if (filled) MaterialButton(ctx) else MaterialButton(ctx, null, com.google.android.material.R.attr.materialButtonOutlinedStyle)).apply {
+                    text = label
+                    minHeight = dp(48)
+                    setOnClickListener {
+                        act()
+                        dialog.dismiss()
+                        updateWird()
+                        wirdReview(over)
+                    }
+                },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) },
+            )
+            choice(t("كمّل من حيث وقفت"), true) { Khatma.continueFromStop(ctx, today) }
+            choice(t("انتقل لورد اليوم"), false) { Khatma.moveToToday(ctx, today) }
+            box.addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(4)
+                bottomMargin = dp(14)
+            })
+        }
+
         box.addView(text(t("اليوم {0} من {1}", digits(plan.day), digits(plan.days)), R.style.Text_LabelLarge, primary))
         // Where today's pages run, by surah.
         val firstSura = QuranData.suras[QuranData.suraOf(QuranData.pages[plan.from])].name
@@ -1534,8 +1625,8 @@ class QuranFragment : QuranThemedFragment() {
             else t("قرأت {0} من {1} صفحة · باقي {2}", digits(readToday), digits(total), digits(left)),
             R.style.Text_BodyMedium, if (left == 0) primary else onSurface, 6,
         ))
-        if (behind > 0) box.addView(text(
-            t("عليك {0} صفحة من الأيام الماضية (من صفحة {1})", digits(behind), digits(reached + 2)),
+        if (behind > 0 && missed != null) box.addView(text(
+            t("عليك {0} صفحة من الأيام الماضية (من صفحة {1})", digits(behind), digits(missed + 1)),
             R.style.Text_BodySmall, ctx.getColor(R.color.similar_diff), 6,
         ))
 
@@ -1556,29 +1647,44 @@ class QuranFragment : QuranThemedFragment() {
             R.style.Text_BodySmall, dim, 4,
         ))
 
+        // Every button here starts counting the wird: reading counts until the reader is left.
         fun go(page: Int) {
             dialog.dismiss()
             over?.dismiss()
             if (items.isNotEmpty()) goToAyah(QuranData.pages[page.coerceIn(0, Khatma.PAGES - 1)], flash = false)
+            startWirdCounting(page.coerceIn(0, Khatma.PAGES - 1))
         }
         val next = Khatma.nextPage(ctx, today)
+        // Counting from the page open now, without moving the reader.
+        // Start counting from the page open now, or stop it (pages counted so far stay counted).
+        val startShown = true
+        val counting = Khatma.counting
+        box.addView(MaterialButton(ctx, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            text = if (counting) t("أوقف حساب الورد") else t("ابدأ حساب الورد من الصفحة المفتوحة")
+            minHeight = dp(48)
+            setOnClickListener {
+                dialog.dismiss()
+                over?.dismiss()
+                if (counting) stopWirdCounting() else startWirdCounting()
+            }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(16) })
         if (left > 0 && next != null) box.addView(MaterialButton(ctx).apply {
             text = t("أكمل الورد من صفحة {0}", digits(next + 1))
             setIconResource(R.drawable.ic_nav_quran)
             minHeight = dp(48)
             setOnClickListener { go(next) }
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(16) })
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(if (startShown) 8 else 16) })
         if (behind > 0) box.addView(MaterialButton(ctx, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-            text = t("اقرأ ما فاتك من صفحة {0}", digits(reached + 2))
+            text = t("اقرأ ما فاتك من صفحة {0}", digits(missed!! + 1))
             minHeight = dp(48)
-            setOnClickListener { go(reached + 1) }
+            setOnClickListener { go(missed!!) }
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
         box.addView(MaterialButton(ctx, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
             text = t("راجع ورد اليوم من أوله")
             minHeight = dp(48)
             setOnClickListener { go(plan.from) }
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = dp(if (left > 0 || behind > 0) 8 else 16)
+            topMargin = dp(if (startShown || left > 0 || behind > 0) 8 else 16)
         })
 
         dialog = MaterialAlertDialogBuilder(ctx)
@@ -2016,6 +2122,27 @@ class QuranFragment : QuranThemedFragment() {
             addView(MaterialSwitch(ctx).apply {
                 isChecked = pinchOn
                 setOnCheckedChangeListener { _, v -> pinchOn = v }
+            })
+        })
+        root.addView(LinearLayout(ctx).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(16), 0, 0)
+            addView(LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(TextView(ctx).apply {
+                    text = t("تتبّع القارئ أثناء الاستماع")
+                    setTextAppearance(R.style.Text_TitleMedium)
+                    setTextColor(ctx.getColor(R.color.on_surface))
+                })
+                addView(TextView(ctx).apply {
+                    text = t("ينتقل المصحف إلى الآية التي يقرؤها القارئ، ويقلب الصفحة معه")
+                    setTextAppearance(R.style.Text_BodySmall)
+                    setTextColor(ctx.getColor(R.color.on_surface_variant))
+                })
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(MaterialSwitch(ctx).apply {
+                isChecked = followRecitation
+                setOnCheckedChangeListener { _, v -> followRecitation = v }
             })
         })
         root.addView(LinearLayout(ctx).apply {
@@ -3321,9 +3448,17 @@ class QuranFragment : QuranThemedFragment() {
 
     private lateinit var playerContinuous: MaterialButton
 
+    /** When the reader went out of sight: back after a long time, the wird is no longer counted. */
+    private var stoppedAt = 0L
+
     override fun onStart() {
         super.onStart()
         val ctx = requireContext()
+        if (stoppedAt > 0 && System.currentTimeMillis() - stoppedAt > 30 * 60_000L) {
+            Khatma.stopCounting()
+            updateWird()
+        }
+        stoppedAt = 0L
         val token = SessionToken(ctx, ComponentName(ctx, QuranPlaybackService::class.java))
         val future = MediaController.Builder(ctx, token).buildAsync()
         controllerFuture = future
@@ -3340,6 +3475,7 @@ class QuranFragment : QuranThemedFragment() {
 
     override fun onStop() {
         super.onStop()
+        stoppedAt = System.currentTimeMillis()
         controller?.removeListener(listener)
         controllerFuture?.let { MediaController.releaseFuture(it) }
         controllerFuture = null
@@ -3481,8 +3617,10 @@ class QuranFragment : QuranThemedFragment() {
         }
         if (newAyah != playingAyah) {
             val old = playingAyah
-            // Follow the recitation when the previous ayah was in view.
-            val follow = old >= 0 && newAyah >= 0 && items.isNotEmpty() && isOnScreen(old)
+            // Follow the recitation (a reading option): wherever the reader is, except right after
+            // the user moved it by hand, so it never pulls the page away mid-scroll.
+            val follow = followRecitation && newAyah >= 0 && items.isNotEmpty() &&
+                System.currentTimeMillis() - userMovedAt > 4_000L
             playingAyah = newAyah
             if (old >= 0) refreshAyah(old)
             if (newAyah >= 0) refreshAyah(newAyah)

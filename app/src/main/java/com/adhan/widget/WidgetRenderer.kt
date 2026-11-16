@@ -25,6 +25,7 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /** Builds the RemoteViews for a widget of a given size and style. */
 object WidgetRenderer {
@@ -149,7 +150,7 @@ object WidgetRenderer {
         WidgetStyle.LAYOUT_WORLD,
         WidgetStyle.LAYOUT_TRAVEL, WidgetStyle.LAYOUT_WEATHER,
         WidgetStyle.LAYOUT_MOSQUE, WidgetStyle.LAYOUT_HORIZONTAL,
-        WidgetStyle.LAYOUT_ROOFA,
+        WidgetStyle.LAYOUT_NAQSH,
     )
 
     fun showsDhikr(style: WidgetStyle, wDp: Int, hDp: Int) =
@@ -203,7 +204,7 @@ object WidgetRenderer {
         WidgetStyle.LAYOUT_WEATHER to t("الطقس"),
         WidgetStyle.LAYOUT_MOSQUE to t("المسجد"),
         WidgetStyle.LAYOUT_HORIZONTAL to t("خط زمني أفقي"),
-        WidgetStyle.LAYOUT_ROOFA to t("نقش"),
+        WidgetStyle.LAYOUT_NAQSH to t("نقش"),
     )
 
     /** One short sentence for the layout menu, so a name is not the only clue. */
@@ -242,7 +243,7 @@ object WidgetRenderer {
         WidgetStyle.LAYOUT_WEATHER -> t("حرارة وسماء مدينتك بجانب الصلاة القادمة.")
         WidgetStyle.LAYOUT_MOSQUE -> t("الصلاة القادمة والإقامة واسم المسجد، والخطبة يوم الجمعة.")
         WidgetStyle.LAYOUT_HORIZONTAL -> t("الصلوات الست على خط واحد مع مؤشر تقدم اليوم.")
-        WidgetStyle.LAYOUT_ROOFA -> t("تصميم نقش: ساعة كبيرة تتلاشى للأسفل، اسم اليوم بخط عربي فوقها، والصلاة القادمة والطقس والتاريخ والمدينة. كل جزء قابل للتخصيص.")
+        WidgetStyle.LAYOUT_NAQSH -> t("تصميم نقش: ساعة كبيرة تتلاشى للأسفل، اسم اليوم بخط عربي فوقها، والصلاة القادمة والطقس والتاريخ والمدينة. كل جزء قابل للتخصيص.")
         else -> null
     }
 
@@ -274,7 +275,7 @@ object WidgetRenderer {
         WidgetStyle.LAYOUT_WEATHER -> wDp >= 250 && hDp >= 110
         WidgetStyle.LAYOUT_MOSQUE -> wDp >= 250 && hDp >= 110
         WidgetStyle.LAYOUT_HORIZONTAL -> wDp >= 280 && hDp >= 110
-        WidgetStyle.LAYOUT_ROOFA -> wDp >= 200 && hDp >= 100
+        WidgetStyle.LAYOUT_NAQSH -> wDp >= 200 && hDp >= 100
         else -> false
     }
 
@@ -292,7 +293,7 @@ object WidgetRenderer {
             layout == WidgetStyle.LAYOUT_SUNNAH || layout == WidgetStyle.LAYOUT_DAILY_SUNNAH ||
             layout == WidgetStyle.LAYOUT_WORLD || layout == WidgetStyle.LAYOUT_TRAVEL ||
             layout == WidgetStyle.LAYOUT_WEATHER || layout == WidgetStyle.LAYOUT_MOSQUE ||
-            layout == WidgetStyle.LAYOUT_HORIZONTAL || layout == WidgetStyle.LAYOUT_ROOFA
+            layout == WidgetStyle.LAYOUT_HORIZONTAL || layout == WidgetStyle.LAYOUT_NAQSH
         ) return emptySet()
         val kind = when (layout) {
             WidgetStyle.LAYOUT_TIMELINE -> Kind.LIST
@@ -343,8 +344,20 @@ object WidgetRenderer {
         imageFile: File,
         /** false for previews inside the app, where the fonts work without drawing a picture. */
         forHomeScreen: Boolean = true,
-    ): RemoteViews = buildViews(ctx, style, wDp, hDp, imageFile, forHomeScreen).apply {
-        setInt(android.R.id.background, "setLayoutDirection", L.direction)
+    ): RemoteViews {
+        // On the home screen the launcher rounds the widget's corners over ours; a small clear
+        // margin keeps that rounding off the drawn border and cut corners. Not in-app previews,
+        // whose taps are matched to positions.
+        val inset = if (forHomeScreen) BackgroundRenderer.clipInsetDp(ctx, style) else 0
+        return buildViews(
+            ctx, style, (wDp - 2 * inset).coerceAtLeast(1), (hDp - 2 * inset).coerceAtLeast(1), imageFile, forHomeScreen,
+        ).apply {
+            setInt(android.R.id.background, "setLayoutDirection", L.direction)
+            if (inset > 0) {
+                val px = (inset * ctx.resources.displayMetrics.density).roundToInt()
+                setViewPadding(android.R.id.background, px, px, px, px)
+            }
+        }
     }
 
     private fun buildViews(
@@ -379,7 +392,7 @@ object WidgetRenderer {
         if (visualLayout == WidgetStyle.LAYOUT_WEATHER) return buildWeather(ctx, style, wDp, hDp, imageFile)
         if (visualLayout == WidgetStyle.LAYOUT_MOSQUE) return buildMosque(ctx, style, wDp, hDp, imageFile)
         if (visualLayout == WidgetStyle.LAYOUT_HORIZONTAL) return buildHorizontal(ctx, style, wDp, hDp, imageFile)
-        if (visualLayout == WidgetStyle.LAYOUT_ROOFA) return buildRoofa(ctx, style, wDp, hDp, imageFile)
+        if (visualLayout == WidgetStyle.LAYOUT_NAQSH) return buildNaqsh(ctx, style, wDp, hDp, imageFile)
         // The timeline is a vertical composition even when the available widget is very large.
         val renderKind = when (visualLayout) {
             WidgetStyle.LAYOUT_TIMELINE -> Kind.LIST
@@ -1327,9 +1340,8 @@ object WidgetRenderer {
         val wird = Khatma.today(ctx, today)
         if (wird != null) {
             // A khatma plan: today's pages and what is left of them; the tap opens the Mushaf there.
-            val reached = Khatma.reached(ctx)
-            val left = (wird.to - maxOf(reached, wird.from - 1)).coerceAtLeast(0)
-            val done = (reached + 1).coerceIn(0, Khatma.PAGES)
+            val left = Khatma.left(ctx, wird)
+            val done = (Khatma.from(ctx) + Khatma.readCount(ctx)).coerceIn(0, Khatma.PAGES)
             rv.setTextViewText(R.id.quran_title, convertDigits(t("ورد اليوم ({0} من {1})", wird.day, wird.days), style.digits) + weatherSuffix(ctx, style))
             rv.setTextViewText(
                 R.id.quran_percent,
@@ -1559,10 +1571,10 @@ object WidgetRenderer {
     fun showsWeather(style: WidgetStyle, wDp: Int, hDp: Int): Boolean =
         style.showWeather ||
             (style.layout == WidgetStyle.LAYOUT_WEATHER && extraLayoutSuits(style.layout, wDp, hDp)) ||
-            (style.layout == WidgetStyle.LAYOUT_ROOFA && extraLayoutSuits(style.layout, wDp, hDp))
+            (style.layout == WidgetStyle.LAYOUT_NAQSH && extraLayoutSuits(style.layout, wDp, hDp))
 
-    fun showsRoofaClock(style: WidgetStyle, wDp: Int, hDp: Int): Boolean =
-        style.layout == WidgetStyle.LAYOUT_ROOFA && extraLayoutSuits(style.layout, wDp, hDp)
+    fun showsNaqshClock(style: WidgetStyle, wDp: Int, hDp: Int): Boolean =
+        style.layout == WidgetStyle.LAYOUT_NAQSH && extraLayoutSuits(style.layout, wDp, hDp)
 
     /** The compact weather string shown by the optional weather line/header. */
     private fun weatherText(ctx: Context, style: WidgetStyle): String? {
@@ -1748,13 +1760,13 @@ object WidgetRenderer {
         return rv
     }
 
-    /** Roofa is one picture over the widget's background, drawn by [RoofaRenderer]. */
-    private fun buildRoofa(ctx: Context, style: WidgetStyle, wDp: Int, hDp: Int, imageFile: File): RemoteViews {
-        val rv = RemoteViews(ctx.packageName, R.layout.widget_roofa)
+    /** Naqsh is one picture over the widget's background, drawn by [NaqshRenderer]. */
+    private fun buildNaqsh(ctx: Context, style: WidgetStyle, wDp: Int, hDp: Int, imageFile: File): RemoteViews {
+        val rv = RemoteViews(ctx.packageName, R.layout.widget_naqsh)
         rv.setImageViewBitmap(R.id.bg, BackgroundRenderer.render(ctx, style, imageFile, wDp, hDp))
-        rv.setImageViewBitmap(R.id.roofa_canvas, RoofaRenderer.render(ctx, style, wDp, hDp))
+        rv.setImageViewBitmap(R.id.naqsh_canvas, NaqshRenderer.render(ctx, style, wDp, hDp))
         rv.setContentDescription(
-            R.id.roofa_canvas,
+            R.id.naqsh_canvas,
             "${PrayerRepo.dayName(LocalDate.now(AppPrefs.location(ctx).zoneId))} · " +
                 t("الصلاة القادمة {0}", PrayerRepo.name(PrayerRepo.next(ctx).index, PrayerRepo.next(ctx).date)),
         )

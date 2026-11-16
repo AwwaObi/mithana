@@ -303,6 +303,7 @@
 
         <!-- The prayer log, and the whole month's times (the imsakiya in Ramadan), side by side. -->
         <LinearLayout
+            android:id="@+id/todayButtons"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="8dp"
@@ -347,6 +348,7 @@
         <!-- Shortcuts to the other main sections: two rows, with a zellige star where the four
              cards meet (placed in code, over the gap between the rows). -->
         <FrameLayout
+            android:id="@+id/shortcutsBlock"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"

@@ -22,6 +22,7 @@ import android.text.TextDirectionHeuristics
 import android.text.TextPaint
 import android.text.style.ForegroundColorSpan
 import android.text.style.RelativeSizeSpan
+import android.view.View
 import android.widget.RemoteViews
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.text.HtmlCompat
@@ -61,6 +62,11 @@ class KhatmaPageWidget : AppWidgetProvider() {
                 renderAsync(ctx, ids(ctx))
             }
             ACTION_REFRESH -> renderAsync(ctx, ids(ctx))
+            // «فائدة أخرى»: the shown benefit stays until another one is fetched.
+            ACTION_LESSON -> {
+                lessonPrefs(ctx).edit().putBoolean("more", true).apply()
+                renderAsync(ctx, ids(ctx))
+            }
             else -> super.onReceive(ctx, intent)
         }
     }
@@ -93,10 +99,14 @@ class KhatmaPageWidget : AppWidgetProvider() {
     companion object {
         const val ACTION_NEXT = "com.adhan.widget.KHATMA_NEXT"
         const val ACTION_REFRESH = "com.adhan.widget.KHATMA_REFRESH"
+        const val ACTION_LESSON = "com.adhan.widget.KHATMA_LESSON"
         private const val EXTRA_PAGE = "page"
         private const val EXTRA_ID = "widget"
         private const val EXTRA_LAST = "last_part"
         private const val MAX_SIDE = 1080f
+
+        /** Depth of the widget's chamfered corners. */
+        private const val CORNER_DP = 14f
 
         // ---- the user's look: background, text size, and how a page is shown ----
 
@@ -182,12 +192,12 @@ class KhatmaPageWidget : AppWidgetProvider() {
 
         fun show(ctx: Context, today: LocalDate, now: Long): Show {
             val d = Khatma.today(ctx, today) ?: return Show.NoPlan
-            val reached = Khatma.reached(ctx)
-            if (reached >= Khatma.PAGES - 1) return Show.Finished
+            if (Khatma.finished(ctx)) return Show.Finished
+            val read = Khatma.readPages(ctx)
             val dayKey = "${Khatma.startedAt(ctx)}:${today.toEpochDay()}"
             if (!Khatma.byPrayer(ctx)) {
-                val next = max(reached + 1, d.from)
-                return if (next <= d.to) Show.Page(next, d.from, d.to, t("ورد اليوم ({0} من {1})", d.day, d.days))
+                val next = Khatma.firstUnread(read, d.from, d.to)
+                return if (next != null) Show.Page(next, d.from, d.to, t("ورد اليوم ({0} من {1})", d.day, d.days))
                 else Show.Done(t("تم قراءة ورد اليوم"), null, "$dayKey:${d.from}-${d.to}", d.from..d.to)
             }
             val times = PrayerRepo.timesFor(ctx, today)
@@ -199,11 +209,11 @@ class KhatmaPageWidget : AppWidgetProvider() {
             val mine = share(d.from, d.to, k2)
             val last = if (mine.isEmpty()) d.from - 1 else mine.last
             val name = PrayerRepo.name(ORDER[k], today)
-            val next = max(reached + 1, d.from)
-            if (next <= last) return Show.Page(next, d.from, last, t("ورد {0}", name))
+            val next = Khatma.firstUnread(read, d.from, last)
+            if (next != null) return Show.Page(next, d.from, last, t("ورد {0}", name))
             val nextName = if (k < 4) PrayerRepo.name(ORDER[k + 1], today) else null
-            val read = if (mine.isEmpty()) d.from..d.from else mine
-            return Show.Done(t("تم ورد {0}", name), nextName, "$dayKey:$k:${read.first}-${read.last}", read)
+            val shareRead = if (mine.isEmpty()) d.from..d.from else mine
+            return Show.Done(t("تم ورد {0}", name), nextName, "$dayKey:$k:${shareRead.first}-${shareRead.last}", shareRead)
         }
 
         private fun render(ctx: Context, ids: IntArray) {
@@ -215,9 +225,15 @@ class KhatmaPageWidget : AppWidgetProvider() {
             for (id in ids) {
                 val o = manager.getAppWidgetOptions(id)
                 val portrait = ctx.resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE
-                val wDp = (if (portrait) o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH) else o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH)).takeIf { it > 0 } ?: 320
-                val hDp = (if (portrait) o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT) else o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)).takeIf { it > 0 } ?: 300
+                val fullW = (if (portrait) o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH) else o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH)).takeIf { it > 0 } ?: 320
+                val fullH = (if (portrait) o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT) else o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)).takeIf { it > 0 } ?: 300
                 val rv = RemoteViews(ctx.packageName, R.layout.widget_khatma_page)
+                // A small clear margin so the launcher's corner rounding misses the cut corners and border.
+                val inset = BackgroundRenderer.clipInsetDp(ctx, CORNER_DP, true)
+                val px = (inset * ctx.resources.displayMetrics.density).roundToInt()
+                rv.setViewPadding(R.id.khatma_root, px, px, px, px)
+                val wDp = (fullW - 2 * inset).coerceAtLeast(1)
+                val hDp = (fullH - 2 * inset).coerceAtLeast(1)
                 val part = if (show is Show.Page) partOf(ctx, id, show.page) else 0
                 val drawn = draw(ctx, show, wDp, hDp, part)
                 rv.setImageViewBitmap(R.id.khatma_image, drawn.bitmap)
@@ -229,15 +245,38 @@ class KhatmaPageWidget : AppWidgetProvider() {
                             .putExtra(EXTRA_ID, id).putExtra(EXTRA_LAST, drawn.part >= drawn.parts - 1),
                         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
                     )
-                    else -> openApp(ctx, id)
+                    else -> openApp(ctx, id, plan = show == Show.NoPlan)
                 }
                 rv.setOnClickPendingIntent(R.id.khatma_image, tap)
-                rv.setOnClickPendingIntent(R.id.khatma_open, openApp(ctx, id))
+                rv.setOnClickPendingIntent(R.id.khatma_open, openApp(ctx, id, plan = show == Show.NoPlan))
                 rv.setInt(R.id.khatma_open, "setColorFilter", colours(ctx).accent)
+                if (show is Show.Done && hasLesson(ctx, show)) {
+                    rv.setViewVisibility(R.id.khatma_more, View.VISIBLE)
+                    rv.setTextViewText(R.id.khatma_more,
+                        if (lessonPrefs(ctx).getBoolean("more", false)) t("جاري جلب فائدة…") else t("فائدة أخرى ↻"))
+                    rv.setTextColor(R.id.khatma_more, colours(ctx).accent)
+                    rv.setOnClickPendingIntent(R.id.khatma_more, PendingIntent.getBroadcast(
+                        ctx, 68, Intent(ctx, KhatmaPageWidget::class.java).setAction(ACTION_LESSON),
+                        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                    ))
+                } else {
+                    rv.setViewVisibility(R.id.khatma_more, View.GONE)
+                }
                 manager.updateAppWidget(id, rv)
             }
-            if (show is Show.Done) fetchLesson(ctx, show)
+            // The benefit comes from the internet: never here (a widget broadcast in the background has
+            // no network and a few seconds only), but in a job the phone runs when it allows the network.
+            if (show is Show.Done && (!hasLesson(ctx, show) || lessonPrefs(ctx).getBoolean("more", false))) {
+                KhatmaLessonJob.schedule(ctx)
+            }
             scheduleNext(ctx, today, now)
+        }
+
+        /** The job's work: the benefit for the share read now, when it is still wanted. */
+        internal fun fetchLessonNow(ctx: Context): Boolean {
+            QuranData.load(ctx)
+            val show = show(ctx, PrayerRepo.today(ctx), System.currentTimeMillis())
+            return show !is Show.Done || fetchLesson(ctx, show)
         }
 
         /** The widget as it would look now, for the gallery. */
@@ -256,9 +295,10 @@ class KhatmaPageWidget : AppWidgetProvider() {
 
         private class Drawn(val bitmap: Bitmap, val part: Int, val parts: Int)
 
-        private fun openApp(ctx: Context, id: Int) = PendingIntent.getActivity(
-            ctx, 170 + id,
-            Intent(ctx, MainActivity::class.java).putExtra(MainActivity.EXTRA_TAB, MainActivity.TAB_WIRD)
+        /** Opens the wird; with no khatma plan yet, the plan's settings so one can be started. */
+        private fun openApp(ctx: Context, id: Int, plan: Boolean = false) = PendingIntent.getActivity(
+            ctx, (if (plan) 270 else 170) + id,
+            Intent(ctx, MainActivity::class.java).putExtra(MainActivity.EXTRA_TAB, if (plan) MainActivity.TAB_PLAN else MainActivity.TAB_WIRD)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
@@ -295,18 +335,26 @@ class KhatmaPageWidget : AppWidgetProvider() {
             return first until end.coerceAtLeast(first + 1)
         }
 
+        /** A benefit is shown for [done] (the «فائدة أخرى» button goes with it). */
+        private fun hasLesson(ctx: Context, done: Show.Done): Boolean {
+            val p = lessonPrefs(ctx)
+            return p.getString("key", null) == done.lessonKey && p.getString("text", null) != null
+        }
+
         /** How many past benefits are kept so the next one differs from them. */
         private const val RECENT = 40
 
         /**
          * A benefit from a random ayah of the pages just read, picked once for this share (the
          * same all day for it) and different from the recent ones: al-Sa'di often explains a few
-         * ayahs in one passage, so the text itself is compared, not only the ayah.
+         * ayahs in one passage, so the text itself is compared, not only the ayah. Returns false
+         * when nothing could be loaded (no network): the job tries again later.
          */
-        private fun fetchLesson(ctx: Context, done: Show.Done) {
+        private fun fetchLesson(ctx: Context, done: Show.Done): Boolean {
             val p = lessonPrefs(ctx)
             val key = done.lessonKey
-            if (p.getString("key", null) == key && p.getString("text", null) != null) return
+            val more = p.getBoolean("more", false)
+            if (p.getString("key", null) == key && p.getString("text", null) != null && !more) return true
             val recent = p.getString("recent", "").orEmpty().split(',').filter { it.isNotEmpty() }
             val saadi = Tafsir.SOURCES.first { it.key == "saadi" }
             val tried = HashSet<Int>()
@@ -324,10 +372,20 @@ class KhatmaPageWidget : AppWidgetProvider() {
                 if (fallback == null) fallback = ayah to text
                 if (text.hashCode().toString() !in recent) picked = ayah to text
             }
-            val (ayah, text) = picked ?: fallback ?: return
+            // Asked for another: the one shown now stays when nothing new is found (offline, or one short share).
+            val (ayah, text) = picked ?: fallback?.takeIf { !more || p.getString("key", null) != key } ?: run {
+                // Nothing loaded (no network yet): the job tries again later.
+                if (fallback == null) return false
+                // Loaded, but nothing new for this short share: the one shown stays.
+                p.edit().putBoolean("more", false).apply()
+                refresh(ctx)
+                return true
+            }
             val kept = (recent + text.hashCode().toString()).takeLast(RECENT).joinToString(",")
-            p.edit().putString("key", key).putInt("ayah", ayah).putString("text", text).putString("recent", kept).apply()
+            p.edit().putString("key", key).putInt("ayah", ayah).putString("text", text).putString("recent", kept)
+                .putBoolean("more", false).apply()
             refresh(ctx)
+            return true
         }
 
         /** The tafsir's own words, cut at a sentence end when long (never reworded). */
@@ -357,8 +415,8 @@ class KhatmaPageWidget : AppWidgetProvider() {
             val c = Canvas(out)
             val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = paper }
             // The app's chamfered corners, like the other widgets.
-            c.drawPath(BackgroundRenderer.outline(RectF(0f, 0f, w.toFloat(), h.toFloat()), 14 * scale, true), bg)
-            c.drawPath(BackgroundRenderer.outline(RectF(scale, scale, w - scale, h - scale), 13.5f * scale, true),
+            c.drawPath(BackgroundRenderer.outline(RectF(0f, 0f, w.toFloat(), h.toFloat()), CORNER_DP * scale, true), bg)
+            c.drawPath(BackgroundRenderer.outline(RectF(scale, scale, w - scale, h - scale), (CORNER_DP - 0.5f) * scale, true),
                 Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.2f * scale; color = (accent and 0x00FFFFFF) or 0x55000000 })
 
             val ui = ResourcesCompat.getFont(ctx, R.font.amiri) ?: Typeface.DEFAULT
@@ -429,7 +487,9 @@ class KhatmaPageWidget : AppWidgetProvider() {
                     } else {
                         lesson.append(t("تظهر هنا فائدة من الآيات التي قرأتها عند الاتصال بالإنترنت"))
                     }
-                    drawFitted(c, lesson, RectF(pad, y, w - pad, h - pad), ui, ink, 7f * scale, 17f * scale)
+                    // Room under the benefit for «فائدة أخرى» (khatma_more: 36dp high, 4dp off the edge).
+                    val bottom = if (text != null) h - 40 * scale else h - pad
+                    drawFitted(c, lesson, RectF(pad, y, w - pad, bottom), ui, ink, 7f * scale, 17f * scale)
                 }
                 else -> {
                     val msg = when (show) {

@@ -272,10 +272,14 @@ class MainActivity : AppCompatActivity() {
         if (supportFragmentManager.findFragmentById(R.id.content) !is SettingsFragment) push(SettingsFragment())
     }
 
+    /**
+     * The Quran tab itself, opened at [args] (the wird, the plan, al-Kahf …). Not a second Quran
+     * screen over the tab's own: back then led to that one, at another page, instead of home.
+     */
     private fun openQuranDestination(args: Bundle) {
         openQuran()
         supportFragmentManager.executePendingTransactions()
-        push(QuranFragment().apply { arguments = args })
+        show(QuranFragment().apply { arguments = args })
     }
 
     /** [saved]: straight to «محفوظاتي». */

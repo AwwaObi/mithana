@@ -19,7 +19,7 @@ data class WidgetStyle(
     /** Outline around the widget, 0 = none. */
     var borderDp: Int = 0,
     var borderColor: Int = 0xFFFFFFFF.toInt(),
-    /** Chamfered (cut) corners, the app's Andalusian shape, instead of rounded ones. */
+    /** Chamfered (cut) corners, the app's own shape, instead of rounded ones. */
     var cut: Boolean = false,
     var textColor: Int = 0xFF1C1C1E.toInt(),
     /** Colour of the prayer times; 0 = same as [textColor]. */
@@ -43,71 +43,71 @@ data class WidgetStyle(
     var showWeather: Boolean = true,
     /** The Haram widget: the day's imam for each prayer, where there is room. */
     var showImams: Boolean = true,
-    /** Roofa's optional day/weather/date/city row under the big clock. */
-    var showRoofaDetails: Boolean = true,
-    /** Roofa details can be shown one by one. */
-    var showRoofaNext: Boolean = true,
-    var showRoofaWeather: Boolean = true,
-    var showRoofaDate: Boolean = true,
-    var showRoofaHijri: Boolean = true,
-    var showRoofaCity: Boolean = true,
-    /** Clock and day have separate ink, size, colour and opacity in Roofa. */
-    var roofaClockColor: Int = 0,
-    var roofaClockSize: Int = 100,
-    var roofaClockAlpha: Int = 100,
-    var roofaClockInk: Int = INK_FILL,
-    var roofaClockStroke: Int = 2,
-    var roofaDayColor: Int = 0,
-    var roofaDaySize: Int = 100,
-    var roofaDayAlpha: Int = 100,
-    var roofaDayInk: Int = INK_FILL,
-    var roofaDayStroke: Int = 2,
-    var roofaDayFont: String = RoofaFonts.HAND,
+    /** Naqsh's optional day/weather/date/city row under the big clock. */
+    var showNaqshDetails: Boolean = true,
+    /** Naqsh details can be shown one by one. */
+    var showNaqshNext: Boolean = true,
+    var showNaqshWeather: Boolean = true,
+    var showNaqshDate: Boolean = true,
+    var showNaqshHijri: Boolean = true,
+    var showNaqshCity: Boolean = true,
+    /** Clock and day have separate ink, size, colour and opacity in Naqsh. */
+    var naqshClockColor: Int = 0,
+    var naqshClockSize: Int = 100,
+    var naqshClockAlpha: Int = 100,
+    var naqshClockInk: Int = INK_FILL,
+    var naqshClockStroke: Int = 2,
+    var naqshDayColor: Int = 0,
+    var naqshDaySize: Int = 100,
+    var naqshDayAlpha: Int = 100,
+    var naqshDayInk: Int = INK_FILL,
+    var naqshDayStroke: Int = 2,
+    var naqshDayFont: String = NaqshFonts.HAND,
     /** Follow the wallpaper's main colour (the preset's «dynamic»), else the text colour. */
-    var roofaDynamic: Boolean = true,
+    var naqshDynamic: Boolean = true,
     /** Whole composition, in percent of the preset's frame fitted to the widget. */
-    var roofaScale: Int = 94,
-    var roofaClockShow: Boolean = true,
+    var naqshScale: Int = 94,
+    var naqshClockShow: Boolean = true,
     /** How much of the clock fades out towards its foot (0 = none). */
-    var roofaClockFade: Int = 55,
+    var naqshClockFade: Int = 55,
     /** Moves the clock up (−) or down (+), in percent of the frame's height. */
-    var roofaClockOffset: Int = 0,
+    var naqshClockOffset: Int = 0,
     /** Width of the clock's digits in percent (narrower makes them tall, like a poster). */
-    var roofaClockWidth: Int = 78,
-    var roofaTimeFormat: Int = ROOFA_TIME_12,
-    var roofaDayShow: Boolean = true,
+    var naqshClockWidth: Int = 78,
+    var naqshTimeFormat: Int = NAQSH_TIME_12,
+    var naqshDayShow: Boolean = true,
     /** The part on top is cut out of the other by a thin margin, so it reads clearly. */
-    var roofaKnockout: Boolean = true,
-    var roofaDayOffset: Int = 0,
+    var naqshKnockout: Boolean = true,
+    var naqshDayOffset: Int = 0,
     /** The day over the clock (as in the preset) or under it. */
-    var roofaDayOnTop: Boolean = true,
+    var naqshDayOnTop: Boolean = true,
     /** The two small lines; 0 = the main colour. */
-    var roofaLinesColor: Int = 0,
-    var roofaLinesAlpha: Int = 100,
-    var roofaLinesSize: Int = 100,
+    var naqshLinesColor: Int = 0,
+    var naqshLinesAlpha: Int = 100,
+    var naqshLinesSize: Int = 100,
     /** Their icons; 0 = the accent colour. */
-    var roofaIconColor: Int = 0,
-    var roofaTopOffset: Int = 0,
-    var roofaBottomOffset: Int = 0,
-    var roofaNextMode: Int = ROOFA_NEXT_TIME,
+    var naqshIconColor: Int = 0,
+    var naqshTopOffset: Int = 0,
+    var naqshBottomOffset: Int = 0,
+    var naqshNextMode: Int = NAQSH_NEXT_TIME,
     /** A soft shadow under the lines, as in the preset. */
-    var roofaShadow: Boolean = true,
-    /** The clock's face (see [RoofaFonts.clock]). */
-    var roofaClockFont: String = "lalezar",
+    var naqshShadow: Boolean = true,
+    /** The clock's face (see [NaqshFonts.clock]). */
+    var naqshClockFont: String = "lalezar",
     /** Extra weight drawn round the clock's strokes, 0 = the font as is. */
-    var roofaClockWeight: Int = 0,
+    var naqshClockWeight: Int = 0,
     /** Space between the clock's digits, in hundredths of its size (− tighter). */
-    var roofaClockSpacing: Int = 0,
+    var naqshClockSpacing: Int = 0,
     /** Moves the clock right (+) or left (−), in percent of the frame's width. */
-    var roofaClockX: Int = 0,
+    var naqshClockX: Int = 0,
     /** Width of the day's word in percent (wider or narrower than the font draws it). */
-    var roofaDayWidth: Int = 100,
-    var roofaDayWeight: Int = 0,
-    var roofaDayX: Int = 0,
+    var naqshDayWidth: Int = 100,
+    var naqshDayWeight: Int = 0,
+    var naqshDayX: Int = 0,
     /** Width of the cut between the day and the clock, in hundredths of the top part's size. */
-    var roofaKnockGap: Int = 7,
+    var naqshKnockGap: Int = 7,
     /** A soft shadow behind the clock and the day (0 = none). */
-    var roofaGlow: Int = 0,
+    var naqshGlow: Int = 0,
     /** Optional bottom line for layouts with spare room: none, Hijri date, next prayer, dhikr, or weather. */
     var footer: Int = FOOTER_NONE,
     /** Between an adhan and its iqama: the iqama time and a bar of the wait. */
@@ -161,7 +161,7 @@ data class WidgetStyle(
     fun resolveAppearance(ctx: Context): WidgetStyle {
         if (!followSystem) return this
         val night = systemNight(ctx)
-        // The app's own Andalusian look, light or dark with the phone; the corners stay as chosen.
+        // The app's own look, light or dark with the phone; the corners stay as chosen.
         val keepRadius = radiusDp
         applyVisual(if (night) Presets.MITHANA_DARK else Presets.MITHANA_LIGHT)
         radiusDp = keepRadius
@@ -236,52 +236,52 @@ data class WidgetStyle(
             .putBoolean(k + "showAmPm", showAmPm)
             .putBoolean(k + "showDhikr", showDhikr)
             .putBoolean(k + "showWeather", showWeather)
-            .putBoolean(k + "showRoofaDetails", showRoofaDetails)
+            .putBoolean(k + "showRoofaDetails", showNaqshDetails)
             .putBoolean(k + "showImams", showImams)
-            .putBoolean(k + "showRoofaNext", showRoofaNext)
-            .putBoolean(k + "showRoofaWeather", showRoofaWeather)
-            .putBoolean(k + "showRoofaDate", showRoofaDate)
-            .putBoolean(k + "showRoofaHijri", showRoofaHijri)
-            .putBoolean(k + "showRoofaCity", showRoofaCity)
-            .putInt(k + "roofaClockColor", roofaClockColor)
-            .putInt(k + "roofaClockSize", roofaClockSize)
-            .putInt(k + "roofaClockAlpha", roofaClockAlpha)
-            .putInt(k + "roofaClockInk", roofaClockInk)
-            .putInt(k + "roofaClockStroke", roofaClockStroke)
-            .putInt(k + "roofaDayColor", roofaDayColor)
-            .putInt(k + "roofaDaySize", roofaDaySize)
-            .putInt(k + "roofaDayAlpha", roofaDayAlpha)
-            .putInt(k + "roofaDayInk", roofaDayInk)
-            .putInt(k + "roofaDayStroke", roofaDayStroke)
-            .putString(k + "roofaDayFont", roofaDayFont)
-            .putBoolean(k + "roofaDynamic", roofaDynamic)
-            .putInt(k + "roofaScale", roofaScale)
-            .putBoolean(k + "roofaClockShow", roofaClockShow)
-            .putInt(k + "roofaClockFade", roofaClockFade)
-            .putInt(k + "roofaClockOffset", roofaClockOffset)
-            .putInt(k + "roofaClockWidth", roofaClockWidth)
-            .putInt(k + "roofaTimeFormat", roofaTimeFormat)
-            .putBoolean(k + "roofaDayShow", roofaDayShow)
-            .putBoolean(k + "roofaKnockout", roofaKnockout)
-            .putInt(k + "roofaDayOffset", roofaDayOffset)
-            .putBoolean(k + "roofaDayOnTop", roofaDayOnTop)
-            .putInt(k + "roofaLinesColor", roofaLinesColor)
-            .putInt(k + "roofaLinesAlpha", roofaLinesAlpha)
-            .putInt(k + "roofaLinesSize", roofaLinesSize)
-            .putInt(k + "roofaIconColor", roofaIconColor)
-            .putInt(k + "roofaTopOffset", roofaTopOffset)
-            .putInt(k + "roofaBottomOffset", roofaBottomOffset)
-            .putInt(k + "roofaNextMode", roofaNextMode)
-            .putBoolean(k + "roofaShadow", roofaShadow)
-            .putString(k + "roofaClockFont", roofaClockFont)
-            .putInt(k + "roofaClockWeight", roofaClockWeight)
-            .putInt(k + "roofaClockSpacing", roofaClockSpacing)
-            .putInt(k + "roofaClockX", roofaClockX)
-            .putInt(k + "roofaDayWidth", roofaDayWidth)
-            .putInt(k + "roofaDayWeight", roofaDayWeight)
-            .putInt(k + "roofaDayX", roofaDayX)
-            .putInt(k + "roofaKnockGap", roofaKnockGap)
-            .putInt(k + "roofaGlow", roofaGlow)
+            .putBoolean(k + "showRoofaNext", showNaqshNext)
+            .putBoolean(k + "showRoofaWeather", showNaqshWeather)
+            .putBoolean(k + "showRoofaDate", showNaqshDate)
+            .putBoolean(k + "showRoofaHijri", showNaqshHijri)
+            .putBoolean(k + "showRoofaCity", showNaqshCity)
+            .putInt(k + "roofaClockColor", naqshClockColor)
+            .putInt(k + "roofaClockSize", naqshClockSize)
+            .putInt(k + "roofaClockAlpha", naqshClockAlpha)
+            .putInt(k + "roofaClockInk", naqshClockInk)
+            .putInt(k + "roofaClockStroke", naqshClockStroke)
+            .putInt(k + "roofaDayColor", naqshDayColor)
+            .putInt(k + "roofaDaySize", naqshDaySize)
+            .putInt(k + "roofaDayAlpha", naqshDayAlpha)
+            .putInt(k + "roofaDayInk", naqshDayInk)
+            .putInt(k + "roofaDayStroke", naqshDayStroke)
+            .putString(k + "roofaDayFont", naqshDayFont)
+            .putBoolean(k + "roofaDynamic", naqshDynamic)
+            .putInt(k + "roofaScale", naqshScale)
+            .putBoolean(k + "roofaClockShow", naqshClockShow)
+            .putInt(k + "roofaClockFade", naqshClockFade)
+            .putInt(k + "roofaClockOffset", naqshClockOffset)
+            .putInt(k + "roofaClockWidth", naqshClockWidth)
+            .putInt(k + "roofaTimeFormat", naqshTimeFormat)
+            .putBoolean(k + "roofaDayShow", naqshDayShow)
+            .putBoolean(k + "roofaKnockout", naqshKnockout)
+            .putInt(k + "roofaDayOffset", naqshDayOffset)
+            .putBoolean(k + "roofaDayOnTop", naqshDayOnTop)
+            .putInt(k + "roofaLinesColor", naqshLinesColor)
+            .putInt(k + "roofaLinesAlpha", naqshLinesAlpha)
+            .putInt(k + "roofaLinesSize", naqshLinesSize)
+            .putInt(k + "roofaIconColor", naqshIconColor)
+            .putInt(k + "roofaTopOffset", naqshTopOffset)
+            .putInt(k + "roofaBottomOffset", naqshBottomOffset)
+            .putInt(k + "roofaNextMode", naqshNextMode)
+            .putBoolean(k + "roofaShadow", naqshShadow)
+            .putString(k + "roofaClockFont", naqshClockFont)
+            .putInt(k + "roofaClockWeight", naqshClockWeight)
+            .putInt(k + "roofaClockSpacing", naqshClockSpacing)
+            .putInt(k + "roofaClockX", naqshClockX)
+            .putInt(k + "roofaDayWidth", naqshDayWidth)
+            .putInt(k + "roofaDayWeight", naqshDayWeight)
+            .putInt(k + "roofaDayX", naqshDayX)
+            .putInt(k + "roofaKnockGap", naqshKnockGap)
+            .putInt(k + "roofaGlow", naqshGlow)
             .putInt(k + "footer", footer)
             .putBoolean(k + "showIqamaBar", showIqamaBar)
             .putBoolean(k + "showTimeColors", showTimeColors)
@@ -342,7 +342,7 @@ data class WidgetStyle(
         const val LAYOUT_WEATHER = 30
         const val LAYOUT_MOSQUE = 31
         const val LAYOUT_HORIZONTAL = 32
-        const val LAYOUT_ROOFA = 33
+        const val LAYOUT_NAQSH = 33
         const val LAYOUT_SUNNAH = 34
         const val LAYOUT_DAILY_SUNNAH = 35
 
@@ -355,11 +355,11 @@ data class WidgetStyle(
         const val INK_STROKE = 1
         const val INK_BOTH = 2
 
-        const val ROOFA_TIME_12 = 0        // 04:52, as in the preset
-        const val ROOFA_TIME_12_SHORT = 1  // 4:52
-        const val ROOFA_TIME_24 = 2        // 16:52
-        const val ROOFA_NEXT_TIME = 0      // «العصر 2:52 م»
-        const val ROOFA_NEXT_LEFT = 1      // «العصر بعد 1:20»
+        const val NAQSH_TIME_12 = 0        // 04:52, as in the preset
+        const val NAQSH_TIME_12_SHORT = 1  // 4:52
+        const val NAQSH_TIME_24 = 2        // 16:52
+        const val NAQSH_NEXT_TIME = 0      // «العصر 2:52 م»
+        const val NAQSH_NEXT_LEFT = 1      // «العصر بعد 1:20»
 
         const val FOOTER_NONE = 0
         const val FOOTER_HIJRI = 1
@@ -424,52 +424,52 @@ data class WidgetStyle(
                 showAmPm = p.getBoolean(k + "showAmPm", d.showAmPm),
                 showDhikr = p.getBoolean(k + "showDhikr", d.showDhikr),
                 showWeather = p.getBoolean(k + "showWeather", d.showWeather),
-                showRoofaDetails = p.getBoolean(k + "showRoofaDetails", d.showRoofaDetails),
+                showNaqshDetails = p.getBoolean(k + "showRoofaDetails", d.showNaqshDetails),
                 showImams = p.getBoolean(k + "showImams", d.showImams),
-                showRoofaNext = p.getBoolean(k + "showRoofaNext", d.showRoofaNext),
-                showRoofaWeather = p.getBoolean(k + "showRoofaWeather", d.showRoofaWeather),
-                showRoofaDate = p.getBoolean(k + "showRoofaDate", d.showRoofaDate),
-                showRoofaHijri = p.getBoolean(k + "showRoofaHijri", d.showRoofaHijri),
-                showRoofaCity = p.getBoolean(k + "showRoofaCity", d.showRoofaCity),
-                roofaClockColor = p.getInt(k + "roofaClockColor", d.roofaClockColor),
-                roofaClockSize = p.getInt(k + "roofaClockSize", d.roofaClockSize),
-                roofaClockAlpha = p.getInt(k + "roofaClockAlpha", d.roofaClockAlpha),
-                roofaClockInk = p.getInt(k + "roofaClockInk", d.roofaClockInk),
-                roofaClockStroke = p.getInt(k + "roofaClockStroke", d.roofaClockStroke),
-                roofaDayColor = p.getInt(k + "roofaDayColor", d.roofaDayColor),
-                roofaDaySize = p.getInt(k + "roofaDaySize", d.roofaDaySize),
-                roofaDayAlpha = p.getInt(k + "roofaDayAlpha", d.roofaDayAlpha),
-                roofaDayInk = p.getInt(k + "roofaDayInk", d.roofaDayInk),
-                roofaDayStroke = p.getInt(k + "roofaDayStroke", d.roofaDayStroke),
-                roofaDayFont = p.getString(k + "roofaDayFont", d.roofaDayFont) ?: d.roofaDayFont,
-                roofaDynamic = p.getBoolean(k + "roofaDynamic", d.roofaDynamic),
-                roofaScale = p.getInt(k + "roofaScale", d.roofaScale),
-                roofaClockShow = p.getBoolean(k + "roofaClockShow", d.roofaClockShow),
-                roofaClockFade = p.getInt(k + "roofaClockFade", d.roofaClockFade),
-                roofaClockOffset = p.getInt(k + "roofaClockOffset", d.roofaClockOffset),
-                roofaClockWidth = p.getInt(k + "roofaClockWidth", d.roofaClockWidth),
-                roofaTimeFormat = p.getInt(k + "roofaTimeFormat", d.roofaTimeFormat),
-                roofaDayShow = p.getBoolean(k + "roofaDayShow", d.roofaDayShow),
-                roofaKnockout = p.getBoolean(k + "roofaKnockout", d.roofaKnockout),
-                roofaDayOffset = p.getInt(k + "roofaDayOffset", d.roofaDayOffset),
-                roofaDayOnTop = p.getBoolean(k + "roofaDayOnTop", d.roofaDayOnTop),
-                roofaLinesColor = p.getInt(k + "roofaLinesColor", d.roofaLinesColor),
-                roofaLinesAlpha = p.getInt(k + "roofaLinesAlpha", d.roofaLinesAlpha),
-                roofaLinesSize = p.getInt(k + "roofaLinesSize", d.roofaLinesSize),
-                roofaIconColor = p.getInt(k + "roofaIconColor", d.roofaIconColor),
-                roofaTopOffset = p.getInt(k + "roofaTopOffset", d.roofaTopOffset),
-                roofaBottomOffset = p.getInt(k + "roofaBottomOffset", d.roofaBottomOffset),
-                roofaNextMode = p.getInt(k + "roofaNextMode", d.roofaNextMode),
-                roofaShadow = p.getBoolean(k + "roofaShadow", d.roofaShadow),
-                roofaClockFont = p.getString(k + "roofaClockFont", d.roofaClockFont) ?: d.roofaClockFont,
-                roofaClockWeight = p.getInt(k + "roofaClockWeight", d.roofaClockWeight),
-                roofaClockSpacing = p.getInt(k + "roofaClockSpacing", d.roofaClockSpacing),
-                roofaClockX = p.getInt(k + "roofaClockX", d.roofaClockX),
-                roofaDayWidth = p.getInt(k + "roofaDayWidth", d.roofaDayWidth),
-                roofaDayWeight = p.getInt(k + "roofaDayWeight", d.roofaDayWeight),
-                roofaDayX = p.getInt(k + "roofaDayX", d.roofaDayX),
-                roofaKnockGap = p.getInt(k + "roofaKnockGap", d.roofaKnockGap),
-                roofaGlow = p.getInt(k + "roofaGlow", d.roofaGlow),
+                showNaqshNext = p.getBoolean(k + "showRoofaNext", d.showNaqshNext),
+                showNaqshWeather = p.getBoolean(k + "showRoofaWeather", d.showNaqshWeather),
+                showNaqshDate = p.getBoolean(k + "showRoofaDate", d.showNaqshDate),
+                showNaqshHijri = p.getBoolean(k + "showRoofaHijri", d.showNaqshHijri),
+                showNaqshCity = p.getBoolean(k + "showRoofaCity", d.showNaqshCity),
+                naqshClockColor = p.getInt(k + "roofaClockColor", d.naqshClockColor),
+                naqshClockSize = p.getInt(k + "roofaClockSize", d.naqshClockSize),
+                naqshClockAlpha = p.getInt(k + "roofaClockAlpha", d.naqshClockAlpha),
+                naqshClockInk = p.getInt(k + "roofaClockInk", d.naqshClockInk),
+                naqshClockStroke = p.getInt(k + "roofaClockStroke", d.naqshClockStroke),
+                naqshDayColor = p.getInt(k + "roofaDayColor", d.naqshDayColor),
+                naqshDaySize = p.getInt(k + "roofaDaySize", d.naqshDaySize),
+                naqshDayAlpha = p.getInt(k + "roofaDayAlpha", d.naqshDayAlpha),
+                naqshDayInk = p.getInt(k + "roofaDayInk", d.naqshDayInk),
+                naqshDayStroke = p.getInt(k + "roofaDayStroke", d.naqshDayStroke),
+                naqshDayFont = p.getString(k + "roofaDayFont", d.naqshDayFont) ?: d.naqshDayFont,
+                naqshDynamic = p.getBoolean(k + "roofaDynamic", d.naqshDynamic),
+                naqshScale = p.getInt(k + "roofaScale", d.naqshScale),
+                naqshClockShow = p.getBoolean(k + "roofaClockShow", d.naqshClockShow),
+                naqshClockFade = p.getInt(k + "roofaClockFade", d.naqshClockFade),
+                naqshClockOffset = p.getInt(k + "roofaClockOffset", d.naqshClockOffset),
+                naqshClockWidth = p.getInt(k + "roofaClockWidth", d.naqshClockWidth),
+                naqshTimeFormat = p.getInt(k + "roofaTimeFormat", d.naqshTimeFormat),
+                naqshDayShow = p.getBoolean(k + "roofaDayShow", d.naqshDayShow),
+                naqshKnockout = p.getBoolean(k + "roofaKnockout", d.naqshKnockout),
+                naqshDayOffset = p.getInt(k + "roofaDayOffset", d.naqshDayOffset),
+                naqshDayOnTop = p.getBoolean(k + "roofaDayOnTop", d.naqshDayOnTop),
+                naqshLinesColor = p.getInt(k + "roofaLinesColor", d.naqshLinesColor),
+                naqshLinesAlpha = p.getInt(k + "roofaLinesAlpha", d.naqshLinesAlpha),
+                naqshLinesSize = p.getInt(k + "roofaLinesSize", d.naqshLinesSize),
+                naqshIconColor = p.getInt(k + "roofaIconColor", d.naqshIconColor),
+                naqshTopOffset = p.getInt(k + "roofaTopOffset", d.naqshTopOffset),
+                naqshBottomOffset = p.getInt(k + "roofaBottomOffset", d.naqshBottomOffset),
+                naqshNextMode = p.getInt(k + "roofaNextMode", d.naqshNextMode),
+                naqshShadow = p.getBoolean(k + "roofaShadow", d.naqshShadow),
+                naqshClockFont = p.getString(k + "roofaClockFont", d.naqshClockFont) ?: d.naqshClockFont,
+                naqshClockWeight = p.getInt(k + "roofaClockWeight", d.naqshClockWeight),
+                naqshClockSpacing = p.getInt(k + "roofaClockSpacing", d.naqshClockSpacing),
+                naqshClockX = p.getInt(k + "roofaClockX", d.naqshClockX),
+                naqshDayWidth = p.getInt(k + "roofaDayWidth", d.naqshDayWidth),
+                naqshDayWeight = p.getInt(k + "roofaDayWeight", d.naqshDayWeight),
+                naqshDayX = p.getInt(k + "roofaDayX", d.naqshDayX),
+                naqshKnockGap = p.getInt(k + "roofaKnockGap", d.naqshKnockGap),
+                naqshGlow = p.getInt(k + "roofaGlow", d.naqshGlow),
                 footer = p.getInt(k + "footer", d.footer),
                 showIqamaBar = p.getBoolean(k + "showIqamaBar", d.showIqamaBar),
                 showTimeColors = p.getBoolean(k + "showTimeColors", d.showTimeColors),
