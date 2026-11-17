@@ -147,6 +147,7 @@ object WidgetRenderer {
         WidgetStyle.LAYOUT_DHIKR_COUNTER,
         WidgetStyle.LAYOUT_PRAYER_LOG, WidgetStyle.LAYOUT_WEEK_STATS, WidgetStyle.LAYOUT_SUNNAH,
         WidgetStyle.LAYOUT_DAILY_SUNNAH,
+        WidgetStyle.LAYOUT_M_FRIEZE,
         WidgetStyle.LAYOUT_WORLD,
         WidgetStyle.LAYOUT_TRAVEL, WidgetStyle.LAYOUT_WEATHER,
         WidgetStyle.LAYOUT_MOSQUE, WidgetStyle.LAYOUT_HORIZONTAL,
@@ -205,6 +206,10 @@ object WidgetRenderer {
         WidgetStyle.LAYOUT_MOSQUE to t("المسجد"),
         WidgetStyle.LAYOUT_HORIZONTAL to t("خط زمني أفقي"),
         WidgetStyle.LAYOUT_NAQSH to t("نقش"),
+        WidgetStyle.LAYOUT_M_BOARD to t("لوح الموجز"),
+        WidgetStyle.LAYOUT_M_SEAL to t("ختم الموجز"),
+        WidgetStyle.LAYOUT_M_FRIEZE to t("الإفريز"),
+        WidgetStyle.LAYOUT_M_DHIKR to t("ذكر الوقت"),
     )
 
     /** One short sentence for the layout menu, so a name is not the only clue. */
@@ -243,6 +248,10 @@ object WidgetRenderer {
         WidgetStyle.LAYOUT_WEATHER -> t("حرارة وسماء مدينتك بجانب الصلاة القادمة.")
         WidgetStyle.LAYOUT_MOSQUE -> t("الصلاة القادمة والإقامة واسم المسجد، والخطبة يوم الجمعة.")
         WidgetStyle.LAYOUT_HORIZONTAL -> t("الصلوات الست على خط واحد مع مؤشر تقدم اليوم.")
+        WidgetStyle.LAYOUT_M_BOARD -> t("الصلاة القادمة والعدّ والتاريخ، وتحتها الصلوات في خانات مشطوفة بعد شريط زليج.")
+        WidgetStyle.LAYOUT_M_SEAL -> t("الصلاة القادمة في نجمة ثمانية، والأوقات والتاريخ جنبها.")
+        WidgetStyle.LAYOUT_M_FRIEZE -> t("الصلوات في بلاطات مشطوفة بينها نجوم صغيرة، في سطر واحد.")
+        WidgetStyle.LAYOUT_M_DHIKR -> t("ذكر تحت شريط زليج، والصلاة القادمة في نجمة ثمانية جنبه.")
         WidgetStyle.LAYOUT_NAQSH -> t("تصميم نقش: ساعة كبيرة تتلاشى للأسفل، اسم اليوم بخط عربي فوقها، والصلاة القادمة والطقس والتاريخ والمدينة. كل جزء قابل للتخصيص.")
         else -> null
     }
@@ -276,6 +285,8 @@ object WidgetRenderer {
         WidgetStyle.LAYOUT_MOSQUE -> wDp >= 250 && hDp >= 110
         WidgetStyle.LAYOUT_HORIZONTAL -> wDp >= 280 && hDp >= 110
         WidgetStyle.LAYOUT_NAQSH -> wDp >= 200 && hDp >= 100
+        WidgetStyle.LAYOUT_M_BOARD, WidgetStyle.LAYOUT_M_SEAL, WidgetStyle.LAYOUT_M_DHIKR -> wDp >= 250 && hDp >= 110
+        WidgetStyle.LAYOUT_M_FRIEZE -> wDp >= 250 && hDp >= 40
         else -> false
     }
 
@@ -298,10 +309,12 @@ object WidgetRenderer {
         val kind = when (layout) {
             WidgetStyle.LAYOUT_TIMELINE -> Kind.LIST
             WidgetStyle.LAYOUT_FOCUS, WidgetStyle.LAYOUT_CARDS, WidgetStyle.LAYOUT_SPLIT, WidgetStyle.LAYOUT_DHIKR -> Kind.LARGE
-            WidgetStyle.LAYOUT_MINIMAL, WidgetStyle.LAYOUT_SUN -> Kind.ROW
+            WidgetStyle.LAYOUT_MINIMAL, WidgetStyle.LAYOUT_SUN, in WidgetStyle.MITHANA -> Kind.ROW
             else -> kindFor(style, wDp, hDp)
         }
-        val result = mutableSetOf(SizeTarget.NEXT, SizeTarget.PRAYER_NAMES, SizeTarget.PRAYER_TIMES)
+        // «ذكر الوقت» is the dhikr and the next prayer: no row of times.
+        val result = if (layout == WidgetStyle.LAYOUT_M_DHIKR) mutableSetOf(SizeTarget.NEXT, SizeTarget.DHIKR)
+            else mutableSetOf(SizeTarget.NEXT, SizeTarget.PRAYER_NAMES, SizeTarget.PRAYER_TIMES)
         if (style.showCountdown) result += SizeTarget.COUNTDOWN
         val headerFits = when (kind) {
             Kind.STRIP -> false
@@ -309,7 +322,10 @@ object WidgetRenderer {
             Kind.ROW -> hDp >= 105
             Kind.LIST, Kind.LARGE -> true
         }
-        if (layout != WidgetStyle.LAYOUT_MINIMAL && headerFits && (style.showCity || style.showHijri || style.showGregorian)) result += SizeTarget.HEADER
+        val noHeader = layout == WidgetStyle.LAYOUT_MINIMAL || layout == WidgetStyle.LAYOUT_M_FRIEZE || layout == WidgetStyle.LAYOUT_M_DHIKR
+        // The board and the seal show the date only (no city).
+        val dateOnly = layout == WidgetStyle.LAYOUT_M_BOARD || layout == WidgetStyle.LAYOUT_M_SEAL
+        if (!noHeader && headerFits && ((style.showCity && !dateOnly) || style.showHijri || style.showGregorian)) result += SizeTarget.HEADER
         if (showsIqamaBar(style, wDp, hDp)) result += SizeTarget.IQAMA
         if (style.showDhikr && dhikrHeight(kind, wDp, hDp) > 0) result += SizeTarget.DHIKR
         return result
@@ -349,9 +365,14 @@ object WidgetRenderer {
         // margin keeps that rounding off the drawn border and cut corners. Not in-app previews,
         // whose taps are matched to positions.
         val inset = if (forHomeScreen) BackgroundRenderer.clipInsetDp(ctx, style) else 0
-        return buildViews(
-            ctx, style, (wDp - 2 * inset).coerceAtLeast(1), (hDp - 2 * inset).coerceAtLeast(1), imageFile, forHomeScreen,
-        ).apply {
+        val innerW = (wDp - 2 * inset).coerceAtLeast(1)
+        val innerH = (hDp - 2 * inset).coerceAtLeast(1)
+        return buildViews(ctx, style, innerW, innerH, imageFile, forHomeScreen).apply {
+            // The text outline: a widget drawn as one picture has it already, Naqsh draws its own;
+            // live views get it in their background picture, under the text (Naqsh has none).
+            if (forHomeScreen && style.textOutline > 0 && layoutId != R.layout.widget_bitmap && style.layout != WidgetStyle.LAYOUT_NAQSH) {
+                WidgetOutline.addBehind(ctx, this, style, innerW, innerH)
+            }
             setInt(android.R.id.background, "setLayoutDirection", L.direction)
             if (inset > 0) {
                 val px = (inset * ctx.resources.displayMetrics.density).roundToInt()
@@ -397,9 +418,10 @@ object WidgetRenderer {
         val renderKind = when (visualLayout) {
             WidgetStyle.LAYOUT_TIMELINE -> Kind.LIST
             WidgetStyle.LAYOUT_FOCUS, WidgetStyle.LAYOUT_CARDS, WidgetStyle.LAYOUT_SPLIT, WidgetStyle.LAYOUT_DHIKR -> Kind.LARGE
-            WidgetStyle.LAYOUT_MINIMAL, WidgetStyle.LAYOUT_SUN -> Kind.ROW
+            WidgetStyle.LAYOUT_MINIMAL, WidgetStyle.LAYOUT_SUN, in WidgetStyle.MITHANA -> Kind.ROW
             else -> kind
         }
+        val mithana = visualLayout in WidgetStyle.MITHANA
         val systemFont = when (renderKind) {
             Kind.STRIP -> R.layout.widget_strip
             Kind.SMALL -> R.layout.widget_small
@@ -425,9 +447,15 @@ object WidgetRenderer {
             WidgetStyle.LAYOUT_SPLIT -> if (font == null) R.layout.widget_split else font.layouts.getOrNull(extraIndex) ?: R.layout.widget_split
             WidgetStyle.LAYOUT_DHIKR -> if (font == null) R.layout.widget_dhikr else font.layouts.getOrNull(extraIndex) ?: R.layout.widget_dhikr
             WidgetStyle.LAYOUT_MINIMAL -> if (font == null) R.layout.widget_minimal else font.layouts.getOrNull(extraIndex) ?: R.layout.widget_minimal
+            // «تصاميم مِئذنة» have one layout each; a chosen font is set on their text when drawn (see [flatten]).
+            WidgetStyle.LAYOUT_M_BOARD -> R.layout.widget_m_board
+            WidgetStyle.LAYOUT_M_SEAL -> R.layout.widget_m_seal
+            WidgetStyle.LAYOUT_M_FRIEZE -> R.layout.widget_m_frieze
+            WidgetStyle.LAYOUT_M_DHIKR -> R.layout.widget_m_dhikr
             else -> font?.layouts?.getOrNull(extraIndex) ?: systemFont
         }
         val rv = RemoteViews(ctx.packageName, layout)
+        mithanaFace = if (mithana && font != null) runCatching { ResourcesCompat.getFont(ctx, font.font) }.getOrNull() else null
         rv.setImageViewBitmap(R.id.bg, BackgroundRenderer.render(ctx, style, imageFile, wDp, hDp))
 
         val loc = AppPrefs.location(ctx)
@@ -464,12 +492,18 @@ object WidgetRenderer {
 
         // A dhikr where the widget has room for one; it takes this share of the height, and the
         // rest of the text is fitted to what is left ([hT]).
-        var dhikrH = if (style.showDhikr || style.footer != WidgetStyle.FOOTER_NONE)
-            dhikrHeight(renderKind, wDp, hDp) else 0
+        // «ذكر الوقت» is the dhikr itself (all of its height); the frieze has no room for one.
+        var dhikrH = when {
+            visualLayout == WidgetStyle.LAYOUT_M_DHIKR -> hDp
+            visualLayout == WidgetStyle.LAYOUT_M_FRIEZE -> 0
+            style.showDhikr || style.footer != WidgetStyle.FOOTER_NONE -> dhikrHeight(renderKind, wDp, hDp)
+            else -> 0
+        }
         // The optional bottom line can be a dhikr, the Hijri date, or the next prayer.
         val maxDhikr = if (dhikrH == DHIKR_LINE) WidgetDhikr.SHORT else Int.MAX_VALUE
         var dhikr = when {
             dhikrH <= 0 -> null
+            visualLayout == WidgetStyle.LAYOUT_M_DHIKR -> WidgetDhikr.at(ctx, now, Int.MAX_VALUE, style.dhikrIndex)
             style.footer == WidgetStyle.FOOTER_HIJRI ->
                 WidgetDhikr.Dhikr(Hijri.format(today, loc.zoneId, withYear = false), t("التاريخ الهجري"))
             style.footer == WidgetStyle.FOOTER_NEXT ->
@@ -484,7 +518,7 @@ object WidgetRenderer {
         val window = if (showsIqamaBar(style, wDp, hDp)) PrayerRepo.currentIqama(ctx, now) else null
         // The wide layout keeps its countdown in the header line: when the iqama bar would leave
         // no room for that line, the dhikr waits until the iqama instead.
-        if (kind == Kind.ROW && dhikr != null && window != null && hDp - dhikrH - 26 < ROW_HEADER_MIN) dhikr = null
+        if (kind == Kind.ROW && visualLayout != WidgetStyle.LAYOUT_M_DHIKR && dhikr != null && window != null && hDp - dhikrH - 26 < ROW_HEADER_MIN) dhikr = null
         if (dhikr == null) dhikrH = 0
         visible(R.id.iqama_box, window != null)
         if (window != null) {
@@ -501,11 +535,11 @@ object WidgetRenderer {
         val hT = (hDp - dhikrH - if (window != null) 26 else 0)
             .coerceAtLeast(40)
         visible(R.id.dhikr_box, dhikr != null)
-        if (dhikr != null && style.cut) rv.setInt(R.id.dhikr_box, "setBackgroundResource", R.drawable.dhikr_bg_cut)
+        if (dhikr != null && style.cut && visualLayout != WidgetStyle.LAYOUT_M_DHIKR) rv.setInt(R.id.dhikr_box, "setBackgroundResource", R.drawable.dhikr_bg_cut)
         var dhikrTap: PendingIntent? = null
         if (dhikr != null) {
             setText(R.id.dhikr, dhikr.text)
-            rv.setInt(R.id.dhikr, "setMaxLines", if (dhikrH == DHIKR_LINE) 1 else 4)
+            rv.setInt(R.id.dhikr, "setMaxLines", if (visualLayout == WidgetStyle.LAYOUT_M_DHIKR) 6 else if (dhikrH == DHIKR_LINE) 1 else 4)
             rv.setTextColor(R.id.dhikr, text)
             rv.setTextViewTextSize(R.id.dhikr, TypedValue.COMPLEX_UNIT_SP, 14f * style.sizeDhikr / 100f)
             val nextDua = PendingIntent.getBroadcast(
@@ -622,7 +656,7 @@ object WidgetRenderer {
             }
             Kind.ROW, Kind.LIST -> {
                 val list = kind == Kind.LIST
-                if (visualLayout == WidgetStyle.LAYOUT_MINIMAL) {
+                if (visualLayout == WidgetStyle.LAYOUT_MINIMAL || visualLayout == WidgetStyle.LAYOUT_M_FRIEZE || visualLayout == WidgetStyle.LAYOUT_M_DHIKR) {
                     visible(R.id.header_title, false)
                     visible(R.id.header_date, false)
                 } else {
@@ -692,6 +726,8 @@ object WidgetRenderer {
             sizes[NAME[4]] = nameSize
             sizes[TIME[4]] = timeSize
         }
+        if (mithana) decorateMithana(ctx, rv, style, visualLayout, wDp, hDp, nextName, next.millis, sizes, ::setText, ::visible, ::time)
+
         // The user's size for each part comes on top of the fitted size.
         val part = buildMap {
             listOf(R.id.header_title, R.id.header_date).forEach { put(it, style.sizeHeader) }
@@ -717,7 +753,124 @@ object WidgetRenderer {
         // needs Android 12 to place it, so older phones keep the live views (and the phone's font).
         if (dhikrTap != null && Build.VERSION.SDK_INT < 31) return rv
         if (!forHomeScreen || (font == null && !stillTooBig)) return rv
-        return flatten(ctx, rv, wDp, hDp, next.millis - now, accent, open, dhikrTap) ?: rv
+        return flatten(ctx, style, rv, wDp, hDp, next.millis - now, accent, open, dhikrTap) ?: rv
+    }
+
+    /**
+     * What «تصاميم مِئذنة» add on top of the compact row: the board's zellige strip and its
+     * date-only header, the eight-point star with the next prayer (seal, dhikr of the hour), the
+     * frieze's small stars, all in the widget's own colours and sized to the widget.
+     */
+    private fun decorateMithana(
+        ctx: Context,
+        rv: RemoteViews,
+        style: WidgetStyle,
+        layout: Int,
+        wDp: Int,
+        hDp: Int,
+        nextName: String,
+        nextMillis: Long,
+        sizes: MutableMap<Int, Float>,
+        setText: (Int, String, Boolean) -> Unit,
+        visible: (Int, Boolean) -> Unit,
+        time: (Long) -> String,
+    ) {
+        val accent = style.accentColor
+        // The board and the seal show the date only; the city is in the app.
+        visible(R.id.header_title, false)
+        if (layout == WidgetStyle.LAYOUT_M_FRIEZE || layout == WidgetStyle.LAYOUT_M_DHIKR) visible(R.id.header, false)
+        if (layout == WidgetStyle.LAYOUT_M_BOARD || layout == WidgetStyle.LAYOUT_M_DHIKR) {
+            rv.setImageViewBitmap(R.id.m_strip, zelligeStrip(ctx, wDp, ColorUtils.setAlphaComponent(accent, 0x99)))
+        }
+        // The tiles take some of each cell's width: their text a little smaller, so «11:38 ص» fits.
+        if (layout == WidgetStyle.LAYOUT_M_BOARD || layout == WidgetStyle.LAYOUT_M_FRIEZE) {
+            (NAME + TIME).forEach { id -> sizes[id]?.let { sizes[id] = it * 0.86f } }
+        }
+        if (layout == WidgetStyle.LAYOUT_M_FRIEZE) {
+            val joint = ColorUtils.setAlphaComponent(style.numbersColor(), 0x8C)
+            listOf(R.id.m_joint0, R.id.m_joint1, R.id.m_joint2, R.id.m_joint3, R.id.m_joint4)
+                .forEach { rv.setInt(it, "setColorFilter", joint) }
+            // Without sunrise, the star after it goes too (one star between each two tiles).
+            visible(R.id.m_joint1, style.showSunrise)
+        }
+        if (layout == WidgetStyle.LAYOUT_M_SEAL || layout == WidgetStyle.LAYOUT_M_DHIKR) {
+            visible(R.id.next_label, false)
+            setText(R.id.next_name, nextName, true)
+            setText(R.id.next_time, time(nextMillis), true)
+            rv.setTextColor(R.id.next_name, accent)
+            rv.setTextColor(R.id.next_time, style.numbersColor())
+            rv.setInt(R.id.m_star_line, "setColorFilter", accent)
+            rv.setInt(R.id.m_star_fill, "setColorFilter", accent)
+            rv.setInt(R.id.m_star_fill, "setImageAlpha", 0x22)
+            // The star is as tall as the widget allows, never more than a third of its width.
+            val star = minOf(hDp - 16, (wDp * 0.34f).toInt()).coerceIn(64, 150)
+            if (Build.VERSION.SDK_INT >= 31) {
+                rv.setViewLayoutWidth(R.id.m_seal, star.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
+                rv.setViewLayoutHeight(R.id.m_seal, star.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
+            }
+            val k = (if (Build.VERSION.SDK_INT >= 31) star else 96) / 96f * style.textScale / 100f
+            sizes[R.id.next_name] = 15f * k
+            sizes[R.id.next_time] = 13f * k
+            sizes[R.id.next_countdown] = 11f * k
+        }
+    }
+
+    /** Which widget's font [applyMithanaFont] sets next; the renderer works on one widget at a time. */
+    private var mithanaFace: Typeface? = null
+
+    /**
+     * «تصاميم مِئذنة» have no copy per font: their text takes the widget's font where they are
+     * laid out in the app (the fitting passes, the picture for the home screen, the preview).
+     */
+    fun applyMithanaFont(ctx: Context, root: View, style: WidgetStyle? = null) {
+        if (root.findViewById<View>(R.id.m_strip) == null && root.findViewById<View>(R.id.m_seal) == null &&
+            root.findViewById<View>(R.id.m_joint0) == null
+        ) return
+        val face = if (style != null) {
+            FontCatalog.byKey(fontKey(ctx, style))?.let { runCatching { ResourcesCompat.getFont(ctx, it.font) }.getOrNull() }
+        } else {
+            mithanaFace
+        } ?: return
+        fun walk(v: View) {
+            if (v is android.widget.TextView) {
+                v.typeface = Typeface.create(face, v.typeface?.style ?: Typeface.NORMAL)
+            } else if (v is android.view.ViewGroup) {
+                for (i in 0 until v.childCount) walk(v.getChildAt(i))
+            }
+        }
+        walk(root)
+    }
+
+    /** A thin zellige band: a chain of small diamonds between two hairlines, [wDp] wide. */
+    private fun zelligeStrip(ctx: Context, wDp: Int, color: Int): Bitmap {
+        val d = ctx.resources.displayMetrics.density
+        val w = (wDp * d).toInt().coerceAtLeast(1)
+        val h = (6 * d).toInt().coerceAtLeast(3)
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = color
+            style = Paint.Style.STROKE
+            strokeWidth = 0.8f * d
+        }
+        val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
+        val half = h / 2f
+        val step = h * 1.8f
+        // Whole diamonds only, centred along the width.
+        val count = (w / step).toInt()
+        var x = (w - count * step) / 2f
+        val path = android.graphics.Path()
+        repeat(count) {
+            path.moveTo(x, half)
+            path.lineTo(x + step / 2, line.strokeWidth / 2)
+            path.lineTo(x + step, half)
+            path.lineTo(x + step / 2, h - line.strokeWidth / 2)
+            path.close()
+            c.drawCircle(x + step / 2, half, 0.7f * d, dot)
+            x += step
+        }
+        c.drawPath(path, line)
+        return bmp
     }
 
     /** Height (dp) the wide layout needs to show its header line, with the countdown. */
@@ -782,6 +935,7 @@ object WidgetRenderer {
         val hPx = (hDp * density).toInt().coerceAtLeast(1)
         // Laid out in the app's language, like the home screen will show it (see [build]).
         val root = rv.apply(ctx.applicationContext, android.widget.FrameLayout(ctx.applicationContext)).also { it.layoutDirection = L.direction }
+        applyMithanaFont(ctx, root)
         fun needed() = neededHeight(root, wPx, density)
         // A custom size should never make a different enabled part disappear.
         var tries = 0
@@ -816,6 +970,7 @@ object WidgetRenderer {
         val hPx = (hDp * density).toInt().coerceAtLeast(1)
         // Laid out in the app's language, like the home screen will show it (see [build]).
         val root = rv.apply(ctx.applicationContext, android.widget.FrameLayout(ctx.applicationContext)).also { it.layoutDirection = L.direction }
+        applyMithanaFont(ctx, root)
         root.measure(
             View.MeasureSpec.makeMeasureSpec(wPx, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(hPx, View.MeasureSpec.EXACTLY),
@@ -873,6 +1028,7 @@ object WidgetRenderer {
 
     private fun flatten(
         ctx: Context,
+        style: WidgetStyle,
         rv: RemoteViews,
         wDp: Int,
         hDp: Int,
@@ -887,6 +1043,7 @@ object WidgetRenderer {
         val hPx = (hDp * density).toInt().coerceAtLeast(1)
         // Laid out in the app's language, like the home screen will show it (see [build]).
         val root = rv.apply(ctx.applicationContext, android.widget.FrameLayout(ctx.applicationContext)).also { it.layoutDirection = L.direction }
+        applyMithanaFont(ctx, root)
         // Fonts with tall lines can need more height than the sizes were fitted for: then the
         // widget is drawn on a proportionally bigger canvas, which the home screen shrinks to fit.
         val needed = maxOf(hPx, neededHeight(root, wPx, density))
@@ -953,7 +1110,9 @@ object WidgetRenderer {
             out.setViewVisibility(R.id.dhikrTap, View.GONE)
         }
         val bmp = android.graphics.Bitmap.createBitmap(canvasW, canvasH, android.graphics.Bitmap.Config.ARGB_8888)
-        root.draw(android.graphics.Canvas(bmp))
+        val canvas = android.graphics.Canvas(bmp)
+        root.draw(canvas)
+        WidgetOutline.draw(root, canvas, style, density, refill = true)
         out.setImageViewBitmap(R.id.image, bmp)
         out.setContentDescription(R.id.image, spoken(root).take(400))
         out.setOnClickPendingIntent(android.R.id.background, open)
@@ -1930,6 +2089,8 @@ object WidgetRenderer {
                 box -> style.highlightBg()
                 visualLayout == WidgetStyle.LAYOUT_CARDS -> R.drawable.widget_prayer_card
                 visualLayout == WidgetStyle.LAYOUT_TIMELINE -> R.drawable.widget_timeline_row
+                // The board and the frieze: each prayer in a faint tile of the widget's corner shape.
+                visualLayout == WidgetStyle.LAYOUT_M_BOARD || visualLayout == WidgetStyle.LAYOUT_M_FRIEZE -> style.chipBg()
                 else -> 0
             }
             rv.setInt(CELL[i], "setBackgroundResource", background)

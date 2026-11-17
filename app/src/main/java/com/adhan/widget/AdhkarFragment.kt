@@ -102,7 +102,7 @@ class AdhkarFragment : Fragment(), KeyHandler {
 
         val toolbar = MaterialToolbar(ctx).apply {
             title = t("الأذكار")
-            setTitleTextAppearance(ctx, R.style.Text_TitleLarge)
+            setTitleTextAppearance(ctx, R.style.Text_TitleLarge_Heading)
             menu.add(t("المسبحة")).apply {
                 setIcon(R.drawable.ic_nav_adhkar)
                 androidx.core.view.MenuItemCompat.setIconTintList(this, android.content.res.ColorStateList.valueOf(getColor(R.color.on_surface)))

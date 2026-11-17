@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- «تصاميم مِئذنة»: the zellige eight-point star (two crossed squares), filled; tinted in code. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M12,0L15.51,3.51L20.49,3.51L20.49,8.49L24,12L20.49,15.51L20.49,20.49L15.51,20.49L12,24L8.49,20.49L3.51,20.49L3.51,15.51L0,12L3.51,8.49L3.51,3.51L8.49,3.51Z" />
+</vector>

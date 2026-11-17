@@ -19,9 +19,14 @@ import kotlin.math.min
  */
 class WidgetShowcaseFragment : Fragment(R.layout.fragment_widget_showcase) {
 
-    private data class Design(val title: String, val subtitle: String, val layout: Int, val w: Int, val h: Int, val featured: Boolean = false)
+    private data class Design(val title: String, val subtitle: String, val layout: Int, val w: Int, val h: Int, val featured: Boolean = false, val mithana: Boolean = false)
 
     private val designs: List<Design> = buildList {
+        // The app's own designs first, in their own section.
+        add(Design(t("لوح الموجز"), t("الأوقات في خانات مشطوفة"), WidgetStyle.LAYOUT_M_BOARD, 280, 130, mithana = true))
+        add(Design(t("ختم الموجز"), t("الصلاة القادمة في نجمة"), WidgetStyle.LAYOUT_M_SEAL, 300, 130, mithana = true))
+        add(Design(t("الإفريز"), t("سطر بلاطات ونجوم"), WidgetStyle.LAYOUT_M_FRIEZE, 300, 70, mithana = true))
+        add(Design(t("ذكر الوقت"), t("ذكر والصلاة القادمة"), WidgetStyle.LAYOUT_M_DHIKR, 300, 140, mithana = true))
         // First «نقش», then today's times from the largest to the smallest.
         add(Design(t("نقش"), t("ساعة كبيرة واسم اليوم بخط عربي"), WidgetStyle.LAYOUT_NAQSH, 300, 170, featured = true))
         add(Design(t("مواقيت اليوم — كبير"), t("لوحة كبيرة"), WidgetStyle.LAYOUT_AUTO, 300, 300, featured = true))
@@ -81,8 +86,12 @@ class WidgetShowcaseFragment : Fragment(R.layout.fragment_widget_showcase) {
         title.text =
             if (pick) t("اختر تصميم الويدجت، وبعدها المقاس ({0} تصميماً)", designs.size) else t("التصاميم المتوفرة ({0})", designs.size)
         // The most useful designs first; the other ideas open with a button below them.
-        val main = designs.filter { it.featured }
-        val more = designs.filterNot { it.featured }
+        // The app's own designs come first, in a section of their own.
+        val own = designs.filter { it.mithana }
+        val main = designs.filter { it.featured && !it.mithana }
+        val more = designs.filterNot { it.featured || it.mithana }
+        gallery.addView(sectionHeader(t("تصاميم مِئذنة")))
+        addInBatches(gallery, own) {
         gallery.addView(sectionHeader(t("الأهم")))
         addInBatches(gallery, main) {
             val button = com.google.android.material.button.MaterialButton(
@@ -102,6 +111,7 @@ class WidgetShowcaseFragment : Fragment(R.layout.fragment_widget_showcase) {
                 addInBatches(gallery, more) {}
             }
             gallery.addView(button)
+        }
         }
     }
 
@@ -296,6 +306,7 @@ class WidgetShowcaseFragment : Fragment(R.layout.fragment_widget_showcase) {
                 )
                 val v = rv.apply(ctx.applicationContext, preview)
                 WidgetRenderer.matchCountdownDigits(v, style.digits)
+                WidgetRenderer.applyMithanaFont(ctx, v, style)
                 v.scaleX = scale
                 v.scaleY = scale
                 preview.addView(v, FrameLayout.LayoutParams(dp(design.w), dp(design.h), Gravity.CENTER))

@@ -19,6 +19,11 @@ data class WidgetStyle(
     /** Outline around the widget, 0 = none. */
     var borderDp: Int = 0,
     var borderColor: Int = 0xFFFFFFFF.toInt(),
+    /** A line round the letters and digits, 0 = none, else its width in dp (1..5). */
+    var textOutline: Int = 0,
+    var textOutlineColor: Int = 0xFF1C1C1E.toInt(),
+    /** Per-part outline colours over [textOutlineColor], as "part=argb;…" (see [outlineColorFor]). */
+    var textOutlineParts: String = "",
     /** Chamfered (cut) corners, the app's own shape, instead of rounded ones. */
     var cut: Boolean = false,
     var textColor: Int = 0xFF1C1C1E.toInt(),
@@ -157,6 +162,23 @@ data class WidgetStyle(
 
     fun numbersColor() = if (numberColor == 0) textColor else numberColor
 
+    /** The outline colour of [part] (an OUTLINE_… key): its own if set, else the general one. */
+    fun outlineColorFor(part: String): Int = outlineOverrides()[part] ?: textOutlineColor
+
+    /** [part]'s own outline colour, or 0 to follow the general one. */
+    fun outlineOverride(part: String): Int = outlineOverrides()[part] ?: 0
+
+    fun setOutlineOverride(part: String, color: Int) {
+        val map = outlineOverrides().toMutableMap()
+        if (color == 0) map.remove(part) else map[part] = color
+        textOutlineParts = map.entries.joinToString(";") { "${it.key}=${it.value}" }
+    }
+
+    private fun outlineOverrides(): Map<String, Int> = textOutlineParts.split(';').mapNotNull {
+        val i = it.indexOf('=')
+        if (i <= 0) null else it.substring(i + 1).toIntOrNull()?.let { c -> it.substring(0, i) to c }
+    }.toMap()
+
     /** With [followSystem], takes the light or dark colours for the phone's current mode. */
     fun resolveAppearance(ctx: Context): WidgetStyle {
         if (!followSystem) return this
@@ -219,6 +241,9 @@ data class WidgetStyle(
             .putInt(k + "dim", dim)
             .putInt(k + "borderDp", borderDp)
             .putInt(k + "borderColor", borderColor)
+            .putInt(k + "textOutline", textOutline)
+            .putInt(k + "textOutlineColor", textOutlineColor)
+            .putString(k + "textOutlineParts", textOutlineParts)
             .putBoolean(k + "cut", cut)
             .putInt(k + "textColor", textColor)
             .putInt(k + "numberColor", numberColor)
@@ -346,10 +371,29 @@ data class WidgetStyle(
         const val LAYOUT_SUNNAH = 34
         const val LAYOUT_DAILY_SUNNAH = 35
 
+        /** «تصاميم مِئذنة»: the app's own compositions, customised like the others. */
+        const val LAYOUT_M_BOARD = 36
+        const val LAYOUT_M_SEAL = 37
+        const val LAYOUT_M_FRIEZE = 38
+        const val LAYOUT_M_DHIKR = 39
+        val MITHANA = setOf(LAYOUT_M_BOARD, LAYOUT_M_SEAL, LAYOUT_M_FRIEZE, LAYOUT_M_DHIKR)
+
         const val FONT_NORMAL = 0
         const val FONT_BOLD = 1
         const val FONT_LIGHT = 2
         const val FONT_CONDENSED = 3
+
+        /** Parts that can have their own text outline colour ([outlineColorFor]). */
+        const val OUTLINE_HEADER = "header"
+        const val OUTLINE_NEXT = "next"
+        const val OUTLINE_NAMES = "names"
+        const val OUTLINE_TIMES = "times"
+        const val OUTLINE_IQAMA = "iqama"
+        const val OUTLINE_DHIKR = "dhikr"
+        const val OUTLINE_HIJRI = "hijri"
+        const val OUTLINE_CLOCK = "clock"
+        const val OUTLINE_DAY = "day"
+        const val OUTLINE_LINES = "lines"
 
         const val INK_FILL = 0
         const val INK_STROKE = 1
@@ -406,6 +450,9 @@ data class WidgetStyle(
                 dim = p.getInt(k + "dim", d.dim),
                 borderDp = p.getInt(k + "borderDp", d.borderDp),
                 borderColor = p.getInt(k + "borderColor", d.borderColor),
+                textOutline = p.getInt(k + "textOutline", d.textOutline),
+                textOutlineColor = p.getInt(k + "textOutlineColor", d.textOutlineColor),
+                textOutlineParts = p.getString(k + "textOutlineParts", d.textOutlineParts) ?: "",
                 // Widgets saved before the choice existed take the app's cut corners too.
                 cut = p.getBoolean(k + "cut", true),
                 textColor = p.getInt(k + "textColor", d.textColor),

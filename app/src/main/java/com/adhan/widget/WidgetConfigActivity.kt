@@ -91,6 +91,9 @@ class WidgetConfigActivity : AppCompatActivity() {
     private lateinit var btnNaqshClockFont: MaterialButton
     private lateinit var naqshLineColors: LinearLayout
     private lateinit var naqshIconColors: LinearLayout
+    private lateinit var naqshClockOutline: LinearLayout
+    private lateinit var naqshDayOutline: LinearLayout
+    private lateinit var naqshLineOutline: LinearLayout
     private var naqshClockInk: Choices? = null
     private var naqshDayInk: Choices? = null
     private var naqshOrder: Choices? = null
@@ -382,6 +385,7 @@ class WidgetConfigActivity : AppCompatActivity() {
 
         buildPresetTiles()
         setupTextTab()
+        arrangeGroups()
 
         bgType = Choices(findViewById(R.id.cgBgType), listOf(t("لون"), t("تدرّج"), t("صورة"))) {
             custom()
@@ -511,6 +515,10 @@ class WidgetConfigActivity : AppCompatActivity() {
         slRadius.isEnabled = style.radiusDp >= 0
         if (style.radiusDp >= 0) slRadius.setSafe(style.radiusDp)
         slBorder.setSafe(style.borderDp)
+        if (::slOutline.isInitialized) {
+            slOutline.setSafe(style.textOutline)
+            groupOutlineColor.visibility = if (style.textOutline > 0) View.VISIBLE else View.GONE
+        }
         slTextSize.setSafe(style.textScale)
         updateSizeSliders()
         switches.zip(switchValues()).forEach { (pair, value) -> pair.first.isChecked = value }
@@ -602,7 +610,6 @@ class WidgetConfigActivity : AppCompatActivity() {
         show(R.id.swTimeColors, true)
         show(R.id.cardInfo, header)
         show(R.id.cardTimes, names || times || countdown)
-        show(R.id.grpExtra, true)
     }
 
     /** Keeps common layouts visible and folds the additional compositions into their own section. */
@@ -682,6 +689,7 @@ class WidgetConfigActivity : AppCompatActivity() {
         lblTransparency.text = valueLabel(t("الشفافية"), "${100 - style.opacity}٪")
         lblRadius.text = valueLabel(t("حجم الزوايا"), if (style.radiusDp < 0) t("حسب النظام") else "${style.radiusDp}")
         lblBorder.text = valueLabel(t("الإطار"), if (style.borderDp == 0) t("بدون") else "${style.borderDp}")
+        if (::lblOutline.isInitialized) lblOutline.text = valueLabel(t("السماكة"), if (style.textOutline == 0) t("بدون") else "${style.textOutline}")
         lblTextSize.text = valueLabel(t("الحجم العام"), "${style.textScale}٪")
         SIZE_PARTS.zip(sizeSliders).forEach { (part, views) -> views.first.text = valueLabel(part.first, "${part.second(style)}٪") }
         val font = FontCatalog.byKey(WidgetRenderer.fontKey(this, style))
@@ -709,6 +717,7 @@ class WidgetConfigActivity : AppCompatActivity() {
         buildSwatches(findViewById(R.id.rowNumbers), style.numberColor, sameAsText = true) { style.numberColor = it }
         buildSwatches(findViewById(R.id.rowAccent), style.accentColor) { style.accentColor = it }
         buildSwatches(findViewById(R.id.rowBorder), style.borderColor, withAlpha = true) { style.borderColor = it }
+        if (::rowOutline.isInitialized) buildSwatches(rowOutline, style.textOutlineColor) { style.textOutlineColor = it }
     }
 
     /** A copy with the time-of-day colours applied only to the preview. */
@@ -857,14 +866,20 @@ class WidgetConfigActivity : AppCompatActivity() {
         // Application context: the activity's AppCompat inflater would swap in views RemoteViews can't drive.
         val view = rv.apply(applicationContext, area)
         WidgetRenderer.matchCountdownDigits(view, style.digits)
+        WidgetRenderer.applyMithanaFont(this, view, style)
         // Render at the real size (so the layout matches the home screen), then shrink to fit the box.
         val density = resources.displayMetrics.density
         val boxW = boxWidth ?: (resources.displayMetrics.widthPixels / density - 32 - 24)
         val scale = minOf(1f, boxW / w, boxHeight.toFloat() / h)
-        view.scaleX = scale
-        view.scaleY = scale
+        // In a frame that draws the text outline over the live views (taps still find the views).
+        val frame = WidgetOutline.Frame(this).apply {
+            style = previewStyle()
+            scaleX = scale
+            scaleY = scale
+            addView(view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        }
         area.removeAllViews()
-        area.addView(view, FrameLayout.LayoutParams(dp(w), dp(h), Gravity.CENTER))
+        area.addView(frame, FrameLayout.LayoutParams(dp(w), dp(h), Gravity.CENTER))
         return view
     }
 
@@ -923,7 +938,228 @@ class WidgetConfigActivity : AppCompatActivity() {
             box.visibility = if (open) View.VISIBLE else View.GONE
             toggle.text = if (open) t("إخفاء حجم كل جزء") else t("حجم كل جزء لوحده")
         }
+        buildOutlineControls()
         buildNaqshEditor()
+    }
+
+    // ---- groups that open and fold, one open at a time in each tab ----
+
+    private class Fold(val tab: View, val body: View, val chevron: ImageView)
+
+    private val folds = mutableListOf<Fold>()
+    private val foldOf = mutableMapOf<View, Fold>()
+
+    /** The settings card that holds [id]. */
+    private fun cardOf(id: Int): MaterialCardView {
+        var v: View = findViewById(id)
+        while (v !is MaterialCardView) v = v.parent as View
+        return v
+    }
+
+    private fun innerOf(card: ViewGroup) = card.getChildAt(0) as LinearLayout
+
+    private fun moveTo(target: LinearLayout, vararg ids: Int, at: Int = -1) {
+        var i = at
+        ids.forEach { id ->
+            val v = findViewById<View>(id)
+            val lp = v.layoutParams
+            (v.parent as ViewGroup).removeView(v)
+            if (i < 0) target.addView(v, lp) else target.addView(v, i++, lp)
+        }
+    }
+
+    /** A new card like the tab's others, at [index] in [tab]. */
+    private fun newCard(tab: LinearLayout, index: Int): MaterialCardView {
+        val card = MaterialCardView(this).apply {
+            cutCorners(dp(12).toFloat())
+            cardElevation = 0f
+            setCardBackgroundColor(getColor(R.color.surface))
+            strokeColor = getColor(R.color.outline)
+            strokeWidth = dp(1)
+            addView(LinearLayout(this@WidgetConfigActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutDirection = L.direction
+                setPadding(dp(16), dp(16), dp(16), dp(16))
+            })
+        }
+        tab.addView(card, index, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            .apply { topMargin = dp(12) })
+        return card
+    }
+
+    /**
+     * Makes [card] a group that opens and folds under a header: [title], or (with [title] null)
+     * the card's own first row (Naqsh's title with its (!)).
+     */
+    private fun fold(tab: View, card: ViewGroup, title: CharSequence?, open: Boolean) {
+        val inner = innerOf(card)
+        val header = if (title == null) {
+            (inner.getChildAt(0) as LinearLayout).also { inner.removeView(it) }
+        } else {
+            LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutDirection = L.direction
+                addView(TextView(this@WidgetConfigActivity, null, 0, R.style.FieldLabel).apply { text = title },
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            }
+        }
+        header.gravity = Gravity.CENTER_VERTICAL
+        header.minimumHeight = dp(40)
+        header.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        val chevron = ImageView(this).apply {
+            imageTintList = android.content.res.ColorStateList.valueOf(getColor(R.color.on_surface_variant))
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        header.addView(chevron, LinearLayout.LayoutParams(dp(24), dp(24)))
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = L.direction
+            setPadding(0, dp(4), 0, 0)
+        }
+        while (inner.childCount > 0) {
+            val c = inner.getChildAt(0)
+            val lp = c.layoutParams
+            inner.removeViewAt(0)
+            body.addView(c, lp)
+        }
+        // The whole header row opens and folds it (the (!) keeps its own tap).
+        header.background = getDrawable(R.drawable.row_ripple)
+        header.isClickable = true
+        inner.addView(header, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        inner.addView(body, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        val f = Fold(tab, body, chevron)
+        folds += f
+        foldOf[card] = f
+        header.setOnClickListener { setFold(f, f.body.visibility != View.VISIBLE) }
+        setFold(f, open)
+    }
+
+    private fun setFold(f: Fold, open: Boolean) {
+        if (open) folds.filter { it.tab === f.tab && it !== f }.forEach { setFold(it, false) }
+        f.body.visibility = if (open) View.VISIBLE else View.GONE
+        f.chevron.setImageResource(if (open) R.drawable.ic_expand_less else R.drawable.ic_expand_more)
+    }
+
+    /** Opens the group (card) that holds [view], folding the tab's others. */
+    private fun openGroupOf(view: View) {
+        var v: View? = view
+        while (v != null) {
+            foldOf[v]?.let { setFold(it, true); return }
+            v = v.parent as? View
+        }
+    }
+
+    /**
+     * Each tab as groups that open and fold:
+     * Background — appearance, background, shape; Text — font, colours, text outline, sizes
+     * (and Naqsh's groups); Layout — design, today's details, prayer times, extra content.
+     */
+    private fun arrangeGroups() {
+        val bgTab = findViewById<LinearLayout>(R.id.tabBg)
+        val textTab = findViewById<LinearLayout>(R.id.tabText)
+        val contentTab = findViewById<LinearLayout>(R.id.tabContent)
+
+        // Background: the ready-made designs join the appearance; the transparency joins the shape.
+        val appearance = cardOf(R.id.cgAppearance)
+        val presets = cardOf(R.id.presets)
+        val presetsInner = innerOf(presets)
+        while (presetsInner.childCount > 0) {
+            val c = presetsInner.getChildAt(0)
+            val lp = c.layoutParams
+            presetsInner.removeViewAt(0)
+            innerOf(appearance).addView(c, lp)
+        }
+        presets.visibility = View.GONE
+        innerOf(appearance).getChildAt(0).visibility = View.GONE  // its title is the header now
+        val background = cardOf(R.id.cgBgType)
+        val shape = cardOf(R.id.swSystemRadius)
+        val shapeInner = innerOf(shape)
+        moveTo(shapeInner, R.id.lblTransparency, R.id.slTransparency, at = shapeInner.indexOfChild(findViewById(R.id.slRadius)) + 1)
+        fold(bgTab, appearance, t("المظهر"), open = true)
+        fold(bgTab, background, t("الخلفية"), open = false)
+        fold(bgTab, shape, t("الشكل"), open = false)
+
+        // Text: colours by time of day join the colours; the outline gets its own group.
+        val font = cardOf(R.id.btnFont)
+        innerOf(font).getChildAt(0).visibility = View.GONE
+        val colours = cardOf(R.id.tgColor)
+        innerOf(colours).getChildAt(0).visibility = View.GONE
+        moveTo(innerOf(colours), R.id.swTimeColors)
+        val outline = newCard(textTab, textTab.indexOfChild(colours) + 1)
+        listOf<View>(lblOutline, slOutline, groupOutlineColor).forEach { v ->
+            val lp = v.layoutParams
+            (v.parent as ViewGroup).removeView(v)
+            innerOf(outline).addView(v, lp)
+        }
+        lblOutline.visibility = View.VISIBLE
+        val sizes = cardOf(R.id.slTextSize)
+        naqshGroups.values.forEach { fold(if (it.parent === contentTab) contentTab else textTab, it as ViewGroup, null, open = false) }
+        fold(textTab, font, t("الخط"), open = true)
+        fold(textTab, colours, t("الألوان"), open = false)
+        fold(textTab, outline, t("حدّ النص"), open = false)
+        fold(textTab, sizes, t("الأحجام"), open = false)
+
+        // Layout: the iqama bar joins the prayer times; the bottom line joins the extra content.
+        val design = cardOf(R.id.cgLayout)
+        innerOf(design).getChildAt(0).visibility = View.GONE
+        findViewById<View>(R.id.grpInfo).visibility = View.GONE
+        findViewById<View>(R.id.grpTimes).visibility = View.GONE
+        findViewById<View>(R.id.grpExtra).visibility = View.GONE
+        moveTo(innerOf(cardOf(R.id.swSunrise)), R.id.swIqamaBar)
+        val footer = findViewById<View>(R.id.cardFooter)
+        moveTo(innerOf(cardOf(R.id.swDhikr)), R.id.grpFooter, R.id.cgFooter)
+        footer.visibility = View.GONE
+        fold(contentTab, design, t("التصميم"), open = true)
+        fold(contentTab, findViewById(R.id.cardInfo), t("معلومات اليوم"), open = false)
+        fold(contentTab, findViewById(R.id.cardTimes), t("المواقيت"), open = false)
+        fold(contentTab, findViewById(R.id.cardExtra), t("محتوى إضافي"), open = false)
+    }
+
+    // ---- the line round the letters and digits ----
+
+    private lateinit var lblOutline: TextView
+    private lateinit var slOutline: Slider
+    private lateinit var groupOutlineColor: View
+    private lateinit var rowOutline: LinearLayout
+
+    /** «حدّ النص» under the colours: its width (none … 5) and its colour, for every design. */
+    private fun buildOutlineControls() {
+        val hint = findViewById<TextView>(R.id.lblColorHint)
+        val box = hint.parent as LinearLayout
+        var at = box.indexOfChild(hint) + 1
+        lblOutline = TextView(this, null, 0, R.style.FieldLabel)
+        box.addView(lblOutline, at++)
+        slOutline = Slider(this).apply {
+            valueFrom = 0f
+            valueTo = 5f
+            stepSize = 1f
+            labelBehavior = com.google.android.material.slider.LabelFormatter.LABEL_GONE
+            onUser {
+                custom()
+                style.textOutline = it
+                groupOutlineColor.visibility = if (it > 0) View.VISIBLE else View.GONE
+            }
+        }
+        box.addView(slOutline, at++)
+        rowOutline = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutDirection = L.direction
+            setPadding(0, dp(4), 0, dp(4))
+        }
+        groupOutlineColor = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(HorizontalScrollView(this@WidgetConfigActivity).apply {
+                isHorizontalScrollBarEnabled = false
+                addView(rowOutline)
+            })
+            addView(TextView(this@WidgetConfigActivity).apply {
+                text = t("خط حول الحروف والأرقام يوضّحها فوق أي خلفية. لتغيير لونه لجزء معيّن اضغط الجزء في المعاينة.")
+                setTextAppearance(R.style.Text_BodySmall)
+                setTextColor(getColor(R.color.on_surface_variant))
+                setPadding(0, dp(4), 0, 0)
+            })
+        }
+        box.addView(groupOutlineColor, at)
     }
 
     // ---- Naqsh: independent clock, day, ink and detail controls ----
@@ -1100,6 +1336,7 @@ class WidgetConfigActivity : AppCompatActivity() {
         }
         box.addView(btnNaqshClockFont)
         naqshClockColors = colourRow(t("لون الساعة (= اللون العام)"))
+        naqshClockOutline = colourRow(t("لون حدّ الساعة (= لون الحدّ العام)"))
         addSlider(t("الحجم"), 30, 200, { it.naqshClockSize }, { s, v -> s.naqshClockSize = v })
         addSlider(t("عرض الأرقام"), 40, 250, { it.naqshClockWidth }, { s, v -> s.naqshClockWidth = v })
         addSlider(t("سماكة الخط"), 0, 20, { it.naqshClockWeight }, { s, v -> s.naqshClockWeight = v }, suffix = "")
@@ -1129,6 +1366,7 @@ class WidgetConfigActivity : AppCompatActivity() {
         }
         box.addView(btnNaqshDayFont)
         naqshDayColors = colourRow(t("لون اليوم (= اللون العام)"))
+        naqshDayOutline = colourRow(t("لون حدّ اليوم (= لون الحدّ العام)"))
         addSlider(t("الحجم"), 30, 200, { it.naqshDaySize }, { s, v -> s.naqshDaySize = v })
         addSlider(t("عرض الكلمة"), 40, 250, { it.naqshDayWidth }, { s, v -> s.naqshDayWidth = v })
         addSlider(t("سماكة الخط"), 0, 20, { it.naqshDayWeight }, { s, v -> s.naqshDayWeight = v }, suffix = "")
@@ -1155,6 +1393,7 @@ class WidgetConfigActivity : AppCompatActivity() {
 
         section(PART_LINES, t("نص السطرين"), t("اللون والأيقونات والحجم والظل"))
         naqshLineColors = colourRow(t("لون النص (= اللون العام)"))
+        naqshLineOutline = colourRow(t("لون حدّ النص (= لون الحدّ العام)"))
         naqshIconColors = colourRow(t("لون الأيقونات (= لون التمييز)"))
         addSlider(t("الحجم"), 40, 250, { it.naqshLinesSize }, { s, v -> s.naqshLinesSize = v })
         addSlider(t("الشفافية"), 0, 100, { it.naqshLinesAlpha }, { s, v -> s.naqshLinesAlpha = v })
@@ -1269,6 +1508,9 @@ class WidgetConfigActivity : AppCompatActivity() {
         row(naqshDayColors, { style.naqshDayColor }) { style.naqshDayColor = it }
         row(naqshLineColors, { style.naqshLinesColor }) { style.naqshLinesColor = it }
         row(naqshIconColors, { style.naqshIconColor }) { style.naqshIconColor = it }
+        row(naqshClockOutline, { style.outlineOverride(WidgetStyle.OUTLINE_CLOCK) }) { style.setOutlineOverride(WidgetStyle.OUTLINE_CLOCK, it) }
+        row(naqshDayOutline, { style.outlineOverride(WidgetStyle.OUTLINE_DAY) }) { style.setOutlineOverride(WidgetStyle.OUTLINE_DAY, it) }
+        row(naqshLineOutline, { style.outlineOverride(WidgetStyle.OUTLINE_LINES) }) { style.setOutlineOverride(WidgetStyle.OUTLINE_LINES, it) }
     }
 
     // ---- tap a part of the preview to edit it ----
@@ -1332,6 +1574,7 @@ class WidgetConfigActivity : AppCompatActivity() {
     /** Naqsh's group for [part]: its tab, scrolled to it, with a short flash. */
     private fun openNaqshSection(part: String = PART_CLOCK) {
         val group = naqshGroups[part] ?: return
+        openGroupOf(group)
         val inContent = part == PART_TOP || part == PART_BOTTOM
         findViewById<TabLayout>(R.id.tabs).getTabAt(if (inContent) 2 else 1)?.select()
         val scroll = findViewById<androidx.core.widget.NestedScrollView>(R.id.scroll)
@@ -1414,6 +1657,24 @@ class WidgetConfigActivity : AppCompatActivity() {
             fun fill() {
                 buildSwatches(row, get(style)) { c ->
                     set(style, c)
+                    changed()
+                    row.post { fill() }
+                }
+            }
+            fill()
+            box.addView(HorizontalScrollView(this).apply {
+                isHorizontalScrollBarEnabled = false
+                addView(row)
+            })
+        }
+        // This part's own outline colour («=» follows the general one), while the text has an outline.
+        val outlinePart = runCatching { resources.getResourceEntryName(id) }.getOrNull()?.let(WidgetOutline::partOf)
+        if (style.textOutline > 0 && outlinePart != null) {
+            box.addView(heading(t("لون الحدّ (= لون الحدّ العام)")))
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            fun fill() {
+                buildSwatches(row, style.outlineOverride(outlinePart), sameAsText = true) { c ->
+                    style.setOutlineOverride(outlinePart, c)
                     changed()
                     row.post { fill() }
                 }

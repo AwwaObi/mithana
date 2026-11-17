@@ -45,7 +45,11 @@ object BackgroundRenderer {
     fun clipInsetDp(ctx: Context, style: WidgetStyle): Int {
         if (Build.VERSION.SDK_INT < 31) return 0
         if (style.opacity <= 0 && style.borderDp <= 0) return 0
-        return clipInsetDp(ctx, radiusPx(ctx, style) / ctx.resources.displayMetrics.density, style.cut)
+        val inset = clipInsetDp(ctx, radiusPx(ctx, style) / ctx.resources.displayMetrics.density, style.cut)
+        // Rounded corners as deep as the launcher's (the default) need no margin by the sum above,
+        // so the border would sit right on the launcher's clip and lose its corners; keep a small
+        // margin of the border's width plus 2dp.
+        return if (style.cut) inset else maxOf(inset, style.borderDp + 2)
     }
 
     /** As above for a widget drawn with corners [ours] dp deep, chamfered when [cut]. */

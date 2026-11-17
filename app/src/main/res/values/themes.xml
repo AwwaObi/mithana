@@ -158,6 +158,12 @@
         <item name="fontFamily">?attr/appFont</item>
         <item name="android:textStyle">bold</item>
     </style>
+    <!-- A toolbar title in the screens' heading font (Kufi with the default font), like ScreenTitle. -->
+    <style name="Text.TitleLarge.Heading">
+        <item name="android:fontFamily">?attr/headingFont</item>
+        <item name="fontFamily">?attr/headingFont</item>
+        <item name="android:textStyle">normal</item>
+    </style>
     <style name="Text.TitleMedium" parent="TextAppearance.Material3.TitleMedium">
         <item name="android:fontFamily">?attr/appFont</item>
         <item name="fontFamily">?attr/appFont</item>

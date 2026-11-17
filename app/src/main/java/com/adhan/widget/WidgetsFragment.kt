@@ -122,6 +122,7 @@ class WidgetsFragment : Fragment(R.layout.fragment_widgets), Refreshable {
             val rv = WidgetRenderer.build(ctx, style, w, h, WidgetStyle.imageFile(ctx, id), forHomeScreen = false)
             val v = rv.apply(ctx.applicationContext, preview)
             WidgetRenderer.matchCountdownDigits(v, style.digits)
+            WidgetRenderer.applyMithanaFont(ctx, v, style)
             v.scaleX = scale
             v.scaleY = scale
             preview.addView(v, FrameLayout.LayoutParams(dp(w), dp(h), Gravity.CENTER))

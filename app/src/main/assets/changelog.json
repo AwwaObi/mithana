@@ -1,6 +1,58 @@
 {
   "versions": [
     {
+      "version": "3.5",
+      "items": [
+        "تصاميم مِئذنة: أربع ويدجتات جديدة خاصة بالتطبيق، لوح الموجز وختم الموجز والإفريز وذكر الوقت، وتتخصص بالكامل",
+        "حدّ النص: خط حول حروف الويدجت وأرقامها بلون تختاره، ولكل جزء لونه إن أردت",
+        "إعدادات الويدجت صارت مجموعات تنفتح وتنطوي بترتيب أوضح",
+        "اللغة والشكل صارت أول الإعدادات",
+        "إصلاحات وتحسينات"
+      ],
+      "items_en": [
+        "Mithana designs: four new widgets of the app's own, Board, Seal, Frieze and Dhikr of the hour, fully customisable",
+        "Text outline: a line round the widget's letters and digits in a colour you choose, with a colour per part if you like",
+        "Widget settings are now groups that open and fold, in a clearer order",
+        "Language and look now come first in Settings",
+        "Fixes and improvements"
+      ],
+      "items_fr": [
+        "Designs Mithana : quatre nouveaux widgets propres à l'app, Tableau, Sceau, Frise et Dhikr du moment, entièrement personnalisables",
+        "Contour du texte : un trait autour des lettres et des chiffres du widget, dans la couleur de votre choix, et une couleur par partie si vous voulez",
+        "Les réglages du widget sont des groupes qui s'ouvrent et se replient, dans un ordre plus clair",
+        "Langue et apparence passent en tête des réglages",
+        "Corrections et améliorations"
+      ],
+      "items_in": [
+        "Desain Mithana: empat widget baru khas aplikasi, Papan, Segel, Friz, dan Zikir saat ini, bisa diatur sepenuhnya",
+        "Garis tepi teks: garis di sekeliling huruf dan angka widget dengan warna pilihan Anda, dan warna tiap bagian jika mau",
+        "Pengaturan widget kini berupa grup yang bisa dibuka dan dilipat, dengan urutan lebih jelas",
+        "Bahasa dan tampilan kini paling atas di Pengaturan",
+        "Perbaikan dan peningkatan"
+      ],
+      "items_ms": [
+        "Reka bentuk Mithana: empat widget baharu khas aplikasi, Papan, Mohor, Friz dan Zikir semasa, boleh diubah suai sepenuhnya",
+        "Garis tepi teks: garis di sekeliling huruf dan nombor widget dengan warna pilihan anda, dan warna setiap bahagian jika mahu",
+        "Tetapan widget kini kumpulan yang boleh dibuka dan dilipat, dengan susunan lebih jelas",
+        "Bahasa dan rupa kini di atas sekali dalam Tetapan",
+        "Pembetulan dan penambahbaikan"
+      ],
+      "items_tr": [
+        "Mithana tasarımları: uygulamaya özel dört yeni widget, Pano, Mühür, Friz ve Vaktin zikri, tamamen özelleştirilebilir",
+        "Yazı kenarlığı: widget'ın harf ve rakamlarının çevresinde seçtiğiniz renkte bir çizgi, isterseniz her bölüme ayrı renk",
+        "Widget ayarları artık açılıp kapanan gruplar halinde, daha net bir sırayla",
+        "Dil ve görünüm artık Ayarlar'ın en başında",
+        "Düzeltmeler ve iyileştirmeler"
+      ],
+      "items_ur": [
+        "مِئذنہ ڈیزائن: ایپ کے اپنے چار نئے ویجیٹ، تختی، مہر، حاشیہ پٹی اور وقت کا ذکر، پوری طرح حسبِ منشا",
+        "متن کا حاشیہ: ویجیٹ کے حروف اور ہندسوں کے گرد آپ کے پسندیدہ رنگ کی لکیر، اور چاہیں تو ہر حصے کا الگ رنگ",
+        "ویجیٹ کی ترتیبات اب کھلنے اور بند ہونے والے گروپ ہیں، زیادہ واضح ترتیب میں",
+        "زبان اور شکل اب ترتیبات میں سب سے پہلے",
+        "درستیاں اور بہتریاں"
+      ]
+    },
+    {
       "version": "3.4",
       "items": [
         "الورد ما يتقدّم بنفسه: إذا ما كمّلت ورد يوم تختار تكمّل من حيث وقفت أو تنتقل لورد اليوم، وتبقى الصفحات في «ما فاتك»",

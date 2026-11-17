@@ -130,7 +130,7 @@ class SettingsFragment : GroupedFragment() {
         val ctx = requireContext()
         clearGroups()
 
-        // Ordered by importance: what stops the adhan, then what the times depend on, then looks.
+        // What stops the adhan (only when something does), then language and looks, then the times.
         val exact = UpdateScheduler.canExact(ctx)
         val battery = UpdateScheduler.batteryRestricted(ctx)
         if (!exact || battery) {
@@ -146,6 +146,51 @@ class SettingsFragment : GroupedFragment() {
                 row(R.drawable.ic_list_check, t("فحص التنبيهات"), t("تأكد أن لا شيء يمنع الأذان، وشاهد آخر الأذانات")) {
                     main.push(AlertsCheckFragment())
                 }
+            }
+        }
+
+        group(t("اللغة والشكل")) {
+            val langs = listOf(t("تلقائي (حسب لغة الجوال)")) + L.NAMES
+            val lang = L.languageChoice(ctx)
+            row(R.drawable.ic_language, t("اللغة"), langs[lang]) {
+                choose(t("اللغة"), langs, lang) {
+                    L.setLanguage(ctx, it)
+                    main.restartApp()
+                }
+            }
+            val themes = themeLabels()
+            val theme = AppPrefs.theme(ctx)
+            // The mode and both colour styles (light and dark) are chosen in one place.
+            val styleNow = if (requireContext().isDarkAppearance()) darkStyleLabel(AppPrefs.darkStyle(ctx)) else lightStyleLabel(AppPrefs.lightStyle(ctx))
+            row(R.drawable.ic_theme, t("المظهر"), themes[theme] + " · " + styleNow) {
+                chooseTheme(themes, theme)
+            }
+            // The rawatib card's show/hide lives here now, with the other home blocks.
+            row(R.drawable.ic_home, t("ترتيب الصفحة الرئيسية"), t("رتّب البطاقات تحت بطاقة اليوم، وأظهر أو أخفِ ما تريد")) {
+                HomeLayout.edit(ctx)
+            }
+            row(R.drawable.ic_font, t("خط التطبيق"), AppFonts.label(AppFonts.key(ctx))) {
+                AppFonts.pick(main, AppFonts.key(ctx), title = t("خط التطبيق")) {
+                    AppFonts.setKey(ctx, it)
+                    PrayerWidgetProvider.updateAll(ctx)  // widgets follow the app's font unless given their own
+                    main.recreate()  // the font is part of the screen's theme
+                }
+            }
+            val digitChoices = listOf(t("إنجليزية (123)"), t("عربية (١٢٣)"))
+            val digits = L.digitsChoice(ctx)
+            row(R.drawable.ic_digits, t("الأرقام"), digitChoices[digits]) {
+                choose(t("الأرقام"), digitChoices, digits) {
+                    L.setDigits(ctx, it)
+                    // Every widget follows the choice too (each can still be changed in its editor).
+                    val w = if (it == L.DIGITS_ARABIC) WidgetStyle.DIGITS_ARABIC else WidgetStyle.DIGITS_LATIN
+                    PrayerWidgetProvider.ids(ctx).forEach { id -> WidgetStyle.load(ctx, id).apply { this.digits = w }.save(ctx, id) }
+                    PrayerWidgetProvider.updateAll(ctx)
+                    main.recreate()
+                }
+            }
+            switchRow(R.drawable.ic_nav_times, t("نظام 24 ساعة"), AppPrefs.use24h(ctx), summary = t("16:30 بدل 4:30 م")) {
+                AppPrefs.setUse24h(ctx, it)
+                main.onSettingsChanged()
             }
         }
 
@@ -247,51 +292,6 @@ class SettingsFragment : GroupedFragment() {
                     }
                     .setNegativeButton(t("إلغاء"), null)
                     .show()
-            }
-        }
-
-        group(t("اللغة والشكل")) {
-            val langs = listOf(t("تلقائي (حسب لغة الجوال)")) + L.NAMES
-            val lang = L.languageChoice(ctx)
-            row(R.drawable.ic_language, t("اللغة"), langs[lang]) {
-                choose(t("اللغة"), langs, lang) {
-                    L.setLanguage(ctx, it)
-                    main.restartApp()
-                }
-            }
-            val themes = themeLabels()
-            val theme = AppPrefs.theme(ctx)
-            // The mode and both colour styles (light and dark) are chosen in one place.
-            val styleNow = if (requireContext().isDarkAppearance()) darkStyleLabel(AppPrefs.darkStyle(ctx)) else lightStyleLabel(AppPrefs.lightStyle(ctx))
-            row(R.drawable.ic_theme, t("المظهر"), themes[theme] + " · " + styleNow) {
-                chooseTheme(themes, theme)
-            }
-            row(R.drawable.ic_font, t("خط التطبيق"), AppFonts.label(AppFonts.key(ctx))) {
-                AppFonts.pick(main, AppFonts.key(ctx), title = t("خط التطبيق")) {
-                    AppFonts.setKey(ctx, it)
-                    PrayerWidgetProvider.updateAll(ctx)  // widgets follow the app's font unless given their own
-                    main.recreate()  // the font is part of the screen's theme
-                }
-            }
-            val digitChoices = listOf(t("إنجليزية (123)"), t("عربية (١٢٣)"))
-            val digits = L.digitsChoice(ctx)
-            row(R.drawable.ic_digits, t("الأرقام"), digitChoices[digits]) {
-                choose(t("الأرقام"), digitChoices, digits) {
-                    L.setDigits(ctx, it)
-                    // Every widget follows the choice too (each can still be changed in its editor).
-                    val w = if (it == L.DIGITS_ARABIC) WidgetStyle.DIGITS_ARABIC else WidgetStyle.DIGITS_LATIN
-                    PrayerWidgetProvider.ids(ctx).forEach { id -> WidgetStyle.load(ctx, id).apply { this.digits = w }.save(ctx, id) }
-                    PrayerWidgetProvider.updateAll(ctx)
-                    main.recreate()
-                }
-            }
-            switchRow(R.drawable.ic_nav_times, t("نظام 24 ساعة"), AppPrefs.use24h(ctx), summary = t("16:30 بدل 4:30 م")) {
-                AppPrefs.setUse24h(ctx, it)
-                main.onSettingsChanged()
-            }
-            // The rawatib card's show/hide lives here now, with the other home blocks.
-            row(R.drawable.ic_home, t("ترتيب الصفحة الرئيسية"), t("رتّب البطاقات تحت بطاقة اليوم، وأظهر أو أخفِ ما تريد")) {
-                HomeLayout.edit(ctx)
             }
         }
 

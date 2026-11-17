@@ -86,9 +86,11 @@ object NaqshRenderer {
         val dayColor = withAlpha(if (style.naqshDayColor != 0) style.naqshDayColor else main, style.naqshDayAlpha)
         val lineColor = withAlpha(if (style.naqshLinesColor != 0) style.naqshLinesColor else main, style.naqshLinesAlpha)
         val iconColor = if (style.naqshIconColor != 0) style.naqshIconColor else style.accentColor
+        // The line round the letters and digits (0 = none), in px of this picture.
+        val outline = if (style.textOutline > 0) style.textOutline.coerceIn(1, 5) * density else 0f
 
-        val drawClock = { knock: Boolean -> if (style.naqshClockShow) drawClock(ctx, canvas, style, now, x(style.naqshClockX), y(CLOCK_Y, style.naqshClockOffset), unit, clockColor, knock, margin) }
-        val drawDay = { knock: Boolean -> if (style.naqshDayShow) drawDay(ctx, canvas, style, today, x(style.naqshDayX), y(DAY_Y, style.naqshDayOffset), unit, dayColor, knock, margin) }
+        val drawClock = { knock: Boolean -> if (style.naqshClockShow) drawClock(ctx, canvas, style, now, x(style.naqshClockX), y(CLOCK_Y, style.naqshClockOffset), unit, clockColor, knock, margin, outline) }
+        val drawDay = { knock: Boolean -> if (style.naqshDayShow) drawDay(ctx, canvas, style, today, x(style.naqshDayX), y(DAY_Y, style.naqshDayOffset), unit, dayColor, knock, margin, outline) }
         // The day lies over the clock (or under it); whichever is on top is cut out of the other.
         if (style.naqshDayOnTop) { drawClock(false); drawDay(style.naqshKnockout) } else { drawDay(false); drawClock(style.naqshKnockout) }
 
@@ -97,19 +99,19 @@ object NaqshRenderer {
             ?.let { runCatching { ResourcesCompat.getFont(ctx, it.font) }.getOrNull() }
         val lineFace = Typeface.create(font ?: Typeface.DEFAULT, Typeface.BOLD)
         if (style.showNaqshNext) {
-            drawLine(ctx, canvas, style, topLine(ctx, style, now), cx, y(-LINE_Y, style.naqshTopOffset), lineSize, lineFace, lineColor, iconColor, margin, corner)
+            drawLine(ctx, canvas, style, topLine(ctx, style, now), cx, y(-LINE_Y, style.naqshTopOffset), lineSize, lineFace, lineColor, iconColor, margin, corner, outline)
         }
         if (style.showNaqshDetails) {
             val parts = bottomLine(ctx, style, today)
             if (parts.isNotEmpty()) {
-                drawLine(ctx, canvas, style, parts, cx, y(LINE_Y, style.naqshBottomOffset), lineSize, lineFace, lineColor, iconColor, margin, corner)
+                drawLine(ctx, canvas, style, parts, cx, y(LINE_Y, style.naqshBottomOffset), lineSize, lineFace, lineColor, iconColor, margin, corner, outline)
             }
         }
         return bmp
     }
 
     /** The time in the chosen display face (Lalezar at first), narrowed into a tall poster figure, filled and/or outlined, fading towards its foot. */
-    private fun drawClock(ctx: Context, canvas: Canvas, style: WidgetStyle, now: Long, cx: Float, cy: Float, unit: Float, color: Int, knockout: Boolean, margin: Float) {
+    private fun drawClock(ctx: Context, canvas: Canvas, style: WidgetStyle, now: Long, cx: Float, cy: Float, unit: Float, color: Int, knockout: Boolean, margin: Float, outline: Float = 0f) {
         val pattern = when (style.naqshTimeFormat) {
             WidgetStyle.NAQSH_TIME_12_SHORT -> "h:mm"
             WidgetStyle.NAQSH_TIME_24 -> "HH:mm"
@@ -146,14 +148,15 @@ object NaqshRenderer {
         val weight = weightPx(paint, style.naqshClockWeight)
         if (knockout) knockOut(canvas, text, cx, baseline, paint, style.naqshKnockGap, weight)
         glow(canvas, text, cx, baseline, paint, style.naqshGlow, weight)
+        outlineText(canvas, text, cx, baseline, paint, weight + inkStroke(paint, style.naqshClockInk, style.naqshClockStroke), outline, style.outlineColorFor(WidgetStyle.OUTLINE_CLOCK), hollow = style.naqshClockInk == WidgetStyle.INK_STROKE)
         ink(canvas, text, cx, baseline, paint, style.naqshClockInk, style.naqshClockStroke, weight)
     }
 
     /** The day's name, written in the chosen Arabic face (bold), as wide as the clock above it. */
-    private fun drawDay(ctx: Context, canvas: Canvas, style: WidgetStyle, today: LocalDate, cx: Float, cy: Float, unit: Float, color: Int, knockout: Boolean, margin: Float) {
+    private fun drawDay(ctx: Context, canvas: Canvas, style: WidgetStyle, today: LocalDate, cx: Float, cy: Float, unit: Float, color: Int, knockout: Boolean, margin: Float, outline: Float = 0f) {
         val scale = style.naqshDaySize.coerceIn(30, 250) / 100f
         if (style.naqshDayFont == NaqshFonts.HAND) {
-            drawHandDay(ctx, canvas, style, today, cx, cy, unit, scale, color, knockout, margin)
+            drawHandDay(ctx, canvas, style, today, cx, cy, unit, scale, color, knockout, margin, outline)
             return
         }
         val text = PrayerRepo.dayName(today)
@@ -171,6 +174,7 @@ object NaqshRenderer {
         val weight = weightPx(paint, style.naqshDayWeight)
         if (knockout) knockOut(canvas, text, cx, baseline, paint, style.naqshKnockGap, weight)
         glow(canvas, text, cx, baseline, paint, style.naqshGlow, weight)
+        outlineText(canvas, text, cx, baseline, paint, weight + inkStroke(paint, style.naqshDayInk, style.naqshDayStroke), outline, style.outlineColorFor(WidgetStyle.OUTLINE_DAY), hollow = style.naqshDayInk == WidgetStyle.INK_STROKE)
         ink(canvas, text, cx, baseline, paint, style.naqshDayInk, style.naqshDayStroke, weight)
     }
 
@@ -181,7 +185,7 @@ object NaqshRenderer {
      */
     private fun drawHandDay(
         ctx: Context, canvas: Canvas, style: WidgetStyle, today: LocalDate,
-        cx: Float, cy: Float, unit: Float, scale: Float, color: Int, knockout: Boolean, margin: Float,
+        cx: Float, cy: Float, unit: Float, scale: Float, color: Int, knockout: Boolean, margin: Float, outline: Float,
     ) {
         val pictureId = NaqshFonts.handPicture(today.dayOfWeek)
         val picture = android.graphics.BitmapFactory.decodeResource(ctx.resources, pictureId) ?: return
@@ -214,6 +218,17 @@ object NaqshRenderer {
             val r = android.graphics.RectF(dst).apply { offset(0f, h * 0.025f) }
             canvas.drawBitmap(bmp, null, r, shadow)
         }
+        // The outline: the picture stamped round its edge in the outline colour, under the letters.
+        if (outline > 0f) {
+            val reach = h * style.naqshDayWeight.coerceIn(0, 20) / 400f + outline
+            val line = Paint(paint).apply { colorFilter = android.graphics.PorterDuffColorFilter(style.outlineColorFor(WidgetStyle.OUTLINE_DAY), PorterDuff.Mode.SRC_IN) }
+            for (i in 0 until 16) {
+                val a = Math.PI * 2 * i / 16
+                val r = android.graphics.RectF(dst)
+                r.offset((Math.cos(a) * reach).toFloat(), (Math.sin(a) * reach).toFloat())
+                canvas.drawBitmap(bmp, null, r, line)
+            }
+        }
         paint.colorFilter = android.graphics.PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN)
         // Extra weight: the picture stamped round its own edge, like the fonts' extra stroke.
         val weight = h * style.naqshDayWeight.coerceIn(0, 20) / 400f
@@ -229,6 +244,25 @@ object NaqshRenderer {
         // Only the freshly decoded picture is ours to free: a widened one is kept by HandKashida
         // for the next update, and freeing it made the next drawing crash.
         picture.recycle()
+    }
+
+    /** The width the ink already reaches past the letters' edge: its outline stroke, if drawn. */
+    private fun inkStroke(paint: Paint, ink: Int, strokePercent: Int) =
+        if (ink == WidgetStyle.INK_FILL) 0f else (strokePercent * paint.textSize / 100f).coerceAtLeast(1f)
+
+    /** The line round [text] in [color], [outline] px past the ink (which already reaches [reach] wide). */
+    private fun outlineText(canvas: Canvas, text: String, x: Float, baseline: Float, paint: Paint, reach: Float, outline: Float, color: Int, hollow: Boolean = false) {
+        if (outline <= 0f) return
+        val p = Paint(paint).apply {
+            shader = null
+            clearShadowLayer()
+            // Hollow (outline-only) ink keeps its inside clear.
+            style = if (hollow) Paint.Style.STROKE else Paint.Style.FILL_AND_STROKE
+            strokeJoin = Paint.Join.ROUND
+            strokeWidth = reach + 2 * outline
+            this.color = color
+        }
+        canvas.drawText(text, x, baseline, p)
     }
 
     /** The extra stroke that makes a face heavier: [weight] 0–20, in two-hundredths of its size. */
@@ -333,7 +367,7 @@ object NaqshRenderer {
     private fun drawLine(
         ctx: Context, canvas: Canvas, style: WidgetStyle, pieces: List<Piece>,
         cx: Float, lineY: Float, size: Float, face: Typeface, color: Int, iconColor: Int,
-        margin: Float, corner: Float,
+        margin: Float, corner: Float, outline: Float = 0f,
     ) {
         // Kept inside the border: never closer to the top or bottom than [margin], and narrower
         // where it passes a corner (cut or rounded), so nothing crosses the frame.
@@ -374,12 +408,20 @@ object NaqshRenderer {
         for (p in pieces) {
             val pw = widthOf(p)
             when (p) {
-                is Piece.Text -> { paint.textAlign = Paint.Align.RIGHT; canvas.drawText(p.text, right, baseline, paint) }
+                is Piece.Text -> {
+                    paint.textAlign = Paint.Align.RIGHT
+                    outlineText(canvas, p.text, right, baseline, paint, 0f, outline, style.outlineColorFor(WidgetStyle.OUTLINE_LINES))
+                    canvas.drawText(p.text, right, baseline, paint)
+                }
                 is Piece.Image -> ContextCompat.getDrawable(ctx, p.res)?.let { d ->
                     d.setBounds((right - pw).toInt(), (cy - pw / 2).toInt(), right.toInt(), (cy + pw / 2).toInt())
                     d.draw(canvas)
                 }
-                Piece.Bar -> { paint.textAlign = Paint.Align.RIGHT; canvas.drawText("|", right, baseline, paint) }
+                Piece.Bar -> {
+                    paint.textAlign = Paint.Align.RIGHT
+                    outlineText(canvas, "|", right, baseline, paint, 0f, outline, style.outlineColorFor(WidgetStyle.OUTLINE_LINES))
+                    canvas.drawText("|", right, baseline, paint)
+                }
                 is Piece.Icon -> ContextCompat.getDrawable(ctx, p.res)?.mutate()?.let { d ->
                     val s = pw
                     d.setBounds((right - s).toInt(), (cy - s / 2).toInt(), right.toInt(), (cy + s / 2).toInt())
