@@ -228,4 +228,25 @@ class WidgetRefreshTest {
         assertEquals((Imams.photoIndex(now, 13) + 1) % 13, Imams.photoIndex(now + hour, 13))
         assertEquals(Imams.photoIndex(now, 13), Imams.photoIndex(now + 13 * hour, 13))
     }
+
+    /** Resizing decides whether the dhikr and iqama bar show, so the next redraw follows the size both ways. */
+    @Test fun redrawTimeFollowsTheSizeBothWays() {
+        val s = WidgetStyle().apply { showDhikr = true; showIqamaBar = true }
+        val now = 1_800_000_000_000L
+        val nextPrayer = now + 3 * 3_600_000L
+        val midnight = now + 10 * 3_600_000L
+        val iqamaAt = now + 10 * 60_000L
+        fun at(w: Int, h: Int) = UpdateScheduler.nextAt(
+            now, nextPrayer, midnight,
+            dhikr = WidgetRenderer.showsDhikr(s, w, h),
+            iqamaAt = iqamaAt.takeIf { WidgetRenderer.showsIqamaBar(s, w, h) },
+        )
+        val strip = at(150, 90)
+        val large = at(300, 300)
+        assertFalse(WidgetRenderer.showsIqamaBar(s, 150, 90))
+        assertTrue(WidgetRenderer.showsIqamaBar(s, 300, 300))
+        // Small → large: woken within the minute for the iqama bar; large → small: back to the prayer.
+        assertTrue(large <= now + 60_000L + 1_000L)
+        assertEquals(nextPrayer + 1_000L, strip)
+    }
 }

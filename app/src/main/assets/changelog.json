@@ -1,6 +1,51 @@
 {
   "versions": [
     {
+      "version": "3.7",
+      "items": [
+        "تنبيهات أدق: الأذان المتأخر يصل مرة واحدة، وإقامة العشاء بعد منتصف الليل لا تفوت",
+        "زر الصوت يوقف الأذان من أول ضغطة",
+        "استرجاع النسخة الاحتياطية أكثر أمانًا، ولا يغيّر إعداداتك إذا كان الملف فيه خطأ",
+        "إصلاحات وتحسينات"
+      ],
+      "items_en": [
+        "More accurate alerts: a late adhan arrives once, and an Isha iqama after midnight is no longer missed",
+        "A volume button stops the adhan from the first press",
+        "Safer backup restore: a faulty file leaves your settings unchanged",
+        "Fixes and improvements"
+      ],
+      "items_fr": [
+        "Alertes plus précises : un adhan en retard n'arrive qu'une fois, et l'iqama d'Isha après minuit n'est plus manquée",
+        "Un bouton de volume arrête l'adhan dès le premier appui",
+        "Restauration de sauvegarde plus sûre : un fichier défectueux ne modifie pas vos réglages",
+        "Corrections et améliorations"
+      ],
+      "items_in": [
+        "Pengingat lebih tepat: azan yang terlambat datang sekali, dan iqamah Isya setelah tengah malam tidak terlewat",
+        "Tombol volume menghentikan azan sejak tekanan pertama",
+        "Pemulihan cadangan lebih aman: file yang rusak tidak mengubah pengaturan Anda",
+        "Perbaikan dan peningkatan"
+      ],
+      "items_ms": [
+        "Peringatan lebih tepat: azan yang lewat tiba sekali, dan iqamah Isyak selepas tengah malam tidak terlepas",
+        "Butang kelantangan menghentikan azan dari tekanan pertama",
+        "Pemulihan sandaran lebih selamat: fail yang rosak tidak mengubah tetapan anda",
+        "Pembaikan dan penambahbaikan"
+      ],
+      "items_tr": [
+        "Daha doğru uyarılar: geciken ezan bir kez gelir, gece yarısından sonraki yatsı kameti artık kaçmaz",
+        "Ses tuşu ezanı ilk basışta durdurur",
+        "Daha güvenli yedek geri yükleme: hatalı bir dosya ayarlarınızı değiştirmez",
+        "Düzeltmeler ve iyileştirmeler"
+      ],
+      "items_ur": [
+        "زیادہ درست الرٹس: تاخیر سے آنے والی اذان ایک ہی بار آتی ہے، اور آدھی رات کے بعد عشاء کی اقامت نہیں چھوٹتی",
+        "والیوم بٹن پہلی بار دبانے سے اذان روک دیتا ہے",
+        "بیک اپ کی بحالی زیادہ محفوظ: خراب فائل آپ کی ترتیبات نہیں بدلتی",
+        "اصلاحات اور بہتریاں"
+      ]
+    },
+    {
       "version": "3.6",
       "items": [
         "المعاينة العائمة ولوحة الآية: تكبير وتصغير بسحب الزوايا، ولا تخرج عن الشاشة",

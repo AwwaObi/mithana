@@ -108,7 +108,11 @@ class AlertsFragment : GroupedFragment() {
                 switchActionRow(
                     R.drawable.ic_sparkle, t("دعاء بعد الأذان"), AlertPrefs.duaOn(ctx),
                     if (AlertPrefs.duaOn(ctx)) duaWhenText(AlertPrefs.duaMinutes(ctx)) + t(" · صامت") else t("موقوف"),
-                    onToggle = { AlertPrefs.setDuaOn(ctx, it); reschedule() },
+                    onToggle = {
+                        AlertPrefs.setDuaOn(ctx, it)
+                        if (!it) AlertScheduler.cancelPendingDua(ctx)  // a waiting dua doesn't show any more
+                        reschedule()
+                    },
                 ) { chooseDuaTime() }
                 row(R.drawable.ic_list_check, t("الصلوات"), namesOf((0..5).filter { AlertPrefs.prayerOn(ctx, it) }, today)) {
                     chooseMany(t("الصلوات التي يؤذّن لها"), (0..5).toList(), { AlertPrefs.prayerOn(ctx, it) }) { i, v ->

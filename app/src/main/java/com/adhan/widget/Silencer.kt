@@ -42,6 +42,33 @@ object Silencer {
     fun canSilence(ctx: Context) =
         ctx.getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted
 
+    // ---- telling its own volume changes from the user's ----
+
+    /** When (elapsedRealtime) this app last changed the ringer mode; 0 = never in this run. */
+    @Volatile
+    var changedAt = 0L
+        private set
+
+    /** How long after a ringer change Android may still be reporting its volume changes. */
+    const val OWN_CHANGE_MS = 2_000L
+
+    /** The streams a ringer-mode change moves: system, ring, notification, system-enforced, DTMF. */
+    private val RINGER_STREAMS = setOf(
+        AudioManager.STREAM_SYSTEM, AudioManager.STREAM_RING, AudioManager.STREAM_NOTIFICATION, 7, AudioManager.STREAM_DTMF,
+    )
+
+    /**
+     * Whether a volume change on [stream] at [at] came from quieting or restoring the phone here
+     * ([changedAt]), not from a volume button. Any other stream (media, alarm, call) is a button.
+     */
+    fun isOwnVolumeChange(stream: Int, at: Long, changedAt: Long = this.changedAt): Boolean =
+        changedAt > 0 && at - changedAt in 0..OWN_CHANGE_MS && stream in RINGER_STREAMS
+
+    private fun setRinger(audio: AudioManager, mode: Int) {
+        changedAt = android.os.SystemClock.elapsedRealtime()
+        audio.ringerMode = mode
+    }
+
     // ---- doing it ----
 
     /** Quiets the phone until [until] (ms), unless it is already quiet. */
@@ -51,7 +78,7 @@ object Silencer {
             else AudioManager.RINGER_MODE_VIBRATE
         // Already quiet (the user's own choice, or still quiet from the app): nothing to do.
         if (audio.ringerMode != AudioManager.RINGER_MODE_NORMAL) return
-        runCatching { audio.ringerMode = target }.onFailure { return }
+        runCatching { setRinger(audio, target) }.onFailure { return }
         sp(ctx).edit().putInt("prev", AudioManager.RINGER_MODE_NORMAL).putInt("set", target).putLong("until", until).apply()
         notify(ctx, index, until)
     }
@@ -62,7 +89,7 @@ object Silencer {
         if (!isActive(ctx)) return
         val audio = ctx.getSystemService(AudioManager::class.java)
         if (audio != null && audio.ringerMode == p.getInt("set", -1)) {
-            runCatching { audio.ringerMode = p.getInt("prev", AudioManager.RINGER_MODE_NORMAL) }
+            runCatching { setRinger(audio, p.getInt("prev", AudioManager.RINGER_MODE_NORMAL)) }
         }
         p.edit().remove("prev").remove("set").remove("until").apply()
         NotificationManagerCompat.from(ctx).cancel(ID)

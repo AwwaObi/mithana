@@ -34,18 +34,25 @@ object WeatherRepo {
         )
     }
 
-    /** Starts one background request if the card is placed and its cache is stale. */
+    /** The place as the weather asks for it (two decimals, about 1 km). */
+    private fun placeKey(loc: LocationInfo) =
+        "%.2f,%.2f".format(java.util.Locale.ROOT, loc.lat, loc.lng)
+
+    /**
+     * Starts one background request if the card is placed and its cache is stale. The wait
+     * between tries is for the same place only: a new city asks for its weather at once.
+     */
     fun refreshIfNeeded(ctx: Context) {
         val p = sp(ctx)
         val now = System.currentTimeMillis()
         val cachedAt = p.getLong("at", 0)
         val triedAt = p.getLong("tried", 0)
         if (now - cachedAt < TTL && cached(ctx) != null) return
-        if (now - triedAt < RETRY) return
-        if (!inFlight.compareAndSet(false, true)) return
-        p.edit().putLong("tried", now).apply()
         val app = ctx.applicationContext
         val loc = AppPrefs.location(app)
+        if (now - triedAt < RETRY && p.getString("tried_place", null) == placeKey(loc)) return
+        if (!inFlight.compareAndSet(false, true)) return
+        p.edit().putLong("tried", now).putString("tried_place", placeKey(loc)).apply()
         Thread {
             try {
                 fetch(loc)?.let { report ->
@@ -62,6 +69,8 @@ object WeatherRepo {
             } finally {
                 inFlight.set(false)
             }
+            // The city changed while this request ran (it was held back by it): ask for the new one now.
+            if (placeKey(AppPrefs.location(app)) != placeKey(loc)) refreshIfNeeded(app)
         }.apply { isDaemon = true }.start()
     }
 

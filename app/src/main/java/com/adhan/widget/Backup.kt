@@ -41,29 +41,108 @@ object Backup {
         return out.put("prefs", all).toString()
     }
 
-    /** Replaces the settings with the file's; false when it isn't this app's backup. */
-    @android.annotation.SuppressLint("ApplySharedPref")  // written before the app restarts
-    fun import(ctx: Context, text: String): Boolean {
-        val json = runCatching { JSONObject(text) }.getOrNull() ?: return false
-        if (json.optString("app") != ctx.packageName) return false
-        val all = json.optJSONObject("prefs") ?: return false
+    /**
+     * [WRITE_FAILED]: a write failed and every file was put back as it was (checked).
+     * [PARTLY_WRITTEN]: putting a file back failed too, so some settings may have changed.
+     */
+    enum class Result { OK, INVALID, WRITE_FAILED, PARTLY_WRITTEN }
+
+    /**
+     * The file's settings, every value checked, or null when it isn't a whole, valid backup of
+     * [packageName] in a version this app reads. Nothing is written here. Files from before the
+     * version field are read as version 1.
+     */
+    fun parse(text: String, packageName: String): Map<String, Map<String, Any>>? = runCatching {
+        val json = JSONObject(text)
+        if (json.optString("app") != packageName) return null
+        val version = json.opt("version") ?: 1
+        if (version !is Int || version !in 1..VERSION) return null
+        val all = json.get("prefs") as? JSONObject ?: return null
+        val out = LinkedHashMap<String, Map<String, Any>>()
         for (name in all.keys()) {
-            val entries = all.getJSONObject(name)
-            val edit = ctx.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear()
+            // A preference file's name: no folders, nothing empty.
+            if (name.isBlank() || name.contains('/') || name.contains('\\') || name.startsWith(".")) return null
+            val entries = all.get(name) as? JSONObject ?: return null
+            val values = LinkedHashMap<String, Any>()
             for (k in entries.keys()) {
-                val e = entries.getJSONObject(k)
-                when (e.getString("t")) {
-                    "b" -> edit.putBoolean(k, e.getBoolean("v"))
-                    "i" -> edit.putInt(k, e.getInt("v"))
-                    "l" -> edit.putLong(k, e.getLong("v"))
-                    "f" -> edit.putFloat(k, e.getDouble("v").toFloat())
-                    "s" -> edit.putString(k, e.getString("v"))
-                    "ss" -> edit.putStringSet(k, e.getJSONArray("v").let { a -> (0 until a.length()).map { a.getString(it) }.toSet() })
-                }
+                val e = entries.get(k) as? JSONObject ?: return null
+                values[k] = value(e.opt("t") as? String, e.opt("v")) ?: return null
             }
-            edit.commit()
+            out[name] = values
         }
-        return true
+        out
+    }.getOrNull()
+
+    /** One stored value with its exact type, or null when it doesn't match its type. */
+    private fun value(type: String?, v: Any?): Any? = when (type) {
+        "b" -> v as? Boolean
+        "i" -> (v as? Number)?.takeIf { whole(it) && it.toLong() in Int.MIN_VALUE..Int.MAX_VALUE }?.toInt()
+        "l" -> (v as? Number)?.takeIf { whole(it) }?.toLong()
+        "f" -> (v as? Number)?.toDouble()?.takeIf { it.isFinite() }?.toFloat()
+        "s" -> v as? String
+        "ss" -> (v as? JSONArray)?.let { a ->
+            (0 until a.length()).map { a.get(it) as? String ?: return null }.toSet()
+        }
+        else -> null
+    }
+
+    private fun whole(n: Number) = n is Int || n is Long ||
+        (n is Double && n.isFinite() && n == Math.rint(n) && kotlin.math.abs(n) < 9.0e15) ||
+        (n is java.math.BigDecimal && runCatching { n.longValueExact() }.isSuccess)
+
+    /**
+     * Replaces the settings with the file's: checks the whole file first and changes nothing when
+     * it is not valid; should a write fail midway, the files already written get their old values back.
+     * Slow (file I/O): call it off the main thread.
+     */
+    fun import(ctx: Context, text: String): Result {
+        val data = parse(text, ctx.packageName) ?: return Result.INVALID
+        return write(data, { name -> PrefsStore(ctx.getSharedPreferences(name, Context.MODE_PRIVATE)) })
+    }
+
+    /** One preference file as [write] sees it (an interface, so the rollback is unit-tested). */
+    interface Store {
+        fun all(): Map<String, Any?>
+        /** Replaces everything with [values]; false when it couldn't be saved. */
+        fun replace(values: Map<String, Any>): Boolean
+    }
+
+    private class PrefsStore(val sp: android.content.SharedPreferences) : Store {
+        override fun all(): Map<String, Any?> = sp.all
+        @android.annotation.SuppressLint("ApplySharedPref")  // must be on disk before the app restarts
+        override fun replace(values: Map<String, Any>): Boolean {
+            val edit = sp.edit().clear()
+            @Suppress("UNCHECKED_CAST")
+            for ((k, v) in values) when (v) {
+                is Boolean -> edit.putBoolean(k, v)
+                is Int -> edit.putInt(k, v)
+                is Long -> edit.putLong(k, v)
+                is Float -> edit.putFloat(k, v)
+                is String -> edit.putString(k, v)
+                is Set<*> -> edit.putStringSet(k, v as Set<String>)
+            }
+            return edit.commit()
+        }
+    }
+
+    /** Writes each file of [data]; on the first failure puts back the old values of all of them. */
+    fun write(data: Map<String, Map<String, Any>>, store: (String) -> Store): Result {
+        val stores = data.keys.associateWith(store)
+        // Only the types a backup can hold (a library's odd value would be lost on rollback anyway).
+        val before = stores.mapValues { (_, s) -> s.all().filterValues { it != null }.mapValues { it.value!! } }
+        val touched = ArrayList<String>()
+        for ((name, values) in data) {
+            touched += name
+            val ok = runCatching { stores.getValue(name).replace(values) }.getOrDefault(false)
+            if (!ok) {
+                // Every file is tried, even after one fails to go back.
+                val restored = touched.map { n ->
+                    runCatching { stores.getValue(n).replace(before.getValue(n)) }.getOrDefault(false)
+                }
+                return if (restored.all { it }) Result.WRITE_FAILED else Result.PARTLY_WRITTEN
+            }
+        }
+        return Result.OK
     }
 }
 

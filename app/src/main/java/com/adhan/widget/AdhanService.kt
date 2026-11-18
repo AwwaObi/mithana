@@ -32,43 +32,100 @@ class AdhanService : Service() {
             finish(keepNotification = false)  // the user stopped or dismissed it
             return START_NOT_STICKY
         }
+        val log = intent.getBooleanExtra("log", false)
+        if (!log && player != null && playingReal) {
+            // «Try the adhan now» never replaces a real adhan sounding: it plays on, with its
+            // own notification (every start must still call startForeground) and its own dua.
+            showForeground()
+            return START_NOT_STICKY
+        }
+        // A new adhan replacing one still sounding (or getting ready): that one has ended (its dua, if waiting, comes now).
+        if (player != null) AlertScheduler.adhanEnded(this, index, prayerAt)
         index = intent.getIntExtra("index", 0)
         prayerAt = intent.getLongExtra("prayerAt", System.currentTimeMillis())
         val uri = intent.getStringExtra("uri")?.let(Uri::parse)
 
+        showForeground()
+
+        handler.removeCallbacksAndMessages(null)
+        player?.release()
+        player = null
+        playing = false
+        playingPrayerAt = 0L
+        playingReal = false
+        if (uri == null) {
+            finish()
+            return START_NOT_STICKY
+        }
+        val short = intent.getBooleanExtra("short", false)
+        val stopMs = intent.getLongExtra("stopMs", 0L)
+        val p = MediaPlayer()
+        // The session starts now (a try-out can't replace it, its dua waits for it) even though
+        // the sound only starts once the file is ready.
+        player = p
+        playingPrayerAt = prayerAt
+        playingReal = log
+        try {
+            setUp(this, p, uri)
+            p.setWakeMode(this, PowerManager.PARTIAL_WAKE_LOCK)
+            p.setOnPreparedListener { if (player === p) started(p, uri, log, short, stopMs) }
+            p.setOnCompletionListener { if (player === p) finish() }
+            p.setOnErrorListener { _, _, _ ->
+                // Before the sound began, it is a failure to play; after, the adhan simply ends.
+                if (player === p) { if (playing) finish() else failed(p, log) }
+                true
+            }
+            // Read off the main thread: a slow file (a large one picked from the phone) can't
+            // hold up the app while the adhan gets ready.
+            p.prepareAsync()
+            handler.postDelayed({ if (player === p && !playing) failed(p, log) }, PREPARE_TIMEOUT_MS)
+        } catch (e: Exception) {
+            failed(p, log)
+        }
+        return START_NOT_STICKY
+    }
+
+    /** The file is ready: the sound starts, and only now is it logged as heard. */
+    private fun started(p: MediaPlayer, uri: Uri, log: Boolean, short: Boolean, stopMs: Long) {
+        handler.removeCallbacksAndMessages(null)  // the preparing time limit
+        try {
+            requestFocus()
+            p.start()
+        } catch (e: Exception) {
+            failed(p, log)
+            return
+        }
+        if (log) AdhanLog.add(this, index, prayerAt, AdhanLog.SOUND)
+        try {
+            playing = true
+            if (AlertPrefs.volumeStops(this)) listenForVolumeKeys()
+            // A long file picked from the phone never plays on and on.
+            handler.postDelayed({ if (player === p) fadeOutAndFinish(p) }, MAX_PLAY_MS)
+            if (short) stopAfterTakbir(p, uri, stopMs)
+            Adhan.vibrate(this)
+        } catch (e: Exception) {
+            finish()
+        }
+    }
+
+    /**
+     * The sound couldn't be made ready or started: free the player and send the notification the
+     * alert would have had without the service, once.
+     */
+    private fun failed(p: MediaPlayer, log: Boolean) {
+        if (player === p) player = null
+        runCatching { p.release() }
+        soundFailed(log)
+    }
+
+    /** The playing notification of the current adhan, as the foreground service's. */
+    private fun showForeground() {
         val n = Notifier.adhan(this, index, prayerAt, playing = true)
         if (Build.VERSION.SDK_INT >= 29) {
             startForeground(Notifier.ID_ADHAN, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
         } else {
             startForeground(Notifier.ID_ADHAN, n)
         }
-
-        player?.release()
-        player = null
-        if (uri == null) {
-            finish()
-            return START_NOT_STICKY
-        }
-        try {
-            val p = create(this, uri).apply {
-                setWakeMode(this@AdhanService, PowerManager.PARTIAL_WAKE_LOCK)
-                setOnCompletionListener { finish() }
-                setOnErrorListener { _, _, _ -> finish(); true }
-            }
-            requestFocus()
-            p.start()
-            player = p
-            playing = true
-            if (AlertPrefs.volumeStops(this)) listenForVolumeKeys()
-            handler.removeCallbacksAndMessages(null)
-            // A long file picked from the phone never plays on and on.
-            handler.postDelayed({ if (player === p) fadeOutAndFinish(p) }, MAX_PLAY_MS)
-            if (intent.getBooleanExtra("short", false)) stopAfterTakbir(p, uri, intent.getLongExtra("stopMs", 0L))
-            Adhan.vibrate(this)
-        } catch (e: Exception) {
-            finish()
-        }
-        return START_NOT_STICKY
     }
 
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
@@ -77,16 +134,17 @@ class AdhanService : Service() {
      * A volume button stops the adhan, as on an alarm clock, even with the screen off. Android
      * gives the volume keys only to media sessions playing media sound, not to an alarm sound, so
      * this listens (like alarm-clock apps do) for the volume changing while the adhan plays. The
-     * first moments are ignored: silencing the phone for the prayer happens right then and also
-     * changes a volume.
+     * first press counts, from the very start; only the volume changes caused by [Silencer]
+     * quieting the phone for the prayer at the same moment are left out.
      */
     private fun listenForVolumeKeys() {
         releaseVolumeListener()
-        val since = android.os.SystemClock.elapsedRealtime()
         val r = object : android.content.BroadcastReceiver() {
             override fun onReceive(c: Context, i: Intent) {
-                if (android.os.SystemClock.elapsedRealtime() - since < 2_500L) return
-                handler.post { finish() }
+                if (isInitialStickyBroadcast) return  // an old value, not a press
+                val stream = i.getIntExtra("android.media.EXTRA_VOLUME_STREAM_TYPE", -1)
+                if (Silencer.isOwnVolumeChange(stream, android.os.SystemClock.elapsedRealtime())) return
+                handler.post { if (playing) finish() }
             }
         }
         volumeListener = r
@@ -164,6 +222,21 @@ class AdhanService : Service() {
         }
     }
 
+    /** The player failed before any sound: the service goes and [Adhan.notifyOnly] takes over. */
+    private fun soundFailed(log: Boolean) {
+        handler.removeCallbacksAndMessages(null)
+        playing = false
+        playingPrayerAt = 0L
+        playingReal = false
+        abandonFocus()
+        @Suppress("DEPRECATION")
+        stopForeground(true)
+        Adhan.notifyOnly(this, index, prayerAt, log)
+        // No sound to wait for: a dua waiting for its end comes now.
+        AlertScheduler.adhanEnded(this, index, prayerAt)
+        stopSelf()
+    }
+
     /** Stops the sound; when it simply ended, leaves a normal (dismissable) notification behind. */
     private fun finish(keepNotification: Boolean = true) {
         handler.removeCallbacksAndMessages(null)
@@ -171,6 +244,8 @@ class AdhanService : Service() {
         player?.release()
         player = null
         playing = false
+        playingPrayerAt = 0L
+        playingReal = false
         releaseVolumeListener()
         abandonFocus()
         @Suppress("DEPRECATION")
@@ -179,7 +254,7 @@ class AdhanService : Service() {
             Notifier.post(this, Notifier.ID_ADHAN, Notifier.adhan(this, index, prayerAt, playing = false))
         }
         // «The dua as soon as the adhan ends»: it ends now (played through or stopped).
-        AlertScheduler.adhanEnded(this, index)
+        AlertScheduler.adhanEnded(this, index, prayerAt)
         stopSelf()
     }
 
@@ -188,6 +263,8 @@ class AdhanService : Service() {
         player?.release()
         player = null
         playing = false
+        playingPrayerAt = 0L
+        playingReal = false
         releaseVolumeListener()
         abandonFocus()
         super.onDestroy()
@@ -201,6 +278,16 @@ class AdhanService : Service() {
         var playing = false
             private set
 
+        /** The prayer time of the adhan sounding now (its session), 0 when none. */
+        @Volatile
+        var playingPrayerAt = 0L
+            private set
+
+        /** The adhan sounding now is a real one (not «try the adhan now»). */
+        @Volatile
+        var playingReal = false
+            private set
+
         /** The longest any adhan sound plays (a whole adhan is about 4 minutes). */
         private const val MAX_PLAY_MS = 10 * 60_000L
 
@@ -210,22 +297,41 @@ class AdhanService : Service() {
             .build()
 
         /** A prepared player on the alarm stream at the user's alert volume (also used for previews). */
-        fun create(ctx: Context, uri: Uri): MediaPlayer = MediaPlayer().apply {
-            setAudioAttributes(ALARM_ATTRS)
-            setDataSource(ctx, uri)
-            prepare()
-            val v = AlertPrefs.volume(ctx) / 100f
-            setVolume(v, v)
+        fun create(ctx: Context, uri: Uri): MediaPlayer {
+            val p = MediaPlayer()
+            try {
+                setUp(ctx, p, uri)
+                p.prepare()
+            } catch (e: Exception) {
+                p.release()  // never leave a half-made player behind
+                throw e
+            }
+            return p
         }
 
-        /** [short] = stop after the opening takbirs ([stopMs] when set) instead of playing the whole adhan. */
-        fun intent(ctx: Context, index: Int, prayerAt: Long, uri: Uri, short: Boolean, stopMs: Long = 0L): Intent =
+        /** The alarm stream, the file and the user's alert volume; not yet prepared. */
+        private fun setUp(ctx: Context, p: MediaPlayer, uri: Uri) {
+            p.setAudioAttributes(ALARM_ATTRS)
+            p.setDataSource(ctx, uri)
+            val v = AlertPrefs.volume(ctx) / 100f
+            p.setVolume(v, v)
+        }
+
+        /** A file not ready by then (unreadable, or a storage that hangs) counts as failing to play. */
+        private const val PREPARE_TIMEOUT_MS = 20_000L
+
+        /**
+         * [short] = stop after the opening takbirs ([stopMs] when set) instead of playing the whole
+         * adhan. [log]: a real adhan, noted in [AdhanLog] with how it was actually delivered.
+         */
+        fun intent(ctx: Context, index: Int, prayerAt: Long, uri: Uri, short: Boolean, stopMs: Long = 0L, log: Boolean = false): Intent =
             Intent(ctx, AdhanService::class.java)
                 .putExtra("index", index)
                 .putExtra("prayerAt", prayerAt)
                 .putExtra("uri", uri.toString())
                 .putExtra("short", short)
                 .putExtra("stopMs", stopMs)
+                .putExtra("log", log)
 
         fun stop(ctx: Context) {
             // Only reaches a running service; otherwise there is nothing to stop.

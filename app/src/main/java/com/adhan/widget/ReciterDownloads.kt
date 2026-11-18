@@ -136,10 +136,18 @@ object ReciterDownloads {
 
     fun sizeOnPhone(ctx: Context, r: QuranAudio.Reciter): Long = present(ctx, r).values.sum()
 
+    /**
+     * Starts (or resumes) [r]'s download. The screen shows it running at once, before the first
+     * file arrives; a second tap while one is running asks nothing more of the service.
+     */
     fun start(ctx: Context, r: QuranAudio.Reciter) {
-        ContextCompat.startForegroundService(
-            ctx, Intent(ctx, ReciterDownloadService::class.java).putExtra("reciter", r.key),
-        )
+        if (state?.running == true) return
+        publish(State(r.key, countLocal(ctx, r), 0, running = true))
+        runCatching {
+            ContextCompat.startForegroundService(
+                ctx, Intent(ctx, ReciterDownloadService::class.java).putExtra("reciter", r.key),
+            )
+        }.onFailure { publish(State(r.key, countLocal(ctx, r), 0, running = false)) }
     }
 
     fun stop(ctx: Context) {
@@ -163,6 +171,72 @@ object ReciterDownloads {
 }
 
 /**
+ * One download at a time, and requests arriving while one ends, decided under a single lock
+ * (so a resume tapped just as the old download finishes runs exactly once, and the service only
+ * ends when nothing is waiting). Free of Android, so it is unit-tested.
+ */
+class DownloadQueue<T : Any> {
+    enum class Start { RUN, QUEUED, BUSY }
+
+    private var current: T? = null
+    private var next: T? = null
+    /** The current download still fetches files and was not stopped: it covers a new request. */
+    private var fetching = false
+    /** Stop was pressed for the current download (also one just taken from the queue, not begun yet). */
+    private var stopped = false
+    private var lastStartId = 0
+
+    /** A start request (service [startId]): run it now, run it after the current one, or nothing. */
+    @Synchronized
+    fun request(item: T, startId: Int): Start {
+        lastStartId = startId
+        return when {
+            current == null -> { current = item; fetching = true; stopped = false; Start.RUN }
+            !fetching -> { next = item; Start.QUEUED }
+            else -> Start.BUSY
+        }
+    }
+
+    /**
+     * Whether stop applies to the current download. Checked after its flags are reset to begin
+     * it, so a stop arriving between taking it from the queue and beginning it isn't lost.
+     */
+    @Synchronized
+    fun stopRequested(): Boolean = stopped
+
+    @Synchronized
+    fun current(): T? = current
+
+    /** The current download stopped or finished fetching: from now a request waits for it. */
+    @Synchronized
+    fun windingDown() { fetching = false }
+
+    /** Stop pressed (or no more time today): nothing waits. True when nothing runs either. */
+    @Synchronized
+    fun stop(): Boolean {
+        next = null
+        fetching = false
+        stopped = true
+        return current == null
+    }
+
+    /**
+     * The current download ended: the waiting one becomes current and is returned; with none,
+     * [onIdle] runs with the latest start id, still under the lock, and null is returned.
+     */
+    @Synchronized
+    fun finished(onIdle: (lastStartId: Int) -> Unit): T? {
+        val n = next
+        next = null
+        current = n
+        fetching = n != null
+        stopped = false  // the waiting download starts unstopped; a stop from now on applies to it
+        if (n == null) onIdle(lastStartId)
+        return n
+    }
+}
+
+/**
  * Runs the download in the foreground (data sync) with a progress notification and a stop
  * button. A foreground service suits it: it is started by the user, shows its progress, and
  * usually takes minutes; it resumes from the files already saved. On Android 15 the system
@@ -178,40 +252,92 @@ class ReciterDownloadService : Service() {
     private val timedOut = AtomicBoolean(false)
     private val noSpace = AtomicBoolean(false)
     @Volatile private var pool: ExecutorService? = null
-    private var worker: Thread? = null
+
+    /** Which reciter runs, which waits, and when the service may end — all under one lock. */
+    private val queue = DownloadQueue<QuranAudio.Reciter>()
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            // Recorded in the queue first, then the flags: whichever way it meets [begin], it holds.
+            val idle = queue.stop()
             cancelled.set(true)
             stopWork()
-            if (worker?.isAlive != true) stopSelf()
+            if (idle) stopSelf()
             return START_NOT_STICKY
         }
         val r = QuranAudio.reciter(intent?.getStringExtra("reciter"))
+        if (queue.request(r, startId) == DownloadQueue.Start.RUN) {
+            foreground(r, ReciterDownloads.countLocal(this, r))
+            begin(r)
+            Thread({ work(r) }, "reciter-download").start()
+            return START_NOT_STICKY
+        }
+        // Busy, or queued behind a download winding down (it runs right after). Either way the
+        // notification keeps showing the one running (every start must still call
+        // startForeground), never the reciter of this request.
+        val active = queue.current() ?: r
+        foreground(active, ReciterDownloads.state?.takeIf { it.reciter == active.key }?.done
+            ?: ReciterDownloads.countLocal(this, active))
+        return START_NOT_STICKY
+    }
+
+    private fun foreground(r: QuranAudio.Reciter, done: Int) {
         ServiceCompat.startForeground(
-            this, ID, notification(r, ReciterDownloads.countLocal(this, r)),
+            this, ID, notification(r, done),
             if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0,
         )
-        if (worker?.isAlive == true) return START_NOT_STICKY  // one download at a time
+    }
+
+    /** A download accepted: fresh flags, and the screen told it runs before the first file. */
+    private fun begin(r: QuranAudio.Reciter) {
         cancelled.set(false)
         stopping.set(false)
         timedOut.set(false)
         noSpace.set(false)
+        // A stop that came after this download was chosen but before these flags were reset.
+        // (Stop records itself in the queue before setting the flags, so one of the two sees it.)
+        if (queue.stopRequested()) {
+            cancelled.set(true)
+            stopWork()
+        }
         ReciterDownloads.setLastMessage(this, r, null)
-        worker = Thread({ run(r) }, "reciter-download").also { it.start() }
-        return START_NOT_STICKY
+        ReciterDownloads.publish(ReciterDownloads.State(r.key, ReciterDownloads.countLocal(this, r), 0, running = true))
+    }
+
+    /** Runs [first], then any download asked for meanwhile; the service ends when none is left. */
+    private fun work(first: QuranAudio.Reciter) {
+        var r: QuranAudio.Reciter? = first
+        while (r != null) {
+            run(r)
+            r = nextRun()
+        }
+    }
+
+    /** The download asked for meanwhile, started; null when none (the service is then ending). */
+    private fun nextRun(): QuranAudio.Reciter? {
+        while (true) {
+            // Only the latest start may end the service, so a request arriving just now keeps it.
+            val n = queue.finished { stopSelf(it) } ?: return null
+            if (runCatching { foreground(n, ReciterDownloads.countLocal(this, n)) }.isSuccess) {
+                begin(n)
+                return n
+            }
+            ReciterDownloads.publish(ReciterDownloads.State(n.key, ReciterDownloads.countLocal(this, n), 0, running = false))
+        }
     }
 
     /** Stops queued and running work; files in progress are left as ".part" and discarded. */
     private fun stopWork() {
         stopping.set(true)
+        queue.windingDown()
         pool?.shutdownNow()
     }
 
     /** Android 15: the daily data-sync time is used up. Stop at once; the worker records why. */
     override fun onTimeout(startId: Int, fgsType: Int) {
+        queue.stop()  // no resume today: the daily time is used up
         timedOut.set(true)
         stopWork()
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
@@ -271,6 +397,8 @@ class ReciterDownloadService : Service() {
             runCatching { executor.awaitTermination(12, TimeUnit.HOURS) }
             pool = null
         }
+        // Nothing more is fetched: a resume asked for from here on runs after this one.
+        queue.windingDown()
 
         // Check every expected file; a damaged one is removed so the next run fetches it again.
         val present = ReciterDownloads.present(this, r).toMutableMap()
@@ -319,7 +447,7 @@ class ReciterDownloadService : Service() {
             .setAutoCancel(true)
             .build()
         Notifier.post(this, ID + 1, n)
-        stopSelf()
+        // The service ends in [work], unless a resume is waiting.
     }
 
     private enum class Fetch { OK, FAILED, NO_SPACE }

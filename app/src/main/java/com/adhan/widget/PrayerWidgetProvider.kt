@@ -26,6 +26,8 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
     override fun onAppWidgetOptionsChanged(ctx: Context, mgr: AppWidgetManager, id: Int, newOptions: Bundle) {
         HiddenWidgets.show(ctx, id)
         updateWidget(ctx, mgr, id)
+        // The new size may show a dhikr or the iqama bar, or stop showing it: redraw times change.
+        UpdateScheduler.scheduleNext(ctx)
     }
 
     override fun onDeleted(ctx: Context, ids: IntArray) {
@@ -86,6 +88,8 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
             val layout = intent.getIntExtra(WidgetPin.EXTRA_LAYOUT, WidgetStyle.LAYOUT_AUTO)
             WidgetStyle.load(ctx, id).apply { this.layout = layout }.save(ctx, id)
             updateWidget(ctx, mgr, id)
+            // The design decides what it shows (dhikr, iqama bar, clock…), so its redraw times too.
+            UpdateScheduler.scheduleNext(ctx)
         }
         if (intent.action == ACTION_SWAP_TRAVEL) {
             val away = AppPrefs.travel(ctx)

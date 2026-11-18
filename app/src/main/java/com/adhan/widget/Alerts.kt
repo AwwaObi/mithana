@@ -221,9 +221,20 @@ object AlertPrefs {
     fun duaMinutes(ctx: Context) = sp(ctx).getInt("dua_minutes", 1).coerceIn(0, 30)
     fun setDuaMinutes(ctx: Context, v: Int) = sp(ctx).edit().putInt("dua_minutes", v.coerceIn(0, 30)).apply()
 
-    /** The prayer whose dua waits for its adhan to end (-1: none). */
+    /** The prayer whose dua waits for its adhan to end (-1: none), and that adhan's time (its session). */
     fun duaPending(ctx: Context) = sp(ctx).getInt("dua_pending", -1)
-    fun setDuaPending(ctx: Context, index: Int) = sp(ctx).edit().putInt("dua_pending", index).apply()
+    fun duaPendingAt(ctx: Context) = sp(ctx).getLong("dua_pending_at", 0L)
+    fun setDuaPending(ctx: Context, index: Int, prayerAt: Long = 0L) =
+        sp(ctx).edit().putInt("dua_pending", index).putLong("dua_pending_at", if (index < 0) 0L else prayerAt).apply()
+
+    /** Whether prayer [index]'s dua may show now: checked again on every path, right before it is sent. */
+    fun duaAllowed(ctx: Context, index: Int) =
+        index in 0..5 && index != PrayerCalculator.SUNRISE && duaOn(ctx) && enabled(ctx) && prayerOn(ctx, index)
+
+    /** Events already delivered ([AlertPlan.key]), so a repeated or re-planned alarm doesn't repeat them. */
+    fun delivered(ctx: Context): Set<String> = sp(ctx).getStringSet("delivered", null)?.toSet().orEmpty()
+    @SuppressLint("ApplySharedPref")  // on disk before the alerts go out, in case the process dies
+    fun setDelivered(ctx: Context, keys: Set<String>) { sp(ctx).edit().putStringSet("delivered", keys).commit() }
 
     fun vibrate(ctx: Context) = sp(ctx).getBoolean("vibrate", true)
     fun setVibrate(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("vibrate", v).apply()
@@ -385,32 +396,57 @@ object AlertScheduler {
      * [soundPlays]: the adhan is heard, so «as soon as it ends» waits for [AdhanService] to say so
      * (with a latest time in case it never does); without sound that choice comes in seconds.
      */
-    fun scheduleDua(ctx: Context, index: Int, soundPlays: Boolean, deliveredAt: Long = System.currentTimeMillis()) {
-        if (index == PrayerCalculator.SUNRISE || !AlertPrefs.duaOn(ctx)) return
+    fun scheduleDua(ctx: Context, index: Int, prayerAt: Long, soundPlays: Boolean, deliveredAt: Long = System.currentTimeMillis()) {
+        if (!AlertPrefs.duaAllowed(ctx, index)) return
         val minutes = AlertPrefs.duaMinutes(ctx)
+        val waitEnd = minutes == 0 && soundPlays
         val at = when {
             minutes > 0 -> AlertPlan.duaAt(deliveredAt, minutes)
             soundPlays -> deliveredAt + AlertPlan.DUA_LATEST_MS
             else -> deliveredAt + AlertPlan.DUA_SOON_MS
         }
-        AlertPrefs.setDuaPending(ctx, if (minutes == 0 && soundPlays) index else -1)
-        val pi = duaPending(ctx, index)
+        // «As soon as the adhan ends»: tied to this adhan (its prayer time), not just the prayer.
+        AlertPrefs.setDuaPending(ctx, if (waitEnd) index else -1, prayerAt)
+        val pi = duaPending(ctx, index, prayerAt, waitEnd)
         val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         if (UpdateScheduler.canExact(ctx)) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
         else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
     }
 
-    private fun duaPending(ctx: Context, index: Int) = PendingIntent.getBroadcast(
-        ctx, 4, Intent(ctx, AlertReceiver::class.java).setAction(ACTION_DUA).putExtra("index", index),
+    private fun duaPending(ctx: Context, index: Int, prayerAt: Long = 0L, waitEnd: Boolean = false) = PendingIntent.getBroadcast(
+        ctx, 4,
+        Intent(ctx, AlertReceiver::class.java).setAction(ACTION_DUA)
+            .putExtra("index", index).putExtra("prayerAt", prayerAt).putExtra("waitEnd", waitEnd),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
-    /** The adhan just ended: the dua waiting for it shows now (and its latest-time alarm goes). */
-    fun adhanEnded(ctx: Context, index: Int) {
-        if (AlertPrefs.duaPending(ctx) != index) return
+    /**
+     * The adhan of prayer [index] at [prayerAt] just ended (played through, stopped, or failed to
+     * play): the dua waiting for that very adhan shows now, once, and its latest-time alarm goes.
+     */
+    fun adhanEnded(ctx: Context, index: Int, prayerAt: Long) {
+        if (AlertPrefs.duaPending(ctx) != index || AlertPrefs.duaPendingAt(ctx) != prayerAt) return
         AlertPrefs.setDuaPending(ctx, -1)
         cancelDua(ctx)
-        if (AlertPrefs.enabled(ctx) && AlertPrefs.prayerOn(ctx, index)) Notifier.adhanDua(ctx, index)
+        if (AlertPrefs.duaAllowed(ctx, index)) Notifier.adhanDua(ctx, index)
+    }
+
+    /** The latest-time alarm went off. */
+    fun duaAlarm(ctx: Context, index: Int, prayerAt: Long, waitEnd: Boolean) {
+        if (waitEnd) {
+            // Already shown when the adhan ended, or replaced by a newer one.
+            if (AlertPrefs.duaPending(ctx) != index || AlertPrefs.duaPendingAt(ctx) != prayerAt) return
+            // Still sounding: the service gives the dua when it ends.
+            if (AdhanService.playingPrayerAt == prayerAt) return
+            AlertPrefs.setDuaPending(ctx, -1)
+        }
+        if (AlertPrefs.duaAllowed(ctx, index)) Notifier.adhanDua(ctx, index)
+    }
+
+    /** The dua was switched off: nothing waiting for it shows. */
+    fun cancelPendingDua(ctx: Context) {
+        AlertPrefs.setDuaPending(ctx, -1)
+        cancelDua(ctx)
     }
 
     private fun cancelDua(ctx: Context) {
@@ -432,17 +468,22 @@ object AlertScheduler {
     const val SILENCE_ON = 1
     const val SILENCE_OFF = 2
 
-    /** Today's and tomorrow's alerts, earliest first. Reminders work without the adhan alert. */
-    fun events(ctx: Context): List<Event> {
+    /**
+     * Yesterday's (an Isha iqama or sound-back after midnight), today's and tomorrow's alerts,
+     * earliest first; with [since], also from that moment's own date (an alarm planned before
+     * midnight and reaching the phone after it). Reminders work without the adhan alert.
+     */
+    fun events(ctx: Context, since: Long = 0L): List<Event> {
         val adhan = AlertPrefs.enabled(ctx)
         val reminders = AlertPrefs.remindersEnabled(ctx)
         val silence = Silencer.enabled(ctx)
         val nudges = Nudges.anyOn(ctx)
         if (!adhan && !reminders && !silence && !nudges) return emptyList()
         val today = PrayerRepo.today(ctx)
-        val days = (0L..1L).map { d -> today.plusDays(d).let { it to PrayerRepo.timesFor(ctx, it) } }
-        // The wird reminder only while a khatma is planned.
         val zone = AppPrefs.location(ctx).zoneId
+        val from = if (since > 0) java.time.Instant.ofEpochMilli(since).atZone(zone).toLocalDate() else today
+        val days = AlertPlan.alertDays(from, today).map { it to PrayerRepo.timesFor(ctx, it) }
+        // The wird reminder only while a khatma is planned.
         val extra = if (nudges) Nudges.plan(
             days, {
                 Nudges.on(ctx, it) && (it != Nudges.WIRD || Khatma.active(ctx)) && (it != Nudges.HIFZ || Hifz.any(ctx))
@@ -468,7 +509,7 @@ object AlertScheduler {
     fun nextEvent(ctx: Context, now: Long = System.currentTimeMillis()): Event? = AlertPlan.next(events(ctx), now)
 
     fun scheduleNext(ctx: Context) {
-        if (!AlertPrefs.enabled(ctx)) cancelDua(ctx)
+        if (!AlertPrefs.enabled(ctx) || !AlertPrefs.duaOn(ctx)) cancelPendingDua(ctx)
         Ongoing.update(ctx)
         PrayerCheck.schedule(ctx)
         Silencer.restoreIfDue(ctx)  // a missed «sound back» (phone off, clock changed, option turned off)
@@ -809,13 +850,9 @@ class AlertReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         when (intent.action) {
             AlertScheduler.ACTION_STOP -> AdhanService.stop(ctx)
-            AlertScheduler.ACTION_DUA -> {
-                val index = intent.getIntExtra("index", -1)
-                AlertPrefs.setDuaPending(ctx, -1)
-                if (index in 0..5 && AlertPrefs.duaOn(ctx) && AlertPrefs.enabled(ctx) && AlertPrefs.prayerOn(ctx, index)) {
-                    Notifier.adhanDua(ctx, index)
-                }
-            }
+            AlertScheduler.ACTION_DUA -> AlertScheduler.duaAlarm(
+                ctx, intent.getIntExtra("index", -1), intent.getLongExtra("prayerAt", 0L), intent.getBooleanExtra("waitEnd", false),
+            )
             Ongoing.ACTION_TICK -> Ongoing.update(ctx)
             PrayerCheck.ACTION_ASK -> PrayerCheck.ask(ctx, intent.getIntExtra("index", -1), intent.getLongExtra("day", 0L))
             PrayerCheck.ACTION_DONE -> PrayerCheck.done(ctx, intent.getIntExtra("index", -1), intent.getLongExtra("day", 0L))
@@ -823,43 +860,42 @@ class AlertReceiver : BroadcastReceiver() {
             AlertScheduler.ACTION_ALERT -> {
                 // The weekly copy, also for whoever rarely opens the app (a cheap check most times).
                 AutoBackup.maybeRun(ctx)
-                val at = intent.getLongExtra("at", 0)
-                // The sound always comes back, even late (the phone was off at that time).
-                if (intent.getIntExtra("silence", 0) == AlertScheduler.SILENCE_OFF) Silencer.off(ctx)
-                // Skip alerts that are long overdue (e.g. the phone was off).
-                if (at > 0 && System.currentTimeMillis() - at < 15 * 60_000L) {
-                    // Everything planned for this moment (e.g. one prayer's reminder and another's
-                    // iqama), each once: the next alarm is only set for later times.
-                    val due = AlertScheduler.events(ctx).filter { it.at == at }.ifEmpty {
-                        listOf(
-                            AlertScheduler.Event(
-                                at, intent.getIntExtra("index", 0), intent.getLongExtra("prayerAt", at),
-                                reminder = intent.getBooleanExtra("reminder", false),
-                                iqama = intent.getBooleanExtra("iqama", false),
-                                silence = intent.getIntExtra("silence", 0),
-                                nudge = intent.getIntExtra("nudge", 0),
-                            ),
-                        )
-                    }
-                    // The adhan first: quieting the phone a moment later must not hush it.
-                    due.sortedBy { it.silence == AlertScheduler.SILENCE_ON }.forEach { e ->
-                        when {
-                            e.nudge != 0 -> Nudges.post(ctx, e.nudge)
-                            e.silence == AlertScheduler.SILENCE_ON -> Silencer.on(ctx, e.index, e.prayerAt)
-                            e.silence == AlertScheduler.SILENCE_OFF -> Silencer.off(ctx)
-                            e.iqama -> Notifier.iqama(ctx, e.index, e.prayerAt)
-                            e.reminder -> Notifier.reminder(ctx, e.index, e.prayerAt)
-                            else -> Adhan.start(ctx, e.index, e.prayerAt, scheduleDua = true, log = true)
-                        }
-                    }
-                } else if (at > 0 && intent.getIntExtra("nudge", 0) == 0 && intent.getIntExtra("silence", 0) == 0 &&
-                    !intent.getBooleanExtra("reminder", false) && !intent.getBooleanExtra("iqama", false) &&
-                    AlertPrefs.enabled(ctx)
-                ) {
-                    AdhanLog.add(ctx, intent.getIntExtra("index", 0), intent.getLongExtra("prayerAt", at), AdhanLog.TOO_LATE)
+                try {
+                    val at = intent.getLongExtra("at", 0)
+                    // The sound always comes back, even late (the phone was off at that time).
+                    if (intent.getIntExtra("silence", 0) == AlertScheduler.SILENCE_OFF) Silencer.off(ctx)
+                    deliverDue(ctx, at, System.currentTimeMillis())
+                } finally {
+                    // Whatever happened above, the next alarm is always planned.
+                    AlertScheduler.scheduleNext(ctx)
                 }
-                AlertScheduler.scheduleNext(ctx)
             }
+        }
+    }
+
+    /**
+     * Everything due from the alarm's planned time [at] until [now], from the current prayer
+     * times and settings, each event once (also when the same alarm arrives twice or is planned
+     * again): e.g. a 04:55 reminder reaching the phone at 05:02 gives the 05:00 adhan, not the reminder.
+     */
+    private fun deliverDue(ctx: Context, at: Long, now: Long) {
+        val done = AlertPrefs.delivered(ctx)
+        val due = AlertPlan.due(AlertScheduler.events(ctx, since = at), at, now, done)
+        if (due.handled.isEmpty()) return
+        AlertPrefs.setDelivered(ctx, AlertPlan.markDone(done, due.handled, now))
+        for (e in due.late) AdhanLog.add(ctx, e.index, e.prayerAt, AdhanLog.TOO_LATE)
+        for (e in due.deliver) {
+            // One failing alert must not stop the others (nor the next alarm).
+            runCatching {
+                when {
+                    e.nudge != 0 -> Nudges.post(ctx, e.nudge)
+                    e.silence == AlertScheduler.SILENCE_ON -> Silencer.on(ctx, e.index, e.prayerAt)
+                    e.silence == AlertScheduler.SILENCE_OFF -> Silencer.off(ctx)
+                    e.iqama -> Notifier.iqama(ctx, e.index, e.prayerAt)
+                    e.reminder -> Notifier.reminder(ctx, e.index, e.prayerAt)
+                    else -> Adhan.start(ctx, e.index, e.prayerAt, scheduleDua = true, log = true)
+                }
+            }.onFailure { android.util.Log.w("AlertReceiver", "alert failed", it) }
         }
     }
 }
@@ -870,39 +906,61 @@ object Adhan {
     /** [log]: a real adhan (not a try-out), noted in [AdhanLog]. */
     fun start(ctx: Context, index: Int, prayerAt: Long, full: Boolean = false, scheduleDua: Boolean = false, log: Boolean = false) {
         fun note(how: String) { if (log) AdhanLog.add(ctx, index, prayerAt, how) }
+        // A try-out never takes the place (sound or notification) of a real adhan sounding now.
+        if (!log && AdhanService.playingReal) return
         if (!Notifier.canNotify(ctx)) return note(AdhanLog.NO_PERMISSION)
-        val audio = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        val quiet = AlertPrefs.respectSilent(ctx) && audio.ringerMode != AudioManager.RINGER_MODE_NORMAL
         val uri = AlertPrefs.soundUriFor(ctx, index)
-        // On a call (or while the phone rings) the adhan would sound over it: only the notification.
-        val inCall = audio.mode in setOf(
-            AudioManager.MODE_IN_CALL, AudioManager.MODE_IN_COMMUNICATION, AudioManager.MODE_RINGTONE,
-        )
-
-        if (uri == null || quiet || inCall) {
-            if (scheduleDua) AlertScheduler.scheduleDua(ctx, index, soundPlays = false)
-            note(if (inCall) AdhanLog.IN_CALL else if (quiet) AdhanLog.SILENT_MODE else AdhanLog.NOTIFICATION)
-            Notifier.post(ctx, Notifier.ID_ADHAN, Notifier.adhan(ctx, index, prayerAt, playing = false))
-            if (!inCall && audio.ringerMode != AudioManager.RINGER_MODE_SILENT) vibrate(ctx)
+        val quiet = quietReason(ctx)
+        fun dua(soundPlays: Boolean) { if (scheduleDua) AlertScheduler.scheduleDua(ctx, index, prayerAt, soundPlays) }
+        if (uri == null || quiet != null) {
+            notifyOnly(ctx, index, prayerAt, log, quiet ?: AdhanLog.NOTIFICATION)
+            runCatching { dua(false) }
             return
         }
-        try {
-            val short = !full && AlertPrefs.playShort(ctx, index)
-            ContextCompat.startForegroundService(
-                ctx, AdhanService.intent(ctx, index, prayerAt, uri, short, AlertPrefs.shortStopMsFor(ctx, index)),
-            )
-            note(AdhanLog.SOUND)
-            if (scheduleDua) AlertScheduler.scheduleDua(ctx, index, soundPlays = true)
-        } catch (e: Exception) {
-            // Android may refuse a background start: fall back to a notification that plays
-            // the same adhan sound.
-            note(AdhanLog.FALLBACK)
-            if (scheduleDua) AlertScheduler.scheduleDua(ctx, index, soundPlays = false)
+        val short = !full && AlertPrefs.playShort(ctx, index)
+        AlertPlan.playOrFallback(
+            // «SOUND» is logged by the service once the player has really started.
+            start = {
+                ContextCompat.startForegroundService(
+                    ctx, AdhanService.intent(ctx, index, prayerAt, uri, short, AlertPrefs.shortStopMsFor(ctx, index), log),
+                )
+            },
+            // Android may refuse a background start: a notification that plays the same adhan sound.
+            fallback = { notifyOnly(ctx, index, prayerAt, log) },
+            scheduleDua = ::dua,
+        )
+    }
+
+    /** Why the adhan must not sound now ([AdhanLog.IN_CALL], [AdhanLog.SILENT_MODE]), or null. */
+    private fun quietReason(ctx: Context): String? {
+        val audio = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        // On a call (or while the phone rings) the adhan would sound over it: only the notification.
+        if (audio.mode in setOf(AudioManager.MODE_IN_CALL, AudioManager.MODE_IN_COMMUNICATION, AudioManager.MODE_RINGTONE)) {
+            return AdhanLog.IN_CALL
+        }
+        if (AlertPrefs.respectSilent(ctx) && audio.ringerMode != AudioManager.RINGER_MODE_NORMAL) return AdhanLog.SILENT_MODE
+        return null
+    }
+
+    /**
+     * The adhan as a notification alone, once: silent on a call or in silent mode ([how] = why,
+     * or [AdhanLog.NOTIFICATION] when no sound is chosen), else on the fallback channel that plays
+     * the adhan's own sound — used when the player couldn't start. Logged when [log].
+     */
+    fun notifyOnly(ctx: Context, index: Int, prayerAt: Long, log: Boolean, how: String? = null) {
+        val reason = how ?: quietReason(ctx)
+        if (reason == null) {
+            if (log) AdhanLog.add(ctx, index, prayerAt, AdhanLog.FALLBACK)
             Notifier.post(
                 ctx, Notifier.ID_ADHAN,
                 Notifier.adhan(ctx, index, prayerAt, playing = false, channel = Notifier.fallbackChannel(ctx, index)),
             )
+            return
         }
+        if (log) AdhanLog.add(ctx, index, prayerAt, reason)
+        Notifier.post(ctx, Notifier.ID_ADHAN, Notifier.adhan(ctx, index, prayerAt, playing = false))
+        val audio = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        if (reason != AdhanLog.IN_CALL && audio.ringerMode != AudioManager.RINGER_MODE_SILENT) vibrate(ctx)
     }
 
     fun vibrate(ctx: Context) {

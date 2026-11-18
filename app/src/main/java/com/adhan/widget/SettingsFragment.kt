@@ -106,23 +106,39 @@ class SettingsFragment : GroupedFragment() {
     private val saveBackup = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json")) { uri ->
         val ctx = context ?: return@registerForActivityResult
         if (uri == null) return@registerForActivityResult
-        val ok = runCatching {
-            ctx.contentResolver.openOutputStream(uri)!!.bufferedWriter().use { it.write(Backup.export(ctx)) }
-        }.isSuccess
-        (activity as? MainActivity)?.toast(if (ok) t("تم حفظ النسخة الاحتياطية") else t("تعذّر حفظ الملف"))
+        val app = ctx.applicationContext
+        // Gathering the settings and writing the file happen off the main thread, like the restore.
+        Thread {
+            val ok = runCatching {
+                app.contentResolver.openOutputStream(uri)!!.bufferedWriter().use { it.write(Backup.export(app)) }
+            }.isSuccess
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                (activity as? MainActivity)?.toast(if (ok) t("تم حفظ النسخة الاحتياطية") else t("تعذّر حفظ الملف"))
+            }
+        }.start()
     }
 
     private val openBackup = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
         val ctx = context ?: return@registerForActivityResult
         if (uri == null) return@registerForActivityResult
-        val text = runCatching { ctx.contentResolver.openInputStream(uri)!!.bufferedReader().use { it.readText() } }.getOrNull()
-        if (text == null || !Backup.import(ctx, text)) {
-            (activity as? MainActivity)?.toast(t("هذا الملف ليس نسخة احتياطية من مِئذنة"))
-            return@registerForActivityResult
-        }
-        AlertScheduler.scheduleNext(ctx)
-        PrayerWidgetProvider.updateAll(ctx)
-        (activity as? MainActivity)?.restartApp()
+        val app = ctx.applicationContext
+        // Reading, checking and writing happen off the main thread; the app reopens only on success.
+        Thread {
+            val text = runCatching { app.contentResolver.openInputStream(uri)!!.bufferedReader().use { it.readText() } }.getOrNull()
+            val result = if (text == null) Backup.Result.INVALID else Backup.import(app, text)
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                when (result) {
+                    Backup.Result.OK -> {
+                        AlertScheduler.scheduleNext(app)
+                        PrayerWidgetProvider.updateAll(app)
+                        (activity as? MainActivity)?.restartApp()
+                    }
+                    Backup.Result.INVALID -> (activity as? MainActivity)?.toast(t("هذا الملف ليس نسخة احتياطية من مِئذنة"))
+                    Backup.Result.WRITE_FAILED -> (activity as? MainActivity)?.toast(t("تعذّر استرجاع النسخة، وبقيت إعداداتك كما هي"))
+                    Backup.Result.PARTLY_WRITTEN -> (activity as? MainActivity)?.toast(t("تعذّر استرجاع النسخة كاملة، وقد تكون بعض الإعدادات تغيّرت"))
+                }
+            }
+        }.start()
     }
 
     override fun refresh() {

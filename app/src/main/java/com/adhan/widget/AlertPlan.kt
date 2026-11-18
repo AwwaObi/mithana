@@ -15,8 +15,12 @@ object AlertPlan {
     /** «As soon as the adhan ends» with no sound playing: a few seconds after the notification. */
     const val DUA_SOON_MS = 15_000L
 
-    /** With the adhan playing, the dua comes when it ends; this is the latest, should the end be missed. */
-    const val DUA_LATEST_MS = 6 * 60_000L
+    /**
+     * With the adhan playing, the dua comes when it ends; this is the latest, should the end be
+     * missed: after the longest an adhan can play ([AdhanService]: 10 minutes), so a long recording
+     * still playing never gets the dua in the middle.
+     */
+    const val DUA_LATEST_MS = 11 * 60_000L
 
     /**
      * [days]: each day's six times. [adhan]: whether prayer i alerts at its time; [iqama]: iqama
@@ -63,4 +67,71 @@ object AlertPlan {
     /** The first event still ahead (more than a second away, so a just-fired one isn't repeated). */
     fun next(events: List<AlertScheduler.Event>, now: Long): AlertScheduler.Event? =
         events.filter { it.at > now + 1_000 }.minByOrNull { it.at }
+
+    /**
+     * Hands the adhan to its player ([start]); only [start] failing means it can't sound, so only
+     * then comes the [fallback] notification. Planning the dua afterwards ([scheduleDua], told
+     * whether the sound plays) may fail on its own without touching the adhan.
+     */
+    fun playOrFallback(start: () -> Unit, fallback: () -> Unit, scheduleDua: (soundPlays: Boolean) -> Unit) {
+        val started = runCatching { start() }.isSuccess
+        if (!started) fallback()
+        runCatching { scheduleDua(started) }
+    }
+
+    /**
+     * The days whose prayer times are needed: always yesterday (its Isha's iqama and sound-back
+     * can fall after midnight: adhan 23:58, iqama 00:13, sound back 00:23), or from [from] if
+     * earlier (the local date of an alarm being handled), through tomorrow. At most two days
+     * back, whatever the clock did.
+     */
+    fun alertDays(from: LocalDate, today: LocalDate): List<LocalDate> {
+        var d = minOf(from, today.minusDays(1)).coerceAtLeast(today.minusDays(2))
+        return buildList { while (!d.isAfter(today.plusDays(1))) { add(d); d = d.plusDays(1) } }
+    }
+
+    /** An alert reached later than this (phone off, alarm held back) is not sounded. */
+    const val LATE_MS = 15 * 60_000L
+
+    /** One event's identity, to deliver it only once. */
+    fun key(e: AlertScheduler.Event) = "${e.at}|${e.index}|${e.reminder}|${e.iqama}|${e.silence}|${e.nudge}"
+
+    /** When the event behind [key] was due. */
+    fun keyAt(key: String) = key.substringBefore('|').toLongOrNull() ?: 0L
+
+    /**
+     * What an alarm planned for [from] has to do when it arrives at [now]: every event from [from]
+     * to now (an alarm held back can arrive after later ones were due), in time order, minus those
+     * already in [done]. [deliver]: still in time. [late]: adhans past [LATE_MS], only logged.
+     * [handled]: everything settled now (delivered, too late, or no longer meaningful — a reminder
+     * whose prayer time has come, a silence whose end has passed), to mark done.
+     */
+    class Due(val deliver: List<AlertScheduler.Event>, val late: List<AlertScheduler.Event>, val handled: List<AlertScheduler.Event>)
+
+    fun due(events: List<AlertScheduler.Event>, from: Long, now: Long, done: Set<String>): Due {
+        if (from <= 0) return Due(emptyList(), emptyList(), emptyList())
+        val open = events.filter { it.at in from..(now + 1_000) && key(it) !in done }
+            // Same moment: the adhan before quieting the phone, so the silence can't hush it.
+            .sortedWith(compareBy({ it.at }, { it.silence == AlertScheduler.SILENCE_ON }))
+        val deliver = ArrayList<AlertScheduler.Event>()
+        val late = ArrayList<AlertScheduler.Event>()
+        for (e in open) {
+            val tooLate = now - e.at >= LATE_MS
+            when {
+                // The sound always comes back, however late.
+                e.silence == AlertScheduler.SILENCE_OFF -> deliver += e
+                // The prayer's time has come: a reminder before it means nothing now.
+                e.reminder && e.prayerAt <= now -> Unit
+                // The quiet period is already over.
+                e.silence == AlertScheduler.SILENCE_ON && e.prayerAt <= now -> Unit
+                tooLate -> if (e.nudge == 0 && e.silence == 0 && !e.reminder && !e.iqama) late += e
+                else -> deliver += e
+            }
+        }
+        return Due(deliver, late, open)
+    }
+
+    /** [done] without keys older than two days, plus [handled]. */
+    fun markDone(done: Set<String>, handled: List<AlertScheduler.Event>, now: Long): Set<String> =
+        done.filterTo(HashSet()) { keyAt(it) > now - 2 * 86_400_000L } + handled.map(::key)
 }

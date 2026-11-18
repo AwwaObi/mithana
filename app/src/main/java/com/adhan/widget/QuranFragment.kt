@@ -3499,6 +3499,7 @@ class QuranFragment : QuranThemedFragment() {
     override fun onStop() {
         super.onStop()
         stoppedAt = System.currentTimeMillis()
+        playRequest++  // a list still being built doesn't start playing after the screen has gone
         controller?.removeListener(listener)
         controllerFuture?.let { MediaController.releaseFuture(it) }
         controllerFuture = null
@@ -3524,10 +3525,23 @@ class QuranFragment : QuranThemedFragment() {
             whole = QuranAudio.continuous(ctx), repeatSurah = repeat == QuranAudio.REPEAT_SURAH,
             withBasmala = withBasmala, repeatAyah = repeat == QuranAudio.REPEAT_AYAH, intoNewSura = intoNewSura,
         )
-        start(q.ids.map { QuranAudio.item(ctx, it) }, q.start)
+        // A long surah is hundreds of items, each checking its file on the phone: built off the
+        // main thread. Only the latest request plays (a quicker second tap wins).
+        playerError = null
+        val gen = ++playRequest
+        val app = ctx.applicationContext
+        Thread {
+            val items = runCatching { q.ids.map { QuranAudio.item(app, it) } }.getOrNull() ?: return@Thread
+            mainHandler.post { if (gen == playRequest && isAdded) start(items, q.start) }
+        }.apply { isDaemon = true }.start()
     }
 
+    /** Bumped by every start (and on leaving): a list still being built for an older one is dropped. */
+    private var playRequest = 0
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+
     private fun start(list: List<MediaItem>, index: Int, position: Long = 0L) {
+        playRequest++
         playerError = null
         withPlayer { c ->
             c.setMediaItems(list, index, position)

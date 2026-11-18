@@ -1454,6 +1454,8 @@
 "قضاء الفوائت: {0} صلاة": "Kaza namazları: {0} kaza edilecek",
 "تم حفظ النسخة الاحتياطية": "Yedek kaydedildi",
 "تعذّر حفظ الملف": "Dosya kaydedilemedi",
+"تعذّر استرجاع النسخة، وبقيت إعداداتك كما هي": "Yedek geri yüklenemedi; ayarlarınız değişmedi",
+"تعذّر استرجاع النسخة كاملة، وقد تكون بعض الإعدادات تغيّرت": "Yedek tam olarak geri yüklenemedi; bazı ayarlar değişmiş olabilir",
 "هذا الملف ليس نسخة احتياطية من مِئذنة": "Bu dosya bir Mithana yedeği değil",
 "النسخ الاحتياطي": "Yedek",
 "حفظ نسخة احتياطية": "Yedek kaydet",
