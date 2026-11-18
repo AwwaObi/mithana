@@ -2823,8 +2823,28 @@ class QuranFragment : QuranThemedFragment() {
             v.pivotX = v.width / 2f
             v.pivotY = v.height.toFloat()
         }
-        applyPanelSize(FloatControls.size(ctx, PANEL_KEY))
-        (ayahBar.getChildAt(0) as LinearLayout).addView(FrameLayout(ctx).apply {
+        applyPanelSize(panelSize())
+        // Its size from the four corners (it grows from the bottom middle, never wider than the
+        // screen). Under the panel's content, so its buttons keep their taps.
+        val cardColour = { ayahBar.cardBackgroundColor.defaultColor }
+        ayahBar.addView(FloatControls.corners(ctx, { panel }, { panelSize() }, 0.6f, 1f,
+            inset = 2 * d,
+            cut = (ayahBar.radius - 4 * d + 3.5f * d).coerceAtLeast(3.5f * d),
+            color = { FloatControls.contrastOf(cardColour()) },
+            base = cardColour,
+            anchor = { 0.5f to 1f },
+            bounds = {
+                val area = panel.parent as View
+                val at = IntArray(2).also { area.getLocationOnScreen(it) }
+                android.graphics.Rect(at[0], at[1], at[0] + area.width, at[1] + area.height)
+            },
+            live = { now, _, _ -> applyPanelSize(now) },
+            done = {
+                FloatControls.setSize(ctx, PANEL_KEY, it)
+                updateBottomSpace()
+            }),
+            0, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        (ayahBar.getChildAt(1) as LinearLayout).addView(FrameLayout(ctx).apply {
             contentDescription = t("اسحب لتحريك اللوحة")
             addView(View(context).apply {
                 background = android.graphics.drawable.GradientDrawable().apply {
@@ -2832,10 +2852,6 @@ class QuranFragment : QuranThemedFragment() {
                     setColor(context.getColor(R.color.outline))
                 }
             }, FrameLayout.LayoutParams((36 * d).toInt(), (4 * d).toInt(), Gravity.CENTER))
-            addView(FloatControls.grip(ctx, { panel }, { FloatControls.size(ctx, PANEL_KEY) }, 0.6f, 1.1f,
-                live = ::applyPanelSize,
-                done = { FloatControls.setSize(ctx, PANEL_KEY, it) }),
-                FrameLayout.LayoutParams((30 * d).toInt(), (30 * d).toInt(), Gravity.START or Gravity.CENTER_VERTICAL))
             // «—» tucks the panel away (the recitation and the selection go on; «إرجاع» brings it
             // back); «×» closes it and ends the selection, until the next ayah is chosen.
             addView(FloatControls.windowButtons(ctx, (30 * d).toInt(),
@@ -3008,7 +3024,7 @@ class QuranFragment : QuranThemedFragment() {
         val d = resources.displayMetrics.density
         var space = 16 * d
         if (!panelClosed) {
-            val k = FloatControls.size(requireContext(), PANEL_KEY)
+            val k = panelSize()
             if (ayahSection.visibility == View.VISIBLE) space += 160 * d * k
             if (playerBar.visibility == View.VISIBLE) space += 64 * d * k
         }
@@ -3129,6 +3145,9 @@ class QuranFragment : QuranThemedFragment() {
     private var panelDismissed = false
     private var panelRestore: View? = null
 
+    /** The kept size, never above full width (sizes up to 1.1 were allowed before and passed the edges). */
+    private fun panelSize(): Float = FloatControls.size(requireContext(), PANEL_KEY).coerceAtMost(1f).coerceAtLeast(0.6f)
+
     private fun applyPanelSize(k: Float) {
         val panel = ayahBar.parent as View
         panel.scaleX = k
@@ -3162,6 +3181,10 @@ class QuranFragment : QuranThemedFragment() {
             val panel = ayahBar.parent as View
             when (e.actionMasked) {
                 android.view.MotionEvent.ACTION_DOWN -> {
+                    // Near the panel's sides the corners take the touch (to size it), not the move.
+                    val card = IntArray(2).also { ayahBar.getLocationOnScreen(it) }
+                    val zone = 32 * d * panel.scaleX
+                    if (e.rawX < card[0] + zone || e.rawX > card[0] + ayahBar.width * panel.scaleX - zone) return@OnTouchListener false
                     // The pages and the screen around must not take the drag over.
                     v.parent?.requestDisallowInterceptTouchEvent(true)
                     panel.animate().cancel()

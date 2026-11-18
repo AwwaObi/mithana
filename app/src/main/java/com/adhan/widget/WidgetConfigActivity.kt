@@ -28,6 +28,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.doOnLayout
 import com.google.android.material.appbar.AppBarLayout
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
@@ -766,7 +767,12 @@ class WidgetConfigActivity : AppCompatActivity() {
         // sized to the widget's shape.
         val (w, h) = previewSize
         val k = FloatControls.size(this, COMPACT_KEY)
-        val s = minOf(220f * k / w, 220f * k / h, k)
+        // Never bigger than the options area it floats over (16dp margins and 8dp to spare).
+        val area = compactPreview.parent as View
+        val density = resources.displayMetrics.density
+        val roomW = if (area.width > 0) area.width / density - 48 - 16 else Float.MAX_VALUE
+        val roomH = if (area.height > 0) area.height / density - 48 - 16 else Float.MAX_VALUE
+        val s = minOf(220f * k / w, 220f * k / h, k, roomW / w, roomH / h).coerceAtLeast(0.05f)
         compactPreview.layoutParams = compactPreview.layoutParams.apply {
             width = dp((w * s).toInt() + 16)
             height = dp((h * s).toInt() + 16)
@@ -775,25 +781,56 @@ class WidgetConfigActivity : AppCompatActivity() {
         // A cover over the live widget, which would otherwise take the touches for its own taps.
         compactPreview.addView(View(this).apply { setOnTouchListener(compactDrag) },
             FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-        // Its size from the grip in the corner, and a × that closes it.
-        compactPreview.addView(FloatControls.grip(this, { compactPreview }, { FloatControls.size(this, COMPACT_KEY) }, 0.6f, 1.8f,
-            live = { now ->
-                val r = now / k
-                compactPreview.pivotX = if (compactPreview.layoutDirection == View.LAYOUT_DIRECTION_RTL) compactPreview.width.toFloat() else 0f
-                compactPreview.pivotY = compactPreview.height.toFloat()
-                compactPreview.scaleX = r
-                compactPreview.scaleY = r
+        // Its size from the four corners (the opposite corner stays put), and «—» / «×».
+        val widgetColour = {
+            val st = previewStyle()
+            when (st.bgType) {
+                WidgetStyle.BG_GRADIENT -> androidx.core.graphics.ColorUtils.blendARGB(st.color1, st.color2, 0.5f)
+                WidgetStyle.BG_IMAGE -> getColor(R.color.surface)
+                else -> st.color1
+            }
+        }
+        compactPreview.addView(FloatControls.corners(this, { compactPreview }, { k }, 0.6f, 1.8f,
+            inset = dp(4).toFloat(),
+            cut = dp(4).toFloat(),
+            color = { FloatControls.contrastOf(widgetColour()) },
+            base = widgetColour,
+            anchor = { c -> when (c) { 0 -> 1f to 1f; 1 -> 0f to 1f; 2 -> 0f to 0f; else -> 1f to 0f } },
+            bounds = {
+                val at = IntArray(2).also { area.getLocationOnScreen(it) }
+                android.graphics.Rect(at[0] + dp(8), at[1] + dp(8), at[0] + area.width - dp(8), at[1] + area.height - dp(8))
+            },
+            live = { now, fx, fy ->
+                compactPreview.pivotX = compactPreview.width * fx
+                compactPreview.pivotY = compactPreview.height * fy
+                compactPreview.scaleX = now / k
+                compactPreview.scaleY = now / k
             },
             done = { now ->
                 FloatControls.setSize(this, COMPACT_KEY, now)
-                // After the touch is done: the redraw replaces the grip that is handling it.
-                compactPreview.post {
-                    compactPreview.scaleX = 1f
-                    compactPreview.scaleY = 1f
+                // The corner that stayed put stays put after the redraw at the new size.
+                val v = compactPreview
+                val fx = v.pivotX / v.width.coerceAtLeast(1)
+                val fy = v.pivotY / v.height.coerceAtLeast(1)
+                val at = IntArray(2).also { v.getLocationOnScreen(it) }
+                val px = at[0] + v.width * v.scaleX * fx
+                val py = at[1] + v.height * v.scaleY * fy
+                // After the touch is done: the redraw replaces the corners handling it.
+                v.post {
+                    v.scaleX = 1f
+                    v.scaleY = 1f
                     latestPreview?.let(::renderCompactPreview)
+                    v.doOnLayout {
+                        val now2 = IntArray(2).also { v.getLocationOnScreen(it) }
+                        v.translationX += px - (now2[0] + v.width * fx)
+                        v.translationY += py - (now2[1] + v.height * fy)
+                        keepCompactInside()
+                    }
                 }
             }),
-            FrameLayout.LayoutParams(dp(28), dp(28), Gravity.BOTTOM or Gravity.END).apply { setMargins(dp(6), dp(6), dp(6), dp(6)) })
+            FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        // Every redraw (a new size, a turned screen): back inside if it no longer fits.
+        compactPreview.doOnLayout { keepCompactInside() }
         // «—» tucks it away until «إرجاع»; «×» closes it for this visit, with no «إرجاع».
         compactPreview.addView(FloatControls.windowButtons(this, dp(28),
             onMinimize = {
@@ -812,6 +849,23 @@ class WidgetConfigActivity : AppCompatActivity() {
      * bottom): it can be dragged anywhere, and a tap brings the big preview back.
      */
     private var compactDrag: View.OnTouchListener? = null
+
+    /**
+     * Keeps the floating preview inside the options area, 8dp short of each edge (either side,
+     * RTL or LTR). When it is bigger than the area (it shouldn't be), its start/top edge wins.
+     */
+    private fun keepCompactInside() {
+        val v = compactPreview
+        val parent = v.parent as? View ?: return
+        if (parent.width == 0 || v.width == 0) return
+        val pad = dp(8)
+        val minX = (pad - v.left).toFloat()
+        val maxX = (parent.width - pad - v.right).toFloat()
+        val minY = (pad - v.top).toFloat()
+        val maxY = (parent.height - pad - v.bottom).toFloat()
+        v.translationX = v.translationX.coerceAtMost(maxX).coerceAtLeast(minX)
+        v.translationY = v.translationY.coerceAtMost(maxY).coerceAtLeast(minY)
+    }
 
     private fun floatCompactPreview(appBar: AppBarLayout) {
         val coordinator = appBar.parent as CoordinatorLayout
@@ -843,16 +897,9 @@ class WidgetConfigActivity : AppCompatActivity() {
                     val dy = e.rawY - downY
                     if (!moved && Math.hypot(dx.toDouble(), dy.toDouble()) > dp(6)) moved = true
                     if (moved) {
-                        // Kept inside the options area.
-                        val parent = v.parent as View
-                        // From where the card sits (either side, RTL or LTR) to 8dp short of each edge.
-                        val pad = dp(8)
-                        val minX = (pad - v.left).toFloat()
-                        val maxX = (parent.width - pad - v.right).toFloat()
-                        val minY = (pad - v.top).toFloat()
-                        val maxY = (parent.height - pad - v.bottom).toFloat()
-                        v.translationX = (startX + dx).coerceIn(minX, maxX)
-                        v.translationY = (startY + dy).coerceIn(minY, maxY)
+                        v.translationX = startX + dx
+                        v.translationY = startY + dy
+                        keepCompactInside()
                     }
                 }
                 android.view.MotionEvent.ACTION_UP -> if (!moved) compactPreview.performClick()

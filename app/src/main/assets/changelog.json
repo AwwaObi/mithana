@@ -1,6 +1,37 @@
 {
   "versions": [
     {
+      "version": "3.6",
+      "items": [
+        "المعاينة العائمة ولوحة الآية: تكبير وتصغير بسحب الزوايا، ولا تخرج عن الشاشة",
+        "إصلاحات وتحسينات"
+      ],
+      "items_en": [
+        "Floating preview and ayah panel: drag a corner to resize, and they stay on screen",
+        "Fixes and improvements"
+      ],
+      "items_fr": [
+        "Aperçu flottant et panneau du verset : faites glisser un coin pour redimensionner, ils restent à l'écran",
+        "Corrections et améliorations"
+      ],
+      "items_in": [
+        "Pratinjau mengambang dan panel ayat: seret sudut untuk mengubah ukuran, dan tetap di layar",
+        "Perbaikan dan peningkatan"
+      ],
+      "items_ms": [
+        "Pratonton terapung dan panel ayat: seret penjuru untuk mengubah saiz, dan kekal di skrin",
+        "Pembaikan dan penambahbaikan"
+      ],
+      "items_tr": [
+        "Yüzen önizleme ve ayet paneli: boyutlandırmak için bir köşeyi sürükleyin, ekrandan taşmazlar",
+        "Düzeltmeler ve iyileştirmeler"
+      ],
+      "items_ur": [
+        "تیرتا پیش منظر اور آیت پینل: سائز بدلنے کے لیے کونا کھینچیں، اور یہ اسکرین سے باہر نہیں جاتے",
+        "اصلاحات اور بہتریاں"
+      ]
+    },
+    {
       "version": "3.5",
       "items": [
         "تصاميم مِئذنة: أربع ويدجتات جديدة خاصة بالتطبيق، لوح الموجز وختم الموجز والإفريز وذكر الوقت، وتتخصص بالكامل",
