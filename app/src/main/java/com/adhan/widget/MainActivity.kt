@@ -198,6 +198,7 @@ class MainActivity : AppCompatActivity() {
         AlertScheduler.scheduleNext(this)
         if (savedInstanceState == null) {
             AppUpdates.showWhatsNew(this)
+            showSoundLostNotice()
             AutoBackup.maybeRun(this)
             if (!GuideFragment.shouldShow(this)) AppUpdates.maybeAskReview(this)
         }
@@ -205,8 +206,25 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var nav: BottomNavigationView
 
+    /** After a restore whose adhan sound stayed on the old phone: say so once, and offer to pick it. */
+    fun showSoundLostNotice() {
+        if (!AlertPrefs.takeSoundLostNotice(this)) return
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle(t("صوت الأذان لم يُنقل"))
+            .setMessage(t("الصوت الذي اخترته كان محفوظًا في جوالك السابق، فرجع الأذان إلى صوت التطبيق. اختر صوتك مرة أخرى من التنبيهات."))
+            .setPositiveButton(t("فتح التنبيهات")) { _, _ -> nav.selectedItemId = R.id.nav_alerts }
+            .setNegativeButton(t("لاحقًا"), null)
+            .show()
+    }
+
     override fun onResume() {
         super.onResume()
+        // A language left for later: once nothing runs, it applies on coming back to the app.
+        if (L.pendingLanguage(this) != null && !busyWork()) {
+            L.applyPendingLanguage(this)
+            restartApp()
+            return
+        }
         if (intent?.getBooleanExtra(AutoLocation.EXTRA_REFRESH, false) == true) {
             intent.removeExtra(AutoLocation.EXTRA_REFRESH)
             useCurrentLocation()
@@ -723,6 +741,32 @@ class MainActivity : AppCompatActivity() {
             .getFromLocation(loc.latitude, loc.longitude, 1)?.firstOrNull()
         a?.subLocality ?: a?.locality ?: a?.subAdminArea ?: a?.adminArea
     }.getOrNull()
+
+    /** A recitation sounds or a reciter downloads: a restart would stop it. */
+    fun busyWork() = QuranPlaybackService.playing || ReciterDownloads.state?.running == true
+
+    /**
+     * A new language needs the app started again (texts are read once at start). Over a running
+     * recitation or download the user chooses: now (it stops), or later (once it has ended).
+     */
+    fun changeLanguage(choice: Int) {
+        if (!busyWork()) {
+            L.setPendingLanguage(this, null)
+            L.setLanguage(this, choice)
+            restartApp()
+            return
+        }
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle(t("تغيير اللغة يعيد فتح التطبيق"))
+            .setMessage(t("إعادة الفتح توقف التلاوة أو التحميل الجاري. تقدر تعيد الفتح الآن، أو تتغيّر اللغة لما ترجع للتطبيق بعد ما ينتهي."))
+            .setPositiveButton(t("أعد الفتح الآن")) { _, _ ->
+                L.setPendingLanguage(this, null)
+                L.setLanguage(this, choice)
+                restartApp()
+            }
+            .setNegativeButton(t("لاحقًا")) { _, _ -> L.setPendingLanguage(this, choice) }
+            .show()
+    }
 
     /** Starts the app again from scratch, so every text is read again in the new language. */
     fun restartApp() {

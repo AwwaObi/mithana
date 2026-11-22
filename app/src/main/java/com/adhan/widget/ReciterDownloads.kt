@@ -108,8 +108,24 @@ object ReciterDownloads {
 
     internal fun publish(s: State?) {
         state = s
+        // That reciter's files are changing: counted again when next asked.
+        s?.let { cache.remove(it.reciter) }
         main.post { listeners.toList().forEach { it(s) } }
     }
+
+    /** A reciter's files on the phone, counted once: expected ayah files and their total size. */
+    data class Local(val count: Int, val bytes: Long)
+
+    /** Files change only through the download service and [delete], which both clear their entry. */
+    private val cache = java.util.concurrent.ConcurrentHashMap<String, Local>()
+
+    /** [r]'s files on the phone (counted from the folder the first time: slow, off the main thread). */
+    fun local(ctx: Context, r: QuranAudio.Reciter): Local = cache[r.key] ?: present(ctx, r).let { p ->
+        Local(DownloadPlan.valid(p), p.values.sum()).also { if (state?.running != true || state?.reciter != r.key) cache[r.key] = it }
+    }
+
+    /** [r]'s files if already counted, without touching the folder. */
+    fun cachedLocal(r: QuranAudio.Reciter): Local? = cache[r.key]
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("downloads", Context.MODE_PRIVATE)
 
@@ -124,7 +140,13 @@ object ReciterDownloads {
      * Complete only after a finished download checked every file (and they are all still there).
      */
     fun isComplete(ctx: Context, r: QuranAudio.Reciter): Boolean =
-        prefs(ctx).getBoolean("complete_${r.key}", false) && countLocal(ctx, r) >= TOTAL
+        prefs(ctx).getBoolean("complete_${r.key}", false) && local(ctx, r).count >= TOTAL
+
+    /** As [isComplete] from what is already counted; null when [r]'s files aren't counted yet. */
+    fun isCompleteCached(ctx: Context, r: QuranAudio.Reciter): Boolean? {
+        val l = cachedLocal(r) ?: return if (prefs(ctx).getBoolean("complete_${r.key}", false)) null else false
+        return prefs(ctx).getBoolean("complete_${r.key}", false) && l.count >= TOTAL
+    }
 
     internal fun setComplete(ctx: Context, r: QuranAudio.Reciter, v: Boolean) =
         prefs(ctx).edit().putBoolean("complete_${r.key}", v).apply()
@@ -134,7 +156,7 @@ object ReciterDownloads {
     internal fun setLastMessage(ctx: Context, r: QuranAudio.Reciter, m: String?) =
         prefs(ctx).edit().putString("message_${r.key}", m).apply()
 
-    fun sizeOnPhone(ctx: Context, r: QuranAudio.Reciter): Long = present(ctx, r).values.sum()
+    fun sizeOnPhone(ctx: Context, r: QuranAudio.Reciter): Long = local(ctx, r).bytes
 
     /**
      * Starts (or resumes) [r]'s download. The screen shows it running at once, before the first
@@ -156,10 +178,12 @@ object ReciterDownloads {
         }
     }
 
+    /** Removes [r]'s files: slow (thousands of files), so off the main thread. */
     fun delete(ctx: Context, r: QuranAudio.Reciter) {
         setComplete(ctx, r, false)
         setLastMessage(ctx, r, null)
         QuranAudio.localDir(ctx, r).deleteRecursively()
+        cache[r.key] = Local(0, 0L)
     }
 
     /** "650 ميجا", "1.2 جيجا" */

@@ -36,9 +36,14 @@ object UpdateScheduler {
             return
         }
         val zone = AppPrefs.location(ctx).zoneId
-        val nextPrayer = PrayerRepo.next(ctx).millis
-        val midnight = LocalDate.now(zone).plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
         val now = System.currentTimeMillis()
+        // The two-cities widget moves on at the second city's prayers too, whichever comes first.
+        val away = AppPrefs.travel(ctx)?.takeIf { PrayerWidgetProvider.anyShows(ctx, WidgetRenderer::showsTravel) }
+        val nextPrayer = min(
+            PrayerRepo.next(ctx, now).millis,
+            away?.let { PrayerRepo.next(ctx, now, it).millis } ?: Long.MAX_VALUE,
+        )
+        val midnight = LocalDate.now(zone).plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
         // Only for what a placed widget really shows at its size (a strip or 2x2 has no dhikr).
         val dhikr = PrayerWidgetProvider.anyShows(ctx, WidgetRenderer::showsDhikr)
         val waiting = PrayerRepo.currentIqama(ctx, now)

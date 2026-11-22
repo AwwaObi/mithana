@@ -110,6 +110,8 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
         const val ACTION_TOGGLE_PRAYER = "com.adhan.widget.TOGGLE_PRAYER"
         const val ACTION_SWAP_TRAVEL = "com.adhan.widget.SWAP_TRAVEL"
         const val ACTION_TOGGLE_SUNNAH = "com.adhan.widget.TOGGLE_SUNNAH"
+        /** A tap set to do nothing (Widgets tab «لا شيء»): received and ignored. */
+        const val ACTION_NO_TAP = "com.adhan.widget.NO_TAP"
         const val EXTRA_ID = "widget_id"
         const val EXTRA_PRAYER = "widget_prayer"
 
@@ -133,6 +135,12 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
         fun ids(ctx: Context): IntArray {
             val mgr = AppWidgetManager.getInstance(ctx)
             return HiddenWidgets.filter(ctx, PROVIDERS.flatMap { mgr.getAppWidgetIds(ComponentName(ctx, it)).toList() }.toIntArray())
+        }
+
+        /** Redraws only the placed widgets of design [layout] (when what only they show changed). */
+        fun refreshLayout(ctx: Context, layout: Int) {
+            val mgr = AppWidgetManager.getInstance(ctx)
+            ids(ctx).filter { WidgetStyle.load(ctx, it).layout == layout }.forEach { updateWidget(ctx, mgr, it) }
         }
 
         fun updateAll(ctx: Context) {
@@ -174,12 +182,13 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
             val style = WidgetStyle.load(ctx, id)
             style.widgetId = id
             if (style.showTimeColors) style.applyTimeColors(ctx)
-            if (style.layout == WidgetStyle.LAYOUT_WEATHER ||
-                style.layout == WidgetStyle.LAYOUT_NAQSH ||
-                style.showWeather
-            ) WeatherRepo.refreshIfNeeded(ctx)
             val image = WidgetStyle.imageFile(ctx, id)
             val (sizes, exact) = sizesOf(ctx, mgr, id)
+            // Only when the weather is really on the widget (a bottom line set to it counts).
+            if (sizes.any {
+                    val (w, h) = WidgetRenderer.innerSize(ctx, style, it.width.toInt(), it.height.toInt())
+                    WidgetRenderer.showsWeather(style, w, h)
+                }) WeatherRepo.refreshIfNeeded(ctx)
             // One drawing per exact size, so a widget drawn as a picture keeps its live countdown
             // exactly in place instead of being stretched to a guessed size.
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
@@ -200,7 +209,11 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
             val mgr = AppWidgetManager.getInstance(ctx)
             return ids(ctx).any { id ->
                 val style = WidgetStyle.load(ctx, id)
-                sizesOf(ctx, mgr, id).first.any { shows(style, it.width.toInt(), it.height.toInt()) }
+                // At the room the widget has inside its home-screen margin, as it is drawn.
+                sizesOf(ctx, mgr, id).first.any {
+                    val (w, h) = WidgetRenderer.innerSize(ctx, style, it.width.toInt(), it.height.toInt())
+                    shows(style, w, h)
+                }
             }
         }
     }

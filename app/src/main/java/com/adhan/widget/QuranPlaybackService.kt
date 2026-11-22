@@ -65,6 +65,9 @@ class QuranPlaybackService : MediaSessionService() {
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_ENDED) again(player)  // the last item has no "next" to pause before
             }
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                playing = isPlaying
+            }
         })
         followRepeat(player)
         prefs.registerOnSharedPreferenceChangeListener(repeatListener)
@@ -131,6 +134,7 @@ class QuranPlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        playing = false
         prefs.unregisterOnSharedPreferenceChangeListener(repeatListener)
         player = null
         session?.run {
@@ -143,6 +147,11 @@ class QuranPlaybackService : MediaSessionService() {
     }
 
     companion object {
+        /** A recitation is sounding now (a language change asks before restarting over it). */
+        @Volatile
+        var playing = false
+            private set
+
         private var cache: SimpleCache? = null
 
         /** Up to 150 MB of recently played ayahs, oldest dropped first. */

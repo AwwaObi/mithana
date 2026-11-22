@@ -57,7 +57,10 @@ class QuranFragment : QuranThemedFragment() {
     companion object {
         /** Opens at this sura (0-based) instead of the last reading place. */
         const val ARG_SURA = "sura"
-        private const val PANEL_KEY = "quran_panel"
+        /** The panel's size (a new key: the sizes kept before start again at the original). */
+        private const val PANEL_KEY = "quran_panel_scale"
+        private const val PANEL_MIN = 0.6f
+        private const val PANEL_MAX = 1f
         /** Opens at today's khatma reading (from the widget). */
         const val ARG_WIRD = "wird"
         /** Opens today's memorised review (from its reminder). */
@@ -2487,18 +2490,38 @@ class QuranFragment : QuranThemedFragment() {
             })
             Triple(r, status, action)
         }
+        // Each reciter's files are counted once, in the background; the rows read the counts.
+        val counting = java.util.concurrent.atomic.AtomicBoolean(false)
+        lateinit var renderAll: (ReciterDownloads.State?) -> Unit
+        fun countInBackground() {
+            if (!counting.compareAndSet(false, true)) return
+            val app = ctx.applicationContext
+            Thread {
+                QuranAudio.RECITERS.forEach { ReciterDownloads.local(app, it) }
+                counting.set(false)
+                android.os.Handler(android.os.Looper.getMainLooper()).post { renderAll(ReciterDownloads.state) }
+            }.start()
+        }
         fun render(state: ReciterDownloads.State?) {
             if (!isAdded) return
             rows.forEach { (r, status, action) ->
                 val running = state?.running == true && state.reciter == r.key
-                val count = if (running) state!!.done else ReciterDownloads.countLocal(ctx, r)
-                // Complete only once a finished download has checked every file.
-                val complete = !running && ReciterDownloads.isComplete(ctx, r)
+                val local = if (running) null else ReciterDownloads.cachedLocal(r)
                 val busyOther = state?.running == true && state.reciter != r.key
+                if (!running && local == null) {
+                    // Not counted yet: a moment, while the folder is read.
+                    status.text = "…"
+                    action.isEnabled = false
+                    countInBackground()
+                    return@forEach
+                }
+                val count = if (running) state!!.done else local!!.count
+                // Complete only once a finished download has checked every file.
+                val complete = !running && ReciterDownloads.isCompleteCached(ctx, r) == true
                 val stopped = if (state?.reciter == r.key && !running) state.error else ReciterDownloads.lastMessage(ctx, r)
                 status.text = when {
                     running -> t("جارٍ التحميل… {0}٪", count * 100 / ReciterDownloads.TOTAL)
-                    complete -> t("على الجوال · {0}", ReciterDownloads.sizeText(ReciterDownloads.sizeOnPhone(ctx, r)))
+                    complete -> t("على الجوال · {0}", ReciterDownloads.sizeText(local!!.bytes))
                     stopped != null -> stopped
                     count > 0 -> t("محمّل {0}٪", count * 100 / ReciterDownloads.TOTAL)
                     else -> t("غير محمّل")
@@ -2517,9 +2540,17 @@ class QuranFragment : QuranThemedFragment() {
                             .setTitle(t("حذف تلاوة {0} من الجوال؟", r.name))
                             .setMessage(t("تبقى التلاوة متاحة عبر الإنترنت."))
                             .setPositiveButton(t("حذف")) { _, _ ->
-                                ReciterDownloads.delete(ctx, r)
-                                render(ReciterDownloads.state)
-                                updateReciterViews()
+                                // Thousands of files: deleted in the background, the row waits.
+                                status.text = "…"
+                                action.isEnabled = false
+                                val app = ctx.applicationContext
+                                Thread {
+                                    ReciterDownloads.delete(app, r)
+                                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                        renderAll(ReciterDownloads.state)
+                                        updateReciterViews()
+                                    }
+                                }.start()
                             }
                             .setNegativeButton(t("إلغاء"), null)
                             .show()
@@ -2530,6 +2561,7 @@ class QuranFragment : QuranThemedFragment() {
                 }
             }
         }
+        renderAll = ::render
         val listener: (ReciterDownloads.State?) -> Unit = {
             render(it)
             if (it?.running == false) updateReciterViews()
@@ -2818,18 +2850,83 @@ class QuranFragment : QuranThemedFragment() {
         val drag = panelDrag()
         val ctx = requireContext()
         val panel = ayahBar.parent as View
-        // Its size (kept), from the grip at the handle's start; it grows from the bottom middle.
+        // Its size (kept) from the four corners: width and height together, from 60% up to the
+        // original, centred with its bottom where it is.
         panel.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
             v.pivotX = v.width / 2f
             v.pivotY = v.height.toFloat()
         }
         applyPanelSize(panelSize())
-        // Its size from the four corners (it grows from the bottom middle, never wider than the
-        // screen). Under the panel's content, so its buttons keep their taps.
         val cardColour = { ayahBar.cardBackgroundColor.defaultColor }
-        ayahBar.addView(FloatControls.corners(ctx, { panel }, { panelSize() }, 0.6f, 1f,
+        val content = ayahBar.getChildAt(0) as LinearLayout
+        // «—» tucks the panel away (the recitation and the selection go on; «إرجاع» brings it
+        // back); «×» closes it and ends the selection, until the next ayah is chosen.
+        fun windowButtons() = FloatControls.windowButtons(ctx, (30 * d).toInt(),
+            onMinimize = {
+                panelClosed = true
+                updatePanel()
+            },
+            onClose = {
+                panelDismissed = true
+                select(-1)
+            },
+        )
+        // With an ayah chosen, the buttons sit in its row (one line: arrows, the ayah, «— ×»);
+        // with only the player showing, in a short row of their own on top.
+        val ayahRow = ayahLabelView.parent as LinearLayout
+        ayahRow.addView(windowButtons(), ayahRow.indexOfChild(view.findViewById(R.id.ayahClose)),
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, (30 * d).toInt()).apply { marginStart = (4 * d).toInt() })
+        panelTopRow = FrameLayout(ctx).apply {
+            contentDescription = t("اسحب لتحريك اللوحة")
+            addView(View(context).apply {
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = 2 * d
+                    setColor(context.getColor(R.color.outline))
+                }
+            }, FrameLayout.LayoutParams((36 * d).toInt(), (4 * d).toInt(), Gravity.CENTER))
+            addView(windowButtons(), FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, (30 * d).toInt(), Gravity.END or Gravity.CENTER_VERTICAL)
+                .apply { marginEnd = (14 * d).toInt() })
+            setOnTouchListener(drag)
+        }
+        content.addView(panelTopRow, 0, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (30 * d).toInt()))
+        // The reciter and «متواصل» closer under the actions, so the panel is shorter.
+        (view.findViewById<View>(R.id.ayahReciter).parent as View).let { row ->
+            (row.layoutParams as ViewGroup.MarginLayoutParams).topMargin = 0
+        }
+        view.findViewById<MaterialButton>(R.id.ayahReciter).apply {
+            insetTop = 0
+            insetBottom = 0
+            minHeight = (36 * d).toInt()
+            minimumHeight = (36 * d).toInt()
+        }
+        view.findViewById<MaterialSwitch>(R.id.ayahContinuous).apply {
+            minHeight = 0
+            minimumHeight = 0
+        }
+        // Compact: less padding, shorter rows, each action's name on one line.
+        content.setPadding((6 * d).toInt(), (4 * d).toInt(), (6 * d).toInt(), (2 * d).toInt())
+        for (id in intArrayOf(R.id.ayahPrev, R.id.ayahNext)) view.findViewById<MaterialButton>(id).apply {
+            insetTop = 0
+            insetBottom = 0
+            minHeight = (36 * d).toInt()
+            minimumHeight = (36 * d).toInt()
+        }
+        for (id in intArrayOf(R.id.ayahPlay, R.id.ayahTafsir, R.id.ayahCompare, R.id.ayahMark, R.id.ayahCopy)) {
+            view.findViewById<MaterialButton>(id).apply {
+                insetTop = (2 * d).toInt()
+                insetBottom = (2 * d).toInt()
+                minHeight = 0
+                minimumHeight = 0
+                setPadding(paddingLeft, (6 * d).toInt(), paddingRight, (6 * d).toInt())
+                maxLines = 1
+                androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+                    this, 8, 12, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+            }
+        }
+        // Over the content, taking only touches right at the corners.
+        ayahBar.addView(FloatControls.corners(ctx, { panel }, { panelSize() }, PANEL_MIN, PANEL_MAX,
             inset = 2 * d,
-            cut = (ayahBar.radius - 4 * d + 3.5f * d).coerceAtLeast(3.5f * d),
+            cut = { (ayahBar.radius - 2 * d).coerceAtLeast(3.5f * d) },
             color = { FloatControls.contrastOf(cardColour()) },
             base = cardColour,
             anchor = { 0.5f to 1f },
@@ -2842,30 +2939,11 @@ class QuranFragment : QuranThemedFragment() {
             done = {
                 FloatControls.setSize(ctx, PANEL_KEY, it)
                 updateBottomSpace()
-            }),
-            0, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        (ayahBar.getChildAt(1) as LinearLayout).addView(FrameLayout(ctx).apply {
-            contentDescription = t("اسحب لتحريك اللوحة")
-            addView(View(context).apply {
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    cornerRadius = 2 * d
-                    setColor(context.getColor(R.color.outline))
-                }
-            }, FrameLayout.LayoutParams((36 * d).toInt(), (4 * d).toInt(), Gravity.CENTER))
-            // «—» tucks the panel away (the recitation and the selection go on; «إرجاع» brings it
-            // back); «×» closes it and ends the selection, until the next ayah is chosen.
-            addView(FloatControls.windowButtons(ctx, (30 * d).toInt(),
-                onMinimize = {
-                    panelClosed = true
-                    updatePanel()
-                },
-                onClose = {
-                    panelDismissed = true
-                    select(-1)
-                },
-            ), FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, (30 * d).toInt(), Gravity.END or Gravity.CENTER_VERTICAL))
-            setOnTouchListener(drag)
-        }, 0, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (30 * d).toInt()))
+            },
+            zone = 18 * d,
+            // One handle only, at the top right.
+            only = setOf(1)),
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         panelRestore = FloatControls.restoreButton(panel.parent as ViewGroup, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL, (16 * d).toInt()) {
             panelClosed = false
             updatePanel()
@@ -3013,6 +3091,14 @@ class QuranFragment : QuranThemedFragment() {
     private fun updatePanel() {
         if (!::playerBar.isInitialized) return
         val any = ayahSection.visibility == View.VISIBLE || playerBar.visibility == View.VISIBLE
+        // The drag bar always shows; with an ayah chosen its row is a thin strip (the «— ×» are
+        // in the ayah's row then).
+        (panelTopRow as? ViewGroup)?.let { row ->
+            val ayah = ayahSection.visibility == View.VISIBLE
+            row.getChildAt(1)?.visibility = if (ayah) View.GONE else View.VISIBLE
+            val h = ((if (ayah) 14 else 30) * d).toInt()
+            if (row.layoutParams.height != h) row.layoutParams = row.layoutParams.apply { height = h }
+        }
         ayahBar.visibility = if (any && !panelClosed && !panelDismissed) View.VISIBLE else View.GONE
         panelRestore?.visibility = if (any && panelClosed && !panelDismissed) View.VISIBLE else View.GONE
         updateBottomSpace()
@@ -3146,7 +3232,10 @@ class QuranFragment : QuranThemedFragment() {
     private var panelRestore: View? = null
 
     /** The kept size, never above full width (sizes up to 1.1 were allowed before and passed the edges). */
-    private fun panelSize(): Float = FloatControls.size(requireContext(), PANEL_KEY).coerceAtMost(1f).coerceAtLeast(0.6f)
+    private fun panelSize(): Float = FloatControls.size(requireContext(), PANEL_KEY).coerceAtMost(PANEL_MAX).coerceAtLeast(PANEL_MIN)
+
+    /** The short top row (handle and «— ×»), shown only while no ayah is chosen. */
+    private var panelTopRow: View? = null
 
     private fun applyPanelSize(k: Float) {
         val panel = ayahBar.parent as View

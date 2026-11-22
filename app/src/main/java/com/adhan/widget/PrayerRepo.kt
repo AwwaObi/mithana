@@ -53,13 +53,20 @@ object PrayerRepo {
     /** The next prayer in [loc], used by the second-city widget. */
     fun next(ctx: Context, now: Long, loc: LocationInfo): Next {
         val today = LocalDate.now(loc.zoneId)
-        val times = timesFor(ctx, today, loc)
-        for (i in times.indices) {
-            if (i == PrayerCalculator.SUNRISE) continue
-            if (times[i] > now) return Next(i, times[i], today)
+        // Yesterday's table too: far north, Isha can come after midnight (and after the next
+        // day's Fajr would be looked for), so the nearest time after now wins, whatever its day.
+        val days = (-1L..1L).map { today.plusDays(it) }.map { it to timesFor(ctx, it, loc) }
+        return nextFrom(days, now) ?: Next(PrayerCalculator.FAJR, days.last().second[PrayerCalculator.FAJR], days.last().first)
+    }
+
+    /** The nearest prayer (sunrise skipped) after [now] among the [days]' tables, or null. */
+    fun nextFrom(days: List<Pair<LocalDate, LongArray>>, now: Long): Next? {
+        var best: Next? = null
+        for ((date, times) in days) for (i in times.indices) {
+            if (i == PrayerCalculator.SUNRISE || times[i] <= now) continue
+            if (best == null || times[i] < best.millis) best = Next(i, times[i], date)
         }
-        val tomorrow = today.plusDays(1)
-        return Next(PrayerCalculator.FAJR, timesFor(ctx, tomorrow, loc)[PrayerCalculator.FAJR], tomorrow)
+        return best
     }
 
     /**
@@ -94,12 +101,19 @@ object PrayerRepo {
 
     fun currentIqama(ctx: Context, now: Long = System.currentTimeMillis()): IqamaWindow? {
         val today = today(ctx)
-        val times = timesFor(ctx, today)
-        for (i in times.indices) {
-            val iqama = iqamaMillis(i, times[i], today, iqamaMinutes(ctx)) ?: continue
-            if (now >= times[i] && now < iqama) return IqamaWindow(i, times[i], iqama)
+        // Yesterday's too: its Isha may fall after midnight.
+        val days = listOf(today.minusDays(1), today).map { it to timesFor(ctx, it) }
+        return iqamaFrom(days, now, iqamaMinutes(ctx))
+    }
+
+    /** The latest prayer among the [days]' tables whose adhan has passed and iqama hasn't. */
+    fun iqamaFrom(days: List<Pair<LocalDate, LongArray>>, now: Long, minutes: IntArray): IqamaWindow? {
+        var best: IqamaWindow? = null
+        for ((date, times) in days) for (i in times.indices) {
+            val iqama = iqamaMillis(i, times[i], date, minutes) ?: continue
+            if (now >= times[i] && now < iqama && (best == null || times[i] > best.adhan)) best = IqamaWindow(i, times[i], iqama)
         }
-        return null
+        return best
     }
 
     /** The prayer before [next] (sunrise skipped), for the progress bar between prayers. */

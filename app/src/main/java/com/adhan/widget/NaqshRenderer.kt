@@ -9,6 +9,7 @@ import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
+import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.os.Build
@@ -34,6 +35,8 @@ object NaqshRenderer {
     private const val CLOCK_Y = -40f
     private const val DAY_WIDTH = 740f
     private const val DAY_Y = 88f
+    // «خط مئذنة الثاني»: the height of its 608-unit box (the letters fill about its middle 60%).
+    private const val MIDHANA_H = 300f
     private const val LINE_Y = 239f
     private const val LINE_SIZE = 34f
 
@@ -60,24 +63,40 @@ object NaqshRenderer {
     private fun withAlpha(color: Int, percent: Int) =
         ColorUtils.setAlphaComponent(color, Color.alpha(color) * percent.coerceIn(0, 100) / 100)
 
-    fun render(ctx: Context, style: WidgetStyle, wDp: Int, hDp: Int, now: Long = System.currentTimeMillis()): Bitmap {
+    /** The picture's size and the preset frame in it (shared by drawing and the editor's handles). */
+    private class Frame(val w: Int, val h: Int, val density: Float, val margin: Float, val unit: Float) {
+        val cx get() = w / 2f
+        val cy get() = h / 2f
+        fun y(frameY: Float, offsetPercent: Int) = cy + (frameY + offsetPercent * FRAME_H / 100f) * unit
+        fun x(offsetPercent: Int) = cx + offsetPercent * FRAME_W / 100f * unit
+    }
+
+    private fun frame(ctx: Context, style: WidgetStyle, wDp: Int, hDp: Int): Frame {
         // Drawn at up to twice the dp size: sharp on any screen, and light enough for a widget.
         val density = min(ctx.resources.displayMetrics.density, 2.5f)
         val w = (wDp * density).toInt().coerceAtLeast(1)
         val h = (hDp * density).toInt().coerceAtLeast(1)
-        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bmp)
-
         // Everything stays inside the widget's border with a little room, clear of its corners.
         val margin = (style.borderDp.coerceAtLeast(0) + 4) * density
-        val corner = BackgroundRenderer.radiusPx(ctx, style) / ctx.resources.displayMetrics.density * density
         // The preset's frame, centred and scaled to fit, then the user's overall size.
         val unit = min((w - 2 * margin) / FRAME_W, (h - 2 * margin) / FRAME_H).coerceAtLeast(0.01f) *
             style.naqshScale.coerceIn(40, 160) / 100f
-        val cx = w / 2f
-        val cy = h / 2f
-        fun y(frameY: Float, offsetPercent: Int) = cy + (frameY + offsetPercent * FRAME_H / 100f) * unit
-        fun x(offsetPercent: Int) = cx + offsetPercent * FRAME_W / 100f * unit
+        return Frame(w, h, density, margin, unit)
+    }
+
+    fun render(ctx: Context, style: WidgetStyle, wDp: Int, hDp: Int, now: Long = System.currentTimeMillis()): Bitmap {
+        val f = frame(ctx, style, wDp, hDp)
+        val density = f.density
+        val w = f.w
+        val h = f.h
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val margin = f.margin
+        val corner = BackgroundRenderer.radiusPx(ctx, style) / ctx.resources.displayMetrics.density * density
+        val unit = f.unit
+        val cx = f.cx
+        fun y(frameY: Float, offsetPercent: Int) = f.y(frameY, offsetPercent)
+        fun x(offsetPercent: Int) = f.x(offsetPercent)
 
         val loc = AppPrefs.location(ctx)
         val today = LocalDate.now(loc.zoneId)
@@ -157,6 +176,10 @@ object NaqshRenderer {
         val scale = style.naqshDaySize.coerceIn(30, 250) / 100f
         if (style.naqshDayFont == NaqshFonts.HAND) {
             drawHandDay(ctx, canvas, style, today, cx, cy, unit, scale, color, knockout, margin, outline)
+            return
+        }
+        if (style.naqshDayFont == Midhana2.KEY) {
+            drawMidhanaDay(ctx, canvas, style, today, cx, cy, unit, scale, color, knockout, margin, outline)
             return
         }
         val text = PrayerRepo.dayName(today)
@@ -244,6 +267,88 @@ object NaqshRenderer {
         // Only the freshly decoded picture is ours to free: a widened one is kept by HandKashida
         // for the next update, and freeing it made the next drawing crash.
         picture.recycle()
+    }
+
+    /** The box of «خط مئذنة الثاني» (px of the picture): as wide as its joins make it, never wider than the widget. */
+    private fun midhanaBox(ctx: Context, style: WidgetStyle, today: LocalDate, cx: Float, cy: Float, unit: Float, scale: Float, margin: Float, canvasW: Int): RectF {
+        val catalog = Midhana2.catalog(ctx)
+        val day = catalog.days.getValue(Midhana2.dayId(today.dayOfWeek))
+        var h = MIDHANA_H * unit * scale
+        var w = h * Midhana2.width(day, style.naqshDayWidth.toFloat()) / catalog.height
+        val maxWidth = canvasW - 2 * margin
+        if (w > maxWidth) { h *= maxWidth / w; w = maxWidth }
+        return RectF(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
+    }
+
+    /**
+     * The day in «خط مئذنة الثاني»: its paths widened at the joins only, filled in the day's
+     * colour, then the pen's grain over the finished shape. Cut from the clock, outline, glow and
+     * extra weight follow the letters' own outline.
+     */
+    private fun drawMidhanaDay(
+        ctx: Context, canvas: Canvas, style: WidgetStyle, today: LocalDate,
+        cx: Float, cy: Float, unit: Float, scale: Float, color: Int, knockout: Boolean, margin: Float, outline: Float,
+    ) {
+        val catalog = Midhana2.catalog(ctx)
+        val day = catalog.days.getValue(Midhana2.dayId(today.dayOfWeek))
+        val box = midhanaBox(ctx, style, today, cx, cy, unit, scale, margin, canvas.width)
+        val h = box.height()
+        val weight = h * style.naqshDayWeight.coerceIn(0, 20) / 600f
+        val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
+        if (weight > 0f) {
+            ink.style = Paint.Style.FILL_AND_STROKE
+            ink.strokeWidth = weight * 2
+            ink.strokeJoin = Paint.Join.ROUND
+        }
+        Midhana2.draw(ctx, canvas, day, style.naqshDayWidth.toFloat(), box.left, box.top, h, ink, style.naqshDayTexture) { shape ->
+            if (knockout) {
+                val gap = h * style.naqshKnockGap.coerceIn(1, 25) / 300f
+                canvas.drawPath(shape, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    this.style = Paint.Style.FILL_AND_STROKE
+                    strokeWidth = (gap + weight) * 2
+                    strokeJoin = Paint.Join.ROUND
+                    xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT)
+                })
+            }
+            if (style.naqshGlow > 0) {
+                canvas.drawPath(shape, Paint(ink).apply {
+                    shader = null
+                    this.color = Color.argb(style.naqshGlow.coerceIn(0, 100) * 150 / 100, 0, 0, 0)
+                    maskFilter = android.graphics.BlurMaskFilter(h * 0.03f, android.graphics.BlurMaskFilter.Blur.NORMAL)
+                })
+            }
+            if (outline > 0f) {
+                canvas.drawPath(shape, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    this.style = Paint.Style.FILL_AND_STROKE
+                    strokeWidth = (weight + outline) * 2
+                    strokeJoin = Paint.Join.ROUND
+                    this.color = style.outlineColorFor(WidgetStyle.OUTLINE_DAY)
+                })
+            }
+        }
+    }
+
+    /**
+     * For the editor's width handles: where the day in «خط مئذنة الثاني» sits, as fractions of the
+     * widget's picture, with the name's unwidened width (for 100%) in the same fractions; null
+     * when the day isn't drawn in that font.
+     */
+    fun midhanaDayBox(ctx: Context, style: WidgetStyle, wDp: Int, hDp: Int): Pair<RectF, Float>? {
+        if (style.naqshDayFont != Midhana2.KEY || !style.naqshDayShow) return null
+        val f = frame(ctx, style, wDp, hDp)
+        val today = LocalDate.now(AppPrefs.location(ctx).zoneId)
+        val scale = style.naqshDaySize.coerceIn(30, 250) / 100f
+        val box = midhanaBox(ctx, style, today, f.x(style.naqshDayX), f.y(DAY_Y, style.naqshDayOffset), f.unit, scale, f.margin, f.w)
+        val catalog = Midhana2.catalog(ctx)
+        val day = catalog.days.getValue(Midhana2.dayId(today.dayOfWeek))
+        val base = box.height() * day.baseWidth / catalog.height
+        return RectF(box.left / f.w, box.top / f.h, box.right / f.w, box.bottom / f.h) to base / f.w
+    }
+
+    /** The «المكان (يمين / يسار)» value that puts the day's centre at [centerFraction] of the picture's width. */
+    fun dayXFor(ctx: Context, style: WidgetStyle, wDp: Int, hDp: Int, centerFraction: Float): Int {
+        val f = frame(ctx, style, wDp, hDp)
+        return Math.round((centerFraction * f.w - f.cx) / (FRAME_W / 100f * f.unit)).coerceIn(-40, 40)
     }
 
     /** The width the ink already reaches past the letters' edge: its outline stroke, if drawn. */

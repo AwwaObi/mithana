@@ -353,6 +353,38 @@ object AlertPrefs {
             .apply()
     }
 
+    /**
+     * After a restore from a backup: a sound that came from the old phone (a file from «أصواتي»,
+     * or a tone that this phone can't open) is set back to the app's own adhan, and a note is
+     * kept so the user is told once to pick their sound again. True when anything changed.
+     */
+    fun repairSoundsAfterRestore(ctx: Context): Boolean {
+        var lost = false
+        for (fajr in listOf(false, true)) {
+            val type = sp(ctx).getInt("sound_" + key(fajr), -1)
+            val missing = when (type) {
+                SOUND_FILE -> chosenFile(ctx, fajr) == null
+                SOUND_TONE -> toneUri(ctx, fajr)?.let { u ->
+                    runCatching { ctx.contentResolver.openAssetFileDescriptor(Uri.parse(u), "r")!!.close() }.isFailure
+                } ?: true
+                else -> false
+            }
+            if (missing) {
+                setSound(ctx, fajr, SOUND_BUILTIN, BUILTINS[0].key)
+                lost = true
+            }
+        }
+        if (lost) sp(ctx).edit().putBoolean("sound_lost_notice", true).commit()
+        return lost
+    }
+
+    /** True once after [repairSoundsAfterRestore] changed a sound (then cleared). */
+    fun takeSoundLostNotice(ctx: Context): Boolean {
+        if (!sp(ctx).getBoolean("sound_lost_notice", false)) return false
+        sp(ctx).edit().remove("sound_lost_notice").apply()
+        return true
+    }
+
     fun toneUri(ctx: Context, fajr: Boolean) = sp(ctx).getString("uri_" + key(fajr), null)
     fun soundName(ctx: Context, fajr: Boolean) = sp(ctx).getString("name_" + key(fajr), null)
 

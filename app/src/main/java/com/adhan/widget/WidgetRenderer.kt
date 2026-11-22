@@ -154,8 +154,20 @@ object WidgetRenderer {
         WidgetStyle.LAYOUT_NAQSH,
     )
 
-    fun showsDhikr(style: WidgetStyle, wDp: Int, hDp: Int) =
-        style.layout !in NO_EXTRAS &&
+    fun showsDhikr(style: WidgetStyle, wDp: Int, hDp: Int): Boolean {
+        if (style.layout in NO_EXTRAS) return false
+        // «ذكر الوقت» is a dhikr whatever its other settings.
+        if (style.layout == WidgetStyle.LAYOUT_M_DHIKR) return extraLayoutSuits(style.layout, wDp, hDp)
+        if (style.layout == WidgetStyle.LAYOUT_M_FRIEZE) return false
+        // A bottom line set to the Hijri date, the next prayer or the weather is no dhikr: it
+        // needs no 3-minute redraw.
+        val isDhikr = style.footer == WidgetStyle.FOOTER_DHIKR || (style.footer == WidgetStyle.FOOTER_NONE && style.showDhikr)
+        return isDhikr && showsBottomLine(style, wDp, hDp)
+    }
+
+    /** Whether the widget has its bottom line (a dhikr or what replaces it) at this size. */
+    fun showsBottomLine(style: WidgetStyle, wDp: Int, hDp: Int): Boolean =
+        style.layout !in NO_EXTRAS && style.layout != WidgetStyle.LAYOUT_M_DHIKR && style.layout != WidgetStyle.LAYOUT_M_FRIEZE &&
             (style.showDhikr || style.footer != WidgetStyle.FOOTER_NONE) &&
             dhikrHeight(kindFor(style, wDp, hDp), wDp, hDp) > 0
 
@@ -312,10 +324,14 @@ object WidgetRenderer {
             WidgetStyle.LAYOUT_MINIMAL, WidgetStyle.LAYOUT_SUN, in WidgetStyle.MITHANA -> Kind.ROW
             else -> kindFor(style, wDp, hDp)
         }
-        // «ذكر الوقت» is the dhikr and the next prayer: no row of times.
-        val result = if (layout == WidgetStyle.LAYOUT_M_DHIKR) mutableSetOf(SizeTarget.NEXT, SizeTarget.DHIKR)
-            else mutableSetOf(SizeTarget.NEXT, SizeTarget.PRAYER_NAMES, SizeTarget.PRAYER_TIMES)
-        if (style.showCountdown) result += SizeTarget.COUNTDOWN
+        // «ذكر الوقت» is the dhikr and the next prayer: no row of times. The frieze is the row of
+        // times alone (its tiles mark the next prayer; no countdown).
+        val result = when (layout) {
+            WidgetStyle.LAYOUT_M_DHIKR -> mutableSetOf(SizeTarget.NEXT, SizeTarget.DHIKR)
+            WidgetStyle.LAYOUT_M_FRIEZE -> mutableSetOf(SizeTarget.PRAYER_NAMES, SizeTarget.PRAYER_TIMES)
+            else -> mutableSetOf(SizeTarget.NEXT, SizeTarget.PRAYER_NAMES, SizeTarget.PRAYER_TIMES)
+        }
+        if (style.showCountdown && layout != WidgetStyle.LAYOUT_M_FRIEZE) result += SizeTarget.COUNTDOWN
         val headerFits = when (kind) {
             Kind.STRIP -> false
             Kind.SMALL -> true
@@ -330,6 +346,122 @@ object WidgetRenderer {
         if (style.showDhikr && dhikrHeight(kind, wDp, hDp) > 0) result += SizeTarget.DHIKR
         return result
     }
+
+    /**
+     * Designs whose builders give their text fixed sizes and no weight: the general size and
+     * weight are applied to them afterwards ([WidgetText.applySizeAndWeight]).
+     */
+    val FIXED_TEXT = setOf(
+        WidgetStyle.LAYOUT_RAMADAN, WidgetStyle.LAYOUT_FRIDAY, WidgetStyle.LAYOUT_QIBLA,
+        WidgetStyle.LAYOUT_AYAH, WidgetStyle.LAYOUT_WEEK, WidgetStyle.LAYOUT_DAY_PROGRESS,
+        WidgetStyle.LAYOUT_SEASON, WidgetStyle.LAYOUT_PARENTS, WidgetStyle.LAYOUT_QURAN_PROGRESS,
+        WidgetStyle.LAYOUT_DHIKR_COUNTER, WidgetStyle.LAYOUT_PRAYER_LOG, WidgetStyle.LAYOUT_WEEK_STATS,
+        WidgetStyle.LAYOUT_SUNNAH, WidgetStyle.LAYOUT_DAILY_SUNNAH, WidgetStyle.LAYOUT_WORLD,
+        WidgetStyle.LAYOUT_TRAVEL, WidgetStyle.LAYOUT_WEATHER, WidgetStyle.LAYOUT_MOSQUE,
+        WidgetStyle.LAYOUT_HORIZONTAL,
+    )
+
+    /** Designs that stay live views and take the widget's font where they are laid out in the app. */
+    val FONT_PASS = FIXED_TEXT + setOf(WidgetStyle.LAYOUT_HIJRI_CALENDAR, WidgetStyle.LAYOUT_CALENDAR_SUMMARY)
+
+    /** Designs that show a time beside which ص/م can be written. */
+    private val TIMED = setOf(
+        WidgetStyle.LAYOUT_RAMADAN, WidgetStyle.LAYOUT_FRIDAY, WidgetStyle.LAYOUT_QIBLA,
+        WidgetStyle.LAYOUT_WEEK, WidgetStyle.LAYOUT_DAY_PROGRESS, WidgetStyle.LAYOUT_SEASON,
+        WidgetStyle.LAYOUT_SUNNAH, WidgetStyle.LAYOUT_WORLD, WidgetStyle.LAYOUT_TRAVEL,
+        WidgetStyle.LAYOUT_WEATHER, WidgetStyle.LAYOUT_MOSQUE, WidgetStyle.LAYOUT_HORIZONTAL,
+        WidgetStyle.LAYOUT_CALENDAR_SUMMARY,
+    )
+
+    /** Which of the editor's general options change what this design draws at this size. */
+    data class EditorCaps(
+        val font: Boolean,
+        val weight: Boolean,
+        val scale: Boolean,
+        val amPm: Boolean,
+        val dates: Boolean,
+        val city: Boolean,
+        val sunrise: Boolean,
+        val countdown: Boolean,
+        val highlight: Boolean,
+        val weather: Boolean,
+        val footer: Boolean,
+    )
+
+    fun editorCaps(style: WidgetStyle, wDp: Int, hDp: Int): EditorCaps {
+        val layout = style.layout.takeIf { extraLayoutSuits(it, wDp, hDp) } ?: WidgetStyle.LAYOUT_AUTO
+        // What this layout has room for whatever is switched on now (a switch must stay in place
+        // after it is turned off, or the part could never come back).
+        val targets = visibleSizeTargets(
+            style.copy(showCity = true, showHijri = true, showGregorian = true, showCountdown = true, showDhikr = true, showIqamaBar = true),
+            wDp, hDp,
+        )
+        val header = SizeTarget.HEADER in targets
+        val times = SizeTarget.PRAYER_TIMES in targets
+        val calendar = layout == WidgetStyle.LAYOUT_HIJRI_CALENDAR || layout == WidgetStyle.LAYOUT_CALENDAR_SUMMARY
+        val naqsh = layout == WidgetStyle.LAYOUT_NAQSH
+        val kind = when (layout) {
+            WidgetStyle.LAYOUT_MINIMAL, WidgetStyle.LAYOUT_SUN, in WidgetStyle.MITHANA -> Kind.ROW
+            else -> kindFor(style, wDp, hDp)
+        }
+        return EditorCaps(
+            font = true,
+            // Naqsh has its own weights and sizes for its clock, day and lines.
+            weight = !naqsh,
+            scale = !naqsh,
+            amPm = times || layout in TIMED || layout == WidgetStyle.LAYOUT_M_DHIKR || layout == WidgetStyle.LAYOUT_SUN,
+            dates = header || calendar,
+            city = header,
+            sunrise = SizeTarget.PRAYER_NAMES in targets && kind != Kind.STRIP && !calendar,
+            countdown = SizeTarget.COUNTDOWN in targets,
+            // Only where there are prayer cells to mark (the day tables included).
+            highlight = (times && layout != WidgetStyle.LAYOUT_M_DHIKR) || layout == WidgetStyle.LAYOUT_CALENDAR_SUMMARY ||
+                layout == WidgetStyle.LAYOUT_HORIZONTAL,
+            // The weather design is the weather; Naqsh has its own switch; the others show it in
+            // their header, or a line of their own.
+            weather = when {
+                layout == WidgetStyle.LAYOUT_WEATHER || naqsh -> false
+                layout in FIXED_TEXT || calendar -> true
+                else -> header
+            },
+            // «ذكر الوقت» is the dhikr itself: no bottom line to choose.
+            footer = SizeTarget.DHIKR in targets && layout != WidgetStyle.LAYOUT_M_DHIKR,
+        )
+    }
+
+    enum class RamadanPhase { BEFORE_FAJR, FASTING, EVENING }
+
+    /** Which part of the day [now] is in: before today's Fajr, the fast, or after Maghrib. */
+    fun ramadanPhase(now: Long, fajr: Long, maghrib: Long): RamadanPhase = when {
+        now < fajr -> RamadanPhase.BEFORE_FAJR
+        now < maghrib -> RamadanPhase.FASTING
+        else -> RamadanPhase.EVENING
+    }
+
+    /** Whether [now] is in the last third of the night from [nightStart] (Maghrib) to [fajr]. */
+    fun inLastThird(now: Long, nightStart: Long, fajr: Long): Boolean {
+        if (fajr <= nightStart) return false
+        return now >= fajr - (fajr - nightStart) / 3 && now < fajr
+    }
+
+    /**
+     * A day table's cell [i]: the time it shows and whether it is marked as the next prayer. As
+     * in the main tables, the next prayer's own time is shown when it isn't today's (after Isha,
+     * tomorrow's Fajr), so the mark never sits on a time that has passed.
+     */
+    fun dayCell(i: Int, times: LongArray, next: PrayerRepo.Next, today: LocalDate, highlight: Int): Pair<Long, Boolean> {
+        val nextCell = i == next.index
+        val millis = if (nextCell && next.date != today) next.millis else times[i]
+        return millis to isNextPrayerCell(i, next.index, highlight)
+    }
+
+    /** Whether [millis] falls on the day after [today] in [zone]. */
+    fun isTomorrow(millis: Long, zone: java.time.ZoneId, today: LocalDate): Boolean =
+        java.time.Instant.ofEpochMilli(millis).atZone(zone).toLocalDate().isAfter(today)
+
+    /** How far [now] is from [start] to [end], out of 1000. */
+    private fun fraction(now: Long, start: Long, end: Long): Int =
+        (((now - start).toDouble() / (end - start).coerceAtLeast(1)) * 1000).toInt().coerceIn(0, 1000)
 
     fun monthStripStart(day: Int, monthLength: Int): Int =
         (day - 6).coerceIn(1, (monthLength - 13).coerceAtLeast(1))
@@ -352,6 +484,32 @@ object WidgetRenderer {
     private fun WidgetStyle.highlightBg() = if (cut) R.drawable.cell_highlight_cut else R.drawable.cell_highlight
     private fun WidgetStyle.chipBg() = if (cut) R.drawable.widget_chip_cut else R.drawable.widget_chip_bg
 
+    /**
+     * The room a widget of [wDp]×[hDp] has on the home screen, inside the small clear margin it
+     * keeps there ([build]). Whether a design fits is decided on this everywhere (editor, gallery,
+     * adding, drawing, redraw times), so a design shown in the editor is the one placed.
+     */
+    fun innerSize(ctx: Context, style: WidgetStyle, wDp: Int, hDp: Int): Pair<Int, Int> {
+        val inset = BackgroundRenderer.clipInsetDp(ctx, style)
+        return (wDp - 2 * inset).coerceAtLeast(1) to (hDp - 2 * inset).coerceAtLeast(1)
+    }
+
+    /**
+     * The name of the design a placed widget shows at [wDp]×[hDp]: the same names as the gallery
+     * and the editor; today's times (in any of its forms) are «مواقيت اليوم».
+     */
+    fun designName(ctx: Context, style: WidgetStyle, wDp: Int, hDp: Int): String =
+        if (style.layout != WidgetStyle.LAYOUT_AUTO && fitsOnHome(ctx, style, style.layout, wDp, hDp))
+            EXTRA_LAYOUTS[style.layout] ?: t("مواقيت اليوم")
+        else t("مواقيت اليوم")
+
+    /** Whether design [layout] fits a widget of [wDp]×[hDp] once on the home screen. */
+    fun fitsOnHome(ctx: Context, style: WidgetStyle, layout: Int, wDp: Int, hDp: Int): Boolean {
+        if (layout == WidgetStyle.LAYOUT_AUTO) return true
+        val (w, h) = innerSize(ctx, style.copy(layout = layout), wDp, hDp)
+        return extraLayoutSuits(layout, w, h)
+    }
+
     fun build(
         ctx: Context,
         style: WidgetStyle,
@@ -363,14 +521,22 @@ object WidgetRenderer {
     ): RemoteViews {
         // On the home screen the launcher rounds the widget's corners over ours; a small clear
         // margin keeps that rounding off the drawn border and cut corners. Not in-app previews,
-        // whose taps are matched to positions.
+        // whose taps are matched to positions — but they show the design the home screen will
+        // (one that only fits without the margin falls back there as it does on the home screen).
         val inset = if (forHomeScreen) BackgroundRenderer.clipInsetDp(ctx, style) else 0
         val innerW = (wDp - 2 * inset).coerceAtLeast(1)
         val innerH = (hDp - 2 * inset).coerceAtLeast(1)
+        @Suppress("NAME_SHADOWING")
+        val style = if (!forHomeScreen && !fitsOnHome(ctx, style, style.layout, wDp, hDp)) style.copy(layout = WidgetStyle.LAYOUT_AUTO) else style
+        val suits = extraLayoutSuits(style.layout, innerW, innerH)
         return buildViews(ctx, style, innerW, innerH, imageFile, forHomeScreen).apply {
-            // The text outline: a widget drawn as one picture has it already, Naqsh draws its own;
-            // live views get it in their background picture, under the text (Naqsh has none).
-            if (forHomeScreen && style.textOutline > 0 && layoutId != R.layout.widget_bitmap && style.layout != WidgetStyle.LAYOUT_NAQSH) {
+            // The general size and weight for designs whose text sizes are fixed in their builder.
+            if (suits && style.layout in FIXED_TEXT) WidgetText.applySizeAndWeight(ctx, this, style, innerW, innerH)
+            // The text outline, and a chosen font on designs with no picture of their own: a widget
+            // drawn as one picture has both already, Naqsh draws its own; live views get their
+            // text drawn into their background picture (the home screen can't use the app's fonts).
+            val fontText = suits && style.layout in FONT_PASS && FontCatalog.byKey(fontKey(ctx, style)) != null
+            if (forHomeScreen && (style.textOutline > 0 || fontText) && layoutId != R.layout.widget_bitmap && style.layout != WidgetStyle.LAYOUT_NAQSH) {
                 WidgetOutline.addBehind(ctx, this, style, innerW, innerH)
             }
             setInt(android.R.id.background, "setLayoutDirection", L.direction)
@@ -752,7 +918,10 @@ object WidgetRenderer {
         // Drawn as a picture, the dhikr keeps its tap through an invisible area laid over it; that
         // needs Android 12 to place it, so older phones keep the live views (and the phone's font).
         if (dhikrTap != null && Build.VERSION.SDK_INT < 31) return rv
-        if (!forHomeScreen || (font == null && !stillTooBig)) return rv
+        // A dhikr of a chosen size is drawn in the app too: the launcher would fit it to its box
+        // whatever the choice ([applyDhikrSize]).
+        val dhikrSized = dhikr != null && style.sizeDhikr != 100
+        if (!forHomeScreen || (font == null && !stillTooBig && !dhikrSized)) return rv
         return flatten(ctx, style, rv, wDp, hDp, next.millis - now, accent, open, dhikrTap) ?: rv
     }
 
@@ -815,6 +984,22 @@ object WidgetRenderer {
         }
     }
 
+    /**
+     * The dhikr fits itself to its box (between 8 and 30 sp), which used to override the size
+     * chosen for it. The choice now sets how big it may grow (100% = the old 30 sp); it still
+     * shrinks to fit a small box. A home-screen widget whose dhikr size is changed is drawn in
+     * the app for this ([build]), as the launcher can't be told.
+     */
+    fun applyDhikrSize(root: View, style: WidgetStyle) {
+        val tv = root.findViewById<android.widget.TextView>(R.id.dhikr) ?: return
+        if (androidx.core.widget.TextViewCompat.getAutoSizeTextType(tv) == androidx.core.widget.TextViewCompat.AUTO_SIZE_TEXT_TYPE_NONE) return
+        val max = dhikrMaxSp(style.sizeDhikr)
+        androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(tv, 8, max, 1, TypedValue.COMPLEX_UNIT_SP)
+    }
+
+    /** The largest the dhikr may grow, in sp, for the chosen size (percent). */
+    fun dhikrMaxSp(sizePercent: Int): Int = (30 * sizePercent / 100).coerceIn(9, 90)
+
     /** Which widget's font [applyMithanaFont] sets next; the renderer works on one widget at a time. */
     private var mithanaFace: Typeface? = null
 
@@ -823,9 +1008,12 @@ object WidgetRenderer {
      * laid out in the app (the fitting passes, the picture for the home screen, the preview).
      */
     fun applyMithanaFont(ctx: Context, root: View, style: WidgetStyle? = null) {
-        if (root.findViewById<View>(R.id.m_strip) == null && root.findViewById<View>(R.id.m_seal) == null &&
-            root.findViewById<View>(R.id.m_joint0) == null
-        ) return
+        // Everywhere the widget is laid out in the app, its dhikr also takes the chosen size.
+        if (style != null) applyDhikrSize(root, style)
+        val mithanaRoot = root.findViewById<View>(R.id.m_strip) != null || root.findViewById<View>(R.id.m_seal) != null ||
+            root.findViewById<View>(R.id.m_joint0) != null
+        // The designs with their own fixed layout (Ramadan, the calendars…) take the font the same way.
+        if (!mithanaRoot && (style == null || style.layout !in FONT_PASS)) return
         val face = if (style != null) {
             FontCatalog.byKey(fontKey(ctx, style))?.let { runCatching { ResourcesCompat.getFont(ctx, it.font) }.getOrNull() }
         } else {
@@ -1044,6 +1232,7 @@ object WidgetRenderer {
         // Laid out in the app's language, like the home screen will show it (see [build]).
         val root = rv.apply(ctx.applicationContext, android.widget.FrameLayout(ctx.applicationContext)).also { it.layoutDirection = L.direction }
         applyMithanaFont(ctx, root)
+        applyDhikrSize(root, style)
         // Fonts with tall lines can need more height than the sizes were fitted for: then the
         // widget is drawn on a proportionally bigger canvas, which the home screen shrinks to fit.
         val needed = maxOf(hPx, neededHeight(root, wPx, density))
@@ -1183,25 +1372,36 @@ object WidgetRenderer {
         val today = LocalDate.now(loc.zoneId)
         val now = System.currentTimeMillis()
         val times = PrayerRepo.timesFor(ctx, today)
-        val ramadan = Hijri.isRamadan(today, loc.zoneId)
         val open = homeTap(ctx, style)
         val fajr = times[PrayerCalculator.FAJR]
         val maghrib = times[PrayerCalculator.MAGHRIB]
+        // Three parts of the day, each on its own: before Fajr (today's fast not begun), the fast,
+        // and after Maghrib (tomorrow's fast ahead, so the last evening of Sha'ban counts too).
+        val phase = ramadanPhase(now, fajr, maghrib)
+        val ramadan = if (phase == RamadanPhase.EVENING) Hijri.isRamadan(today.plusDays(1), loc.zoneId)
+            else Hijri.isRamadan(today, loc.zoneId)
         var target = maghrib
         var label = t("باقي للإفطار")
         var suhoor = fajr
         var iftar = maghrib
         var progress = 0
         if (ramadan) {
-            if (now < maghrib) {
-                progress = (((now - fajr).toDouble() / (maghrib - fajr).coerceAtLeast(1)) * 1000).toInt().coerceIn(0, 1000)
-            } else {
-                val tomorrow = PrayerRepo.timesFor(ctx, today.plusDays(1))
-                target = tomorrow[PrayerCalculator.FAJR]
-                suhoor = target
-                iftar = tomorrow[PrayerCalculator.MAGHRIB]
-                label = t("باقي للسحور")
-                progress = (((now - maghrib).toDouble() / (target - maghrib).coerceAtLeast(1)) * 1000).toInt().coerceIn(0, 1000)
+            when (phase) {
+                RamadanPhase.BEFORE_FAJR -> {
+                    val lastMaghrib = PrayerRepo.timesFor(ctx, today.minusDays(1))[PrayerCalculator.MAGHRIB]
+                    target = fajr
+                    label = t("باقي للسحور")
+                    progress = fraction(now, lastMaghrib, fajr)
+                }
+                RamadanPhase.FASTING -> progress = fraction(now, fajr, maghrib)
+                RamadanPhase.EVENING -> {
+                    val tomorrow = PrayerRepo.timesFor(ctx, today.plusDays(1))
+                    target = tomorrow[PrayerCalculator.FAJR]
+                    suhoor = target
+                    iftar = tomorrow[PrayerCalculator.MAGHRIB]
+                    label = t("باقي للسحور")
+                    progress = fraction(now, maghrib, target)
+                }
             }
         } else {
             val next = PrayerRepo.next(ctx)
@@ -1412,11 +1612,15 @@ object WidgetRenderer {
         var hint = Hijri.format(today, loc.zoneId, withYear = false)
         val eid = (parts.month == 10 && parts.day == 1) || (parts.month == 12 && parts.day == 10)
         val laylat = parts.month == 9 && parts.day >= 21
-        val nextFajr = if (now < times[PrayerCalculator.FAJR]) times[PrayerCalculator.FAJR]
-            else PrayerRepo.timesFor(ctx, today.plusDays(1))[PrayerCalculator.FAJR]
-        val nightStart = if (now >= times[PrayerCalculator.MAGHRIB]) times[PrayerCalculator.MAGHRIB]
-            else PrayerRepo.timesFor(ctx, today.minusDays(1))[PrayerCalculator.MAGHRIB]
-        val lastThird = nextFajr - (nextFajr - nightStart) / 3
+        // The night around now (the Maghrib and Fajr either side of it); none in the daytime.
+        val night = when {
+            now < times[PrayerCalculator.FAJR] ->
+                PrayerRepo.timesFor(ctx, today.minusDays(1))[PrayerCalculator.MAGHRIB] to times[PrayerCalculator.FAJR]
+            now >= times[PrayerCalculator.MAGHRIB] ->
+                times[PrayerCalculator.MAGHRIB] to PrayerRepo.timesFor(ctx, today.plusDays(1))[PrayerCalculator.FAJR]
+            else -> null
+        }
+        val inLastThird = night != null && inLastThird(now, night.first, night.second)
         val fast = fastNote(ctx, loc, today)
         val golden = now in (times[PrayerCalculator.MAGHRIB] - 3_600_000) until times[PrayerCalculator.MAGHRIB]
         when {
@@ -1432,7 +1636,7 @@ object WidgetRenderer {
                 body = t("اللهم إنك عفو تحب العفو فاعف عنا")
                 hint = t("اللهم بلغنا ليلة القدر")
             }
-            now >= lastThird && now < nextFajr -> {
+            inLastThird -> {
                 title = t("الثلث الأخير")
                 sub = t("وقت الدعاء والاستغفار")
                 body = t("اللهم أنت ربي لا إله إلا أنت، خلقتني وأنا عبدك")
@@ -1618,6 +1822,10 @@ object WidgetRenderer {
         val ids = intArrayOf(R.id.sunnah0, R.id.sunnah1, R.id.sunnah2, R.id.sunnah3, R.id.sunnah4, R.id.sunnah5)
         // The rawatib, then the other sunnah of the hour (Duha, before Maghrib, Witr).
         val items = Sunnah.items(today) + Sunnah.currentExtra(ctx)
+        // Narrow tiles (six across a 4-cell widget): the prayer on one line, the count under it,
+        // instead of the count wrapping alone in some tiles.
+        val shown = items.size.coerceAtMost(ids.size).coerceAtLeast(1)
+        val twoLines = (wDp - 24f) / shown < 64f
         for (i in ids.indices) {
             val item = items.getOrNull(i)
             if (item == null) {
@@ -1627,7 +1835,9 @@ object WidgetRenderer {
             val done = Sunnah.isDone(ctx, today, item)
             val due = current?.now == true && current.item === item
             rv.setViewVisibility(ids[i], View.VISIBLE)
-            rv.setTextViewText(ids[i], (if (done) "✓ " else "") + convertDigits(Sunnah.short(item, today), style.digits))
+            rv.setTextViewText(ids[i], (if (done) "✓ " else "") + convertDigits(Sunnah.short(item, today, twoLines), style.digits))
+            // A long name («بعد المغرب») can itself take two lines in a narrow tile: room for the count under it.
+            rv.setInt(ids[i], "setMaxLines", if (twoLines) 3 else 2)
             rv.setTextColor(ids[i], if (due) style.accentColor else style.textColor)
             rv.setInt(ids[i], "setBackgroundResource", if (done) style.highlightBg() else style.chipBg())
             rv.setOnClickPendingIntent(
@@ -1697,9 +1907,10 @@ object WidgetRenderer {
         val rv = RemoteViews(ctx.packageName, R.layout.widget_world)
         rv.setImageViewBitmap(R.id.bg, BackgroundRenderer.render(ctx, style, imageFile, wDp, hDp))
         val loc = AppPrefs.location(ctx)
-        val pattern = DateTimeFormatter.ofPattern(if (style.showAmPm) "h:mm a" else "HH:mm", L.locale)
+        // The same rule as the prayer times: the app's 24-hour choice first, then ص/م if asked.
+        val now = System.currentTimeMillis()
         fun clock(zone: java.time.ZoneId): String =
-            convertDigits(java.time.LocalTime.now(zone).format(pattern), style.digits)
+            convertDigits(PrayerRepo.formatTime(ctx, now, zone, style.showAmPm), style.digits)
         rv.setTextViewText(R.id.world_title, t("الساعة العالمية") + weatherSuffix(ctx, style))
         rv.setTextViewText(R.id.world_makkah, clock(java.time.ZoneId.of("Asia/Riyadh")))
         rv.setTextViewText(R.id.world_madinah, clock(java.time.ZoneId.of("Asia/Riyadh")))
@@ -1727,13 +1938,29 @@ object WidgetRenderer {
     fun showsWorldClock(style: WidgetStyle, wDp: Int, hDp: Int): Boolean =
         style.layout == WidgetStyle.LAYOUT_WORLD && extraLayoutSuits(style.layout, wDp, hDp)
 
-    fun showsWeather(style: WidgetStyle, wDp: Int, hDp: Int): Boolean =
-        style.showWeather ||
-            (style.layout == WidgetStyle.LAYOUT_WEATHER && extraLayoutSuits(style.layout, wDp, hDp)) ||
-            (style.layout == WidgetStyle.LAYOUT_NAQSH && extraLayoutSuits(style.layout, wDp, hDp))
+    /** Whether the widget shows the weather (so it needs the reading kept fresh). */
+    fun showsWeather(style: WidgetStyle, wDp: Int, hDp: Int): Boolean {
+        val suits = extraLayoutSuits(style.layout, wDp, hDp)
+        return when {
+            style.layout == WidgetStyle.LAYOUT_WEATHER && suits -> true
+            // Naqsh has its own weather in its bottom line (the general switch isn't used there).
+            style.layout == WidgetStyle.LAYOUT_NAQSH && suits -> style.showNaqshDetails && style.showNaqshWeather
+            else -> style.showWeather ||
+                (style.footer == WidgetStyle.FOOTER_WEATHER && showsBottomLine(style, wDp, hDp))
+        }
+    }
 
+    /**
+     * Naqsh needs a redraw each minute only for what changes each minute: its clock, or the time
+     * left to the next prayer; a fixed prayer time changes at the prayer anyway.
+     */
     fun showsNaqshClock(style: WidgetStyle, wDp: Int, hDp: Int): Boolean =
-        style.layout == WidgetStyle.LAYOUT_NAQSH && extraLayoutSuits(style.layout, wDp, hDp)
+        style.layout == WidgetStyle.LAYOUT_NAQSH && extraLayoutSuits(style.layout, wDp, hDp) &&
+            (style.naqshClockShow || (style.showNaqshNext && style.naqshNextMode == WidgetStyle.NAQSH_NEXT_LEFT))
+
+    /** The two-cities widget: it changes at the second city's prayers too. */
+    fun showsTravel(style: WidgetStyle, wDp: Int, hDp: Int): Boolean =
+        style.layout == WidgetStyle.LAYOUT_TRAVEL && extraLayoutSuits(style.layout, wDp, hDp)
 
     /** The compact weather string shown by the optional weather line/header. */
     private fun weatherText(ctx: Context, style: WidgetStyle): String? {
@@ -1902,9 +2129,9 @@ object WidgetRenderer {
         rv.setTextViewText(R.id.h_title, t("اليوم · {0}", Hijri.format(today, loc.zoneId, withYear = false)) + weatherSuffix(ctx, style))
         rv.setTextColor(R.id.h_title, style.accentColor)
         for (i in 0..5) {
+            val (millis, highlight) = dayCell(i, times, next, today, style.highlight)
             rv.setTextViewText(nameIds[i], PrayerRepo.name(i, today))
-            rv.setTextViewText(timeIds[i], convertDigits(PrayerRepo.formatTime(ctx, times[i], style.showAmPm), style.digits))
-            val highlight = i == next.index
+            rv.setTextViewText(timeIds[i], convertDigits(PrayerRepo.formatTime(ctx, millis, style.showAmPm), style.digits))
             rv.setTextColor(nameIds[i], if (highlight) style.accentColor else style.textColor)
             rv.setTextColor(timeIds[i], if (highlight) style.numbersColor() else style.textColor)
         }
@@ -1990,14 +2217,16 @@ object WidgetRenderer {
             val next = PrayerRepo.next(ctx, System.currentTimeMillis())
             ids.forEachIndexed { i, id ->
                 setText(id, PrayerRepo.name(i, today))
-                setText(timeIds[i], PrayerRepo.formatTime(ctx, times[i], style.showAmPm))
-                val active = i == next.index
+                val (millis, active) = dayCell(i, times, next, today, style.highlight)
+                setText(timeIds[i], PrayerRepo.formatTime(ctx, millis, style.showAmPm))
                 rv.setTextColor(id, if (active) style.accentColor else style.textColor)
                 rv.setTextColor(timeIds[i], if (active) style.accentColor else style.numbersColor())
                 rv.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, 10f * style.sizeNames / 100f)
                 rv.setTextViewTextSize(timeIds[i], TypedValue.COMPLEX_UNIT_SP, 11f * style.sizeTimes / 100f)
             }
         }
+        // A tap opens the app, or this widget's settings (as every other design).
+        rv.setOnClickPendingIntent(android.R.id.background, homeTap(ctx, style))
         return rv
     }
 
@@ -2016,9 +2245,20 @@ object WidgetRenderer {
         return evening to names.joinToString(" · ")
     }
 
-    /** A tap on the widget: the app's home page, or this widget's own settings when chosen so (Widgets tab). */
+    /**
+     * A tap on the widget: the app's home page, this widget's own settings, or nothing, as chosen
+     * in the Widgets tab. «لا شيء» is a broadcast the provider ignores, so the widget's own
+     * buttons (next dhikr, tasbeeh, logging…) keep working and nothing opens.
+     */
     private fun homeTap(ctx: Context, style: WidgetStyle): PendingIntent {
         val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        if (AppPrefs.widgetTap(ctx) == AppPrefs.TAP_NONE) {
+            return PendingIntent.getBroadcast(
+                ctx, 41_000,
+                Intent(ctx, PrayerWidgetProvider::class.java).setAction(PrayerWidgetProvider.ACTION_NO_TAP),
+                flags,
+            )
+        }
         if (AppPrefs.widgetTap(ctx) == AppPrefs.TAP_WIDGET && style.widgetId > 0) {
             val intent = Intent(ctx, WidgetConfigActivity::class.java)
                 .putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, style.widgetId)
@@ -2077,7 +2317,10 @@ object WidgetRenderer {
             val nextCell = i == next.index
             val tomorrow = nextCell && next.date != today
             val isNext = isNextPrayerCell(i, next.index, style.highlight)
-            val prayerName = PrayerRepo.name(i, today) + if (tomorrow) t(" غدًا").replaceFirst(' ', '\u2002') else ""
+            // «غدًا» only for a prayer on tomorrow's date: an Isha after midnight comes from
+            // yesterday's table, yet it is still tonight's.
+            val laterDay = nextCell && isTomorrow(next.millis, AppPrefs.location(ctx).zoneId, today)
+            val prayerName = PrayerRepo.name(i, today) + if (laterDay)t(" غدًا").replaceFirst(' ', '\u2002') else ""
             setText(NAME[i], prayerName, isNext)
             setText(TIME[i], time(if (tomorrow) next.millis else times[i]), true)
             rv.setTextColor(NAME[i], if (isNext) style.accentColor else subText)

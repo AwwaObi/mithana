@@ -61,6 +61,13 @@
             android:layout_height="match_parent"
             android:contentDescription="@string/ui_006" />
 
+        <!-- «خط مئذنة الثاني»: drag the day name's ends to widen it at its joins (shown only then). -->
+        <com.adhan.widget.DayWidthHandles
+            android:id="@+id/dayHandles"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone" />
+
     </FrameLayout>
 
     <!-- Under the preview, so nothing covers the widget: "tap a part to edit it" on one side,
@@ -123,6 +130,16 @@
 
     <LinearLayout
         android:id="@+id/sizeRow2"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:orientation="horizontal"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:visibility="gone" />
+
+    <LinearLayout
+        android:id="@+id/sizeRow3"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
@@ -335,6 +352,16 @@
                         android:padding="16dp">
 
                         <TextView
+                            android:id="@+id/lblBgNote"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginBottom="8dp"
+                            android:textAppearance="@style/Text.BodySmall"
+                            android:textColor="@color/on_surface_variant"
+                            android:visibility="gone" />
+
+                        <TextView
+                            android:id="@+id/lblBgType"
                             style="@style/FieldLabel"
                             android:layout_marginTop="0dp"
                             android:text="@string/ui_020" />
@@ -550,6 +577,7 @@
                         android:padding="16dp">
 
                         <TextView
+                            android:id="@+id/lblWidgetFont"
                             style="@style/FieldLabel"
                             android:layout_marginTop="0dp"
                             android:text="@string/ui_027" />
@@ -698,6 +726,7 @@
                             android:textColor="@color/on_surface_variant" />
 
                         <TextView
+                            android:id="@+id/lblHighlight"
                             style="@style/FieldLabel"
                             android:text="@string/ui_033" />
 

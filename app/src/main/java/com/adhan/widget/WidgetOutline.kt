@@ -102,23 +102,23 @@ object WidgetOutline {
     }
 
     /**
-     * For a widget that stays live views on the home screen: the outlines are drawn into its
-     * background picture ([R.id.bg]), under the live text, so its taps and clocks keep working.
+     * For a widget that stays live views on the home screen: each outlined text is drawn whole
+     * (its background, its line, its letters) into the widget's background picture ([R.id.bg]),
+     * and the live text on top is made clear, keeping its taps and what TalkBack reads.
+     *
+     * The line used to be drawn alone under the launcher's own letters. The launcher lays those
+     * out itself, at its real widget size and with its own fonts, so the two never matched exactly
+     * and the line showed as a second, shifted copy of every word (worse after a resize). Drawn
+     * in one picture, the line and its letters can't come apart. Live clocks stay as they are.
      */
     fun addBehind(ctx: Context, rv: RemoteViews, style: WidgetStyle, wDp: Int, hDp: Int) {
-        if (style.textOutline <= 0) return
         runCatching {
             val density = ctx.resources.displayMetrics.density
             val wPx = (wDp * density).toInt().coerceAtLeast(1)
             val hPx = (hDp * density).toInt().coerceAtLeast(1)
-            // Laid out as the launcher lays it out: the device's own theme, the app's language.
-            val themed = android.view.ContextThemeWrapper(ctx.applicationContext, android.R.style.Theme_DeviceDefault)
-            val root = rv.apply(themed, FrameLayout(themed)).also { it.layoutDirection = L.direction }
-            root.measure(
-                View.MeasureSpec.makeMeasureSpec(wPx, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(hPx, View.MeasureSpec.EXACTLY),
-            )
-            root.layout(0, 0, wPx, hPx)
+            // Laid out as the launcher lays it out (the device's theme, the app's language), in the
+            // widget's chosen font, which the launcher itself can't load.
+            val root = WidgetText.layOut(ctx, rv, wDp, hDp, style)
             val bg = root.findViewById<ImageView>(R.id.bg) ?: return
             if (bg.width <= 0 || bg.height <= 0) {
                 // A hidden background (fully clear widget): it carries just the outlines, full size.
@@ -141,10 +141,58 @@ object WidgetOutline {
             val canvas = Canvas(bmp)
             if (bg.visibility == View.VISIBLE) bg.draw(canvas)
             canvas.translate(-bx, -by)
-            draw(root, canvas, style, density, refill = false)
+            val texts = ArrayList<Placed>()
+            walk(root, 0f, 0f, null) { tv, x, y, part -> texts += Placed(tv, x, y, part) }
+            // Only texts the widget can reach by id are moved into the picture (all of them, as
+            // laid out); one without an id keeps its live letters and gets the line alone.
+            val owned = texts.filter { it.tv.id != View.NO_ID }
+            val width = style.textOutline.coerceIn(1, 5) * density
+            // Their own backgrounds first (a frame, today's chip), so all of a text moves together.
+            owned.forEach { p ->
+                val b = p.tv.background ?: return@forEach
+                canvas.save()
+                canvas.translate(p.x, p.y)
+                b.setBounds(0, 0, p.tv.width, p.tv.height)
+                b.draw(canvas)
+                canvas.restore()
+            }
+            // Every line before any letters: a neighbour's line never covers a word.
+            if (style.textOutline > 0) {
+                texts.forEach { p -> drawText(p.tv, canvas, p.x, p.y, width, style.outlineColorFor(p.part ?: ""), refill = false) }
+            }
+            owned.forEach { p -> fillText(p.tv, canvas, p.x, p.y) }
+            owned.forEach { p ->
+                rv.setTextColor(p.tv.id, android.graphics.Color.TRANSPARENT)
+                if (p.tv.background != null) rv.setInt(p.tv.id, "setBackgroundResource", 0)
+            }
             rv.setViewVisibility(R.id.bg, View.VISIBLE)
             rv.setImageViewBitmap(R.id.bg, bmp)
         }
+    }
+
+    private class Placed(val tv: TextView, val x: Float, val y: Float, val part: String?)
+
+    /** The text's letters alone, where TextView itself draws them. */
+    private fun fillText(tv: TextView, canvas: Canvas, x: Float, y: Float) {
+        val layout = tv.layout ?: return
+        val top = tv.extendedPaddingTop
+        val boxHeight = tv.height - top - tv.extendedPaddingBottom
+        val dy = when (tv.gravity and Gravity.VERTICAL_GRAVITY_MASK) {
+            Gravity.TOP -> 0
+            Gravity.BOTTOM -> (boxHeight - layout.height).coerceAtLeast(0)
+            else -> ((boxHeight - layout.height) / 2).coerceAtLeast(0)
+        }
+        val paint = tv.paint
+        val oldColor = paint.color
+        canvas.save()
+        canvas.translate(x, y)
+        // As TextView clips its letters (sides at the padding, top and bottom at its own edges).
+        canvas.clipRect(tv.compoundPaddingLeft, 0, tv.width - tv.compoundPaddingRight, tv.height)
+        canvas.translate(tv.compoundPaddingLeft.toFloat() - tv.scrollX, (top + dy).toFloat() - tv.scrollY)
+        paint.color = tv.currentTextColor
+        layout.draw(canvas)
+        canvas.restore()
+        paint.color = oldColor
     }
 
     /** The in-app preview: its widget views inside, the outlines drawn over them as they change. */

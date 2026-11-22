@@ -19,12 +19,25 @@ object Backup {
             .filter { !it.startsWith("androidx") && !it.startsWith("com.google") && !it.startsWith("WebView") && it != "updates" }
             .sorted()
 
-    fun export(ctx: Context): String {
+    /** The files that are only about where the user is (weather and mosques near them). */
+    private val PLACE_FILES = setOf("weather", "mosques")
+
+    /** The saved places in the "global" file: the city and the travel city. */
+    val PLACE_KEYS = setOf("city", "lat", "lng", "zone", "travel_city", "travel_lat", "travel_lng", "travel_zone")
+
+    /**
+     * [withPlace] false (the weekly copy in Download): no location, no weather or mosques; the
+     * file says so, and restoring it keeps the place this phone already has.
+     */
+    fun export(ctx: Context, withPlace: Boolean = true): String {
         val out = JSONObject().put("app", ctx.packageName).put("version", VERSION).put("created", System.currentTimeMillis())
+        if (!withPlace) out.put("place", false)
         val all = JSONObject()
         for (name in files(ctx)) {
+            if (!withPlace && name in PLACE_FILES) continue
             val entries = JSONObject()
             for ((k, v) in ctx.getSharedPreferences(name, Context.MODE_PRIVATE).all) {
+                if (!withPlace && name == "global" && k in PLACE_KEYS) continue
                 val e = when (v) {
                     is Boolean -> JSONObject().put("t", "b").put("v", v)
                     is Int -> JSONObject().put("t", "i").put("v", v)
@@ -96,8 +109,23 @@ object Backup {
      * Slow (file I/O): call it off the main thread.
      */
     fun import(ctx: Context, text: String): Result {
-        val data = parse(text, ctx.packageName) ?: return Result.INVALID
+        var data = parse(text, ctx.packageName) ?: return Result.INVALID
+        // A copy made without the place: the place saved on this phone stays as it is.
+        if (!hasPlace(text)) {
+            val here = ctx.getSharedPreferences("global", Context.MODE_PRIVATE).all
+                .filterKeys { it in PLACE_KEYS }.filterValues { it != null }.mapValues { it.value!! }
+            data = keepPlace(data, here)
+        }
         return write(data, { name -> PrefsStore(ctx.getSharedPreferences(name, Context.MODE_PRIVATE)) })
+    }
+
+    /** False for a copy made without the place ([export] withPlace = false). */
+    fun hasPlace(text: String): Boolean = runCatching { JSONObject(text).optBoolean("place", true) }.getOrDefault(true)
+
+    /** [data] with this phone's saved place ([here]) put back into its "global" file. */
+    fun keepPlace(data: Map<String, Map<String, Any>>, here: Map<String, Any>): Map<String, Map<String, Any>> {
+        val global = data["global"] ?: return data
+        return data + ("global" to (global.filterKeys { it !in PLACE_KEYS } + here.filterKeys { it in PLACE_KEYS }))
     }
 
     /** One preference file as [write] sees it (an interface, so the rollback is unit-tested). */
@@ -197,7 +225,8 @@ object AutoBackup {
         }
         val uri = resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return false
         try {
-            resolver.openOutputStream(uri)!!.bufferedWriter().use { it.write(Backup.export(ctx)) }
+            // No location, weather or mosques in this copy: it sits in the shared Download folder.
+            resolver.openOutputStream(uri)!!.bufferedWriter().use { it.write(Backup.export(ctx, withPlace = false)) }
         } catch (e: Exception) {
             resolver.delete(uri, null, null)
             throw e

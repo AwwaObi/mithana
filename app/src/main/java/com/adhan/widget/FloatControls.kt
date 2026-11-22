@@ -46,19 +46,19 @@ object FloatControls {
      * put as a fraction of the element (x, y). The size never lets the element pass [bounds]
      * (screen coordinates). [live] shows the size with that anchor; [done] keeps it.
      * Touches away from the corners pass through to what is under this view.
+     * [cut] is the depth of the element's corner and [round] its shape (rounded or chamfered),
+     * so the handles follow the element's own corners.
      */
     @SuppressLint("ClickableViewAccessibility")
     fun corners(ctx: Context, target: () -> View, start: () -> Float, min: Float, max: Float,
-                inset: Float, cut: Float, color: () -> Int, base: () -> Int,
+                inset: Float, cut: () -> Float, color: () -> Int, base: () -> Int,
                 anchor: (Int) -> Pair<Float, Float>, bounds: () -> android.graphics.Rect,
-                live: (Float, Float, Float) -> Unit, done: (Float) -> Unit): View {
+                live: (Float, Float, Float) -> Unit, done: (Float) -> Unit,
+                round: () -> Boolean = { false }, zone: Float = 30 * ctx.resources.displayMetrics.density,
+                only: Set<Int> = setOf(0, 1, 2, 3)): View {
         val d = ctx.resources.displayMetrics.density
         return object : View(ctx) {
-            private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeCap = Paint.Cap.ROUND
-                strokeJoin = Paint.Join.ROUND
-            }
+            private val p = handlePaint()
             private val path = android.graphics.Path()
             private var held = -1
             private var ax = 0f
@@ -74,32 +74,37 @@ object FloatControls {
                 importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
             }
 
-            private fun corner(c: Int, cut: Float, arm: Float) {
-                val l = inset
-                val tp = inset
-                val r = width - inset
-                val b = height - inset
-                path.reset()
-                when (c) {
-                    0 -> { path.moveTo(l, tp + arm); path.lineTo(l, tp + cut); path.lineTo(l + cut, tp); path.lineTo(l + arm, tp) }
-                    1 -> { path.moveTo(r - arm, tp); path.lineTo(r - cut, tp); path.lineTo(r, tp + cut); path.lineTo(r, tp + arm) }
-                    2 -> { path.moveTo(r, b - arm); path.lineTo(r, b - cut); path.lineTo(r - cut, b); path.lineTo(r - arm, b) }
-                    else -> { path.moveTo(l + arm, b); path.lineTo(l + cut, b); path.lineTo(l, b - cut); path.lineTo(l, b - arm) }
+            // Laid over the element at its size, never setting it: on its own a view that fills its
+            // parent claims all the height offered, and the panel grew to the whole page.
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) = setMeasuredDimension(
+                if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(widthMeasureSpec) else 0,
+                if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(heightMeasureSpec) else 0,
+            )
+
+            // The handles sit near the screen's sides: there the drag sizes the element instead of
+            // being taken as the system's back gesture (Android 10+).
+            override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+                super.onLayout(changed, l, t, r, b)
+                if (android.os.Build.VERSION.SDK_INT < 29) return
+                val z = (zone + inset).toInt()
+                val w = r - l
+                val h = b - t
+                systemGestureExclusionRects = only.map { c ->
+                    when (c) {
+                        0 -> android.graphics.Rect(0, 0, z, z)
+                        1 -> android.graphics.Rect(w - z, 0, w, z)
+                        2 -> android.graphics.Rect(w - z, h - z, w, h)
+                        else -> android.graphics.Rect(0, h - z, z, h)
+                    }
                 }
             }
 
             override fun onDraw(c: Canvas) {
-                val arm = maxOf(9f * d, cut + 5f * d)
-                for (i in 0..3) {
-                    corner(i, cut, arm)
-                    val w = if (i == held) 4.5f * d else 3f * d
-                    // A thin edge in the element's own colour, so the handle reads on any backdrop.
-                    p.color = androidx.core.graphics.ColorUtils.setAlphaComponent(base(), 200)
-                    p.strokeWidth = w + 2f * d
-                    c.drawPath(path, p)
-                    p.color = color()
-                    p.strokeWidth = w
-                    c.drawPath(path, p)
+                val k = cut().coerceAtLeast(0f).coerceAtMost(minOf(width, height) / 2f - inset)
+                val arm = maxOf(9f * d, k + 5f * d)
+                for (i in only) {
+                    cornerPath(path, i, inset, inset, width - inset, height - inset, k, arm, round())
+                    drawHandle(c, p, path, if (i == held) 4.5f * d else 3f * d, d, color(), base())
                 }
             }
 
@@ -107,7 +112,6 @@ object FloatControls {
                 when (e.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
                         // A finger-sized zone round each corner; elsewhere the touch goes on.
-                        val zone = 30 * d
                         val left = e.x < zone + inset
                         val right = e.x > width - zone - inset
                         val up = e.y < zone + inset
@@ -119,7 +123,7 @@ object FloatControls {
                             down && left -> 3
                             else -> -1
                         }
-                        if (held < 0) return false
+                        if (held !in only) { held = -1; return false }
                         parent?.requestDisallowInterceptTouchEvent(true)
                         val t = target()
                         val at = IntArray(2).also { t.getLocationOnScreen(it) }
@@ -159,6 +163,55 @@ object FloatControls {
             }
         }
     }
+
+    private fun handlePaint() = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+
+    /**
+     * One corner handle (0 top-left, 1 top-right, 2 bottom-right, 3 bottom-left) of the box
+     * [l],[t],[r],[b]: two short arms joined by the corner itself, [k] deep, rounded or cut.
+     */
+    private fun cornerPath(path: android.graphics.Path, c: Int, l: Float, t: Float, r: Float, b: Float,
+                           k: Float, arm: Float, round: Boolean) {
+        path.reset()
+        val o = android.graphics.RectF()
+        when (c) {
+            0 -> {
+                path.moveTo(l, t + arm); path.lineTo(l, t + k)
+                if (round && k > 0f) { o.set(l, t, l + 2 * k, t + 2 * k); path.arcTo(o, 180f, 90f) } else path.lineTo(l + k, t)
+                path.lineTo(l + arm, t)
+            }
+            1 -> {
+                path.moveTo(r - arm, t); path.lineTo(r - k, t)
+                if (round && k > 0f) { o.set(r - 2 * k, t, r, t + 2 * k); path.arcTo(o, 270f, 90f) } else path.lineTo(r, t + k)
+                path.lineTo(r, t + arm)
+            }
+            2 -> {
+                path.moveTo(r, b - arm); path.lineTo(r, b - k)
+                if (round && k > 0f) { o.set(r - 2 * k, b - 2 * k, r, b); path.arcTo(o, 0f, 90f) } else path.lineTo(r - k, b)
+                path.lineTo(r - arm, b)
+            }
+            else -> {
+                path.moveTo(l + arm, b); path.lineTo(l + k, b)
+                if (round && k > 0f) { o.set(l, b - 2 * k, l + 2 * k, b); path.arcTo(o, 90f, 90f) } else path.lineTo(l, b - k)
+                path.lineTo(l, b - arm)
+            }
+        }
+    }
+
+    private fun drawHandle(c: Canvas, p: Paint, path: android.graphics.Path, w: Float, d: Float, color: Int, base: Int) {
+        // A thin edge in the element's own colour, so the handle reads on any backdrop.
+        p.color = androidx.core.graphics.ColorUtils.setAlphaComponent(base, 200)
+        p.strokeWidth = w + 2f * d
+        c.drawPath(path, p)
+        p.color = color
+        p.strokeWidth = w
+        c.drawPath(path, p)
+    }
+
 
     /** A light round backing, so the small controls read on any colour under them. */
     private fun chip(ctx: Context) = android.graphics.drawable.GradientDrawable().apply {

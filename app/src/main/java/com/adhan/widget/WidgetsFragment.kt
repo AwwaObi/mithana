@@ -45,12 +45,25 @@ class WidgetsFragment : Fragment(R.layout.fragment_widgets), Refreshable {
         val tapGroup = view.findViewById<MaterialButtonToggleGroup>(R.id.cgWidgetTap)
         view.findViewById<MaterialButton>(R.id.btnWidgetTapHome).text = t("الصفحة الرئيسية")
         view.findViewById<MaterialButton>(R.id.btnWidgetTapCustomize).text = t("تخصيص الويدجت")
-        val opensCustomization = AppPrefs.widgetTap(requireContext()) == AppPrefs.TAP_WIDGET
-        tapGroup.check(if (opensCustomization) R.id.btnWidgetTapCustomize else R.id.btnWidgetTapHome)
+        view.findViewById<MaterialButton>(R.id.btnWidgetTapNone).text = t("لا شيء")
+        tapGroup.check(
+            when (AppPrefs.widgetTap(requireContext())) {
+                AppPrefs.TAP_WIDGET -> R.id.btnWidgetTapCustomize
+                AppPrefs.TAP_NONE -> R.id.btnWidgetTapNone
+                else -> R.id.btnWidgetTapHome
+            },
+        )
         tapGroup.addOnButtonCheckedListener { _, id, checked ->
             if (checked) {
                 val ctx = requireContext()
-                AppPrefs.setWidgetTap(ctx, if (id == R.id.btnWidgetTapCustomize) AppPrefs.TAP_WIDGET else AppPrefs.TAP_HOME)
+                AppPrefs.setWidgetTap(
+                    ctx,
+                    when (id) {
+                        R.id.btnWidgetTapCustomize -> AppPrefs.TAP_WIDGET
+                        R.id.btnWidgetTapNone -> AppPrefs.TAP_NONE
+                        else -> AppPrefs.TAP_HOME
+                    },
+                )
                 PrayerWidgetProvider.updateAll(ctx)
             }
         }
@@ -127,12 +140,25 @@ class WidgetsFragment : Fragment(R.layout.fragment_widgets), Refreshable {
             v.scaleY = scale
             preview.addView(v, FrameLayout.LayoutParams(dp(w), dp(h), Gravity.CENTER))
 
-            card.findViewById<TextView>(R.id.title).text = t("ويدجت {0}", n + 1)
+            // The design's own name, as in the gallery and the editor; then the size it has.
+            val name = WidgetRenderer.designName(ctx, style, w, h)
+            val same = ids.take(n).count { other ->
+                val o = mgr.getAppWidgetOptions(other)
+                WidgetRenderer.designName(
+                    ctx, WidgetStyle.load(ctx, other),
+                    o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH).takeIf { it > 0 } ?: 330,
+                    o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT).takeIf { it > 0 } ?: 150,
+                ) == name
+            }
+            card.findViewById<TextView>(R.id.title).text = if (same > 0) "$name ${L.digits((same + 1).toString())}" else name
+            val (iw, ih) = WidgetRenderer.innerSize(ctx, style, w, h)
+            val timesFamily = !WidgetRenderer.fitsOnHome(ctx, style, style.layout, w, h) || style.layout == WidgetStyle.LAYOUT_AUTO
             card.findViewById<TextView>(R.id.subtitle).text =
-                (if (style.layout == WidgetStyle.LAYOUT_NAQSH) t("نقش · ") else "") +
-                    "${WidgetRenderer.kindFor(style, w, h).label} · ${w}×${h} dp"
-            card.findViewById<View>(R.id.btnCustomize).setOnClickListener {
-                openConfig(id)
+                (if (timesFamily) "${WidgetRenderer.kindFor(style, iw, ih).label} · " else "") + "${w}×${h} dp"
+            card.findViewById<MaterialButton>(R.id.btnCustomize).apply {
+                // The card shows no title: TalkBack hears which design and size it customizes.
+                contentDescription = "$text · ${card.findViewById<TextView>(R.id.title).text} · ${card.findViewById<TextView>(R.id.subtitle).text}"
+                setOnClickListener { openConfig(id) }
             }
             bindRemove(card, id) { WidgetStyle.delete(ctx, id) }
             list.addView(card)

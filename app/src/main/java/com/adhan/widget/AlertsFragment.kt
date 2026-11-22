@@ -1083,6 +1083,21 @@ class AlertsFragment : GroupedFragment() {
      * Copies the picked files into "my sounds" (each checked to play). With one file it is also
      * selected; with several, the picker reopens so the user can choose among them.
      */
+    private val MAX_SOUND_BYTES = 40L * 1024 * 1024
+
+    /** Copies [input] to [output]; throws as soon as more than [max] bytes come. */
+    private fun copyAtMost(input: java.io.InputStream, output: java.io.OutputStream, max: Long) {
+        val buf = ByteArray(64 * 1024)
+        var total = 0L
+        while (true) {
+            val n = input.read(buf)
+            if (n < 0) return
+            total += n
+            require(total <= max) { "size" }
+            output.write(buf, 0, n)
+        }
+    }
+
     private fun importAudio(uris: List<Uri>, fajr: Boolean) {
         val ctx = requireContext().applicationContext
         val activity = main
@@ -1096,10 +1111,11 @@ class AlertsFragment : GroupedFragment() {
                 runCatching {
                     val name = ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
                         ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+                    // Stops as soon as the file passes 40 MB (the partial copy is deleted below).
                     ctx.contentResolver.openInputStream(uri)!!.use { input ->
-                        target.outputStream().use { output -> input.copyTo(output) }
+                        target.outputStream().use { output -> copyAtMost(input, output, MAX_SOUND_BYTES) }
                     }
-                    require(target.length() in 1..40L * 1024 * 1024) { "size" }
+                    require(target.length() > 0) { "size" }
                     MediaPlayer().apply { setDataSource(target.path); prepare(); release() }  // must be playable
                     name?.substringBeforeLast('.') ?: t("صوت {0}", n + 1)
                 }.onSuccess { added += id to it }.onFailure {

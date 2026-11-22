@@ -254,6 +254,21 @@
                 android:paddingStart="8dp"
                 android:paddingEnd="8dp"
                 android:textAppearance="@style/Text.TitleSmall" />
+        
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnWidgetTapNone"
+                style="@style/Widget.Adhan.Press.Outlined"
+                android:layout_width="0dp"
+                android:layout_height="72dp"
+                android:layout_weight="1"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                app:cornerRadius="10dp"
+                app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.Adhan.Cut"
+                android:minWidth="0dp"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp"
+                android:textAppearance="@style/Text.TitleSmall" />
         </com.google.android.material.button.MaterialButtonToggleGroup>
     </LinearLayout>
 </ScrollView>

@@ -29,11 +29,11 @@ class WidgetShowcaseFragment : Fragment(R.layout.fragment_widget_showcase) {
         add(Design(t("ذكر الوقت"), t("ذكر والصلاة القادمة"), WidgetStyle.LAYOUT_M_DHIKR, 300, 140, mithana = true))
         // First «نقش», then today's times from the largest to the smallest.
         add(Design(t("نقش"), t("ساعة كبيرة واسم اليوم بخط عربي"), WidgetStyle.LAYOUT_NAQSH, 300, 170, featured = true))
-        add(Design(t("مواقيت اليوم — كبير"), t("لوحة كبيرة"), WidgetStyle.LAYOUT_AUTO, 300, 300, featured = true))
-        add(Design(t("مواقيت اليوم — عريض"), t("كل الأوقات"), WidgetStyle.LAYOUT_AUTO, 330, 110, featured = true))
-        add(Design(t("مواقيت اليوم — صغير"), t("الصلاة القادمة"), WidgetStyle.LAYOUT_AUTO, 180, 180, featured = true))
+        // Today's times are one design that changes with its size: one card, its sizes chosen next.
+        add(Design(t("مواقيت اليوم"), t("الصلاة القادمة وكل الأوقات، ويتغيّر مع المقاس"), WidgetStyle.LAYOUT_AUTO, 300, 300, featured = true))
         add(Design(t("صفحة الختمة"), t("صفحة المصحف من وردك، وضغطة للتالية"), KHATMA, 320, 300, featured = true))
         add(Design(t("خط زمني"), t("الأوقات كسلسلة"), WidgetStyle.LAYOUT_TIMELINE, 200, 260))
+        add(Design(t("الصلاة القادمة أولاً"), t("الصلاة القادمة كبيرة وتحتها الأوقات"), WidgetStyle.LAYOUT_FOCUS, 280, 280))
         add(Design(t("بطاقات الصلوات"), t("بطاقة لكل صلاة"), WidgetStyle.LAYOUT_CARDS, 280, 280))
         add(Design(t("تقسيم جانبي"), t("عمودان"), WidgetStyle.LAYOUT_SPLIT, 330, 280))
         add(Design(t("الذكر أولاً"), t("مساحة للذكر"), WidgetStyle.LAYOUT_DHIKR, 280, 280))
@@ -58,9 +58,12 @@ class WidgetShowcaseFragment : Fragment(R.layout.fragment_widget_showcase) {
         add(Design(t("الساعة العالمية"), t("مكة والمدينة ومدينتك"), WidgetStyle.LAYOUT_WORLD, 300, 140))
         add(Design(t("مدينتان"), t("الوطن والسفر"), WidgetStyle.LAYOUT_TRAVEL, 300, 140))
         add(Design(t("الطقس"), t("الحرارة والسماء"), WidgetStyle.LAYOUT_WEATHER, 300, 140))
-        add(Design(t("المسجد"), t("الإقامة والخطبة"), WidgetStyle.LAYOUT_MOSQUE, 300, 140))
-        add(Design(t("أئمة الحرمين اليوم"), t("إمام كل صلاة في الحرم المختار"), WidgetStyle.LAYOUT_MOSQUE, 300, 250))
+        // One mosque card: a mosque of the neighbourhood, or one of the two Harams with its imams.
+        add(Design(t("المسجد"), t("الإقامة والخطبة، وأئمة اليوم إن كان المسجد أحد الحرمين"), WidgetStyle.LAYOUT_MOSQUE, 300, 200))
         add(Design(t("خط زمني أفقي"), t("الصلوات الست"), WidgetStyle.LAYOUT_HORIZONTAL, 300, 140))
+    }.map { d ->
+        // The same name as in the editor and the list of placed widgets.
+        WidgetRenderer.EXTRA_LAYOUTS[d.layout]?.let { d.copy(title = it) } ?: d
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -175,11 +178,18 @@ class WidgetShowcaseFragment : Fragment(R.layout.fragment_widget_showcase) {
         addInBatches(gallery, list.map { it.copy(w = size.wDp, h = size.hDp) }, size) {}
     }
 
-    /** The designs [size] suits; today's times once (its three entries are one layout). */
-    private fun designsFor(size: WidgetPin.Size): List<Design> =
-        designs.filter { it.layout != KHATMA && (it.layout == WidgetStyle.LAYOUT_AUTO || WidgetRenderer.extraLayoutSuits(it.layout, size.wDp, size.hDp)) }
-            .distinctBy { it.layout }
-            .map { if (it.layout == WidgetStyle.LAYOUT_AUTO) it.copy(title = t("مواقيت اليوم"), subtitle = t("الصلاة القادمة وكل الأوقات")) else it }
+    /**
+     * The designs [size] suits, decided as the home screen will draw them (inside its clear
+     * margin, [WidgetRenderer.fitsOnHome]); the khatma page where its own widget fits.
+     */
+    private fun designsFor(size: WidgetPin.Size): List<Design> {
+        val ctx = requireContext()
+        val style = WidgetStyle.default(ctx)
+        return designs.filter {
+            if (it.layout == KHATMA) KhatmaPageWidget.fits(size.wDp, size.hDp)
+            else WidgetRenderer.fitsOnHome(ctx, style, it.layout, size.wDp, size.hDp)
+        }
+    }
 
     private val sizes: List<WidgetPin.Size> get() = WidgetPin.groups().values.flatten()
 

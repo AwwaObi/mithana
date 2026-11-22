@@ -1,6 +1,117 @@
 {
   "versions": [
     {
+      "version": "3.9",
+      "items": [
+        "حدّ النص في الويدجت صار ملاصقًا للحروف، بلا نسخة ثانية مزاحة خلفها",
+        "الخط والسماكة والحجم تغيّر كل تصاميم الويدجت، وحجم الذكر صار يتغيّر فعلًا",
+        "«خط مئذنة الثاني» لاسم اليوم في «نقش»، وتطوّل وصلاته بسحب طرفيه",
+        "خيار «لا شيء» للضغط على الويدجت",
+        "أوقات رمضان والثلث الأخير ومدينة السفر تظهر وتتحدّث في وقتها الصحيح",
+        "إصلاحات وتحسينات"
+      ],
+      "items_en": [
+        "The widget text outline now hugs the letters, with no shifted second copy behind them",
+        "Font, weight and size now change every widget design, and the dhikr size really changes",
+        "«Mithana calligraphy II» for the day name in Naqsh: drag its ends to lengthen its joins",
+        "A «Nothing» option for tapping a widget",
+        "Ramadan times, the last third of the night and the travel city show and update at the right time",
+        "Fixes and improvements"
+      ],
+      "items_fr": [
+        "Le contour du texte du widget épouse désormais les lettres, sans seconde copie décalée",
+        "La police, la graisse et la taille changent tous les modèles de widget, et la taille du dhikr change vraiment",
+        "«Calligraphie Mithana II» pour le nom du jour dans Naqsh : tirez ses extrémités pour allonger ses liaisons",
+        "Une option «Rien» quand on touche un widget",
+        "Les horaires du Ramadan, le dernier tiers de la nuit et la ville de voyage s’affichent et se mettent à jour au bon moment",
+        "Corrections et améliorations"
+      ],
+      "items_in": [
+        "Garis tepi teks widget kini menempel pada huruf, tanpa salinan kedua yang bergeser",
+        "Huruf, ketebalan, dan ukuran kini mengubah semua desain widget, dan ukuran zikir benar-benar berubah",
+        "«Kaligrafi Mithana II» untuk nama hari di Naqsh: seret ujungnya untuk memanjangkan sambungannya",
+        "Pilihan «Tidak ada» saat widget disentuh",
+        "Waktu Ramadan, sepertiga malam terakhir, dan kota perjalanan tampil dan diperbarui tepat waktu",
+        "Perbaikan dan peningkatan"
+      ],
+      "items_ms": [
+        "Garis tepi teks widget kini melekat pada huruf, tanpa salinan kedua yang teranjak",
+        "Fon, ketebalan dan saiz kini mengubah semua reka bentuk widget, dan saiz zikir benar-benar berubah",
+        "«Khat Mithana II» untuk nama hari dalam Naqsh: seret hujungnya untuk memanjangkan sambungannya",
+        "Pilihan «Tiada» apabila widget disentuh",
+        "Waktu Ramadan, sepertiga malam terakhir dan bandar perjalanan dipaparkan dan dikemas kini pada masa yang betul",
+        "Pembaikan dan penambahbaikan"
+      ],
+      "items_tr": [
+        "Widget metin çerçevesi artık harflere oturuyor, arkada kaymış ikinci bir kopya yok",
+        "Yazı tipi, kalınlık ve boyut artık tüm widget tasarımlarını değiştiriyor, zikir boyutu da gerçekten değişiyor",
+        "Nakış’ta gün adı için «Mithana hattı II»: bağlantılarını uzatmak için uçlarını sürükleyin",
+        "Widget’a dokunulduğunda «Hiçbir şey» seçeneği",
+        "Ramazan vakitleri, gecenin son üçte biri ve seyahat şehri doğru zamanda görünüp güncelleniyor",
+        "Düzeltmeler ve iyileştirmeler"
+      ],
+      "items_ur": [
+        "ویجٹ میں متن کی لکیر اب حروف سے لگی رہتی ہے، پیچھے کوئی کھسکی ہوئی دوسری نقل نہیں",
+        "خط، موٹائی اور سائز اب ویجٹ کے تمام ڈیزائن بدلتے ہیں، اور ذکر کا سائز واقعی بدلتا ہے",
+        "نقش میں دن کے نام کے لیے «مئذنہ خط II»: جوڑ لمبے کرنے کے لیے اس کے کنارے کھینچیں",
+        "ویجٹ دبانے پر «کچھ نہیں» کا اختیار",
+        "رمضان کے اوقات، رات کا آخری تہائی اور سفر کا شہر درست وقت پر دکھتے اور اپڈیٹ ہوتے ہیں",
+        "اصلاحات اور بہتریاں"
+      ]
+    },
+    {
+      "version": "3.8",
+      "items": [
+        "لوحة الآية في المصحف أصغر وأبسط: كل شيء في سطر واحد، وتكبّرها أو تصغّرها بسحب زاويتها العلوية",
+        "الصلاة القادمة وعدّاد الإقامة صحيحان حين يأتي العشاء بعد منتصف الليل",
+        "بعد استرجاع نسخة احتياطية في جوال جديد، ينبّهك التطبيق إذا احتجت تختار صوت الأذان من جديد",
+        "النسخة التلقائية الأسبوعية لم تعد تحفظ موقعك",
+        "إصلاحات وتحسينات"
+      ],
+      "items_en": [
+        "The ayah panel in the Mushaf is smaller and simpler: everything on one row, and drag its top corner to make it bigger or smaller",
+        "The next prayer and the iqama countdown are right when Isha comes after midnight",
+        "After restoring a backup on a new phone, the app tells you if you need to choose your adhan sound again",
+        "The weekly automatic backup no longer saves your location",
+        "Fixes and improvements"
+      ],
+      "items_fr": [
+        "Le panneau du verset dans le Mushaf est plus compact : tout sur une ligne, et faites glisser son coin supérieur pour l'agrandir ou le réduire",
+        "La prochaine prière et le compte à rebours de l'iqama sont justes quand Isha vient après minuit",
+        "Après la restauration d'une sauvegarde sur un nouveau téléphone, l'application vous prévient s'il faut choisir à nouveau le son de l'adhan",
+        "La sauvegarde automatique hebdomadaire n'enregistre plus votre position",
+        "Corrections et améliorations"
+      ],
+      "items_in": [
+        "Panel ayat di Mushaf lebih ringkas: semua dalam satu baris, dan seret sudut atasnya untuk memperbesar atau memperkecil",
+        "Salat berikutnya dan hitung mundur iqamah tepat saat Isya jatuh setelah tengah malam",
+        "Setelah memulihkan cadangan di ponsel baru, aplikasi memberi tahu jika Anda perlu memilih suara azan lagi",
+        "Cadangan otomatis mingguan tidak lagi menyimpan lokasi Anda",
+        "Perbaikan dan peningkatan"
+      ],
+      "items_ms": [
+        "Panel ayat dalam Mushaf lebih padat: semuanya dalam satu baris, dan seret bucu atasnya untuk membesarkan atau mengecilkannya",
+        "Solat seterusnya dan kiraan detik iqamah tepat apabila Isyak tiba selepas tengah malam",
+        "Selepas memulihkan sandaran pada telefon baharu, aplikasi memberitahu jika anda perlu memilih bunyi azan semula",
+        "Sandaran automatik mingguan tidak lagi menyimpan lokasi anda",
+        "Pembaikan dan penambahbaikan"
+      ],
+      "items_tr": [
+        "Mushaf'taki ayet paneli daha derli toplu: her şey tek satırda, büyütmek veya küçültmek için üst köşesini sürükleyin",
+        "Yatsı gece yarısından sonra geldiğinde sıradaki namaz ve kamet geri sayımı doğru",
+        "Yeni bir telefonda yedek geri yüklendikten sonra, ezan sesini yeniden seçmeniz gerekirse uygulama size bildirir",
+        "Haftalık otomatik yedek artık konumunuzu kaydetmiyor",
+        "Düzeltmeler ve iyileştirmeler"
+      ],
+      "items_ur": [
+        "مصحف میں آیت کا پینل زیادہ مختصر ہے: سب کچھ ایک سطر میں، اور اسے بڑا یا چھوٹا کرنے کے لیے اوپر کا کونا کھینچیں",
+        "جب عشاء آدھی رات کے بعد ہو تو اگلی نماز اور اقامت کی الٹی گنتی درست رہتی ہے",
+        "نئے فون میں بیک اپ بحال کرنے کے بعد، اگر اذان کی آواز دوبارہ منتخب کرنی ہو تو ایپ آپ کو بتاتی ہے",
+        "ہفتہ وار خودکار بیک اپ اب آپ کا مقام محفوظ نہیں کرتا",
+        "اصلاحات اور بہتریاں"
+      ]
+    },
+    {
       "version": "3.7",
       "items": [
         "تنبيهات أدق: الأذان المتأخر يصل مرة واحدة، وإقامة العشاء بعد منتصف الليل لا تفوت",

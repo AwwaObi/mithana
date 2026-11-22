@@ -13,6 +13,8 @@ object NaqshFonts {
 
     val all = listOf(
         Option(HAND, t("خط مِئذنة (مرسوم)"), R.font.arefruqaa),
+        // Drawn from paths (assets/midhana-2.json, AMoshref-Thulth, SIL OFL 1.1); the face is only for the list.
+        Option(Midhana2.KEY, t("خط مئذنة الثاني"), R.font.arefruqaa),
         Option("arefruqaa", t("رقعة"), R.font.arefruqaa),
         // Layla Thuluth, Mohammed Isam, SIL OFL 1.1 (assets/licenses/LaylaThuluth-OFL.txt).
         Option("laylathuluth", t("ثلث (ليلى)"), R.font.laylathuluth),

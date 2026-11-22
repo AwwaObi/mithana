@@ -58,6 +58,7 @@ class KhatmaPageWidget : AppWidgetProvider() {
                 } else if (page >= 0) {
                     Khatma.markRead(ctx, page)
                     if (id >= 0) setPart(ctx, id, page, 0)
+                    PrayerWidgetProvider.refreshLayout(ctx, WidgetStyle.LAYOUT_QURAN_PROGRESS)
                 }
                 renderAsync(ctx, ids(ctx))
             }
@@ -88,8 +89,8 @@ class KhatmaPageWidget : AppWidgetProvider() {
     sealed class Show {
         object NoPlan : Show()
         object Finished : Show()
-        /** [first]..[last]: the pages open now; [title]: «ورد اليوم» or the prayer's share. */
-        class Page(val page: Int, val first: Int, val last: Int, val title: String) : Show()
+        /** [first]..[last]: the pages open now; [title]: «ورد اليوم» or the prayer's share; [left]: of those, the pages not read yet (pages read out of order count as read). */
+        class Page(val page: Int, val first: Int, val last: Int, val title: String, val left: Int = last - page + 1) : Show()
         /** The share is read. [next]: the prayer whose share comes next, or null at the end of the day. */
         class Done(val title: String, val next: String?, val lessonKey: String, val pages: IntRange) : Show()
         /** By prayer, before Fajr: nothing is open yet. */
@@ -177,6 +178,8 @@ class KhatmaPageWidget : AppWidgetProvider() {
 
         /** After reading in the app or changing the plan. */
         fun refresh(ctx: Context) {
+            // «تقدم المصحف» shows the same wird: it follows every change too.
+            PrayerWidgetProvider.refreshLayout(ctx, WidgetStyle.LAYOUT_QURAN_PROGRESS)
             if (ids(ctx).isEmpty()) return
             ctx.sendBroadcast(Intent(ctx, KhatmaPageWidget::class.java).setAction(ACTION_REFRESH))
         }
@@ -197,7 +200,7 @@ class KhatmaPageWidget : AppWidgetProvider() {
             val dayKey = "${Khatma.startedAt(ctx)}:${today.toEpochDay()}"
             if (!Khatma.byPrayer(ctx)) {
                 val next = Khatma.firstUnread(read, d.from, d.to)
-                return if (next != null) Show.Page(next, d.from, d.to, t("ورد اليوم ({0} من {1})", d.day, d.days))
+                return if (next != null) Show.Page(next, d.from, d.to, t("ورد اليوم ({0} من {1})", d.day, d.days), Khatma.unread(read, d.from, d.to))
                 else Show.Done(t("تم قراءة ورد اليوم"), null, "$dayKey:${d.from}-${d.to}", d.from..d.to)
             }
             val times = PrayerRepo.timesFor(ctx, today)
@@ -210,7 +213,7 @@ class KhatmaPageWidget : AppWidgetProvider() {
             val last = if (mine.isEmpty()) d.from - 1 else mine.last
             val name = PrayerRepo.name(ORDER[k], today)
             val next = Khatma.firstUnread(read, d.from, last)
-            if (next != null) return Show.Page(next, d.from, last, t("ورد {0}", name))
+            if (next != null) return Show.Page(next, d.from, last, t("ورد {0}", name), Khatma.unread(read, d.from, last))
             val nextName = if (k < 4) PrayerRepo.name(ORDER[k + 1], today) else null
             val shareRead = if (mine.isEmpty()) d.from..d.from else mine
             return Show.Done(t("تم ورد {0}", name), nextName, "$dayKey:$k:${shareRead.first}-${shareRead.last}", shareRead)
@@ -237,7 +240,7 @@ class KhatmaPageWidget : AppWidgetProvider() {
                 val part = if (show is Show.Page) partOf(ctx, id, show.page) else 0
                 val drawn = draw(ctx, show, wDp, hDp, part)
                 rv.setImageViewBitmap(R.id.khatma_image, drawn.bitmap)
-                rv.setContentDescription(R.id.khatma_image, describe(show))
+                rv.setContentDescription(R.id.khatma_image, listOf(describe(show), drawn.spoken.take(1500)).filter { it.isNotBlank() }.joinToString("\n"))
                 val tap = when (show) {
                     is Show.Page -> PendingIntent.getBroadcast(
                         ctx, 70 + id,
@@ -280,6 +283,9 @@ class KhatmaPageWidget : AppWidgetProvider() {
         }
 
         /** The widget as it would look now, for the gallery. */
+        /** Whether the khatma page fits a widget of [wDp]×[hDp] (its smallest size, khatma_widget_info). */
+        fun fits(wDp: Int, hDp: Int): Boolean = wDp >= 250 && hDp >= 180
+
         fun preview(ctx: Context, wDp: Int, hDp: Int): Bitmap {
             QuranData.load(ctx)
             return draw(ctx, show(ctx, PrayerRepo.today(ctx), System.currentTimeMillis()), wDp, hDp, 0).bitmap
@@ -293,7 +299,7 @@ class KhatmaPageWidget : AppWidgetProvider() {
             return draw(ctx, sample, wDp, hDp, 0).bitmap
         }
 
-        private class Drawn(val bitmap: Bitmap, val part: Int, val parts: Int)
+        private class Drawn(val bitmap: Bitmap, val part: Int, val parts: Int, val spoken: String)
 
         /** Opens the wird; with no khatma plan yet, the plan's settings so one can be started. */
         private fun openApp(ctx: Context, id: Int, plan: Boolean = false) = PendingIntent.getActivity(
@@ -410,6 +416,8 @@ class KhatmaPageWidget : AppWidgetProvider() {
             val dim = colours.dim
             var shownPart = 0
             var parts = 1
+            // What the picture says, for TalkBack (the picture itself has no text to read).
+            var spoken = ""
 
             val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             val c = Canvas(out)
@@ -452,14 +460,16 @@ class KhatmaPageWidget : AppWidgetProvider() {
                         shownPart = part.coerceIn(0, parts - 1)
                         val (s, e) = cuts[shownPart]
                         drawAt(c, text.subSequence(s, e), area, quran, ink, px)
+                        spoken = text.subSequence(s, e).toString()
                         footerPart = if (parts > 1) t(" · الجزء {0} من {1}", QuranData.arabicDigits(shownPart + 1), QuranData.arabicDigits(parts)) else ""
                     } else {
                         // The whole King Fahd page, as large as fits (the text size is for cut pages only).
                         drawFitted(c, text, area, quran, ink, 7f * scale, 26f * scale)
+                        spoken = text.toString()
                         footerPart = ""
                     }
                     val footer = t("صفحة {0} · باقي {1} · اضغط للتالية",
-                        QuranData.arabicDigits(show.page + 1), QuranData.arabicDigits(show.last - show.page + 1)) + footerPart
+                        QuranData.arabicDigits(show.page + 1), QuranData.arabicDigits(show.left)) + footerPart
                     c.drawText(footer, w / 2f, h - pad, fp)
                 }
                 is Show.Done -> {
@@ -490,6 +500,7 @@ class KhatmaPageWidget : AppWidgetProvider() {
                     // Room under the benefit for «فائدة أخرى» (khatma_more: 36dp high, 4dp off the edge).
                     val bottom = if (text != null) h - 40 * scale else h - pad
                     drawFitted(c, lesson, RectF(pad, y, w - pad, bottom), ui, ink, 7f * scale, 17f * scale)
+                    spoken = lesson.toString()
                 }
                 else -> {
                     val msg = when (show) {
@@ -500,7 +511,7 @@ class KhatmaPageWidget : AppWidgetProvider() {
                     drawFitted(c, SpannableStringBuilder(msg), RectF(pad, top, w - pad, h - pad), ui, ink, 8f * scale, 18f * scale)
                 }
             }
-            return Drawn(out, shownPart, parts)
+            return Drawn(out, shownPart, parts, spoken)
         }
 
         private fun pageLayout(text: CharSequence, width: Int, font: Typeface, color: Int, px: Float): StaticLayout {

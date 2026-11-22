@@ -37,11 +37,9 @@ ox, oy = canvas_px // 2 - cx, canvas_px // 2 - cy
 art.paste(src, (ox, oy), mask)
 art.save(f"{out_dir}/icon-from-image-full.png")
 
-
 def layer(size):
     """Adaptive foreground: the whole 108dp canvas."""
     return art.resize((size, size), Image.LANCZOS)
-
 
 for name, scale in {"mdpi": 1, "hdpi": 1.5, "xhdpi": 2, "xxhdpi": 3, "xxxhdpi": 4}.items():
     layer(round(108 * scale)).save(f"{out_dir}/fg-{name}.png", optimize=True)
@@ -56,7 +54,6 @@ preview = Image.new("RGB", (288 * 2 + 60, 348), (240, 240, 240))
 preview.paste(view, (20, 30), sq)
 preview.paste(view, (288 + 40, 30), circ)
 preview.save(f"{out_dir}/preview.png")
-
 
 def legacy(shape, px):
     """Classic icons for Android 7.x: the visible middle, rounded square or round."""
@@ -75,12 +72,8 @@ def legacy(shape, px):
     canvas.paste(icon, ((px - inner) // 2, (px - inner) // 2), icon)
     return canvas
 
-
 for name, px in {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}.items():
     legacy("square", px).save(f"{out_dir}/{name}-ic_launcher.png", optimize=True)
     legacy("round", px).save(f"{out_dir}/{name}-ic_launcher_round.png", optimize=True)
 
-# iPhone: a full square, no transparency (iOS rounds it).
-sixth = canvas_px // 6
-art.crop((sixth, sixth, canvas_px - sixth, canvas_px - sixth)).resize((1024, 1024), Image.LANCZOS).save(f"{out_dir}/ios-1024.png")
 print("done", canvas_px)

@@ -123,6 +123,22 @@ class BackupTest {
         assertEquals(mapOf("x" to 1), c.values)
     }
 
+    @Test fun copyWithoutPlaceKeepsThisPhonesPlace() {
+        val data = mapOf(
+            "global" to mapOf<String, Any>("lang" to "ar", "lat" to "1.0"),
+            "alerts" to mapOf<String, Any>("on" to true),
+        )
+        val here = mapOf<String, Any>("city" to "Here", "lat" to "21.4", "lng" to "39.8")
+        val out = Backup.keepPlace(data, here)
+        assertEquals(mapOf("lang" to "ar", "city" to "Here", "lat" to "21.4", "lng" to "39.8"), out["global"])
+        assertEquals(data["alerts"], out["alerts"])
+    }
+
+    @Test fun placeFlagIsRead() {
+        assertEquals(false, Backup.hasPlace("""{"app":"$pkg","place":false,"prefs":{}}"""))
+        assertEquals(true, Backup.hasPlace(file("{}")))
+    }
+
     @Test fun successfulWriteReplacesValues() {
         val a = FakeStore(mapOf("old" to 1))
         assertEquals(Backup.Result.OK, Backup.write(mapOf("a" to mapOf("new" to 2))) { a })

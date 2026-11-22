@@ -54,12 +54,18 @@ object Sunnah {
         else -> t("سنة {0} البعدية", PrayerRepo.name(item.prayer, date))
     }
 
-    /** A chip's few words: «قبل الظهر ٤». */
-    fun short(item: Item, date: LocalDate): String {
-        if (item === BEFORE_MAGHRIB) return t("قبل {0} {1}", PrayerRepo.name(PrayerCalculator.MAGHRIB, date), 2)
+    /**
+     * A chip's few words: «قبل الظهر ٤». [twoLines]: the count on a line of its own, for narrow
+     * tiles, so it never wraps alone under part of the name.
+     */
+    fun short(item: Item, date: LocalDate, twoLines: Boolean = false): String {
+        val sep = if (twoLines) "\n" else ""
+        fun tidy(s: String) = s.replace(" \n", "\n")
+        if (item === BEFORE_MAGHRIB) return tidy(t("قبل {0} {1}", PrayerRepo.name(PrayerCalculator.MAGHRIB, date), sep + 2))
         if (item.extra != 0) return name(item, date)
         val prayer = PrayerRepo.name(item.prayer, date)
-        return if (item.before) t("قبل {0} {1}", prayer, item.rakaat) else t("بعد {0} {1}", prayer, item.rakaat)
+        val count = sep + item.rakaat
+        return tidy(if (item.before) t("قبل {0} {1}", prayer, count) else t("بعد {0} {1}", prayer, count))
     }
 
     /** «٦ من ١٢ ركعة» (words, so it reads the same way in both directions). */

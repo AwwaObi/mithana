@@ -128,6 +128,9 @@ object AppPrefs {
             ?: ZoneId.systemDefault()
         if (p.getString("lat", null) == null) {
             Cities.startCity(zone.id)?.let { c -> return LocationInfo(c.name, c.lat, c.lng, ZoneId.of(c.zone)) }
+            // The phone's zone has no city in the list (e.g. Pacific/Guam): Riyadh, with Riyadh's
+            // own time, never its coordinates with another zone's clock. Home marks it «افتراضية».
+            return LocationInfo(listedName(24.7136, 46.6753) ?: t("الرياض"), 24.7136, 46.6753, ZoneId.of("Asia/Riyadh"))
         }
         val lat = p.getString("lat", null)?.toDoubleOrNull() ?: 24.7136
         val lng = p.getString("lng", null)?.toDoubleOrNull() ?: 46.6753
@@ -192,11 +195,15 @@ object AppPrefs {
     fun use24h(ctx: Context) = sp(ctx).getBoolean("24h", false)
     fun setUse24h(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("24h", v).apply()
 
-    /** What a tap on a widget opens: [TAP_HOME] the app's home page, [TAP_WIDGET] that widget's settings. */
+    /**
+     * What a tap on a widget opens: [TAP_HOME] the app's home page, [TAP_WIDGET] that widget's
+     * settings, [TAP_NONE] nothing (its own buttons — next dhikr, tasbeeh, logging — still work).
+     */
     fun widgetTap(ctx: Context) = sp(ctx).getInt("widget_tap", TAP_HOME)
     fun setWidgetTap(ctx: Context, v: Int) = sp(ctx).edit().putInt("widget_tap", v).apply()
     const val TAP_HOME = 0
     const val TAP_WIDGET = 1
+    const val TAP_NONE = 2
 
     fun legacyWidgetCompatibility(ctx: Context) = sp(ctx).getBoolean("legacy_widget_compatibility", false)
     fun setLegacyWidgetCompatibility(ctx: Context, enabled: Boolean) =

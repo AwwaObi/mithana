@@ -4,6 +4,7 @@ import android.appwidget.AppWidgetManager
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
@@ -105,6 +106,10 @@ class WidgetConfigActivity : AppCompatActivity() {
     private var naqshKnockGapRow: View? = null
     private var naqshDayInkRow: View? = null
     private var naqshDayStrokeRow: View? = null
+    // «خط مئذنة الثاني»: its own width (100–165%, joins only) and ink grain, in place of the general width.
+    private var naqshDayWidthRow: View? = null
+    private var midhanaWidthRow: View? = null
+    private var midhanaTextureRow: View? = null
     private val naqshSliders = mutableListOf<NaqshSlider>()
     private val naqshSwitches = mutableListOf<NaqshSwitch>()
     /** Per-part size sliders with their labels, in [SIZE_PARTS] order. */
@@ -168,7 +173,17 @@ class WidgetConfigActivity : AppCompatActivity() {
         style = WidgetStyle.load(this, widgetId)
         style.widgetId = widgetId
         originalStyle = style.copy()
-        editImage = File(cacheDir, "bg_edit_$widgetId.jpg").also { it.delete() }
+        editImage = File(cacheDir, "bg_edit_$widgetId.jpg")
+        // Android recreated this screen mid-edit (a turned screen, a theme change, the app sent
+        // away and back): the unsaved design and its picture carry on. A fresh opening starts clean.
+        val draft = if (savedInstanceState?.getBoolean(STATE_DRAFT) == true) WidgetStyle.loadDraft(this, widgetId) else null
+        if (draft != null) {
+            style = draft
+            style.widgetId = widgetId
+        } else {
+            editImage.delete()
+        }
+        WidgetStyle.deleteDraft(this, widgetId)
 
         val (launcherSizes, exactSizes) = PrayerWidgetProvider.sizesOf(
             this, AppWidgetManager.getInstance(this), widgetId,
@@ -194,6 +209,13 @@ class WidgetConfigActivity : AppCompatActivity() {
         syncControls()
         updatePreview()
         updateDraftState()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        if (!::style.isInitialized || isFinishing) return
+        WidgetStyle.saveDraft(this, widgetId, style)
+        outState.putBoolean(STATE_DRAFT, true)
     }
 
     private class PreviewScrollBehavior : AppBarLayout.Behavior() {
@@ -538,7 +560,7 @@ class WidgetConfigActivity : AppCompatActivity() {
     private fun updateSizeSliders() {
         val wasSyncing = syncing
         syncing = true
-        val visibleSizes = WidgetRenderer.visibleSizeTargets(style, previewSize.first, previewSize.second)
+        val visibleSizes = WidgetRenderer.visibleSizeTargets(style, fitSize().first, fitSize().second)
         SIZE_PARTS.zip(sizeSliders).forEachIndexed { index, (part, views) ->
             val visible = SIZE_PART_TARGETS[index] in visibleSizes
             views.first.visibility = if (visible) View.VISIBLE else View.GONE
@@ -553,7 +575,7 @@ class WidgetConfigActivity : AppCompatActivity() {
      * design, so it gets one compact note instead of the three full option tabs.
      */
     private fun updateEditorVisibility() {
-        val (w, h) = previewSize
+        val (w, h) = fitSize()
         val fixed = false
         findViewById<View>(R.id.fixedPanel).visibility = View.GONE
         findViewById<View>(R.id.tabs).visibility = if (fixed) View.GONE else View.VISIBLE
@@ -564,9 +586,13 @@ class WidgetConfigActivity : AppCompatActivity() {
         findViewById<View>(R.id.sizeRow).visibility = if (sizeChosen) View.VISIBLE else View.GONE
         findViewById<View>(R.id.sizeRow2).visibility =
             if (sizeChosen && !fixed && showMoreSizes) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.sizeRow3).visibility =
+            if (sizeChosen && !fixed && showMoreSizes) View.VISIBLE else View.GONE
         sizeSummary.visibility = View.VISIBLE
         sizeSummary.text =
             if (sizeChosen) t("إخفاء المقاسات")
+            // A size picked to try differs from the widget's own on the home screen: say so.
+            else if (!previewIsReal && widgetId > 0) t("معاينة مقاس آخر · {0}", WidgetsFragment.cells(previewCells))
             else t("عرض المقاسات · {0}", WidgetsFragment.cells(previewCells))
         moreSizes.text = if (showMoreSizes) t("مقاسات أقل") else t("المزيد من المقاسات")
 
@@ -579,43 +605,83 @@ class WidgetConfigActivity : AppCompatActivity() {
             ),
             w, h,
         )
-        val kind = WidgetRenderer.kindFor(style, w, h)
         fun show(id: Int, visible: Boolean) {
             findViewById<View>(id).visibility = if (visible) View.VISIBLE else View.GONE
         }
-        val header = WidgetRenderer.SizeTarget.HEADER in targets
+        // Only the options that change what this design draws at this size (see [WidgetRenderer.editorCaps]).
+        val caps = WidgetRenderer.editorCaps(style, w, h)
         val names = WidgetRenderer.SizeTarget.PRAYER_NAMES in targets
         val times = WidgetRenderer.SizeTarget.PRAYER_TIMES in targets
-        val countdown = WidgetRenderer.SizeTarget.COUNTDOWN in targets
-        val dhikr = WidgetRenderer.SizeTarget.DHIKR in targets
         val iqama = WidgetRenderer.SizeTarget.IQAMA in targets
-        val noSunrise = style.layout == WidgetStyle.LAYOUT_HIJRI_CALENDAR ||
-            style.layout == WidgetStyle.LAYOUT_CALENDAR_SUMMARY ||
-            style.layout == WidgetStyle.LAYOUT_SUN
+        val naqsh = style.layout == WidgetStyle.LAYOUT_NAQSH && WidgetRenderer.extraLayoutSuits(style.layout, w, h)
 
-        show(R.id.swCity, header)
-        show(R.id.swHijri, header)
-        show(R.id.swGregorian, header)
-        show(R.id.swSunrise, names && kind != WidgetRenderer.Kind.STRIP && !noSunrise)
-        show(R.id.swCountdown, countdown)
-        show(R.id.swAmPm, times)
+        show(R.id.swCity, caps.city)
+        show(R.id.swHijri, caps.dates)
+        show(R.id.swGregorian, caps.dates)
+        show(R.id.swSunrise, caps.sunrise)
+        show(R.id.swCountdown, caps.countdown)
+        show(R.id.swAmPm, caps.amPm)
+        // With the app on 24 hours, ص/م is never written: say so instead of a switch that does nothing.
+        findViewById<MaterialSwitch>(R.id.swAmPm).apply {
+            val h24 = AppPrefs.use24h(this@WidgetConfigActivity)
+            isEnabled = !h24
+            text = getString(R.string.ui_046) + if (h24) "\n" + t("لا يلزم: التطبيق على نظام 24 ساعة") else ""
+        }
         // The dhikr is one of the bottom-line choices below, not a switch of its own.
         show(R.id.swDhikr, false)
-        show(R.id.swWeather, true)
+        show(R.id.swWeather, caps.weather)
         // Naqsh's bottom line has its own group («السطر السفلي») now.
         show(R.id.swNaqshDetails, false)
         show(R.id.swImams, style.layout == WidgetStyle.LAYOUT_MOSQUE && Imams.haramOf(AppPrefs.mosqueName(this)) != null)
-        show(R.id.grpFooter, dhikr)
-        show(R.id.cgFooter, dhikr)
+        show(R.id.grpFooter, caps.footer)
+        show(R.id.cgFooter, caps.footer)
         show(R.id.swIqamaBar, iqama)
         show(R.id.swTimeColors, true)
-        show(R.id.cardInfo, header)
-        show(R.id.cardTimes, names || times || countdown)
+        show(R.id.cardInfo, caps.city || caps.dates || caps.weather)
+        show(R.id.cardTimes, names || times || caps.countdown || caps.amPm)
+        show(R.id.lblFontStyle, caps.weight)
+        show(R.id.cgFont, caps.weight)
+        show(R.id.lblTextSize, caps.scale)
+        show(R.id.slTextSize, caps.scale)
+        show(R.id.lblHighlight, caps.highlight)
+        show(R.id.cgHighlight, caps.highlight)
+        // Naqsh's general font is the font of its two lines (its clock and day have their own).
+        findViewById<TextView>(R.id.lblWidgetFont).text = if (naqsh) t("خط السطرين") else getString(R.string.ui_027)
+        updateBackgroundVisibility()
+    }
+
+    /**
+     * A mosque widget set to one of the Harams is drawn over the Haram's photo: the colour,
+     * gradient, picture, transparency and border it would cover are hidden, with a note. With
+     * «ألوان حسب الوقت» on, the colours come from the time of day: a note says where they come from.
+     */
+    private fun updateBackgroundVisibility() {
+        val (w, h) = fitSize()
+        val haram = WidgetRenderer.showsHaramPhoto(this, style, w, h)
+        fun show(id: Int, visible: Boolean) {
+            findViewById<View>(id)?.visibility = if (visible) View.VISIBLE else View.GONE
+        }
+        listOf(R.id.lblBgType, R.id.cgBgType, R.id.lblTransparency, R.id.slTransparency, R.id.lblBorder, R.id.slBorder)
+            .forEach { show(it, !haram) }
+        if (haram) {
+            show(R.id.groupColors, false)
+            show(R.id.groupColor2, false)
+            show(R.id.groupImage, false)
+            show(R.id.groupBorderColor, false)
+        }
+        findViewById<TextView>(R.id.lblBgNote).apply {
+            text = when {
+                haram -> t("الخلفية صورة الحرم المختار في الإعدادات، وتتغيّر كل ساعة")
+                style.showTimeColors -> t("الألوان الآن حسب وقت اليوم؛ أطفئ «ألوان حسب الوقت» لتظهر ألوانك")
+                else -> ""
+            }
+            visibility = if (text.isNullOrEmpty()) View.GONE else View.VISIBLE
+        }
     }
 
     /** Keeps common layouts visible and folds the additional compositions into their own section. */
     private fun rebuildLayoutChips() {
-        val (w, h) = previewSize
+        val (w, h) = fitSize()
         val basicOptions = listOf(WidgetStyle.LAYOUT_AUTO to t("مواقيت اليوم (يتغيّر مع المقاس)")) +
             WidgetRenderer.LAYOUT_OF
                 .filterKeys { WidgetRenderer.suits(it, w, h) }
@@ -721,6 +787,12 @@ class WidgetConfigActivity : AppCompatActivity() {
         if (::rowOutline.isInitialized) buildSwatches(rowOutline, style.textOutlineColor) { style.textOutlineColor = it }
     }
 
+    /** The room the widget has on the home screen at the preview's size (inside its clear margin): what fits is decided on it. */
+    private fun fitSize(): Pair<Int, Int> = WidgetRenderer.innerSize(this, style, previewSize.first, previewSize.second)
+
+    /** The big preview's widget views, to tell a tapped text from the background. */
+    private var latestPreviewView: View? = null
+
     /** A copy with the time-of-day colours applied only to the preview. */
     private fun previewStyle(): WidgetStyle =
         if (style.showTimeColors) style.copy().also { it.applyTimeColors(this) } else style
@@ -731,12 +803,65 @@ class WidgetConfigActivity : AppCompatActivity() {
         val rv = WidgetRenderer.build(this, previewStyle(), w, h, image, forHomeScreen = false)
         latestPreview = rv
         val view = renderPreview(rv, previewArea, 206)
+        latestPreviewView = view
         if (compactPreview.visibility == View.VISIBLE) renderCompactPreview(rv)
         findViewById<PreviewTapLayer>(R.id.previewTap).apply {
             target = view
             onPart = { editPart(it) }
         }
+        placeDayHandles(view)
         updateDraftState()
+    }
+
+    /** Where the day's name was when a handle went down: its box (px of the handles' view) and width. */
+    private var dragStart: Triple<RectF, Float, Float>? = null
+
+    /**
+     * «خط مئذنة الثاني» in «نقش»: the two handles at the ends of the day's name in the big preview.
+     * Dragging the right one widens or narrows the name with its left edge fixed, and the left one
+     * with its right edge fixed (the place setting moves the name's centre to keep it so).
+     */
+    private fun placeDayHandles(preview: View) {
+        val handles = findViewById<DayWidthHandles>(R.id.dayHandles) ?: return
+        val canvasView = preview.findViewById<View>(R.id.naqsh_canvas)
+        val (w, h) = previewSize
+        val found = if (canvasView != null && WidgetRenderer.extraLayoutSuits(style.layout, w, h)) {
+            runCatching { NaqshRenderer.midhanaDayBox(this, previewStyle(), w, h) }.getOrNull()
+        } else null
+        if (found == null) {
+            handles.box = null
+            return
+        }
+        handles.post {
+            // The picture's place on screen, as the handles' view sees it (the preview is scaled).
+            val r = android.graphics.Rect()
+            if (!canvasView.getGlobalVisibleRect(r)) return@post
+            val at = IntArray(2).also { handles.getLocationOnScreen(it) }
+            val pic = RectF(r).apply { offset(-at[0].toFloat(), -at[1].toFloat()) }
+            val (frac, baseFrac) = found
+            val box = RectF(
+                pic.left + frac.left * pic.width(), pic.top + frac.top * pic.height(),
+                pic.left + frac.right * pic.width(), pic.top + frac.bottom * pic.height(),
+            )
+            handles.box = box
+            handles.onStart = { dragStart = Triple(RectF(box), style.naqshDayWidth.toFloat(), baseFrac * pic.width()) }
+            handles.onDrag = drag@{ right, dx ->
+                val (startBox, startPercent, basePx) = dragStart ?: return@drag
+                val (percent, left) = Midhana2.resize(basePx, startPercent, startBox.left, dx, right)
+                val width = basePx * percent / 100f
+                val center = (left + width / 2f - pic.left) / pic.width()
+                val newWidth = Math.round(percent)
+                val newX = NaqshRenderer.dayXFor(this, style, w, h, center)
+                if (newWidth == style.naqshDayWidth && newX == style.naqshDayX) return@drag
+                style.naqshDayWidth = newWidth
+                style.naqshDayX = newX
+                updatePreview()
+            }
+            handles.onEnd = {
+                dragStart = null
+                syncControls()
+            }
+        }
     }
 
     /** The small floating preview, while the big one is scrolled away (unless closed). */
@@ -790,9 +915,18 @@ class WidgetConfigActivity : AppCompatActivity() {
                 else -> st.color1
             }
         }
+        // The handles sit 4dp outside the widget (it lies 8dp in from the card's edge) and follow
+        // its corners: rounded or cut, as deep as they look at this size.
+        val ring = dp(4).toFloat()
         compactPreview.addView(FloatControls.corners(this, { compactPreview }, { k }, 0.6f, 1.8f,
-            inset = dp(4).toFloat(),
-            cut = dp(4).toFloat(),
+            inset = ring,
+            cut = {
+                val st = previewStyle()
+                val r = BackgroundRenderer.radiusPx(this, st) * s
+                // Parallel to the widget's edge at 4dp: a circle grows by the gap; a chamfer by (2 − √2) of it.
+                if (st.cut) r + ring * (2f - kotlin.math.sqrt(2f)) else r + ring
+            },
+            round = { !previewStyle().cut },
             color = { FloatControls.contrastOf(widgetColour()) },
             base = widgetColour,
             anchor = { c -> when (c) { 0 -> 1f to 1f; 1 -> 0f to 1f; 2 -> 0f to 0f; else -> 1f to 0f } },
@@ -917,7 +1051,8 @@ class WidgetConfigActivity : AppCompatActivity() {
         // Render at the real size (so the layout matches the home screen), then shrink to fit the box.
         val density = resources.displayMetrics.density
         val boxW = boxWidth ?: (resources.displayMetrics.widthPixels / density - 32 - 24)
-        val scale = minOf(1f, boxW / w, boxHeight.toFloat() / h)
+        // The floating copy gives its exact box (which may be bigger than the widget): fill it.
+        val scale = if (boxWidth != null) minOf(boxW / w, boxHeight.toFloat() / h) else minOf(1f, boxW / w, boxHeight.toFloat() / h)
         // In a frame that draws the text outline over the live views (taps still find the views).
         val frame = WidgetOutline.Frame(this).apply {
             style = previewStyle()
@@ -951,7 +1086,10 @@ class WidgetConfigActivity : AppCompatActivity() {
             .setTitle(t("عندك تغييرات غير محفوظة"))
             .setMessage(t("احفظ التعديلات لتطبيقها على الويدجت، أو تجاهلها للرجوع بدون تغيير."))
             .setPositiveButton(t("حفظ وتطبيق")) { _, _ -> save() }
-            .setNegativeButton(t("تجاهل التغييرات")) { _, _ -> finish() }
+            .setNegativeButton(t("تجاهل التغييرات")) { _, _ ->
+                editImage.delete()
+                finish()
+            }
             .setNeutralButton(t("متابعة التعديل"), null)
             .show()
     }
@@ -1337,7 +1475,7 @@ class WidgetConfigActivity : AppCompatActivity() {
             return wrap to Choices(group, labels, onPick = onPick)
         }
 
-        fun addSwitch(text: String, read: (WidgetStyle) -> Boolean, write: (WidgetStyle, Boolean) -> Unit) {
+        fun addSwitch(text: String, read: (WidgetStyle) -> Boolean, write: (WidgetStyle, Boolean) -> Unit): View {
             val view = MaterialSwitch(this).apply {
                 this.text = text
                 setTextAppearance(R.style.Text_BodyLarge)
@@ -1351,6 +1489,7 @@ class WidgetConfigActivity : AppCompatActivity() {
             }
             box.addView(view)
             naqshSwitches += NaqshSwitch(view, read, write)
+            return view
         }
 
         section(PART_GENERAL, t("عام"), t("لون من خلفية الجوال، الحجم الكلي، وترتيب الطبقات") + "\n\n" +
@@ -1405,6 +1544,11 @@ class WidgetConfigActivity : AppCompatActivity() {
                     .setTitle(t("خط اليوم"))
                     .setItems(labels.toTypedArray()) { _, i ->
                         style.naqshDayFont = NaqshFonts.all[i].key
+                        // «خط مئذنة الثاني» opens at its own width (100%) with the pen's grain.
+                        if (style.naqshDayFont == Midhana2.KEY) {
+                            style.naqshDayWidth = 100
+                            style.naqshDayTexture = true
+                        }
                         syncControls()
                         updatePreview()
                     }
@@ -1415,7 +1559,9 @@ class WidgetConfigActivity : AppCompatActivity() {
         naqshDayColors = colourRow(t("لون اليوم (= اللون العام)"))
         naqshDayOutline = colourRow(t("لون حدّ اليوم (= لون الحدّ العام)"))
         addSlider(t("الحجم"), 30, 200, { it.naqshDaySize }, { s, v -> s.naqshDaySize = v })
-        addSlider(t("عرض الكلمة"), 40, 250, { it.naqshDayWidth }, { s, v -> s.naqshDayWidth = v })
+        naqshDayWidthRow = addSlider(t("عرض الكلمة"), 40, 250, { it.naqshDayWidth }, { s, v -> s.naqshDayWidth = v })
+        midhanaWidthRow = addSlider(t("عرض الكلمة (مدّ الوصلات)"), Midhana2.MIN, Midhana2.MAX, { it.naqshDayWidth.coerceIn(Midhana2.MIN, Midhana2.MAX) }, { s, v -> s.naqshDayWidth = v })
+        midhanaTextureRow = addSwitch(t("ملمس الحبر"), { it.naqshDayTexture }, { s, v -> s.naqshDayTexture = v })
         addSlider(t("سماكة الخط"), 0, 20, { it.naqshDayWeight }, { s, v -> s.naqshDayWeight = v }, suffix = "")
         addSlider(t("الشفافية"), 0, 100, { it.naqshDayAlpha }, { s, v -> s.naqshDayAlpha = v })
         addSlider(t("المكان (أعلى / أسفل)"), -40, 40, { it.naqshDayOffset }, { s, v -> s.naqshDayOffset = v }, suffix = "")
@@ -1505,6 +1651,7 @@ class WidgetConfigActivity : AppCompatActivity() {
         style.naqshClockSpacing = d.naqshClockSpacing
         style.naqshClockX = d.naqshClockX
         style.naqshDayWidth = d.naqshDayWidth
+        style.naqshDayTexture = d.naqshDayTexture
         style.naqshDayWeight = d.naqshDayWeight
         style.naqshDayX = d.naqshDayX
         style.naqshKnockGap = d.naqshKnockGap
@@ -1528,8 +1675,13 @@ class WidgetConfigActivity : AppCompatActivity() {
         // Outline width only with an outline.
         naqshClockStrokeRow?.visibility = if (style.naqshClockInk != WidgetStyle.INK_FILL) View.VISIBLE else View.GONE
         val hand = style.naqshDayFont == NaqshFonts.HAND
-        naqshDayInkRow?.visibility = if (hand) View.GONE else View.VISIBLE
-        naqshDayStrokeRow?.visibility = if (!hand && style.naqshDayInk != WidgetStyle.INK_FILL) View.VISIBLE else View.GONE
+        val midhana = style.naqshDayFont == Midhana2.KEY
+        naqshDayWidthRow?.visibility = if (midhana) View.GONE else View.VISIBLE
+        midhanaWidthRow?.visibility = if (midhana) View.VISIBLE else View.GONE
+        midhanaTextureRow?.visibility = if (midhana) View.VISIBLE else View.GONE
+        // Drawn names (by hand, or the paths of «خط مئذنة الثاني») are filled ink only.
+        naqshDayInkRow?.visibility = if (hand || midhana) View.GONE else View.VISIBLE
+        naqshDayStrokeRow?.visibility = if (!hand && !midhana && style.naqshDayInk != WidgetStyle.INK_FILL) View.VISIBLE else View.GONE
         naqshKnockGapRow?.visibility = if (style.naqshKnockout) View.VISIBLE else View.GONE
         if (::btnNaqshClockFont.isInitialized) {
             btnNaqshClockFont.text = t("خط الساعة: {0}", NaqshFonts.clockByKey(style.naqshClockFont).label)
@@ -1539,6 +1691,13 @@ class WidgetConfigActivity : AppCompatActivity() {
             val font = NaqshFonts.byKey(style.naqshDayFont)
             btnNaqshDayFont.text = t("خط اليوم: {0}", font.label)
             btnNaqshDayFont.typeface = NaqshFonts.typeface(this, style.naqshDayFont)
+            // «خط مئذنة الثاني» is paths, not a face: its «السبت» shows beside its name instead.
+            btnNaqshDayFont.icon = if (midhana) runCatching {
+                android.graphics.drawable.BitmapDrawable(resources, Midhana2.sample(this, dp(40), getColor(R.color.on_surface)))
+            }.getOrNull() else null
+            btnNaqshDayFont.iconTint = null
+            btnNaqshDayFont.iconSize = 0
+            btnNaqshDayFont.iconGravity = MaterialButton.ICON_GRAVITY_TEXT_END
         }
         refreshNaqshSwatches()
     }
@@ -1569,6 +1728,8 @@ class WidgetConfigActivity : AppCompatActivity() {
         val colors: List<Triple<String, (WidgetStyle) -> Int, (WidgetStyle, Int) -> Unit>> = emptyList(),
         val toggles: List<Triple<String, (WidgetStyle) -> Boolean, (WidgetStyle, Boolean) -> Unit>> = emptyList(),
         val background: Boolean = false,
+        /** The size slider's range (a part's own size is 50–300%; the general size 70–160%). */
+        val sizeRange: IntRange = 50..300,
     )
 
     private fun partFor(id: Int): Part {
@@ -1576,6 +1737,17 @@ class WidgetConfigActivity : AppCompatActivity() {
         val text = Triple(t("لون النص"), { s: WidgetStyle -> s.textColor }, { s: WidgetStyle, v: Int -> s.textColor = v })
         val accent = Triple(t("لون التمييز"), { s: WidgetStyle -> s.accentColor }, { s: WidgetStyle, v: Int -> s.accentColor = v })
         val numbers = Triple(t("لون الأوقات"), { s: WidgetStyle -> s.numbersColor() }, { s: WidgetStyle, v: Int -> s.numberColor = v })
+        // The designs with fixed text sizes take the general size (and the colours) for all their text.
+        val general = Triple(t("الحجم العام"), { s: WidgetStyle -> s.textScale }, { s: WidgetStyle, v: Int -> s.textScale = v })
+        val (w, h) = fitSize()
+        val fixed = style.layout in WidgetRenderer.FIXED_TEXT && WidgetRenderer.extraLayoutSuits(style.layout, w, h)
+        val isText = latestPreviewView?.findViewById<View>(id) is TextView
+        if (fixed && isText) return when {
+            name.startsWith("counter_") -> Part(t("عدّاد التسبيح"), general, listOf(numbers, accent, text), sizeRange = 70..160)
+            name.startsWith("ayah_") -> Part(t("الآية"), general, listOf(text, accent), sizeRange = 70..160)
+            name.startsWith("weather_") -> Part(t("الطقس"), general, listOf(text), sizeRange = 70..160)
+            else -> Part(t("النص"), general, listOf(text, numbers, accent), sizeRange = 70..160)
+        }
         return when {
             name == "header_title" -> Part(
                 t("اسم المدينة"), SIZE_PARTS[0], listOf(text),
@@ -1677,14 +1849,19 @@ class WidgetConfigActivity : AppCompatActivity() {
             custom()
             updatePreview()
         }
-        part.size?.let { (title, get, set) ->
+        // A size only where this design applies it (a time in Ramadan's card isn't sized as the
+        // prayer table's times).
+        val sizeIndex = SIZE_PARTS.indexOf(part.size)
+        val sizeApplies = sizeIndex < 0 ||
+            SIZE_PART_TARGETS[sizeIndex] in WidgetRenderer.visibleSizeTargets(style, fitSize().first, fitSize().second)
+        part.size?.takeIf { sizeApplies }?.let { (title, get, set) ->
             val label = heading(valueLabel(t("الحجم"), "${get(style)}٪"))
             box.addView(label)
             box.addView(Slider(this).apply {
-                valueFrom = 50f
-                valueTo = 300f
-                stepSize = 5f
-                value = get(style).toFloat().coerceIn(50f, 300f)
+                valueFrom = part.sizeRange.first.toFloat()
+                valueTo = part.sizeRange.last.toFloat()
+                stepSize = if (part.sizeRange.last - part.sizeRange.first <= 90) 1f else 5f
+                value = get(style).toFloat().coerceIn(valueFrom, valueTo)
                 labelBehavior = com.google.android.material.slider.LabelFormatter.LABEL_GONE
                 isTickVisible = false
                 addOnChangeListener { _, v, fromUser ->
@@ -1851,6 +2028,7 @@ class WidgetConfigActivity : AppCompatActivity() {
         val rows = listOf(
             findViewById<LinearLayout>(R.id.sizeRow),
             findViewById<LinearLayout>(R.id.sizeRow2),
+            findViewById<LinearLayout>(R.id.sizeRow3),
         )
         SIZE_PRESETS.forEachIndexed { i, preset ->
             val (cw, ch) = preset.cells.split('×').map { it.trim().toInt() }
@@ -1894,6 +2072,14 @@ class WidgetConfigActivity : AppCompatActivity() {
                 marginEnd = dp(4)
             })
             sizeTiles += tile
+        }
+        // The last row keeps the tiles as wide as the others.
+        val last = rows[(SIZE_PRESETS.size - 1) / 5]
+        repeat((5 - SIZE_PRESETS.size % 5) % 5) {
+            last.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f).apply {
+                marginStart = dp(4)
+                marginEnd = dp(4)
+            })
         }
         refreshSizeTiles()
     }
@@ -2202,6 +2388,7 @@ class WidgetConfigActivity : AppCompatActivity() {
     companion object {
         const val EXTRA_OPEN_NAQSH = "open_naqsh"
         private const val COMPACT_KEY = "widget_preview"
+        private const val STATE_DRAFT = "draft"
         private const val PART_GENERAL = "general"
         private const val PART_CLOCK = "clock"
         private const val PART_DAY = "day"
@@ -2211,19 +2398,13 @@ class WidgetConfigActivity : AppCompatActivity() {
 
         private data class SizePreset(val cells: String, val w: Int, val h: Int)
 
-        /** Common launcher sizes, shown as two rows of tiles above the tabs. */
-        private val SIZE_PRESETS = listOf(
-            SizePreset("2×1", 110, 60),
-            SizePreset("2×2", 150, 150),
-            SizePreset("3×3", 180, 180),
-            SizePreset("4×2", 330, 110),
-            SizePreset("4×4", 300, 300),
-            SizePreset("4×1", 250, 60),
-            SizePreset("5×1", 320, 60),
-            SizePreset("5×2", 400, 110),
-            SizePreset("4×3", 250, 170),
-            SizePreset("2×4", 150, 250),
-        )
+        /**
+         * The same thirteen home-screen sizes as the gallery and «إضافة» ([WidgetPin.groups]), at
+         * the same room each has on this phone; shown as rows of tiles above the tabs.
+         */
+        private val SIZE_PRESETS: List<SizePreset> by lazy {
+            WidgetPin.groups().values.flatten().map { SizePreset(it.cells, it.wDp, it.hDp) }
+        }
 
         /** Typical launcher sizes in dp for each preview. */
         private val PREVIEW_SIZE = mapOf(

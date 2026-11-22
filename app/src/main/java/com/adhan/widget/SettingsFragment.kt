@@ -126,6 +126,8 @@ class SettingsFragment : GroupedFragment() {
         Thread {
             val text = runCatching { app.contentResolver.openInputStream(uri)!!.bufferedReader().use { it.readText() } }.getOrNull()
             val result = if (text == null) Backup.Result.INVALID else Backup.import(app, text)
+            // Sounds that stayed on the old phone: back to the app's adhan, and the user is told.
+            if (result == Backup.Result.OK) AlertPrefs.repairSoundsAfterRestore(app)
             android.os.Handler(android.os.Looper.getMainLooper()).post {
                 when (result) {
                     Backup.Result.OK -> {
@@ -169,10 +171,7 @@ class SettingsFragment : GroupedFragment() {
             val langs = listOf(t("تلقائي (حسب لغة الجوال)")) + L.NAMES
             val lang = L.languageChoice(ctx)
             row(R.drawable.ic_language, t("اللغة"), langs[lang]) {
-                choose(t("اللغة"), langs, lang) {
-                    L.setLanguage(ctx, it)
-                    main.restartApp()
-                }
+                choose(t("اللغة"), langs, lang) { main.changeLanguage(it) }
             }
             val themes = themeLabels()
             val theme = AppPrefs.theme(ctx)
@@ -318,7 +317,8 @@ class SettingsFragment : GroupedFragment() {
             row(R.drawable.ic_repeat, t("استرجاع نسخة احتياطية"), t("من ملف حفظته قبل (يستبدل الإعدادات الحالية)")) {
                 MaterialAlertDialogBuilder(ctx)
                     .setTitle(t("استرجاع نسخة احتياطية؟"))
-                    .setMessage(t("تُستبدل إعداداتك الحالية بما في الملف، ثم يعاد فتح التطبيق."))
+                    .setMessage(t("تُستبدل إعداداتك الحالية بما في الملف، ثم يعاد فتح التطبيق.") +
+                        if (main.busyWork()) "\n\n" + t("إعادة الفتح توقف التلاوة أو التحميل الجاري.") else "")
                     .setPositiveButton(t("اختيار الملف")) { _, _ -> if (isAdded) openBackup.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) }
                     .setNegativeButton(t("إلغاء"), null)
                     .show()
@@ -328,11 +328,12 @@ class SettingsFragment : GroupedFragment() {
                 val last = AutoBackup.lastAt(ctx)
                 switchRow(
                     R.drawable.ic_download, t("نسخة تلقائية كل أسبوع"), AutoBackup.on(ctx),
-                    // Under it: when the last copy was made.
-                    summary = if (last == 0L) t("ما انحفظت نسخة بعد")
+                    // Under it: when the last copy was made, then what it holds and where.
+                    summary = (if (last == 0L) t("ما انحفظت نسخة بعد")
                         else t("آخر نسخة: {0}",
                             L.digits(java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy", L.locale)
-                                .format(java.time.Instant.ofEpochMilli(last).atZone(AppPrefs.location(ctx).zoneId)))),
+                                .format(java.time.Instant.ofEpochMilli(last).atZone(AppPrefs.location(ctx).zoneId))))) +
+                        "\n" + t("الإعدادات والسجلات في مجلد التنزيلات/مئذنة، بدون موقعك"),
                 ) {
                     AutoBackup.setOn(ctx, it)
                     if (it) AutoBackup.maybeRun(ctx)

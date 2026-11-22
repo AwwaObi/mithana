@@ -128,6 +128,24 @@ object L {
         )
     }
 
+    /**
+     * A language chosen while a recitation or download ran and the user chose «لاحقًا»: it is
+     * applied (with the restart) once nothing runs, or when the app next starts.
+     */
+    fun pendingLanguage(ctx: Context): Int? = sp(ctx).getInt("lang_pending", -1).takeIf { it >= 0 }
+
+    fun setPendingLanguage(ctx: Context, choice: Int?) {
+        sp(ctx).edit().apply { if (choice == null) remove("lang_pending") else putInt("lang_pending", choice) }.commit()
+    }
+
+    /** Applies a pending language (before [init] reads it); true when there was one. */
+    fun applyPendingLanguage(ctx: Context): Boolean {
+        val choice = pendingLanguage(ctx) ?: return false
+        setPendingLanguage(ctx, null)
+        setLanguage(ctx, choice)
+        return true
+    }
+
     /** Right to left in Arabic and Urdu, left to right in the others. */
     val direction: Int get() = if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
 

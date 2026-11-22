@@ -93,10 +93,13 @@ class WidgetRefreshTest {
     @Test fun theFooterOptionFillsSpareRoom() {
         val noDhikr = style.copy(showDhikr = false, footer = WidgetStyle.FOOTER_NONE)
         assertFalse(WidgetRenderer.showsDhikr(noDhikr, 300, 160))
+        // The line is there, but a date or the next prayer needs no 3-minute dhikr redraw.
         val hijri = style.copy(showDhikr = false, footer = WidgetStyle.FOOTER_HIJRI)
-        assertTrue(WidgetRenderer.showsDhikr(hijri, 300, 160))
+        assertTrue(WidgetRenderer.showsBottomLine(hijri, 300, 160))
+        assertFalse(WidgetRenderer.showsDhikr(hijri, 300, 160))
         val next = style.copy(showDhikr = false, footer = WidgetStyle.FOOTER_NEXT)
-        assertTrue(WidgetRenderer.showsDhikr(next, 300, 160))
+        assertTrue(WidgetRenderer.showsBottomLine(next, 300, 160))
+        assertFalse(WidgetRenderer.showsDhikr(next, 300, 160))
     }
 
     @Test fun sunLayoutIsOfferedAtRowSizes() {

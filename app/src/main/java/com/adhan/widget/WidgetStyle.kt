@@ -68,6 +68,8 @@ data class WidgetStyle(
     var naqshDayInk: Int = INK_FILL,
     var naqshDayStroke: Int = 2,
     var naqshDayFont: String = NaqshFonts.HAND,
+    /** «خط مئذنة الثاني»: the pen's ink grain over the letters (on when the font is chosen). */
+    var naqshDayTexture: Boolean = true,
     /** Follow the wallpaper's main colour (the preset's «dynamic»), else the text colour. */
     var naqshDynamic: Boolean = true,
     /** Whole composition, in percent of the preset's frame fitted to the widget. */
@@ -279,6 +281,7 @@ data class WidgetStyle(
             .putInt(k + "roofaDayInk", naqshDayInk)
             .putInt(k + "roofaDayStroke", naqshDayStroke)
             .putString(k + "roofaDayFont", naqshDayFont)
+            .putBoolean(k + "naqshDayTexture", naqshDayTexture)
             .putBoolean(k + "roofaDynamic", naqshDynamic)
             .putInt(k + "roofaScale", naqshScale)
             .putBoolean(k + "roofaClockShow", naqshClockShow)
@@ -439,6 +442,37 @@ data class WidgetStyle(
                 val image = File(ctx.filesDir, "bg_last.jpg")
                 if (image.exists() && !imageFile(ctx, id).exists()) image.copyTo(imageFile(ctx, id))
             }
+            val style = read(p, k)
+            // A new widget takes the last design once and then keeps it as its own, so later
+            // changes to other widgets don't reach it. Only the look: its tasbeeh count and
+            // dhikr start afresh, not where the last widget saved had reached.
+            if (k == LAST) {
+                style.dhikrCount = 0
+                style.dhikrIndex = 0
+                style.write(ctx, "$id.")
+            }
+            return style.resolveAppearance(ctx)
+        }
+
+        private fun draftKey(id: Int) = "draft.$id."
+
+        /** The editor's unsaved design, kept while Android recreates its screen. */
+        fun saveDraft(ctx: Context, id: Int, style: WidgetStyle) = style.write(ctx, draftKey(id))
+
+        /** The unsaved design kept by [saveDraft], or null. */
+        fun loadDraft(ctx: Context, id: Int): WidgetStyle? {
+            val p = prefs(ctx)
+            return if (p.contains(draftKey(id) + "color1")) read(p, draftKey(id)) else null
+        }
+
+        fun deleteDraft(ctx: Context, id: Int) {
+            val p = prefs(ctx)
+            val editor = p.edit()
+            p.all.keys.filter { it.startsWith(draftKey(id)) }.forEach { editor.remove(it) }
+            editor.apply()
+        }
+
+        private fun read(p: android.content.SharedPreferences, k: String): WidgetStyle {
             val d = WidgetStyle()
             val style = WidgetStyle(
                 bgType = p.getInt(k + "bgType", d.bgType),
@@ -489,6 +523,7 @@ data class WidgetStyle(
                 naqshDayInk = p.getInt(k + "roofaDayInk", d.naqshDayInk),
                 naqshDayStroke = p.getInt(k + "roofaDayStroke", d.naqshDayStroke),
                 naqshDayFont = p.getString(k + "roofaDayFont", d.naqshDayFont) ?: d.naqshDayFont,
+                naqshDayTexture = p.getBoolean(k + "naqshDayTexture", d.naqshDayTexture),
                 naqshDynamic = p.getBoolean(k + "roofaDynamic", d.naqshDynamic),
                 naqshScale = p.getInt(k + "roofaScale", d.naqshScale),
                 naqshClockShow = p.getBoolean(k + "roofaClockShow", d.naqshClockShow),
@@ -535,10 +570,7 @@ data class WidgetStyle(
             )
             // The old «الأذان (شعار)» composition is retired: existing widgets fall back to auto.
             if (style.layout == LAYOUT_ATHAN) style.layout = LAYOUT_AUTO
-            // A new widget takes the last design once and then keeps it as its own, so later
-            // changes to other widgets don't reach it.
-            if (k == LAST) style.write(ctx, "$id.")
-            return style.resolveAppearance(ctx)
+            return style
         }
 
         fun delete(ctx: Context, id: Int) {

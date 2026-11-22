@@ -13,6 +13,8 @@ internal fun Context.isDarkAppearance(): Boolean =
 class AdhanApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        // A language left for later (a recitation or download was running): it applies now.
+        L.applyPendingLanguage(this)
         L.init(this)
         Cities.loadWorld(this)
         Hijri.load(this)
