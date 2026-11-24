@@ -137,10 +137,24 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
             return HiddenWidgets.filter(ctx, PROVIDERS.flatMap { mgr.getAppWidgetIds(ComponentName(ctx, it)).toList() }.toIntArray())
         }
 
-        /** Redraws only the placed widgets of design [layout] (when what only they show changed). */
+        /** One background thread for [refreshLayout]: its redraws never run on the caller's (often the UI) thread, nor two at once. */
+        private val layoutRefresher = java.util.concurrent.Executors.newSingleThreadExecutor()
+
+        /**
+         * Redraws only the placed widgets of design [layout] (when what only they show changed), in
+         * the background: it is called while reading in the Mushaf, page after page.
+         */
         fun refreshLayout(ctx: Context, layout: Int) {
-            val mgr = AppWidgetManager.getInstance(ctx)
-            ids(ctx).filter { WidgetStyle.load(ctx, it).layout == layout }.forEach { updateWidget(ctx, mgr, it) }
+            val app = ctx.applicationContext
+            layoutRefresher.execute { refreshLayoutNow(app, layout) }
+        }
+
+        /** [refreshLayout] on the caller's thread (a receiver's own background work, under goAsync). */
+        fun refreshLayoutNow(ctx: Context, layout: Int) {
+            runCatching {
+                val mgr = AppWidgetManager.getInstance(ctx)
+                ids(ctx).filter { WidgetStyle.load(ctx, it).layout == layout }.forEach { updateWidget(ctx, mgr, it) }
+            }
         }
 
         fun updateAll(ctx: Context) {
@@ -201,7 +215,8 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
                 return
             }
             val s = sizes[0]
-            mgr.updateAppWidget(id, WidgetRenderer.build(ctx, style, s.width.toInt(), s.height.toInt(), image))
+            // One drawing for every shape the launcher gives it: the text stays live ([WidgetOutline.addBehind]).
+            mgr.updateAppWidget(id, WidgetRenderer.build(ctx, style, s.width.toInt(), s.height.toInt(), image, exactSize = false))
         }
 
         /** Whether any placed widget shows what [shows] asks about, at any size it is shown at. */

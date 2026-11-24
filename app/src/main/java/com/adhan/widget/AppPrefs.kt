@@ -218,6 +218,18 @@ object AppPrefs {
     fun darkGold(ctx: Context) = sp(ctx).getBoolean("dark_gold", true)
     fun setDarkGold(ctx: Context, gold: Boolean) = sp(ctx).edit().putBoolean("dark_gold", gold).apply()
 
+    /** How the home page's «أوقات اليوم» is laid out (the «المظهر» dialog). */
+    const val TODAY_ROWS = 0
+    const val TODAY_LIST = 1
+    const val TODAY_GRID = 2
+    const val TODAY_STRIP = 3
+    fun todayStyle(ctx: Context) = sp(ctx).getInt("today_style", TODAY_ROWS).coerceIn(TODAY_ROWS, TODAY_STRIP)
+    fun setTodayStyle(ctx: Context, v: Int) = sp(ctx).edit().putInt("today_style", v).apply()
+
+    /** The colour of «أوقات اليوم»'s cards: [TodayColors.DEFAULT] keeps the theme's own. */
+    fun todayColor(ctx: Context): String = sp(ctx).getString("today_color", null) ?: TodayColors.DEFAULT
+    fun setTodayColor(ctx: Context, v: String) = sp(ctx).edit().putString("today_color", v).apply()
+
     /** The dark colours: purple, gold (the old «dark_gold» switch) or navy. */
     const val DARK_PURPLE = "purple"
     const val DARK_GOLD = "gold"

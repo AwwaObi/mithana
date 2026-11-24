@@ -2132,5 +2132,18 @@
 "خط مئذنة الثاني": "Mithana calligraphy II",
 "عرض الكلمة (مدّ الوصلات)": "Word width (longer joins)",
 "ملمس الحبر": "Ink texture",
-"عرض اسم اليوم: اسحب الطرف الأيمن أو الأيسر": "Day name width: drag the right or left end"
+"عرض اسم اليوم: اسحب الطرف الأيمن أو الأيسر": "Day name width: drag the right or left end",
+"كريمي": "Cream",
+"فيروزي": "Turquoise",
+"رملي": "Sand",
+"أوقات اليوم في الرئيسية": "Today's times on the home page",
+"الحالي": "Current",
+"شبكة": "Grid",
+"لون البطاقات": "Card colour",
+"افتراضي": "Default",
+"إضافة صوت من الجوال…": "Add a sound from the phone…",
+"أطول من 30 ثانية: للأذان فقط": "Longer than 30 seconds: for the adhan only",
+"صوت الإقامة لازم يكون 30 ثانية أو أقل؛ هذا الملف يبقى للأذان": "The iqama sound must be 30 seconds or less; this file stays for the adhan",
+"أُضيف «{0}» لأصواتي، لكنه أطول من 30 ثانية فيبقى للأذان": "«{0}» was added to My sounds, but it is longer than 30 seconds, so it stays for the adhan",
+"عندك تلاوة موقوفة، وإعادة الفتح تنهيها. تعيد الفتح الآن باللغة الجديدة؟": "You have a paused recitation, and reopening ends it. Reopen now in the new language?"
 }

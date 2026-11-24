@@ -110,8 +110,13 @@ object WidgetOutline {
      * out itself, at its real widget size and with its own fonts, so the two never matched exactly
      * and the line showed as a second, shifted copy of every word (worse after a resize). Drawn
      * in one picture, the line and its letters can't come apart. Live clocks stay as they are.
+     *
+     * [bake] false (the widget's real size isn't known exactly: before Android 12, or a launcher
+     * with no exact sizes): the picture is stretched to whatever size the launcher has, so the
+     * letters stay live and only the outline is drawn behind them, as before.
      */
-    fun addBehind(ctx: Context, rv: RemoteViews, style: WidgetStyle, wDp: Int, hDp: Int) {
+    fun addBehind(ctx: Context, rv: RemoteViews, style: WidgetStyle, wDp: Int, hDp: Int, bake: Boolean = true) {
+        if (!bake && style.textOutline <= 0) return
         runCatching {
             val density = ctx.resources.displayMetrics.density
             val wPx = (wDp * density).toInt().coerceAtLeast(1)
@@ -145,7 +150,7 @@ object WidgetOutline {
             walk(root, 0f, 0f, null) { tv, x, y, part -> texts += Placed(tv, x, y, part) }
             // Only texts the widget can reach by id are moved into the picture (all of them, as
             // laid out); one without an id keeps its live letters and gets the line alone.
-            val owned = texts.filter { it.tv.id != View.NO_ID }
+            val owned = if (bake) texts.filter { it.tv.id != View.NO_ID } else emptyList()
             val width = style.textOutline.coerceIn(1, 5) * density
             // Their own backgrounds first (a frame, today's chip), so all of a text moves together.
             owned.forEach { p ->

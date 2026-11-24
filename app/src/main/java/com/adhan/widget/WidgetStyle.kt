@@ -462,7 +462,8 @@ data class WidgetStyle(
         /** The unsaved design kept by [saveDraft], or null. */
         fun loadDraft(ctx: Context, id: Int): WidgetStyle? {
             val p = prefs(ctx)
-            return if (p.contains(draftKey(id) + "color1")) read(p, draftKey(id)) else null
+            // In the phone's light or dark as it is now (a theme change is one reason the screen was remade).
+            return if (p.contains(draftKey(id) + "color1")) read(p, draftKey(id)).resolveAppearance(ctx) else null
         }
 
         fun deleteDraft(ctx: Context, id: Int) {
@@ -576,7 +577,8 @@ data class WidgetStyle(
         fun delete(ctx: Context, id: Int) {
             val p = prefs(ctx)
             val editor = p.edit()
-            p.all.keys.filter { it.startsWith("$id.") }.forEach { editor.remove(it) }
+            // Its unsaved editor draft too, if one was left behind.
+            p.all.keys.filter { it.startsWith("$id.") || it.startsWith(draftKey(id)) }.forEach { editor.remove(it) }
             editor.apply()
             imageFile(ctx, id).delete()
         }

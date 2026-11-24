@@ -2132,5 +2132,18 @@
 "خط مئذنة الثاني": "Calligraphie Mithana II",
 "عرض الكلمة (مدّ الوصلات)": "Largeur du mot (liaisons allongées)",
 "ملمس الحبر": "Grain de l’encre",
-"عرض اسم اليوم: اسحب الطرف الأيمن أو الأيسر": "Largeur du nom du jour : tirez l’extrémité droite ou gauche"
+"عرض اسم اليوم: اسحب الطرف الأيمن أو الأيسر": "Largeur du nom du jour : tirez l’extrémité droite ou gauche",
+"كريمي": "Crème",
+"فيروزي": "Turquoise",
+"رملي": "Sable",
+"أوقات اليوم في الرئيسية": "Horaires du jour sur l’accueil",
+"الحالي": "Actuel",
+"شبكة": "Grille",
+"لون البطاقات": "Couleur des cartes",
+"افتراضي": "Par défaut",
+"إضافة صوت من الجوال…": "Ajouter un son du téléphone…",
+"أطول من 30 ثانية: للأذان فقط": "Plus de 30 secondes : pour l’adhan seulement",
+"صوت الإقامة لازم يكون 30 ثانية أو أقل؛ هذا الملف يبقى للأذان": "Le son de l’iqama doit durer 30 secondes ou moins ; ce fichier reste pour l’adhan",
+"أُضيف «{0}» لأصواتي، لكنه أطول من 30 ثانية فيبقى للأذان": "«{0}» a été ajouté à Mes sons, mais il dépasse 30 secondes et reste donc pour l’adhan",
+"عندك تلاوة موقوفة، وإعادة الفتح تنهيها. تعيد الفتح الآن باللغة الجديدة؟": "Une récitation est en pause, et la réouverture y mettra fin. Rouvrir maintenant dans la nouvelle langue ?"
 }

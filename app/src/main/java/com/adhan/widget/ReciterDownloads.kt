@@ -109,8 +109,20 @@ object ReciterDownloads {
     internal fun publish(s: State?) {
         state = s
         // That reciter's files are changing: counted again when next asked.
-        s?.let { cache.remove(it.reciter) }
+        s?.let { forget(it.reciter) }
         main.post { listeners.toList().forEach { it(s) } }
+    }
+
+    /**
+     * How many times each reciter's files were changed: a count read from the folder is kept
+     * only if no change began while it was read (a delete running beside a count, say).
+     */
+    private val changes = java.util.concurrent.ConcurrentHashMap<String, Int>()
+
+    /** [key]'s files are changing: the kept count is dropped, and a count under way is not kept. */
+    private fun forget(key: String) = synchronized(cache) {
+        changes.merge(key, 1, Int::plus)
+        cache.remove(key)
     }
 
     /** A reciter's files on the phone, counted once: expected ayah files and their total size. */
@@ -120,8 +132,16 @@ object ReciterDownloads {
     private val cache = java.util.concurrent.ConcurrentHashMap<String, Local>()
 
     /** [r]'s files on the phone (counted from the folder the first time: slow, off the main thread). */
-    fun local(ctx: Context, r: QuranAudio.Reciter): Local = cache[r.key] ?: present(ctx, r).let { p ->
-        Local(DownloadPlan.valid(p), p.values.sum()).also { if (state?.running != true || state?.reciter != r.key) cache[r.key] = it }
+    fun local(ctx: Context, r: QuranAudio.Reciter): Local {
+        cache[r.key]?.let { return it }
+        val seen = changes[r.key] ?: 0
+        val p = present(ctx, r)
+        return Local(DownloadPlan.valid(p), p.values.sum()).also {
+            synchronized(cache) {
+                val unchanged = (changes[r.key] ?: 0) == seen
+                if (unchanged && (state?.running != true || state?.reciter != r.key)) cache[r.key] = it
+            }
+        }
     }
 
     /** [r]'s files if already counted, without touching the folder. */
@@ -182,8 +202,13 @@ object ReciterDownloads {
     fun delete(ctx: Context, r: QuranAudio.Reciter) {
         setComplete(ctx, r, false)
         setLastMessage(ctx, r, null)
+        // A count read while the files go is never kept: before and after, the change is noted.
+        forget(r.key)
         QuranAudio.localDir(ctx, r).deleteRecursively()
-        cache[r.key] = Local(0, 0L)
+        synchronized(cache) {
+            forget(r.key)
+            cache[r.key] = Local(0, 0L)
+        }
     }
 
     /** "650 ميجا", "1.2 جيجا" */

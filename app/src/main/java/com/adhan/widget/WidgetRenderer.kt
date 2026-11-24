@@ -518,6 +518,8 @@ object WidgetRenderer {
         imageFile: File,
         /** false for previews inside the app, where the fonts work without drawing a picture. */
         forHomeScreen: Boolean = true,
+        /** false when the launcher's real size may differ from [wDp]×[hDp] (no exact sizes). */
+        exactSize: Boolean = true,
     ): RemoteViews {
         // On the home screen the launcher rounds the widget's corners over ours; a small clear
         // margin keeps that rounding off the drawn border and cut corners. Not in-app previews,
@@ -537,7 +539,8 @@ object WidgetRenderer {
             // text drawn into their background picture (the home screen can't use the app's fonts).
             val fontText = suits && style.layout in FONT_PASS && FontCatalog.byKey(fontKey(ctx, style)) != null
             if (forHomeScreen && (style.textOutline > 0 || fontText) && layoutId != R.layout.widget_bitmap && style.layout != WidgetStyle.LAYOUT_NAQSH) {
-                WidgetOutline.addBehind(ctx, this, style, innerW, innerH)
+                // The letters go into the stretched picture only where its size is exact.
+                WidgetOutline.addBehind(ctx, this, style, innerW, innerH, bake = exactSize)
             }
             setInt(android.R.id.background, "setLayoutDirection", L.direction)
             if (inset > 0) {
@@ -621,7 +624,7 @@ object WidgetRenderer {
             else -> font?.layouts?.getOrNull(extraIndex) ?: systemFont
         }
         val rv = RemoteViews(ctx.packageName, layout)
-        mithanaFace = if (mithana && font != null) runCatching { ResourcesCompat.getFont(ctx, font.font) }.getOrNull() else null
+        mithanaFace.set(if (mithana && font != null) runCatching { ResourcesCompat.getFont(ctx, font.font) }.getOrNull() else null)
         rv.setImageViewBitmap(R.id.bg, BackgroundRenderer.render(ctx, style, imageFile, wDp, hDp))
 
         val loc = AppPrefs.location(ctx)
@@ -1000,8 +1003,11 @@ object WidgetRenderer {
     /** The largest the dhikr may grow, in sp, for the chosen size (percent). */
     fun dhikrMaxSp(sizePercent: Int): Int = (30 * sizePercent / 100).coerceIn(9, 90)
 
-    /** Which widget's font [applyMithanaFont] sets next; the renderer works on one widget at a time. */
-    private var mithanaFace: Typeface? = null
+    /**
+     * Which widget's font [applyMithanaFont] sets next: the widget being built on this thread
+     * (redraws run on the main thread and in the background at once, each with its own).
+     */
+    private val mithanaFace = ThreadLocal<Typeface?>()
 
     /**
      * «تصاميم مِئذنة» have no copy per font: their text takes the widget's font where they are
@@ -1017,7 +1023,7 @@ object WidgetRenderer {
         val face = if (style != null) {
             FontCatalog.byKey(fontKey(ctx, style))?.let { runCatching { ResourcesCompat.getFont(ctx, it.font) }.getOrNull() }
         } else {
-            mithanaFace
+            mithanaFace.get()
         } ?: return
         fun walk(v: View) {
             if (v is android.widget.TextView) {
@@ -2320,7 +2326,7 @@ object WidgetRenderer {
             // «غدًا» only for a prayer on tomorrow's date: an Isha after midnight comes from
             // yesterday's table, yet it is still tonight's.
             val laterDay = nextCell && isTomorrow(next.millis, AppPrefs.location(ctx).zoneId, today)
-            val prayerName = PrayerRepo.name(i, today) + if (laterDay)t(" غدًا").replaceFirst(' ', '\u2002') else ""
+            val prayerName = PrayerRepo.name(i, today) + if (laterDay) t(" غدًا").replaceFirst(' ', '\u2002') else ""
             setText(NAME[i], prayerName, isNext)
             setText(TIME[i], time(if (tomorrow) next.millis else times[i]), true)
             rv.setTextColor(NAME[i], if (isNext) style.accentColor else subText)

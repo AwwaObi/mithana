@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Only the cache's share/ folder can be handed out (the picture of the month's table). -->
+<!-- What can be handed out: the cache's share/ folder (the picture of the month's table), and
+     «أصواتي» (files/sounds/), read by the notification system when one is the iqama's sound. -->
 <paths>
     <cache-path name="share" path="share/" />
+    <files-path name="sounds" path="sounds/" />
 </paths>

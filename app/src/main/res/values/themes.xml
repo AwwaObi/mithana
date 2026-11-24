@@ -38,6 +38,11 @@
         <item name="android:windowBackground">@color/bg</item>
         <item name="materialButtonStyle">@style/Widget.Adhan.Button</item>
         <item name="materialButtonOutlinedStyle">@style/Widget.Adhan.Button.Outlined</item>
+        <!-- Dialogs and chips take the cards' cut corners too (not Material's rounded ones). -->
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.Adhan.Dialog</item>
+        <item name="chipStyle">@style/Widget.Adhan.Chip</item>
+        <item name="materialIconButtonOutlinedStyle">@style/Widget.Adhan.IconButton.Outlined</item>
+        <item name="bottomSheetDialogTheme">@style/ThemeOverlay.Adhan.BottomSheet</item>
         <item name="borderlessButtonStyle">@style/Widget.Adhan.Press.Text</item>
         <item name="materialCardViewStyle">@style/Widget.Adhan.Card</item>
 
@@ -220,6 +225,41 @@
     <!-- The chamfer: corners cut at 45° instead of rounded. -->
     <style name="ShapeAppearanceOverlay.Adhan.Cut" parent="">
         <item name="cornerFamily">?attr/adhanCornerFamily</item>
+    </style>
+
+    <!-- Every MaterialAlertDialog: the cards' chamfer, as deep as a card's. -->
+    <style name="ThemeOverlay.Adhan.Dialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="alertDialogStyle">@style/Widget.Adhan.Dialog</item>
+    </style>
+    <style name="Widget.Adhan.Dialog" parent="MaterialAlertDialog.Material3">
+        <item name="shapeAppearance">@style/ShapeAppearance.Adhan.Dialog</item>
+        <item name="shapeAppearanceOverlay">@null</item>
+    </style>
+    <style name="ShapeAppearance.Adhan.Dialog" parent="">
+        <item name="cornerFamily">?attr/adhanCornerFamily</item>
+        <item name="cornerSize">?attr/adhanCardCorner</item>
+    </style>
+
+    <!-- Bottom sheets: their top corners cut like the cards and dialogs. -->
+    <style name="ThemeOverlay.Adhan.BottomSheet" parent="ThemeOverlay.Material3.BottomSheetDialog">
+        <item name="bottomSheetStyle">@style/Widget.Adhan.BottomSheet</item>
+    </style>
+    <style name="Widget.Adhan.BottomSheet" parent="Widget.Material3.BottomSheet.Modal">
+        <item name="shapeAppearance">@style/ShapeAppearance.Adhan.Dialog</item>
+        <item name="shapeAppearanceOverlay">@null</item>
+    </style>
+
+    <!-- Small outlined icon buttons («+ / −» in «قضاء الفوائت» …): cut like the other buttons, not pills. -->
+    <style name="Widget.Adhan.IconButton.Outlined" parent="Widget.Material3.Button.IconButton.Outlined">
+        <item name="cornerRadius">?attr/adhanButtonCorner</item>
+        <item name="shapeAppearanceOverlay">@style/ShapeAppearanceOverlay.Adhan.Cut</item>
+        <item name="android:stateListAnimator">@animator/press_scale</item>
+    </style>
+
+    <!-- Chips (the rawatib, filters): cut like the buttons, a little shallower for their size. -->
+    <style name="Widget.Adhan.Chip" parent="Widget.Material3.Chip.Assist">
+        <item name="chipCornerRadius">8dp</item>
+        <item name="shapeAppearanceOverlay">@style/ShapeAppearanceOverlay.Adhan.Cut</item>
     </style>
 
     <!-- One button shape for the whole app: a rectangle with 10dp chamfered corners, not a pill. -->

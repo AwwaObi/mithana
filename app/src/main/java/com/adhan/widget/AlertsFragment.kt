@@ -559,9 +559,14 @@ class AlertsFragment : GroupedFragment() {
         b.show()
     }
 
+    /** The iqama sound's dialog while open (closed while a file is picked, then opened again). */
+    private var iqamaDialog: androidx.appcompat.app.AlertDialog? = null
+
     /** The iqama's sound, each heard first with its play button. */
     private fun chooseIqamaSound() {
         val ctx = requireContext()
+        // Whether each file of «أصواتي» is short enough, read once while the dialog is open.
+        val fitsIqama = HashMap<String, Boolean>()
         val list = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, dp(8), 0, 0)
@@ -600,13 +605,76 @@ class AlertsFragment : GroupedFragment() {
                 }
                 list.addView(row)
             }
+
+            // «أصواتي», the same list as the adhan's: files of 30 seconds or less can be the
+            // iqama (a notification sound plays to its end); longer ones say why they can't.
+            list.addView(TextView(ctx).apply {
+                text = t("أصواتي")
+                setTextAppearance(R.style.Text_LabelLarge)
+                setTextColor(ctx.getColor(R.color.primary))
+                setPadding(dp(24), dp(16), dp(24), dp(4))
+            })
+            AlertPrefs.library(ctx).forEach { s ->
+                // Its length is read in the background; until then the row waits («…»).
+                val known = fitsIqama[s.id]
+                val fits = known == true
+                val selected = current.key == AlertPrefs.IQ_FILE && current.toneUri == s.id
+                val row = android.view.LayoutInflater.from(ctx).inflate(R.layout.item_sound, list, false)
+                row.findViewById<TextView>(R.id.label).text = when (known) {
+                    null -> s.name + " …"
+                    true -> s.name
+                    false -> s.name + "\n" + t("أطول من 30 ثانية: للأذان فقط")
+                }
+                row.findViewById<View>(R.id.check).visibility = if (selected) View.VISIBLE else View.INVISIBLE
+                if (!fits) row.alpha = 0.6f
+                val play = row.findViewById<MaterialButton>(R.id.play)
+                val uri = Uri.fromFile(AlertPrefs.libFile(ctx, s.id))
+                play.contentDescription = t("استمع إلى {0}", s.name)
+                play.setOnClickListener { togglePreview(uri, play) }
+                row.setOnClickListener {
+                    stopPreview()
+                    if (known == null) return@setOnClickListener
+                    if (!fits) {
+                        main.toast(t("صوت الإقامة لازم يكون 30 ثانية أو أقل؛ هذا الملف يبقى للأذان"))
+                        return@setOnClickListener
+                    }
+                    AlertPrefs.setIqamaSound(ctx, AlertPrefs.IQ_FILE, s.id, s.name)
+                    fill()
+                }
+                list.addView(row)
+            }
+            val add = android.view.LayoutInflater.from(ctx).inflate(R.layout.item_sound, list, false)
+            add.findViewById<TextView>(R.id.label).text = t("إضافة صوت من الجوال…")
+            add.findViewById<View>(R.id.check).visibility = View.INVISIBLE
+            add.findViewById<View>(R.id.play).visibility = View.INVISIBLE
+            add.setOnClickListener {
+                stopPreview()
+                iqamaDialog?.dismiss()
+                main.pickAudioFiles { uris ->
+                    if (uris.isNotEmpty()) importAudio(uris, fajr = false, forIqama = true)
+                    // Nothing picked: back to the sounds as they were.
+                    else if (isAdded) chooseIqamaSound()
+                }
+            }
+            list.addView(add)
         }
         fill()
-        MaterialAlertDialogBuilder(ctx)
+        // The files' lengths, read off the main thread (each file is opened), then shown.
+        val app = ctx.applicationContext
+        val ids = AlertPrefs.library(ctx).map { it.id }
+        if (ids.isNotEmpty()) thread {
+            val read = ids.associateWith { AlertPrefs.fitsIqama(app, it) }
+            list.post {
+                fitsIqama.putAll(read)
+                if (isAdded && iqamaDialog?.isShowing == true) fill()
+            }
+        }
+        iqamaDialog = MaterialAlertDialogBuilder(ctx)
             .setTitle(t("صوت الإقامة"))
             .setView(ScrollView(ctx).apply { addView(list) })
             .setPositiveButton(t("تم"), null)
             .setOnDismissListener {
+                iqamaDialog = null
                 stopPreview()
                 if (isAdded) refresh()
             }
@@ -1098,7 +1166,11 @@ class AlertsFragment : GroupedFragment() {
         }
     }
 
-    private fun importAudio(uris: List<Uri>, fajr: Boolean) {
+    /**
+     * [forIqama]: added from the iqama's sound: one file of 30 seconds or less becomes the
+     * iqama's sound (a longer one stays in «أصواتي» for the adhan, and the user is told why).
+     */
+    private fun importAudio(uris: List<Uri>, fajr: Boolean, forIqama: Boolean = false) {
         val ctx = requireContext().applicationContext
         val activity = main
         activity.toast(if (uris.size == 1) t("جارٍ تجهيز الصوت…") else t("جارٍ إضافة {0} أصوات…", uris.size))
@@ -1123,10 +1195,19 @@ class AlertsFragment : GroupedFragment() {
                     failed++
                 }
             }
+            // For the iqama: whether the one file is short enough (read here, off the main thread).
+            val iqamaFits = forIqama && added.size == 1 && AlertPrefs.fitsIqama(ctx, added[0].first)
             activity.runOnUiThread {
                 added.forEach { (id, name) -> AlertPrefs.addToLibrary(ctx, id, name) }
                 when {
                     added.isEmpty() -> activity.toast(t("الملف ما ينفع كصوت — جرّب ملف mp3"))
+                    forIqama && added.size == 1 && iqamaFits -> {
+                        val (id, name) = added[0]
+                        AlertPrefs.setIqamaSound(ctx, AlertPrefs.IQ_FILE, id, name)
+                        activity.toast(t("تمت إضافة «{0}» واختياره", name))
+                    }
+                    forIqama && added.size == 1 ->
+                        activity.toast(t("أُضيف «{0}» لأصواتي، لكنه أطول من 30 ثانية فيبقى للأذان", added[0].second))
                     added.size == 1 -> {
                         val (id, name) = added[0]
                         AlertPrefs.setSound(ctx, fajr, AlertPrefs.SOUND_FILE, id, name)
@@ -1138,7 +1219,10 @@ class AlertsFragment : GroupedFragment() {
                 }
                 if (isAdded) {
                     refresh()
-                    if (added.size > 1) chooseSound(fajr)
+                    when {
+                        forIqama -> chooseIqamaSound()
+                        added.size > 1 -> chooseSound(fajr)
+                    }
                 }
             }
         }

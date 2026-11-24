@@ -221,9 +221,26 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         // A language left for later: once nothing runs, it applies on coming back to the app.
         if (L.pendingLanguage(this) != null && !busyWork()) {
-            L.applyPendingLanguage(this)
-            restartApp()
-            return
+            // A recitation paused long ago is still there to take up: ask before ending it
+            // (once; «لاحقًا» leaves the language for the app's next start).
+            if (QuranPlaybackService.loaded) {
+                if (!pausedLanguageAsked) {
+                    pausedLanguageAsked = true
+                    com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                        .setTitle(t("تغيير اللغة يعيد فتح التطبيق"))
+                        .setMessage(t("عندك تلاوة موقوفة، وإعادة الفتح تنهيها. تعيد الفتح الآن باللغة الجديدة؟"))
+                        .setPositiveButton(t("أعد الفتح الآن")) { _, _ ->
+                            L.applyPendingLanguage(this)
+                            restartApp()
+                        }
+                        .setNegativeButton(t("لاحقًا"), null)
+                        .show()
+                }
+            } else {
+                L.applyPendingLanguage(this)
+                restartApp()
+                return
+            }
         }
         if (intent?.getBooleanExtra(AutoLocation.EXTRA_REFRESH, false) == true) {
             intent.removeExtra(AutoLocation.EXTRA_REFRESH)
@@ -743,14 +760,15 @@ class MainActivity : AppCompatActivity() {
     }.getOrNull()
 
     /** A recitation sounds or a reciter downloads: a restart would stop it. */
-    fun busyWork() = QuranPlaybackService.playing || ReciterDownloads.state?.running == true
+    fun busyWork() = QuranPlaybackService.busy || ReciterDownloads.state?.running == true
 
     /**
      * A new language needs the app started again (texts are read once at start). Over a running
      * recitation or download the user chooses: now (it stops), or later (once it has ended).
      */
     fun changeLanguage(choice: Int) {
-        if (!busyWork()) {
+        // A recitation paused long ago is asked about too (a restart would end it).
+        if (!busyWork() && !QuranPlaybackService.loaded) {
             L.setPendingLanguage(this, null)
             L.setLanguage(this, choice)
             restartApp()
@@ -764,7 +782,11 @@ class MainActivity : AppCompatActivity() {
                 L.setLanguage(this, choice)
                 restartApp()
             }
-            .setNegativeButton(t("لاحقًا")) { _, _ -> L.setPendingLanguage(this, choice) }
+            .setNegativeButton(t("لاحقًا")) { _, _ ->
+                L.setPendingLanguage(this, choice)
+                // Just answered: coming back over the same paused recitation doesn't ask again.
+                pausedLanguageAsked = true
+            }
             .show()
     }
 
@@ -779,6 +801,9 @@ class MainActivity : AppCompatActivity() {
     fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
 
     companion object {
+        /** The pending language was offered over a paused recitation once in this run of the app. */
+        private var pausedLanguageAsked = false
+
         /**
          * A last known fix still worth using when no new one comes: from the last day and within
          * 10 km (prayer times barely change over that distance).

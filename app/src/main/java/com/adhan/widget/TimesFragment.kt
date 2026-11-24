@@ -344,15 +344,30 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
         iqamaWindow = window
         iqamaBar = null
         iqamaLine = null
-        times.forEachIndexed { i, t ->
+        // The style and card colour chosen in «المظهر» (the rows below are the default style).
+        val shade = TodayColors.shade(ctx)
+        val todayStyle = AppPrefs.todayStyle(ctx)
+        dressTodayCard(todayStyle, shade)
+        if (todayStyle != AppPrefs.TODAY_ROWS) {
+            bindTodayCompact(todayStyle, times, n, window, today, iqamaMinutes, now, shade)
+            bindSunnah(Sunnah.day(ctx))
+            dressHomeCards(shade)
+            updateCountdown()
+            return
+        }
+        times.forEachIndexed { i, todays ->
+            // After Isha the next prayer is tomorrow's Fajr: its row shows tomorrow's time, says
+            // «غدًا», and is marked as the next one (not faded as a past prayer).
+            val tomorrowNext = window == null && i == n.index && n.date.isAfter(today)
+            val t = if (tomorrowNext) n.millis else todays
             val row = layoutInflater.inflate(R.layout.item_prayer, prayers, false)
             val card = row.findViewById<View>(R.id.card)
             val d = resources.displayMetrics.density
             // A thin line between prayers, starting after the icon.
             if (i > 0) {
                 prayers.addView(View(ctx).apply {
-                    setBackgroundColor(ctx.getColor(R.color.outline))
-                    alpha = 0.55f
+                    setBackgroundColor(shade?.muted ?: ctx.getColor(R.color.outline))
+                    alpha = if (shade != null) 0.3f else 0.55f
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, d.toInt().coerceAtLeast(1)).apply {
                     marginStart = (74 * d).toInt()
@@ -364,26 +379,34 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
             val iqama = row.findViewById<TextView>(R.id.iqama)
             val icon = row.findViewById<ImageView>(R.id.icon)
             val iconWrap = row.findViewById<View>(R.id.iconWrap)
-            name.text = PrayerRepo.name(i, today)
+            name.text = PrayerRepo.name(i, if (tomorrowNext) n.date else today) + if (tomorrowNext) t(" غدًا") else ""
             time.text = PrayerRepo.formatTime(ctx, t, withAmPm = true)
             icon.setImageResource(icons[i])
 
-            val isNext = i == n.index && n.date == today
-            val inIqama = window?.index == i
+            val isNext = i == n.index && (n.date == today || tomorrowNext)
+            // Today's own prayer only: just after midnight the window can be yesterday's Isha.
+            val inIqama = window != null && window.index == i && window.adhan == t
             // Between an adhan and its iqama that prayer is the one marked; the next prayer then
             // gets only an outline, so two rows never look alike.
             val highlight = inIqama || (isNext && window == null)
             val soft = isNext && !highlight
-            name.setTextColor(if (highlight) ctx.getColor(R.color.on_primary_container) else ctx.getColor(R.color.on_surface))
-            time.setTextColor(if (highlight) ctx.getColor(R.color.on_primary_container) else ctx.getColor(R.color.on_surface))
-            iqama.setTextColor(if (highlight) ctx.getColor(R.color.on_primary_container) else ctx.getColor(R.color.on_surface_variant))
-            icon.imageTintList = ColorStateList.valueOf(if (highlight) ctx.getColor(R.color.on_primary_container) else ctx.getColor(R.color.primary))
+            // On a chosen card colour the text and icons take that colour's own (see [TodayColors]).
+            val ink = shade?.text ?: ctx.getColor(R.color.on_surface)
+            val quiet = shade?.muted ?: ctx.getColor(R.color.on_surface_variant)
+            name.setTextColor(if (highlight) ctx.getColor(R.color.on_primary_container) else ink)
+            time.setTextColor(if (highlight) ctx.getColor(R.color.on_primary_container) else ink)
+            iqama.setTextColor(if (highlight) ctx.getColor(R.color.on_primary_container) else quiet)
+            icon.imageTintList = ColorStateList.valueOf(if (highlight) ctx.getColor(R.color.on_primary_container) else shade?.accent ?: ctx.getColor(R.color.primary))
             iconWrap.background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(if (highlight) ctx.getColor(R.color.primary_container) else ctx.getColor(R.color.surface_variant))
+                setColor(when {
+                    highlight -> ctx.getColor(R.color.primary_container)
+                    shade != null -> TodayColors.tile(shade)
+                    else -> ctx.getColor(R.color.surface_variant)
+                })
             }
 
-            PrayerRepo.iqamaMillis(i, t, today, iqamaMinutes)?.let { iq ->
+            PrayerRepo.iqamaMillis(i, t, if (tomorrowNext) n.date else today, iqamaMinutes)?.let { iq ->
                 // A time and its ص/م stay on one line with large text (a no-break space).
                 val timeLabel = PrayerRepo.formatTime(ctx, iq, withAmPm = true).replace(' ', '\u00A0')
                 iqama.text = "${iqamaTitle} $timeLabel"
@@ -391,8 +414,15 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
             }
 
             // How long this prayer's time lasts (not while the iqama bar counts down).
+            if (shade != null && !highlight) {
+                row.findViewById<TextView>(R.id.windowLine).setTextColor(quiet)
+                row.findViewById<LinearProgressIndicator>(R.id.windowBar).apply {
+                    setIndicatorColor(shade.accent)
+                    trackColor = androidx.core.graphics.ColorUtils.setAlphaComponent(shade.text, 40)
+                }
+            }
             val windowEnd = PrayerWindow.end(i, times, nextFajr)
-            if (windowEnd > 0 && !inIqama) {
+            if (windowEnd > 0 && !inIqama && !tomorrowNext) {
                 windows += Window(row.findViewById(R.id.windowLine), row.findViewById(R.id.windowBar), t, windowEnd)
             }
             if (inIqama) {
@@ -409,14 +439,19 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
                     backgroundTintList = ColorStateList.valueOf(ctx.getColor(R.color.primary))
                 }
             } else if (soft) {
-                card.background = cutShape(corner = 10 * d, strokeWidth = 1.5f * d, strokeColor = ctx.getColor(R.color.primary))
+                val mark = shade?.accent ?: ctx.getColor(R.color.primary)
+                card.background = cutShape(corner = 10 * d, strokeWidth = 1.5f * d, strokeColor = mark)
                 row.findViewById<TextView>(R.id.badge).apply {
                     text = t("القادمة")
                     visibility = View.VISIBLE
-                    setTextColor(ctx.getColor(R.color.primary))
-                    backgroundTintList = ColorStateList.valueOf(ctx.getColor(R.color.surface_variant))
+                    setTextColor(mark)
+                    backgroundTintList = ColorStateList.valueOf(
+                        if (shade != null) TodayColors.tile(shade)
+                        else ctx.getColor(R.color.surface_variant),
+                    )
                 }
             } else if (t < now) {
+                // Faded once past (whatever the card colour).
                 row.alpha = 0.55f
             }
             iqamaBar?.let { bar ->
@@ -426,7 +461,324 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
             prayers.addView(row)
         }
         bindSunnah(Sunnah.day(ctx))
+        dressHomeCards(shade)
         updateCountdown()
+    }
+
+    /** The depth of the app's cut card corners (?attr/adhanCardCorner), in px. */
+    private fun cardCorner(): Float {
+        val tv = android.util.TypedValue()
+        requireContext().theme.resolveAttribute(R.attr.adhanCardCorner, tv, true)
+        return tv.getDimension(resources.displayMetrics)
+    }
+
+    /**
+     * The card that holds «أوقات اليوم», for the chosen style and colour: one card for the rows,
+     * the list and the strip; for the grid each prayer is its own card, so the outer one steps back.
+     */
+    private fun dressTodayCard(style: Int, shade: TodayColors.Shade?) {
+        val card = view?.findViewById<MaterialCardView>(R.id.todayCard) ?: return
+        val ctx = requireContext()
+        val d = resources.displayMetrics.density
+        if (style == AppPrefs.TODAY_GRID) {
+            card.setCardBackgroundColor(android.graphics.Color.TRANSPARENT)
+            card.strokeWidth = 0
+            // No inner room for the cut corners: the panel lines up with the cards below.
+            card.preventCornerOverlap = false
+            // One gold panel behind the six cards: it shows in the frame and the thin gaps.
+            prayers.background = PrayerPanelFrame(cut = 14 * d, starAt = 14 * d, star = 7 * d, line = 1.2f * d, base = shade?.accent ?: ctx.getColor(R.color.primary))
+            val frame = (GRID_FRAME * d).toInt()
+            prayers.setPadding(frame, frame, frame, frame)
+            return
+        }
+        prayers.background = null
+        card.preventCornerOverlap = true
+        card.setCardBackgroundColor(shade?.card ?: ctx.getColor(R.color.surface))
+        card.strokeWidth = (1 * d).toInt().coerceAtLeast(1)
+        card.strokeColor = shade?.let { androidx.core.graphics.ColorUtils.setAlphaComponent(it.text, 36) } ?: ctx.getColor(R.color.outline)
+        val (h, v) = when (style) {
+            AppPrefs.TODAY_LIST -> 8 to 6
+            AppPrefs.TODAY_STRIP -> 6 to 8
+            else -> 0 to 8
+        }
+        prayers.setPadding((h * d).toInt(), (v * d).toInt(), (h * d).toInt(), (v * d).toInt())
+    }
+
+    /**
+     * «أوقات اليوم» in the shorter styles chosen in «المظهر»: a short list, a grid of cards, or
+     * one strip. Every box keeps the app's cut corners, a step smaller inside a card than the
+     * card's own, so the cuts sit parallel. The marked prayer is the one waiting for its iqama,
+     * else the next one today, as in the default rows.
+     */
+    private fun bindTodayCompact(
+        style: Int, times: LongArray, n: PrayerRepo.Next, window: PrayerRepo.IqamaWindow?,
+        today: java.time.LocalDate, iqamaMinutes: IntArray, now: Long, shade: TodayColors.Shade?,
+    ) {
+        val ctx = requireContext()
+        val d = resources.displayMetrics.density
+        fun px(v: Float) = (v * d).toInt()
+        val ink = shade?.text ?: ctx.getColor(R.color.on_surface)
+        val quiet = shade?.muted ?: ctx.getColor(R.color.on_surface_variant)
+        val mark = shade?.accent ?: ctx.getColor(R.color.zellige)
+        val corner = cardCorner()
+        // After Isha the next prayer is tomorrow's Fajr: its cell shows tomorrow's time, says
+        // «غدًا», and is marked as the next one (not faded as a past prayer).
+        val tomorrowIndex = if (window == null && n.date.isAfter(today)) n.index else -1
+        @Suppress("NAME_SHADOWING")
+        val times = times.copyOf().also { if (tomorrowIndex >= 0) it[tomorrowIndex] = n.millis }
+        fun dayOf(i: Int) = if (i == tomorrowIndex) n.date else today
+        fun nameOf(i: Int) = PrayerRepo.name(i, dayOf(i)) + if (i == tomorrowIndex) t(" غدًا") else ""
+        // Waiting for the iqama of today's own prayer (after midnight it can be yesterday's Isha).
+        fun waiting(i: Int) = window != null && window.index == i && window.adhan == times[i]
+        fun marked(i: Int) = waiting(i) || (window == null && i == n.index && (n.date == today || i == tomorrowIndex))
+        fun tag(i: Int) = if (waiting(i)) t("الإقامة") else t("القادمة")
+        fun iqamaOf(i: Int) = PrayerRepo.iqamaMillis(i, times[i], dayOf(i), iqamaMinutes)?.let {
+            t("الإقامة") + " " + PrayerRepo.formatTime(ctx, it, withAmPm = true).replace(' ', ' ')
+        }
+        fun text(s: String, appearance: Int, color: Int, sp: Float? = null) = TextView(ctx).apply {
+            text = s
+            setTextAppearance(appearance)
+            setTextColor(color)
+            sp?.let { textSize = it }
+            fontFeatureSettings = "tnum"
+        }
+        // A marked box: the app's soft fill with the default colours; on a chosen colour, a soft wash
+        // of its accent with a line in that accent (the card colour still shows through the wash).
+        fun markedBackground(depth: Float) =
+            if (shade == null) cutShape(ctx.getColor(R.color.primary_container), depth)
+            else cutShape(androidx.core.graphics.ColorUtils.blendARGB(shade.card, mark, 0.24f), depth, 1.5f * d, mark)
+        val markedInk = if (shade == null) ctx.getColor(R.color.on_primary_container) else ink
+        val markedTag = if (shade == null) ctx.getColor(R.color.primary) else mark
+
+        when (style) {
+            AppPrefs.TODAY_LIST -> {
+                // The five prayers (no sunrise), one line each; the marked one with its iqama.
+                val shown = times.indices.filter { it != PrayerCalculator.SUNRISE }
+                shown.forEachIndexed { k, i ->
+                    if (k > 0 && !marked(i) && !marked(shown[k - 1])) {
+                        prayers.addView(View(ctx).apply {
+                            setBackgroundColor(quiet)
+                            alpha = 0.3f
+                            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(1f).coerceAtLeast(1)).apply {
+                            marginStart = px(12f)
+                            marginEnd = px(12f)
+                        })
+                    }
+                    val on = marked(i)
+                    val name = nameOf(i)
+                    val time = PrayerRepo.formatTime(ctx, times[i], withAmPm = true)
+                    val row = LinearLayout(ctx).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = android.view.Gravity.CENTER_VERTICAL
+                        minimumHeight = px(48f)
+                        setPadding(px(12f), px(8f), px(12f), px(8f))
+                        if (on) background = markedBackground(corner * 0.7f)
+                        else if (times[i] < now) alpha = 0.55f  // past: faded, as in the default rows
+                    }
+                    val left = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+                    left.addView(text(if (on) "$name · ${tag(i)}" else name, R.style.Text_TitleMedium, if (on) markedInk else ink))
+                    val iq = if (on) iqamaOf(i) else null
+                    iq?.let { left.addView(text(it, R.style.Text_BodySmall, if (shade == null) markedInk else quiet)) }
+                    row.addView(left, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                    row.addView(text(time, R.style.Text_TitleLarge, if (on) markedInk else ink, 19f))
+                    row.contentDescription = listOfNotNull(name, time, if (on) tag(i) else null, iq).joinToString(if (L.rtl) "، " else ", ")
+                    prayers.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+                }
+            }
+
+            AppPrefs.TODAY_GRID -> {
+                // One gold panel (its frame drawn by [dressTodayCard]) holding six cards, three by
+                // two, in reading order (Fajr, sunrise, Dhuhr; Asr, Maghrib, Isha: right to left in
+                // Arabic). The gold shows through thin gaps; the cards' 45° cuts meet there in small
+                // diamonds, and each panel corner's card is cut deeper, leaving room for its star.
+                val gap = px(GRID_GAP)
+                val innerCut = px(10f).toFloat()
+                val outerCut = px(26f).toFloat()
+                // The app's direction (the views' own isn't resolved yet while they are built).
+                val rtl = L.rtl
+                // The cards in the chosen colour (or the app's own): its card, text and accent.
+                val cardFill = shade?.card ?: ctx.getColor(R.color.surface)
+                val cardInk = shade?.text ?: ctx.getColor(R.color.on_surface)
+                val cardIcon = shade?.accent ?: ctx.getColor(R.color.primary)
+                val cardTime = cardInk
+                // The next prayer's card is filled with a soft wash of the accent, as the default
+                // rows fill theirs; the line round it is the accent itself.
+                // (On a dark card, gold mixed in turns grey: a lighter shade of the card itself instead.)
+                val darkCard = androidx.core.graphics.ColorUtils.calculateLuminance(cardFill) < 0.25
+                val nextFill = if (darkCard) androidx.core.graphics.ColorUtils.blendARGB(cardFill, android.graphics.Color.WHITE, 0.16f)
+                    else androidx.core.graphics.ColorUtils.blendARGB(cardFill, cardIcon, 0.24f)
+                for (r in 0..1) {
+                    val line = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+                    for (c in 0..2) {
+                        val i = r * 3 + c
+                        val on = marked(i)
+                        val name = nameOf(i)
+                        // With its ص/م, as the app's time setting writes it (24 hours writes none).
+                        val time = PrayerRepo.formatTime(ctx, times[i], withAmPm = true).replace(' ', ' ')
+                        // Which of the card's corners are the panel's own (absolute left/right).
+                        val visualCol = if (rtl) 2 - c else c
+                        fun cutOf(top: Boolean, left: Boolean): Float {
+                            val outer = (r == 0) == top && (if (left) visualCol == 0 else visualCol == 2)
+                            return if (outer) outerCut else innerCut
+                        }
+                        val cell = MaterialCardView(ctx).apply {
+                            shapeAppearanceModel = com.google.android.material.shape.ShapeAppearanceModel.builder()
+                                .setTopLeftCorner(com.google.android.material.shape.CornerFamily.CUT, cutOf(top = true, left = true))
+                                .setTopRightCorner(com.google.android.material.shape.CornerFamily.CUT, cutOf(top = true, left = false))
+                                .setBottomLeftCorner(com.google.android.material.shape.CornerFamily.CUT, cutOf(top = false, left = true))
+                                .setBottomRightCorner(com.google.android.material.shape.CornerFamily.CUT, cutOf(top = false, left = false))
+                                .build()
+                            cardElevation = 0f
+                            preventCornerOverlap = false
+                            setCardBackgroundColor(if (on) nextFill else cardFill)
+                            // The next prayer (or the one waiting for its iqama): filled, and a line in the accent.
+                            strokeWidth = if (on) px(2f) else 0
+                            strokeColor = if (on) cardIcon else android.graphics.Color.TRANSPARENT
+                            contentDescription = listOfNotNull(name, PrayerRepo.formatTime(ctx, times[i], withAmPm = true), if (on) tag(i) else null).joinToString(if (L.rtl) "، " else ", ")
+                        }
+                        val box = LinearLayout(ctx).apply {
+                            orientation = LinearLayout.VERTICAL
+                            gravity = android.view.Gravity.CENTER
+                            setPadding(px(6f), px(14f), px(6f), px(14f))
+                            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                            // A prayer already past fades, as in the default rows (the card stays solid).
+                            if (!on && times[i] < now) alpha = 0.5f
+                        }
+                        box.addView(ImageView(ctx).apply {
+                            setImageResource(icons[i])
+                            imageTintList = ColorStateList.valueOf(cardIcon)
+                        }, LinearLayout.LayoutParams(px(28f), px(28f)))
+                        box.addView(text(name, R.style.Text_TitleMedium, cardInk).apply {
+                            gravity = android.view.Gravity.CENTER
+                            maxLines = 1
+                            setPadding(0, px(6f), 0, 0)
+                            androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(this, 10, 16, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+                        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(28f)))
+                        // The time: the largest thing on the card, shrinking only to fit a narrow one.
+                        box.addView(text(time, R.style.Text_TitleLarge, cardTime).apply {
+                            gravity = android.view.Gravity.CENTER
+                            maxLines = 1
+                            setTypeface(typeface, android.graphics.Typeface.BOLD)
+                            androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(this, 12, 26, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+                        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(36f)))
+                        // «القادمة / الإقامة» only on the marked card.
+                        if (on) box.addView(text(tag(i), R.style.Text_LabelSmall, cardIcon).apply { gravity = android.view.Gravity.CENTER })
+                        // The whole card's height, its content in the middle (the row's cards share one height).
+                        cell.addView(box, android.widget.FrameLayout.LayoutParams(
+                            android.widget.FrameLayout.LayoutParams.MATCH_PARENT, android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                        ))
+                        line.addView(cell, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply {
+                            if (c > 0) marginStart = gap
+                        })
+                    }
+                    prayers.addView(line, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                        if (r > 0) topMargin = gap
+                    })
+                }
+            }
+
+            else -> {
+                // All six in one strip; the marked cell is cut a little shallower than the card,
+                // and its iqama is said in one line under the strip.
+                val strip = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+                for (i in times.indices) {
+                    val on = marked(i)
+                    val name = nameOf(i)
+                    val time = PrayerRepo.formatTime(ctx, times[i])
+                    val cell = LinearLayout(ctx).apply {
+                        orientation = LinearLayout.VERTICAL
+                        gravity = android.view.Gravity.CENTER
+                        setPadding(px(2f), px(6f), px(2f), px(6f))
+                        if (on) background = markedBackground(corner * 0.5f)
+                        else if (times[i] < now) alpha = 0.55f  // past: faded, as in the default rows
+                        contentDescription = listOfNotNull(name, PrayerRepo.formatTime(ctx, times[i], withAmPm = true), if (on) tag(i) else null).joinToString(if (L.rtl) "، " else ", ")
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+                    }
+                    cell.addView(text(name, R.style.Text_LabelMedium, if (on) markedInk else quiet).apply {
+                        gravity = android.view.Gravity.CENTER
+                        maxLines = 1
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                        androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(this, 8, 12, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+                    }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(18f)))
+                    cell.addView(text(time, R.style.Text_TitleSmall, if (on) markedInk else ink).apply {
+                        gravity = android.view.Gravity.CENTER
+                        maxLines = 1
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                        androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(this, 9, 15, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+                    }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(22f)))
+                    strip.addView(cell, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        marginStart = px(1f)
+                        marginEnd = px(1f)
+                    })
+                }
+                prayers.addView(strip)
+                val i = (times.indices).firstOrNull { marked(it) }
+                val iq = i?.let { iqamaOf(it) }
+                if (i != null && iq != null) {
+                    prayers.addView(text("${nameOf(i)} · $iq", R.style.Text_BodySmall, quiet).apply {
+                        gravity = android.view.Gravity.CENTER
+                        setPadding(0, px(6f), 0, 0)
+                    }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+                }
+            }
+        }
+    }
+
+    /** What each text on the home cards was before [dressHomeCards] coloured it: 0 text, 1 quiet, 2 accent. */
+    private val homeTextRole = java.util.WeakHashMap<TextView, Int>()
+
+    /**
+     * The card colour chosen in «المظهر» on every card of the home page under the day card (the
+     * shortcuts, the hadith, the rawatib, and the two buttons over «أوقات اليوم»), whose
+     * own colours are dressed by [dressTodayCard]. The day card keeps its sky; chips keep their own
+     * colours. Each text keeps its role (plain, quiet or accent) in the chosen colour's shades.
+     */
+    private fun dressHomeCards(shade: TodayColors.Shade?) {
+        if (shade == null) return
+        val root = view ?: return
+        val ctx = requireContext()
+        val primary = ctx.getColor(R.color.primary)
+        val variant = ctx.getColor(R.color.on_surface_variant)
+        val hero = root.findViewById<View>(R.id.hero)
+        val todayCard = root.findViewById<View>(R.id.todayCard)
+        val line = androidx.core.graphics.ColorUtils.setAlphaComponent(shade.text, 36)
+        val tile = TodayColors.tile(shade)
+        fun recolor(v: View) {
+            when (v) {
+                is com.google.android.material.chip.Chip -> return
+                is TextView -> {
+                    val role = homeTextRole.getOrPut(v) {
+                        when (v.currentTextColor) { primary -> 2; variant -> 1; else -> 0 }
+                    }
+                    v.setTextColor(when (role) { 2 -> shade.accent; 1 -> shade.muted; else -> shade.text })
+                }
+                // Every picture on a card (the icons, the ﷺ calligraphy) in the colour's accent.
+                is ImageView -> v.imageTintList = ColorStateList.valueOf(shade.accent)
+            }
+            // The octagon behind an icon (a vector tile) takes a faint tint of the colour's accent.
+            if (v.background is android.graphics.drawable.VectorDrawable) v.background = v.background.mutate().apply { setTint(tile) }
+            if (v is ViewGroup) for (i in 0 until v.childCount) recolor(v.getChildAt(i))
+        }
+        fun walk(v: View) {
+            if (v === hero || v === todayCard) return
+            if (v is MaterialCardView) {
+                v.setCardBackgroundColor(shade.card)
+                v.strokeColor = line
+                recolor(v)
+                return
+            }
+            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        }
+        walk(root)
+        for (id in intArrayOf(R.id.prayerLogShortcut, R.id.monthTableShortcut)) {
+            root.findViewById<MaterialButton>(id)?.apply {
+                backgroundTintList = ColorStateList.valueOf(shade.card)
+                strokeColor = ColorStateList.valueOf(line)
+                setTextColor(shade.accent)
+                iconTint = ColorStateList.valueOf(shade.accent)
+            }
+        }
     }
 
     /** Today's rawatib: what is due now (or next), a chip for each, and the rak'ahs prayed. */
@@ -484,7 +836,7 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
                 setOnClickListener {
                     Sunnah.toggle(ctx, today, item.key)
                     PrayerWidgetProvider.updateAll(ctx)
-                    bindSunnah(today)
+                    bindSunnah(today); dressHomeCards(TodayColors.shade(ctx))
                 }
                 // A long press: how it is prayed, with its hadith.
                 setOnLongClickListener {
@@ -527,7 +879,7 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
             text = if (owed > 0) t("قضاء الفوائت: {0} صلاة", owed) else t("قضاء الفوائت")
             setTextColor(ctx.getColor(R.color.primary))
             strokeColor = ColorStateList.valueOf(ctx.getColor(R.color.outline))
-            setOnClickListener { Qada.show(ctx) { bindSunnah(today) } }
+            setOnClickListener { Qada.show(ctx) { bindSunnah(today); dressHomeCards(TodayColors.shade(ctx)) } }
         }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
             topMargin = (8 * d).toInt()
         })
@@ -580,3 +932,7 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
         }
     }
 }
+
+/** The «شبكة» panel: the gold frame round the six cards, and the thin gap between them (dp). */
+private const val GRID_FRAME = 8f
+private const val GRID_GAP = 3f

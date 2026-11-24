@@ -341,14 +341,19 @@ object NaqshRenderer {
         val box = midhanaBox(ctx, style, today, f.x(style.naqshDayX), f.y(DAY_Y, style.naqshDayOffset), f.unit, scale, f.margin, f.w)
         val catalog = Midhana2.catalog(ctx)
         val day = catalog.days.getValue(Midhana2.dayId(today.dayOfWeek))
-        val base = box.height() * day.baseWidth / catalog.height
+        // From the name's own height, not the box's: a box held to the widget's width is shorter,
+        // and the drag would then move faster than the finger.
+        val base = MIDHANA_H * f.unit * scale * day.baseWidth / catalog.height
         return RectF(box.left / f.w, box.top / f.h, box.right / f.w, box.bottom / f.h) to base / f.w
     }
 
-    /** The «المكان (يمين / يسار)» value that puts the day's centre at [centerFraction] of the picture's width. */
-    fun dayXFor(ctx: Context, style: WidgetStyle, wDp: Int, hDp: Int, centerFraction: Float): Int {
+    /**
+     * The «المكان (يمين / يسار)» value that puts the day's centre at [centerFraction] of the
+     * picture's width; null past the setting's range (-40…40), where the name can't go.
+     */
+    fun dayXFor(ctx: Context, style: WidgetStyle, wDp: Int, hDp: Int, centerFraction: Float): Int? {
         val f = frame(ctx, style, wDp, hDp)
-        return Math.round((centerFraction * f.w - f.cx) / (FRAME_W / 100f * f.unit)).coerceIn(-40, 40)
+        return Math.round((centerFraction * f.w - f.cx) / (FRAME_W / 100f * f.unit)).takeIf { it in -40..40 }
     }
 
     /** The width the ink already reaches past the letters' edge: its outline stroke, if drawn. */

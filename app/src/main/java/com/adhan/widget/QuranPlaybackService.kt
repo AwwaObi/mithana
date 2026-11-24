@@ -65,8 +65,18 @@ class QuranPlaybackService : MediaSessionService() {
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_ENDED) again(player)  // the last item has no "next" to pause before
             }
-            override fun onIsPlayingChanged(isPlaying: Boolean) {
-                playing = isPlaying
+            // Under way while asked to play (sounding, or loading the next ayah); a pause is
+            // remembered for a while ([PAUSE_KEPT_MS]), so a recitation paused a moment ago counts
+            // too, but one stopped at a surah's end and left there doesn't hold a change back.
+            override fun onEvents(p: Player, events: Player.Events) {
+                val loaded = p.playbackState != Player.STATE_IDLE && p.playbackState != Player.STATE_ENDED
+                val now = loaded && p.playWhenReady
+                when {
+                    now || !loaded -> pausedAt = 0L
+                    playing -> pausedAt = android.os.SystemClock.elapsedRealtime()  // just paused
+                }
+                playing = now
+                Companion.loaded = loaded
             }
         })
         followRepeat(player)
@@ -135,6 +145,8 @@ class QuranPlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         playing = false
+        loaded = false
+        pausedAt = 0L
         prefs.unregisterOnSharedPreferenceChangeListener(repeatListener)
         player = null
         session?.run {
@@ -147,10 +159,29 @@ class QuranPlaybackService : MediaSessionService() {
     }
 
     companion object {
-        /** A recitation is sounding now (a language change asks before restarting over it). */
+        /** A recitation is asked to play now: sounding, or loading the next ayah. */
         @Volatile
         var playing = false
             private set
+
+        /** A recitation is loaded (playing or paused at an ayah, to be taken up again). */
+        @Volatile
+        var loaded = false
+            private set
+
+        /** When the recitation was last paused ([android.os.SystemClock.elapsedRealtime]), 0 if not paused. */
+        @Volatile
+        private var pausedAt = 0L
+
+        /** How long a paused recitation still counts as under way. */
+        private const val PAUSE_KEPT_MS = 10 * 60_000L
+
+        /**
+         * A recitation under way — playing, or paused within the last [PAUSE_KEPT_MS] — so a
+         * language change asks before restarting over it.
+         */
+        val busy: Boolean
+            get() = playing || (pausedAt > 0L && android.os.SystemClock.elapsedRealtime() - pausedAt < PAUSE_KEPT_MS)
 
         private var cache: SimpleCache? = null
 

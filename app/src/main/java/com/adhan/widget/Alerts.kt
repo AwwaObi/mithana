@@ -138,6 +138,7 @@ object AlertPrefs {
 
     fun soundLabel(s: Sound): String = when (s.key) {
         REM_TONE -> t("نغمة: ") + (s.toneName ?: t("من الجوال"))
+        IQ_FILE -> s.toneName ?: t("صوت من الجوال")
         else -> (IQAMA_SOUNDS + REMINDER_SOUNDS).firstOrNull { it.key == s.key }?.label ?: REMINDER_SOUNDS[0].label
     }
 
@@ -148,6 +149,7 @@ object AlertPrefs {
         REM_SILENT -> null
         REM_SYSTEM -> android.provider.Settings.System.DEFAULT_NOTIFICATION_URI
         REM_TONE -> s.toneUri?.let(Uri::parse)
+        IQ_FILE -> s.toneUri?.let { fileSoundUri(ctx, it) }
         else -> ((REMINDER_SOUNDS + IQAMA_SOUNDS).firstOrNull { it.key == s.key }?.res ?: R.raw.chime_soft)
             .let { Uri.parse("android.resource://${ctx.packageName}/${it}") }
     }
@@ -196,18 +198,72 @@ object AlertPrefs {
     /** Everything the iqama can sound like, in the order the picker shows. */
     val IQAMA_CHOICES get() = IQAMA_SOUNDS + REMINDER_SOUNDS
 
+    /**
+     * A file from «أصواتي» (the same list as the adhan's): its id is kept as the tone, its name as
+     * the tone's name. Only files of [IQAMA_MAX_MS] or less, as it sounds as a notification,
+     * which plays to its end and no button stops.
+     */
+    const val IQ_FILE = "iq_file"
+    const val IQAMA_MAX_MS = 30_000L
+
+    /**
+     * How long a file of «أصواتي» plays, in ms (0 when it can't be read): from its tags, else
+     * as the player measures it (some short clips, OGG or AMR, carry no length in their tags).
+     */
+    fun durationMs(ctx: Context, id: String): Long {
+        val path = libFile(ctx, id).path
+        val tagged = runCatching {
+            val r = android.media.MediaMetadataRetriever()
+            try {
+                r.setDataSource(path)
+                r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+            } finally {
+                r.release()
+            }
+        }.getOrDefault(0L)
+        if (tagged > 0L) return tagged
+        return runCatching {
+            val p = android.media.MediaPlayer()
+            try {
+                p.setDataSource(path)
+                p.prepare()
+                p.duration.toLong().coerceAtLeast(0L)
+            } finally {
+                p.release()
+            }
+        }.getOrDefault(0L)
+    }
+
+    /** Whether file [id] of «أصواتي» is short enough for the iqama (half a second of leeway). */
+    fun fitsIqama(ctx: Context, id: String): Boolean = durationMs(ctx, id).let { it in 1..IQAMA_MAX_MS + 500 }
+
     /** Before 1.1 the iqama always used the chime; new installs start with the two bells. */
     fun iqamaSound(ctx: Context): Sound {
         val key = sp(ctx).getString("iq_sound", null) ?: if (sp(ctx).contains("iqama")) REM_CHIME else IQ_BELLS
         val tone = sp(ctx).getString("iq_tone", null)
         if (key == REM_TONE && tone == null) return Sound(IQ_BELLS, null, null)
+        // A file removed from «أصواتي» (or left on the old phone by a restore): the two bells.
+        if (key == IQ_FILE && (tone == null || !libFile(ctx, tone).exists())) return Sound(IQ_BELLS, null, null)
         return Sound(key, tone, sp(ctx).getString("iq_tone_name", null))
     }
 
     fun setIqamaSound(ctx: Context, key: String, toneUri: String? = null, toneName: String? = null) {
         val e = sp(ctx).edit().putString("iq_sound", key)
-        if (key == REM_TONE) e.putString("iq_tone", toneUri).putString("iq_tone_name", toneName)
+        if (key == REM_TONE || key == IQ_FILE) e.putString("iq_tone", toneUri).putString("iq_tone_name", toneName)
         e.apply()
+    }
+
+    /**
+     * A file of «أصواتي» as a link the notification system may read (its channel plays it, not
+     * this app): handed out by the app's FileProvider and opened to the system UI.
+     */
+    fun fileSoundUri(ctx: Context, id: String): Uri? {
+        val file = libFile(ctx, id).takeIf { it.exists() } ?: return null
+        val uri = runCatching { androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file) }.getOrNull() ?: return null
+        for (pkg in listOf("com.android.systemui", "android")) {
+            runCatching { ctx.grantUriPermission(pkg, uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        }
+        return uri
     }
 
     fun iqamaSoundUri(ctx: Context): Uri? = soundUri(ctx, iqamaSound(ctx))
@@ -364,8 +420,18 @@ object AlertPrefs {
             val type = sp(ctx).getInt("sound_" + key(fajr), -1)
             val missing = when (type) {
                 SOUND_FILE -> chosenFile(ctx, fajr) == null
+                // Only a tone that isn't there: one this app may not open itself (no read grant,
+                // a SecurityException) can still play through the alarm, so it stays.
                 SOUND_TONE -> toneUri(ctx, fajr)?.let { u ->
-                    runCatching { ctx.contentResolver.openAssetFileDescriptor(Uri.parse(u), "r")!!.close() }.isFailure
+                    try {
+                        val fd = ctx.contentResolver.openAssetFileDescriptor(Uri.parse(u), "r")
+                        fd?.close()
+                        fd == null
+                    } catch (e: java.io.FileNotFoundException) {
+                        true
+                    } catch (e: Exception) {
+                        false
+                    }
                 } ?: true
                 else -> false
             }
@@ -826,6 +892,7 @@ fun Notifier.iqamaChannel(ctx: Context): String {
     val vib = AlertPrefs.iqamaVibrate(ctx)
     val base = when (sound.key) {
         AlertPrefs.REM_TONE -> "iqama_tone_" + Integer.toHexString(sound.toneUri.hashCode())
+        AlertPrefs.IQ_FILE -> "iqama_file_" + Integer.toHexString(sound.toneUri.hashCode())
         else -> "iqama_" + sound.key
     }
     val id = if (base == "iqama_${AlertPrefs.REM_CHIME}" && vib) Notifier.CH_IQAMA else base + if (vib) "" else "_quiet"

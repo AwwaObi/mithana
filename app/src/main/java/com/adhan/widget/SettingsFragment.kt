@@ -520,6 +520,90 @@ class SettingsFragment : GroupedFragment() {
             ),
             AppPrefs.darkStyle(ctx),
         ) { AppPrefs.setDarkStyle(ctx, it) }
+
+        // «أوقات اليوم» on the home page: how it is laid out, and the colour of its cards.
+        section(t("أوقات اليوم في الرئيسية"))
+        val todayStyle = AppPrefs.todayStyle(ctx)
+        val zellige = ctx.getColor(R.color.zellige)
+        val layouts = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf(
+            AppPrefs.TODAY_ROWS to t("الحالي"), AppPrefs.TODAY_LIST to t("قائمة"),
+            AppPrefs.TODAY_GRID to t("شبكة"), AppPrefs.TODAY_STRIP to t("شريط"),
+        ).forEach { (key, label) ->
+            val on = key == todayStyle
+            layouts.addView(MaterialCardView(ctx).apply {
+                cutCorners(dp(8).toFloat())
+                cardElevation = 0f
+                // Chosen as in the sections above: a stronger line and a ✓ (a teal fill under
+                // white text read poorly in dark).
+                setCardBackgroundColor(ctx.getColor(R.color.surface))
+                strokeWidth = dp(if (on) 2 else 1)
+                strokeColor = if (on) zellige else ctx.getColor(R.color.outline)
+                addView(TextView(ctx).apply {
+                    text = if (on) "✓ $label" else label
+                    setTextAppearance(R.style.Text_LabelMedium)
+                    setTextColor(if (on) zellige else ctx.getColor(R.color.on_surface))
+                    gravity = android.view.Gravity.CENTER
+                    maxLines = 1
+                    minHeight = dp(40)
+                    setPadding(dp(4), dp(8), dp(4), dp(8))
+                })
+                contentDescription = label + if (on) " ✓" else ""
+                setOnClickListener {
+                    if (!on) {
+                        AppPrefs.setTodayStyle(ctx, key)
+                        changed = true
+                        fill()
+                    }
+                }
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = dp(3)
+                marginEnd = dp(3)
+            })
+        }
+        list.addView(layouts)
+        list.addView(TextView(ctx).apply {
+            text = t("لون البطاقات")
+            setTextAppearance(R.style.Text_BodyMedium)
+            setTextColor(ctx.getColor(R.color.on_surface))
+            setPadding(dp(4), dp(14), dp(4), dp(8))
+        })
+        // Each colour as the app's octagon (a square with cut corners), in this mode's shade.
+        val night = ctx.isDarkAppearance()
+        val chosenColor = AppPrefs.todayColor(ctx)
+        val swatches = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+        (listOf(Triple(TodayColors.DEFAULT, t("افتراضي"), ctx.getColor(R.color.surface))) +
+            TodayColors.all.map { Triple(it.key, it.label(), (if (night) it.dark else it.light).card) }
+        ).forEach { (key, label, fill) ->
+            val on = key == chosenColor
+            swatches.addView(LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = android.view.Gravity.CENTER_HORIZONTAL
+                addView(View(ctx).apply {
+                    background = cutShape(fill, dp(10).toFloat(), dp(if (on) 3 else 1).toFloat(), if (on) zellige else ctx.getColor(R.color.outline))
+                }, LinearLayout.LayoutParams(dp(36), dp(36)))
+                addView(TextView(ctx).apply {
+                    // The name alone (a ✓ before it didn't fit «افتراضي»): the chosen one is in teal
+                    // under its thicker line.
+                    text = label
+                    setTextAppearance(R.style.Text_LabelSmall)
+                    setTextColor(ctx.getColor(if (on) R.color.zellige else R.color.on_surface_variant))
+                    gravity = android.view.Gravity.CENTER
+                    maxLines = 1
+                    setPadding(0, dp(4), 0, 0)
+                })
+                contentDescription = t("لون البطاقات") + ": " + label + if (on) " ✓" else ""
+                setOnClickListener {
+                    if (!on) {
+                        AppPrefs.setTodayColor(ctx, key)
+                        changed = true
+                        fill()
+                    }
+                }
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        list.addView(swatches)
+
         list.addView(TextView(ctx).apply {
             text = t("ألوان المصحف تبقى كما هي في كل الأنماط.")
             setTextAppearance(R.style.Text_BodySmall)

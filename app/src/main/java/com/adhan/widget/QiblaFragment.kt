@@ -29,7 +29,10 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/** Compass pointing to the Kaaba from the chosen location. A main tab, held in portrait. */
+/**
+ * Compass pointing to the Kaaba from the chosen location. A main tab: upright on a phone; on a
+ * large screen any way round, the heading following the screen's turn.
+ */
 class QiblaFragment : Fragment(R.layout.activity_qibla), SensorEventListener {
     private lateinit var compass: QiblaCompassView
     private lateinit var lblStatus: TextView
@@ -41,6 +44,21 @@ class QiblaFragment : Fragment(R.layout.activity_qibla), SensorEventListener {
     private var heading = Float.NaN
     private var aligned = false
     private val rotation = FloatArray(9)
+    /** [rotation] turned to the screen's own up, when the screen isn't upright. */
+    private val remapped = FloatArray(9)
+
+    /** The screen's turn, read at most twice a second (the sensors report ~50 times a second). */
+    private var rotationNow = android.view.Surface.ROTATION_0
+    private var rotationReadAt = 0L
+
+    private fun screenRotation(): Int {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - rotationReadAt > 500) {
+            rotationReadAt = now
+            rotationNow = androidx.core.content.ContextCompat.getDisplayOrDefault(requireContext()).rotation
+        }
+        return rotationNow
+    }
     private val angles = FloatArray(3)
     private var gravity: FloatArray? = null
     private var magnetic: FloatArray? = null
@@ -85,8 +103,12 @@ class QiblaFragment : Fragment(R.layout.activity_qibla), SensorEventListener {
     @SuppressLint("SourceLockedOrientationActivity")
     override fun onResume() {
         super.onResume()
-        // The compass reads the phone held flat in portrait.
-        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        // On a phone the screen stays upright: held flat, it would otherwise turn by itself. A large
+        // screen (an open fold, a tablet) keeps whatever way it is held — Android 16 ignores the
+        // lock there anyway — and the compass follows the screen's turn (see [onSensorChanged]).
+        if (resources.configuration.smallestScreenWidthDp < 600) {
+            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
         val rv = sensors.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
         val acc = sensors.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
         val mag = sensors.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD)
@@ -128,7 +150,18 @@ class QiblaFragment : Fragment(R.layout.activity_qibla), SensorEventListener {
             }
             else -> return
         }
-        SensorManager.getOrientation(rotation, angles)
+        // The sensors read the device's own axes; the heading is the screen's top, so a screen
+        // turned sideways (or upside down) is turned back first.
+        val axes = when (screenRotation()) {
+            android.view.Surface.ROTATION_90 -> SensorManager.AXIS_Y to SensorManager.AXIS_MINUS_X
+            android.view.Surface.ROTATION_180 -> SensorManager.AXIS_MINUS_X to SensorManager.AXIS_MINUS_Y
+            android.view.Surface.ROTATION_270 -> SensorManager.AXIS_MINUS_Y to SensorManager.AXIS_X
+            else -> null
+        }
+        val matrix = if (axes == null) rotation else remapped.also {
+            SensorManager.remapCoordinateSystem(rotation, axes.first, axes.second, it)
+        }
+        SensorManager.getOrientation(matrix, angles)
         val north = (Math.toDegrees(angles[0].toDouble()).toFloat() + declination + 360f) % 360f
         // Smooth the jitter, going the short way round 0°/360°.
         heading = if (heading.isNaN()) north else {

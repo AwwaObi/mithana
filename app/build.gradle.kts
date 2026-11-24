@@ -2,7 +2,6 @@ import java.util.Properties
 
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
 }
 
 // Release signing key (keystore/ folder). Keep it safe: updates must be signed with the same key.
@@ -13,7 +12,10 @@ val keystoreProps = Properties().apply {
 
 android {
     namespace = "com.adhan.widget"
-    compileSdk = 36
+    compileSdk = 37
+    // AGP 9 makes unit tests for one build type only: release, so `testReleaseUnitTest` (the
+    // project's usual check, scripts/test-changed.sh) still exists.
+    testBuildType = "release"
     lint {
         lintConfig = file("${projectDir}/lint.xml")
     }
@@ -62,18 +64,22 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
         isCoreLibraryDesugaringEnabled = true
     }
-    kotlinOptions {
-        jvmTarget = "17"
+}
+
+// AGP 9 compiles Kotlin itself; its options sit here (kotlinOptions inside android {} is gone).
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
     }
 }
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
-    implementation("androidx.core:core-ktx:1.13.1")
-    implementation("androidx.appcompat:appcompat:1.7.0")
-    implementation("androidx.activity:activity-ktx:1.10.1")
+    implementation("androidx.core:core-ktx:1.19.1")
+    implementation("androidx.appcompat:appcompat:1.8.0")
+    implementation("androidx.activity:activity-ktx:1.13.0")
     implementation("androidx.exifinterface:exifinterface:1.3.7")
-    implementation("com.google.android.material:material:1.13.0")
+    implementation("com.google.android.material:material:1.14.0")
     // Google Play in-app updates: offers a new version from the store inside the app.
     implementation("com.google.android.play:review-ktx:2.0.2")
     // Quran recitation: ExoPlayer with a media session (background playback, notification, headset keys).

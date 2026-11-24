@@ -400,6 +400,7 @@ class WidgetConfigActivity : AppCompatActivity() {
         tabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
             override fun onTabSelected(tab: TabLayout.Tab) {
                 pages.forEachIndexed { i, p -> p.visibility = if (i == tab.position) View.VISIBLE else View.GONE }
+                resetFootRoom()
                 findViewById<androidx.core.widget.NestedScrollView>(R.id.scroll).scrollTo(0, 0)
             }
             override fun onTabUnselected(tab: TabLayout.Tab) = Unit
@@ -847,11 +848,19 @@ class WidgetConfigActivity : AppCompatActivity() {
             handles.onStart = { dragStart = Triple(RectF(box), style.naqshDayWidth.toFloat(), baseFrac * pic.width()) }
             handles.onDrag = drag@{ right, dx ->
                 val (startBox, startPercent, basePx) = dragStart ?: return@drag
-                val (percent, left) = Midhana2.resize(basePx, startPercent, startBox.left, dx, right)
+                // Held to the widget's width, the name drawn is narrower than its width percent
+                // says: the drag works from the full width, centred where the name is, so the
+                // centre doesn't jump; and it can't widen, so it doesn't move either.
+                val fullStart = basePx * startPercent / 100f
+                val held = startBox.width() < fullStart - 1f
+                val startLeft = if (held) startBox.centerX() - fullStart / 2f else startBox.left
+                val (percent, left) = Midhana2.resize(basePx, startPercent, startLeft, dx, right)
+                if (held && percent >= startPercent) return@drag
                 val width = basePx * percent / 100f
                 val center = (left + width / 2f - pic.left) / pic.width()
                 val newWidth = Math.round(percent)
-                val newX = NaqshRenderer.dayXFor(this, style, w, h, center)
+                // Past the place setting's range the other edge can't stay put: the drag stops there.
+                val newX = NaqshRenderer.dayXFor(this, style, w, h, center) ?: return@drag
                 if (newWidth == style.naqshDayWidth && newX == style.naqshDayX) return@drag
                 style.naqshDayWidth = newWidth
                 style.naqshDayX = newX
@@ -1215,11 +1224,51 @@ class WidgetConfigActivity : AppCompatActivity() {
         val f = Fold(tab, body, chevron)
         folds += f
         foldOf[card] = f
-        header.setOnClickListener { setFold(f, f.body.visibility != View.VISIBLE) }
+        header.setOnClickListener {
+            val opening = f.body.visibility != View.VISIBLE
+            setFold(f, opening)
+            // Opened: its first row (the header) goes to the top of the screen.
+            if (opening) scrollToTop(card)
+        }
         setFold(f, open)
     }
 
+    /**
+     * Scrolls the settings so [view] starts at the top of the screen (a little room above it). The
+     * big preview folds away first; the small floating copy takes its place.
+     */
+    private fun scrollToTop(view: View) {
+        val scroll = findViewById<androidx.core.widget.NestedScrollView>(R.id.scroll) ?: return
+        val appBar = findViewById<AppBarLayout>(R.id.widgetConfigAppBar)
+        // Still showing the preview: it folds first, and the page is measured once it has.
+        val folding = appBar != null && appBar.top > -appBar.totalScrollRange
+        appBar?.setExpanded(false, true)
+        // After the other groups have folded and the page is laid out again.
+        scroll.postDelayed({
+            val content = scroll.getChildAt(0) as ViewGroup
+            val r = android.graphics.Rect()
+            view.getDrawingRect(r)
+            content.offsetDescendantRectToMyCoords(view, r)
+            val target = (r.top - dp(8)).coerceAtLeast(0)
+            // A group near the end can't reach the top with too little below it: room is added
+            // at the foot, only as much as needed (the page's own 16dp otherwise).
+            val base = dp(16)
+            val withoutExtra = content.height - (content.paddingBottom - base)
+            val short = target + scroll.height - withoutExtra
+            content.setPadding(content.paddingLeft, content.paddingTop, content.paddingRight, base + short.coerceAtLeast(0))
+            content.post { scroll.smoothScrollTo(0, target) }
+        }, if (folding) 320L else 0L)
+    }
+
+    /** Takes away the room [scrollToTop] added at the foot (back to the page's own 16dp). */
+    private fun resetFootRoom() {
+        val content = findViewById<androidx.core.widget.NestedScrollView>(R.id.scroll)?.getChildAt(0) ?: return
+        if (content.paddingBottom != dp(16)) content.setPadding(content.paddingLeft, content.paddingTop, content.paddingRight, dp(16))
+    }
+
     private fun setFold(f: Fold, open: Boolean) {
+        // A group folding: no more room needed at the foot (an opening one adds what it needs).
+        if (!open) resetFootRoom()
         if (open) folds.filter { it.tab === f.tab && it !== f }.forEach { setFold(it, false) }
         f.body.visibility = if (open) View.VISIBLE else View.GONE
         f.chevron.setImageResource(if (open) R.drawable.ic_expand_less else R.drawable.ic_expand_more)

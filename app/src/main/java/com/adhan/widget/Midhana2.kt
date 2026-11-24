@@ -138,10 +138,15 @@ object Midhana2 {
         return p
     }
 
-    private var tile: Bitmap? = null
+    /** The grain's tile, with the catalogue it was made from (widgets and the editor draw at once). */
+    @Volatile private var tile: Pair<Catalog, Bitmap>? = null
 
     /** The grain's tile as an alpha mask: full ink, and the flecks letting through less. */
-    private fun tile(catalog: Catalog): Bitmap = tile ?: Bitmap.createBitmap(catalog.texture.width, catalog.texture.height, Bitmap.Config.ARGB_8888).also { bmp ->
+    private fun tile(catalog: Catalog): Bitmap = tile?.takeIf { it.first === catalog }?.second ?: synchronized(this) {
+        tile?.takeIf { it.first === catalog }?.second ?: makeTile(catalog).also { tile = catalog to it }
+    }
+
+    private fun makeTile(catalog: Catalog): Bitmap = Bitmap.createBitmap(catalog.texture.width, catalog.texture.height, Bitmap.Config.ARGB_8888).also { bmp ->
         val c = Canvas(bmp)
         c.drawColor(Color.BLACK)
         val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC) }
@@ -150,7 +155,6 @@ object Midhana2 {
             p.color = Color.argb(level, 0, 0, 0)
             c.drawPath(path, p)
         }
-        tile = bmp
     }
 
     /**

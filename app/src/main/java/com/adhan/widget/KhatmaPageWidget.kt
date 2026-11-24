@@ -53,14 +53,16 @@ class KhatmaPageWidget : AppWidgetProvider() {
                 val page = intent.getIntExtra(EXTRA_PAGE, -1)
                 val id = intent.getIntExtra(EXTRA_ID, -1)
                 // A page cut into parts: the tap shows its next part; the last part counts the page.
+                var counted = false
                 if (page >= 0 && id >= 0 && !intent.getBooleanExtra(EXTRA_LAST, true)) {
                     setPart(ctx, id, page, partOf(ctx, id, page) + 1)
                 } else if (page >= 0) {
                     Khatma.markRead(ctx, page)
                     if (id >= 0) setPart(ctx, id, page, 0)
-                    PrayerWidgetProvider.refreshLayout(ctx, WidgetStyle.LAYOUT_QURAN_PROGRESS)
+                    counted = true
                 }
-                renderAsync(ctx, ids(ctx))
+                // «تقدم المصحف» follows in the same background work, kept alive by goAsync.
+                renderAsync(ctx, ids(ctx), progress = counted)
             }
             ACTION_REFRESH -> renderAsync(ctx, ids(ctx))
             // «فائدة أخرى»: the shown benefit stays until another one is fetched.
@@ -72,13 +74,15 @@ class KhatmaPageWidget : AppWidgetProvider() {
         }
     }
 
-    private fun renderAsync(ctx: Context, ids: IntArray) {
-        if (ids.isEmpty()) return
+    /** Redraws [ids] off the main thread; [progress]: the «تقدم المصحف» widgets too. */
+    private fun renderAsync(ctx: Context, ids: IntArray, progress: Boolean = false) {
+        if (ids.isEmpty() && !progress) return
         val pending = goAsync()
         val app = ctx.applicationContext
         thread(name = "KhatmaWidget") {
             try {
-                render(app, ids)
+                if (progress) PrayerWidgetProvider.refreshLayoutNow(app, WidgetStyle.LAYOUT_QURAN_PROGRESS)
+                if (ids.isNotEmpty()) render(app, ids)
             } finally {
                 pending.finish()
             }
@@ -282,10 +286,10 @@ class KhatmaPageWidget : AppWidgetProvider() {
             return show !is Show.Done || fetchLesson(ctx, show)
         }
 
-        /** The widget as it would look now, for the gallery. */
         /** Whether the khatma page fits a widget of [wDp]×[hDp] (its smallest size, khatma_widget_info). */
         fun fits(wDp: Int, hDp: Int): Boolean = wDp >= 250 && hDp >= 180
 
+        /** The widget as it would look now, for the gallery. */
         fun preview(ctx: Context, wDp: Int, hDp: Int): Bitmap {
             QuranData.load(ctx)
             return draw(ctx, show(ctx, PrayerRepo.today(ctx), System.currentTimeMillis()), wDp, hDp, 0).bitmap
