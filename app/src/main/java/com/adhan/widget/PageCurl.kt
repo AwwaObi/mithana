@@ -47,7 +47,10 @@ class PageCurlOverlay(ctx: Context) : View(ctx) {
 
     private val d = ctx.resources.displayMetrics.density
     private val bitmapPaint = Paint(Paint.FILTER_BITMAP_FLAG)
-    private val shade = Paint()
+    /** The crease's shade, made once from x = 0; drawn with the canvas moved to the fold. */
+    private val shade = Paint().apply {
+        shader = LinearGradient(0f, 0f, 16 * d, 0f, 0x22000000, 0, Shader.TileMode.CLAMP)
+    }
     private val back = Paint()
     private val edgeLine = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x1F000000 }
     private val clip = RectF()
@@ -102,8 +105,8 @@ class PageCurlOverlay(ctx: Context) : View(ctx) {
                 canvas.drawRect(clip, back)
             }
             // Kept light (the user, 2026-11-25): one soft shade at the crease only.
-            shade.shader = LinearGradient(f, 0f, f + 16 * d, 0f, 0x22000000, 0, Shader.TileMode.CLAMP)
-            canvas.drawRect(f, top, minOf(edge, f + 16 * d), top + h, shade)
+            canvas.translate(f, 0f)
+            canvas.drawRect(0f, top, minOf(edge, f + 16 * d) - f, top + h, shade)
             canvas.restore()
             // A hairline at the leaf's edge, so it reads as paper over the page under it.
             if (edge < right) {

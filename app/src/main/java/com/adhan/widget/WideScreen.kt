@@ -14,6 +14,13 @@ object WideScreen {
     /** The navigation rail's width (Material's own). */
     const val RAIL_DP = 96
 
+    /**
+     * The least screen height for the rail: five 56 dp tabs, the arch ornaments and the switch
+     * button's room (208 dp), and the status and navigation bars (up to ~72 dp), with a margin.
+     * Shorter wide screens (a phone turned sideways) keep the bottom bar.
+     */
+    const val RAIL_MIN_HEIGHT_DP = 600
+
     fun isWide(ctx: Context) = ctx.resources.configuration.screenWidthDp >= MIN_DP
 
     /** Wide enough for two columns side by side (Google's «expanded» width, 840 dp). */

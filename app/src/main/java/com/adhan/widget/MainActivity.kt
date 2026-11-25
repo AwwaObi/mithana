@@ -124,7 +124,9 @@ class MainActivity : AppCompatActivity() {
         AdhanApp.applyDarkAccent(this)
         enableEdgeToEdge()
         // A wide screen has the rail on the side, or a bar along the bottom if the user moved it there.
-        val barOnWide = WideScreen.isWide(this) && WideScreen.navAtBottom(this)
+        // Too short for the rail's tabs (a phone turned sideways): always the bar, with no switch.
+        val railFits = resources.configuration.screenHeightDp >= WideScreen.RAIL_MIN_HEIGHT_DP
+        val barOnWide = WideScreen.isWide(this) && (WideScreen.navAtBottom(this) || !railFits)
         WideScreen.railShown = WideScreen.isWide(this) && !barOnWide
         setContentView(if (barOnWide) R.layout.activity_main_bar else R.layout.activity_main)
         AppFonts.enlargeTexts(window.decorView)
@@ -133,6 +135,7 @@ class MainActivity : AppCompatActivity() {
         nav = findViewById(R.id.mainNav)
         // The button at the rail's foot (or the bar's end): the other place, then the screen made again.
         findViewById<View>(R.id.navSwitch)?.apply {
+            if (!railFits) visibility = View.GONE
             contentDescription = if (barOnWide) t("انقل شريط التنقل إلى الجانب") else t("انقل شريط التنقل إلى الأسفل")
             androidx.appcompat.widget.TooltipCompat.setTooltipText(this, contentDescription)
             setOnClickListener {
@@ -687,8 +690,8 @@ class MainActivity : AppCompatActivity() {
         ) {
             val handler = supportFragmentManager.findFragmentById(R.id.content) as? KeyHandler
             if (event.action == android.view.KeyEvent.ACTION_DOWN) {
-                if (event.repeatCount > 0 && spaceTaken) return true
-                spaceTaken = handler?.onKeyboardKey(event.keyCode, event) == true
+                // Decided on the first press only: its repeats and release follow it either way.
+                if (event.repeatCount == 0) spaceTaken = handler?.onKeyboardKey(event.keyCode, event) == true
                 if (spaceTaken) return true
             } else if (event.action == android.view.KeyEvent.ACTION_UP && spaceTaken) {
                 // Its release too, so the focused button never sees half a press.
@@ -732,6 +735,8 @@ class MainActivity : AppCompatActivity() {
         }
         // Typing in a field: its keys are its own.
         if (currentFocus is android.widget.EditText) return false
+        // A plain Space was offered to the screen already (dispatchKeyEvent).
+        if (keyCode == android.view.KeyEvent.KEYCODE_SPACE && event.hasNoModifiers()) return false
         return handler?.onKeyboardKey(keyCode, event) == true
     }
 
@@ -1023,7 +1028,7 @@ fun View.findFirst(type: Class<out View>): View? {
 }
 
 /** Each tab's height in the navigation rail on wide screens. */
-private const val RAIL_ITEM_DP = 80
+private const val RAIL_ITEM_DP = 56
 
 /** The keyboard keys that count one on the adhkar and tasbih counters. */
 val COUNT_KEYS = intArrayOf(android.view.KeyEvent.KEYCODE_SPACE, android.view.KeyEvent.KEYCODE_ENTER, android.view.KeyEvent.KEYCODE_NUMPAD_ENTER)

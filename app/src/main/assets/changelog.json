@@ -1,6 +1,16 @@
 {
   "versions": [
     {
+      "version": "4.1",
+      "items": ["إصلاحات وتحسينات"],
+      "items_en": ["Fixes and improvements"],
+      "items_fr": ["Corrections et améliorations"],
+      "items_in": ["Perbaikan dan peningkatan"],
+      "items_ms": ["Pembaikan dan penambahbaikan"],
+      "items_tr": ["Düzeltmeler ve iyileştirmeler"],
+      "items_ur": ["اصلاحات اور بہتریاں"]
+    },
+    {
       "version": "4.0",
       "items": [
         "الشاشات الكبيرة والأجهزة القابلة للطي: شريط تنقل جانبي يُنقل للأسفل بزر، والرئيسية في عمودين",

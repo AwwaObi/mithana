@@ -859,7 +859,18 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
     override fun onDestroyView() {
         pageLayoutListener?.let { pager.viewTreeObserver.removeOnGlobalLayoutListener(it) }
         pageLayoutListener = null
+        // A turn not carried through (falling back, or still under the finger): the reader is
+        // on the page it started from, though the pager already stands on the other.
+        if (curl?.visibility == View.VISIBLE && !curlCarried && curlFrom >= 0 && pendingReaderPoint == null) {
+            // The ayah the reader was on, when it is on that page; else the page's start.
+            (readerFocus?.takeIf { posOf(pageFor(it)) == curlFrom } ?: readerPages.getOrNull(pageAt(curlFrom))?.start)
+                ?.let { pendingReaderPoint = it }
+        }
+        curlGen++
+        // Without its end: that would move the pager and save a place while the screen goes.
+        curlAnim?.removeAllListeners()
         curlAnim?.cancel()
+        curlAnim = null
         curl?.clear()
         curl = null
         if (pageMode && items.isNotEmpty()) pendingReaderPoint = currentReaderPoint()
@@ -4657,13 +4668,19 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
     private var curlFrom = -1
     private var curlTo = -1
     private var curlAnim: android.animation.ValueAnimator? = null
+    /** The turn on show was carried through to [curlTo] (not falling back or still under the finger). */
+    private var curlCarried = false
+    /** Bumped when a turn is dropped: a late picture or timeout of an older turn does nothing. */
+    private var curlGen = 0
     /** Laid right to left, as the mushaf is; the other direction keeps the turn on the spine. */
     private val curlOn get() = pageMode && pagesRtl && view != null
 
     /** Goes to item [to]: the next or previous turned over like paper, a farther one directly. */
     private fun turnPageTo(to: Int) {
+        // A turn still going: this press waits for nothing (no slide under the leaf).
+        if (curl?.visibility == View.VISIBLE) return
         val from = posOf(currentPage())
-        if (curlOn && curl?.visibility != View.VISIBLE && kotlin.math.abs(to - from) == 1) {
+        if (curlOn && kotlin.math.abs(to - from) == 1) {
             if (startCurl(forward = to > from) { finishCurl(true, 0f) }) return
         }
         pager.smoothScrollToPosition(to)
@@ -4700,8 +4717,23 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         overlay.bringToFront()
         curlFrom = from
         curlTo = to
+        curlCarried = false
+        val gen = ++curlGen
         pageManager.scrollToPositionWithOffset(to, 0)
+        // No layout comes (the pager hidden, the mode changed): the turn is dropped, not left on
+        // screen. Only while this turn still shows waiting for its picture (a finished one has
+        // cleared its pictures), and not while a layout is still on its way (a slow page): then
+        // it looks again a little later, until the picture comes or the turn is dropped.
+        lateinit var check: Runnable
+        check = Runnable {
+            if (gen != curlGen || view == null || overlay.visibility != View.VISIBLE ||
+                (overlay.early != null && overlay.late != null)
+            ) return@Runnable
+            if (!pager.isShown || !pager.isLayoutRequested) cancelCurlNow() else pager.postDelayed(check, 250)
+        }
+        pager.postDelayed(check, 500)
         pager.doOnNextLayout {
+            if (gen != curlGen) return@doOnNextLayout
             val other = pageManager.findViewByPosition(to)?.let { runCatching { it.drawToBitmap() }.getOrNull() }
             if (other == null || curl !== overlay) {
                 cancelCurlNow()
@@ -4717,6 +4749,9 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
     /** Ends a turn: carried through ([done], to the other item) or let fall back, from [speed]. */
     private fun finishCurl(done: Boolean, speed: Float) {
         val overlay = curl ?: return
+        // Dropped meanwhile (cancelCurlNow): nothing left to animate.
+        if (overlay.visibility != View.VISIBLE) return
+        curlCarried = done
         val forward = curlTo > curlFrom
         // Forward the fold goes to the spine; back, to the left edge (and the reverse if let go).
         val end = if (done == forward) overlay.spine else overlay.left
@@ -4742,6 +4777,7 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
 
     /** Drops a turn at once (its other picture couldn't be taken): the first item back. */
     private fun cancelCurlNow() {
+        curlGen++
         curlAnim?.cancel()
         curl?.apply {
             visibility = View.GONE
@@ -4767,7 +4803,8 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
                     active = false
                 }
                 android.view.MotionEvent.ACTION_MOVE -> {
-                    if (!curlOn || curl?.visibility == View.VISIBLE) return false
+                    // Not once the pager slides on its own (a diagonal start).
+                    if (!curlOn || curl?.visibility == View.VISIBLE || rv.scrollState != RecyclerView.SCROLL_STATE_IDLE) return false
                     val dx = e.x - downX
                     val dy = e.y - downY
                     if (kotlin.math.abs(dx) > slop && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.2f) {
