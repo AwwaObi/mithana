@@ -4,5 +4,9 @@
     <item name="tag_starts" type="id" />
     <item name="tag_font_scaled" type="id" />
     <item name="tag_wide_centered" type="id" />
+    <!-- A home block's own top margin, before the two-column layout zeroes the first one. -->
+    <item name="tag_home_margin" type="id" />
+    <!-- A Quran page's shade while it turns (QuranFragment.shadeOf). -->
+    <item name="tag_turn_shade" type="id" />
     <item name="tag_ayahs" type="id" />
 </resources>

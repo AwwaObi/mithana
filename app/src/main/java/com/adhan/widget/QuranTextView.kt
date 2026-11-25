@@ -26,7 +26,24 @@ class QuranTextView(ctx: Context) : AppCompatTextView(ctx) {
     private val clip = android.graphics.Region()
     private val piece = android.graphics.Rect()
     private val path = android.graphics.Path()
-    private val radius = 10 * resources.displayMetrics.density
+    /** The highlight's corners: the app's small cut ([Shapes.SMALL]), not rounded. */
+    private val cutSize = Shapes.SMALL * resources.displayMetrics.density
+    private val cutPath = android.graphics.Path()
+
+    private fun drawCut(canvas: Canvas, r: RectF) {
+        val c = min(cutSize, min(r.width(), r.height()) / 2)
+        cutPath.reset()
+        cutPath.moveTo(r.left + c, r.top)
+        cutPath.lineTo(r.right - c, r.top)
+        cutPath.lineTo(r.right, r.top + c)
+        cutPath.lineTo(r.right, r.bottom - c)
+        cutPath.lineTo(r.right - c, r.bottom)
+        cutPath.lineTo(r.left + c, r.bottom)
+        cutPath.lineTo(r.left, r.bottom - c)
+        cutPath.lineTo(r.left, r.top + c)
+        cutPath.close()
+        canvas.drawPath(cutPath, fill)
+    }
     private val padX = 4 * resources.displayMetrics.density
 
     /**
@@ -132,10 +149,8 @@ class QuranTextView(ctx: Context) : AppCompatTextView(ctx) {
                         if (piece.width() <= 0) continue
                         rect.set(drawnX(lay, line, piece.left.toFloat()) - padX, base + fm.ascent * 0.92f,
                             drawnX(lay, line, piece.right.toFloat()) + padX, base + fm.descent * 1.15f)
-                        canvas.drawRoundRect(rect, radius, radius, fill)
+                        drawCut(canvas, rect)
                     }
-                    continue
-                    canvas.drawRoundRect(rect, radius, radius, fill)
                 }
             }
             canvas.restore()

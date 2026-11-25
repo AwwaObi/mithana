@@ -466,6 +466,18 @@ class AdhkarFragment : Fragment(), KeyHandler {
         return false
     }
 
+    /** On a keyboard, Space or Enter counts it too. */
+    override fun onKeyboardKey(keyCode: Int, event: android.view.KeyEvent): Boolean {
+        if (!event.hasNoModifiers() || keyCode !in COUNT_KEYS) return false
+        // A held key counts once, not with every repeat.
+        if (event.repeatCount > 0) return true
+        val i = currentIndex()
+        if (i >= 0) count(i)
+        return true
+    }
+
+    override fun keyboardShortcuts() = countShortcuts(t("الأذكار"))
+
     // ---- counts kept through the day (rotation, leaving the screen, closing the app) ----
 
     private fun prefs() = requireContext().getSharedPreferences("adhkar", android.content.Context.MODE_PRIVATE)

@@ -5,18 +5,45 @@ import android.view.View
 
 /**
  * Wide screens (an open fold, a phone turned sideways: 600 dp across or more). The screens keep
- * their arrangement; their content is held to [MAX_DP] in the middle instead of stretching.
+ * their arrangement; their content is held to [MAX_DP] in the middle instead of stretching. The
+ * main destinations sit in a rail on the side there (layout-w600dp/activity_main), [RAIL_DP] wide.
  */
 object WideScreen {
     const val MIN_DP = 600
     const val MAX_DP = 600
+    /** The navigation rail's width (Material's own). */
+    const val RAIL_DP = 96
 
     fun isWide(ctx: Context) = ctx.resources.configuration.screenWidthDp >= MIN_DP
 
-    /** The extra side padding, in pixels, that leaves [MAX_DP] in the middle (0 when it already fits). */
-    fun sidePadding(ctx: Context): Int {
-        val w = ctx.resources.configuration.screenWidthDp
-        if (w < MIN_DP || w <= MAX_DP) return 0
+    /** Wide enough for two columns side by side (Google's «expanded» width, 840 dp). */
+    const val TWO_COLUMNS_DP = 840
+
+    /** The gap between columns on the design system's grid. */
+    const val GUTTER_DP = 12
+
+    fun twoColumns(ctx: Context) = ctx.resources.configuration.screenWidthDp >= TWO_COLUMNS_DP
+
+    /** The rail is on show at the side (a wide screen whose user has not moved it to the bottom). */
+    @Volatile var railShown = false
+
+    /** On a wide screen, the main destinations along the bottom instead of the side (the user's choice). */
+    fun navAtBottom(ctx: Context) = ctx.getSharedPreferences("global", Context.MODE_PRIVATE).getBoolean(NAV_BOTTOM_KEY, false)
+
+    fun setNavAtBottom(ctx: Context, bottom: Boolean) =
+        ctx.getSharedPreferences("global", Context.MODE_PRIVATE).edit().putBoolean(NAV_BOTTOM_KEY, bottom).apply()
+
+    private const val NAV_BOTTOM_KEY = "navBottomWide"
+
+    /**
+     * The extra side padding, in pixels, that leaves [MAX_DP] in the middle of what the rail
+     * leaves (0 when it already fits). [rail]: false while full-screen reading hides it.
+     */
+    fun sidePadding(ctx: Context, rail: Boolean = railShown): Int {
+        val screen = ctx.resources.configuration.screenWidthDp
+        if (screen < MIN_DP) return 0
+        val w = screen - if (rail) RAIL_DP else 0
+        if (w <= MAX_DP) return 0
         return ((w - MAX_DP) / 2 * ctx.resources.displayMetrics.density).toInt()
     }
 

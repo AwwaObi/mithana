@@ -28,7 +28,8 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentManager
-import com.google.android.material.bottomnavigation.BottomNavigationView
+import com.google.android.material.navigation.NavigationBarView
+import com.google.android.material.navigationrail.NavigationRailView
 import java.util.Locale
 import kotlin.concurrent.thread
 
@@ -122,21 +123,37 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         AdhanApp.applyDarkAccent(this)
         enableEdgeToEdge()
-        setContentView(R.layout.activity_main)
+        // A wide screen has the rail on the side, or a bar along the bottom if the user moved it there.
+        val barOnWide = WideScreen.isWide(this) && WideScreen.navAtBottom(this)
+        WideScreen.railShown = WideScreen.isWide(this) && !barOnWide
+        setContentView(if (barOnWide) R.layout.activity_main_bar else R.layout.activity_main)
         AppFonts.enlargeTexts(window.decorView)
 
         val content = findViewById<View>(R.id.content)
+        nav = findViewById(R.id.mainNav)
+        // The button at the rail's foot (or the bar's end): the other place, then the screen made again.
+        findViewById<View>(R.id.navSwitch)?.apply {
+            contentDescription = if (barOnWide) t("انقل شريط التنقل إلى الجانب") else t("انقل شريط التنقل إلى الأسفل")
+            androidx.appcompat.widget.TooltipCompat.setTooltipText(this, contentDescription)
+            setOnClickListener {
+                WideScreen.setNavAtBottom(this@MainActivity, !barOnWide)
+                recreate()
+            }
+        }
         // The faint zellige lattice behind every screen but the Quran's (taken off below while one shows).
         val lattice = ZelligeLatticeDrawable.of(this)
         content.background = lattice
         ViewCompat.setOnApplyWindowInsetsListener(content) { v, insets ->
             // The camera cutout too: full-screen reading hides the status bar, and its buttons must stay clear of the camera.
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-            v.setPadding(bars.left, bars.top, bars.right, 0)
+            // Beside the rail, its side's bars are the rail's (unless full-screen reading hides it).
+            val rail = nav is NavigationRailView && navHolder().visibility == View.VISIBLE
+            val railLeft = rail && v.layoutDirection == View.LAYOUT_DIRECTION_LTR
+            val railRight = rail && !railLeft
+            v.setPadding(if (railLeft) 0 else bars.left, bars.top, if (railRight) 0 else bars.right, 0)
             insets
         }
 
-        nav = findViewById(R.id.bottomNav)
         supportFragmentManager.registerFragmentLifecycleCallbacks(object : FragmentManager.FragmentLifecycleCallbacks() {
             override fun onFragmentStarted(fm: FragmentManager, fragment: Fragment) {
                 if (fm.findFragmentById(R.id.content) !== fragment) return
@@ -163,9 +180,53 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         })
+        // The rail as in the user's picture (2026-11-25): the tabs share the height between its
+        // two arch ornaments, and the open one stands on a teal tile, cut and edged in gold.
+        (nav as? NavigationRailView)?.let { rail ->
+            val d = resources.displayMetrics.density
+            rail.menuGravity = android.view.Gravity.CENTER
+            rail.isItemActiveIndicatorEnabled = false
+            rail.itemBackground = android.graphics.drawable.StateListDrawable().apply {
+                addState(intArrayOf(android.R.attr.state_checked), android.graphics.drawable.InsetDrawable(
+                    Shapes.cut(this@MainActivity, Shapes.MEDIUM, getColor(R.color.zellige), getColor(R.color.quran_gold), 1f),
+                    ((RailBackground.MARGIN_DP + 4) * d).toInt(), (14 * d).toInt(), ((RailBackground.MARGIN_DP + 4) * d).toInt(), (14 * d).toInt(),
+                ))
+                addState(intArrayOf(), android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+            }
+            rail.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+                val count = rail.menu.size()
+                if (count == 0) return@addOnLayoutChangeListener
+                // Between the ornaments (and clear of the status and navigation bars), with room
+                // kept at the foot for the side/bottom button (and as much at the head, centred).
+                val room = v.height - v.paddingTop - v.paddingBottom - (2 * (RailBackground.ORNAMENT_DP + 18 + 52) * d).toInt()
+                val each = (room / count).coerceAtLeast((RAIL_ITEM_DP * d).toInt())
+                if (rail.itemMinimumHeight != each) v.post { rail.itemMinimumHeight = each }
+            }
+        }
         ViewCompat.setOnApplyWindowInsetsListener(nav) { v, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight, bars.bottom)
+            if (v is NavigationRailView) {
+                // The rail runs the screen's height on its own side: clear of the bars there.
+                val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+                val ltr = v.layoutDirection == View.LAYOUT_DIRECTION_LTR
+                v.setPadding(if (ltr) bars.left else 0, bars.top, if (ltr) 0 else bars.right, bars.bottom)
+                // Navy starts under the status bar, whose dark icons stay on the page colour; a
+                // column of small gold stars runs down the edge facing the content.
+                v.background = RailBackground(resources.displayMetrics.density, getColor(R.color.rail_navy),
+                    getColor(R.color.quran_gold), bars.top, contentOnRight = ltr)
+                // The side/bottom button: between the last tab and the bottom ornament.
+                findViewById<View>(R.id.navSwitch)?.let { b ->
+                    (b.layoutParams as ViewGroup.MarginLayoutParams).apply {
+                        bottomMargin = bars.bottom + ((RailBackground.MARGIN_DP + RailBackground.ORNAMENT_DP + 12) * resources.displayMetrics.density).toInt()
+                        b.layoutParams = this
+                    }
+                }
+            } else {
+                val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+                // The bottom bar on a wide screen: its holder (with the button) clears the bars.
+                val holder = findViewById<View>(R.id.navHolder)
+                if (holder != null) holder.setPadding(holder.paddingLeft, holder.paddingTop, holder.paddingRight, bars.bottom)
+                else v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight, bars.bottom)
+            }
             insets
         }
         nav.setOnItemSelectedListener { item ->
@@ -204,7 +265,11 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private lateinit var nav: BottomNavigationView
+    /** The bottom bar, or the side rail on a wide screen ([WideScreen]). */
+    private lateinit var nav: NavigationBarView
+
+    /** What full-screen reading hides: the bar with its side/bottom button (or the bar alone on a phone). */
+    private fun navHolder(): View = findViewById(R.id.navHolder) ?: nav
 
     /** After a restore whose adhan sound stayed on the old phone: say so once, and offer to pick it. */
     fun showSoundLostNotice() {
@@ -430,7 +495,7 @@ class MainActivity : AppCompatActivity() {
             CoachTour.Step(
                 t("الأقسام"),
                 t("التبويبات الرئيسية أمامك: الرئيسية، القرآن، الأذكار، الويدجت، والتنبيهات. الإعدادات من زر الترس أعلى الشاشة."),
-            ) { home(R.id.bottomNav) },
+            ) { home(R.id.mainNav) },
             // ---- Widgets ----
             CoachTour.Step(
                 t("أضف ويدجت"),
@@ -608,7 +673,80 @@ class MainActivity : AppCompatActivity() {
         }
         val handler = supportFragmentManager.findFragmentById(R.id.content) as? KeyHandler
         if (handler != null && handler.onKey(keyCode)) return true
+        if (keyboardShortcut(keyCode, event, handler)) return true
         return super.onKeyDown(keyCode, event)
+    }
+
+    /**
+     * Space is the screen's (play / pause, count) even while a button holds the keyboard focus,
+     * which would take it as a press; Enter still presses the focused button.
+     */
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (event.keyCode == android.view.KeyEvent.KEYCODE_SPACE && event.hasNoModifiers() &&
+            currentFocus !is android.widget.EditText
+        ) {
+            val handler = supportFragmentManager.findFragmentById(R.id.content) as? KeyHandler
+            if (event.action == android.view.KeyEvent.ACTION_DOWN) {
+                if (event.repeatCount > 0 && spaceTaken) return true
+                spaceTaken = handler?.onKeyboardKey(event.keyCode, event) == true
+                if (spaceTaken) return true
+            } else if (event.action == android.view.KeyEvent.ACTION_UP && spaceTaken) {
+                // Its release too, so the focused button never sees half a press.
+                spaceTaken = false
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    /** The last Space press went to the screen (its release goes there too). */
+    private var spaceTaken = false
+
+    /**
+     * A physical keyboard (an open fold, a tablet, a Chromebook): Ctrl+1…5 the tabs, Ctrl+, the
+     * settings, Ctrl+/ the list of shortcuts, Esc back; then the screen's own keys.
+     */
+    private fun keyboardShortcut(keyCode: Int, event: android.view.KeyEvent, handler: KeyHandler?): Boolean {
+        val ctrl = event.isCtrlPressed && !event.isAltPressed && !event.isMetaPressed
+        if (ctrl) {
+            val tab = keyCode - android.view.KeyEvent.KEYCODE_1
+            if (tab in 0 until nav.menu.size()) {
+                tourOpenTab(nav.menu.getItem(tab).itemId)
+                return true
+            }
+            when (keyCode) {
+                android.view.KeyEvent.KEYCODE_COMMA -> {
+                    openSettings()
+                    return true
+                }
+                android.view.KeyEvent.KEYCODE_SLASH -> {
+                    requestShowKeyboardShortcuts()
+                    return true
+                }
+            }
+        }
+        if (keyCode == android.view.KeyEvent.KEYCODE_ESCAPE && event.hasNoModifiers()) {
+            // Held down, it goes back once (its repeats would leave the app).
+            if (event.repeatCount == 0) onBackPressedDispatcher.onBackPressed()
+            return true
+        }
+        // Typing in a field: its keys are its own.
+        if (currentFocus is android.widget.EditText) return false
+        return handler?.onKeyboardKey(keyCode, event) == true
+    }
+
+    override fun onProvideKeyboardShortcuts(data: MutableList<android.view.KeyboardShortcutGroup>, menu: android.view.Menu?, deviceId: Int) {
+        super.onProvideKeyboardShortcuts(data, menu, deviceId)
+        val ctrl = android.view.KeyEvent.META_CTRL_ON
+        val items = (0 until nav.menu.size()).map {
+            android.view.KeyboardShortcutInfo(nav.menu.getItem(it).title, android.view.KeyEvent.KEYCODE_1 + it, ctrl)
+        } + listOf(
+            android.view.KeyboardShortcutInfo(t("الإعدادات"), android.view.KeyEvent.KEYCODE_COMMA, ctrl),
+            android.view.KeyboardShortcutInfo(t("رجوع"), android.view.KeyEvent.KEYCODE_ESCAPE, 0),
+            android.view.KeyboardShortcutInfo(t("اختصارات لوحة المفاتيح"), android.view.KeyEvent.KEYCODE_SLASH, ctrl),
+        )
+        data.add(android.view.KeyboardShortcutGroup(t("التنقل"), items))
+        (supportFragmentManager.findFragmentById(R.id.content) as? KeyHandler)?.keyboardShortcuts()?.let(data::add)
     }
 
     /** Saves the change everywhere: current screen and every widget. */
@@ -884,7 +1022,25 @@ fun View.findFirst(type: Class<out View>): View? {
     return null
 }
 
+/** Each tab's height in the navigation rail on wide screens. */
+private const val RAIL_ITEM_DP = 80
+
+/** The keyboard keys that count one on the adhkar and tasbih counters. */
+val COUNT_KEYS = intArrayOf(android.view.KeyEvent.KEYCODE_SPACE, android.view.KeyEvent.KEYCODE_ENTER, android.view.KeyEvent.KEYCODE_NUMPAD_ENTER)
+
+/** The counters' group in the shortcuts list, under [title]. */
+fun countShortcuts(title: String) = android.view.KeyboardShortcutGroup(title, listOf(
+    android.view.KeyboardShortcutInfo(t("عدّ مرة"), android.view.KeyEvent.KEYCODE_SPACE, 0),
+    android.view.KeyboardShortcutInfo(t("عدّ مرة"), android.view.KeyEvent.KEYCODE_ENTER, 0),
+))
+
 /** A screen that handles hardware keys itself; returns true when it used the key. */
 interface KeyHandler {
-    fun onKey(keyCode: Int): Boolean
+    fun onKey(keyCode: Int): Boolean = false
+
+    /** A key from a physical keyboard, not taken by a text field or the app's own shortcuts. */
+    fun onKeyboardKey(keyCode: Int, event: android.view.KeyEvent): Boolean = false
+
+    /** This screen's own group in the keyboard shortcuts list (Ctrl+/ or Meta+/). */
+    fun keyboardShortcuts(): android.view.KeyboardShortcutGroup? = null
 }

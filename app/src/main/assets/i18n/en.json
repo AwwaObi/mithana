@@ -2145,5 +2145,12 @@
 "أطول من 30 ثانية: للأذان فقط": "Longer than 30 seconds: for the adhan only",
 "صوت الإقامة لازم يكون 30 ثانية أو أقل؛ هذا الملف يبقى للأذان": "The iqama sound must be 30 seconds or less; this file stays for the adhan",
 "أُضيف «{0}» لأصواتي، لكنه أطول من 30 ثانية فيبقى للأذان": "«{0}» was added to My sounds, but it is longer than 30 seconds, so it stays for the adhan",
-"عندك تلاوة موقوفة، وإعادة الفتح تنهيها. تعيد الفتح الآن باللغة الجديدة؟": "You have a paused recitation, and reopening ends it. Reopen now in the new language?"
+"عندك تلاوة موقوفة، وإعادة الفتح تنهيها. تعيد الفتح الآن باللغة الجديدة؟": "You have a paused recitation, and reopening ends it. Reopen now in the new language?",
+"اختصارات لوحة المفاتيح": "Keyboard shortcuts",
+"التنقل": "Navigation",
+"عدّ مرة": "Count one",
+"تشغيل التلاوة أو إيقافها": "Play or pause the recitation",
+"البحث في القرآن": "Search the Quran",
+"انقل شريط التنقل إلى الأسفل": "Move the navigation bar to the bottom",
+"انقل شريط التنقل إلى الجانب": "Move the navigation bar to the side"
 }

@@ -94,21 +94,65 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
      * A wide screen: the day card keeps the full width (its sky edge to edge), while the text in it
      * and the rest of the page sit in the middle at [WideScreen.MAX_DP], as on every other screen.
      */
+    /**
+     * Wide screens (design system, 2026-11-25). From 600 dp the page simply takes the whole width
+     * (no column held to the middle). From [WideScreen.TWO_COLUMNS_DP] it splits in two, on the
+     * 12-column grid: the day card and «أوقات اليوم» in five columns on the start side, the other
+     * blocks in seven ([applyHomeLayout] keeps them there); the day card becomes a panel with the
+     * large cut instead of running edge to edge.
+     */
     private fun widenHome(view: View) {
-        val pad = WideScreen.sidePadding(view.context)
-        if (pad == 0) return
-        val page = (view as ViewGroup).getChildAt(0) as ViewGroup
-        page.setPaddingRelative(page.paddingStart + pad, page.paddingTop, page.paddingEnd + pad, page.paddingBottom)
-        val hero = view.findViewById<View>(R.id.hero)
-        (hero.layoutParams as ViewGroup.MarginLayoutParams).apply {
-            marginStart -= pad
-            marginEnd -= pad
+        val ctx = view.context
+        if (!WideScreen.twoColumns(ctx)) return
+        val d = resources.displayMetrics.density
+        val page = (view as ViewGroup).getChildAt(0) as LinearLayout
+        val hero = view.findViewById<FrameLayout>(R.id.hero)
+        val row = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            isBaselineAligned = false
         }
-        val inside = (hero as ViewGroup).getChildAt(1) as ViewGroup
-        inside.setPaddingRelative(inside.paddingStart + pad, inside.paddingTop, inside.paddingEnd + pad, inside.paddingBottom)
-        (view.findViewById<View>(R.id.skyBanner).layoutParams as ViewGroup.MarginLayoutParams).apply {
-            marginStart -= pad
-            marginEnd -= pad
+        val start = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        val end = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        row.addView(start, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 5f))
+        row.addView(end, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 7f).apply {
+            marginStart = (WideScreen.GUTTER_DP * d).toInt()
+        })
+        val heroParams = hero.layoutParams as ViewGroup.MarginLayoutParams
+        page.addView(row, page.indexOfChild(hero), LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+        ).apply { topMargin = heroParams.topMargin })
+        page.removeView(hero)
+        start.addView(hero, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, heroParams.height))
+        // A panel now, not an edge-to-edge band: the fades go, the large cut comes.
+        view.findViewById<View>(R.id.heroFadeTop).visibility = View.GONE
+        view.findViewById<View>(R.id.heroFadeBottom).visibility = View.GONE
+        hero.addView(CutMask(ctx, Shapes.LARGE * d, ctx.getColor(R.color.bg)), FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT,
+        ))
+        columns = start to end
+    }
+
+    /** The two columns on a wide screen (start: day card and today's times; end: the rest). */
+    private var columns: Pair<LinearLayout, LinearLayout>? = null
+
+    /** Paints the page colour over a box's four corners, cutting them at 45° ([cut] px deep). */
+    private class CutMask(ctx: android.content.Context, private val cut: Float, colour: Int) : View(ctx) {
+        private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = colour }
+        private val path = android.graphics.Path()
+
+        init {
+            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+
+        override fun onDraw(canvas: android.graphics.Canvas) {
+            val w = width.toFloat()
+            val h = height.toFloat()
+            path.reset()
+            path.moveTo(0f, 0f); path.lineTo(cut, 0f); path.lineTo(0f, cut); path.close()
+            path.moveTo(w, 0f); path.lineTo(w - cut, 0f); path.lineTo(w, cut); path.close()
+            path.moveTo(0f, h); path.lineTo(cut, h); path.lineTo(0f, h - cut); path.close()
+            path.moveTo(w, h); path.lineTo(w - cut, h); path.lineTo(w, h - cut); path.close()
+            canvas.drawPath(path, paint)
         }
     }
 
@@ -250,6 +294,25 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
             HomeLayout.SUNNAH to listOf(R.id.sunnahCard),
         ).mapValues { (_, ids) -> ids.map { v.findViewById<View>(it) } }
         val all = blocks.values.flatten()
+        // Two columns: today's times stay under the day card, the rest go to the other column in
+        // the chosen order.
+        columns?.let { (start, end) ->
+            all.forEach { (it.parent as? ViewGroup)?.removeView(it) }
+            for (key in HomeLayout.order(ctx)) for (view in blocks.getValue(key)) {
+                (if (key == HomeLayout.TODAY) start else end).addView(view)
+                if (key != HomeLayout.SUNNAH) view.visibility = if (HomeLayout.shown(ctx, key)) View.VISIBLE else View.GONE
+                // Each block's own gap back (the one first in its column lost it last time).
+                (view.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
+                    val own = view.getTag(R.id.tag_home_margin) as? Int ?: lp.topMargin.also { view.setTag(R.id.tag_home_margin, it) }
+                    if (lp.topMargin != own) { lp.topMargin = own; view.layoutParams = lp }
+                }
+            }
+            // The other column starts level with the day card.
+            (0 until end.childCount).map(end::getChildAt).firstOrNull { it.visibility != View.GONE }?.let { first ->
+                (first.layoutParams as? ViewGroup.MarginLayoutParams)?.let { it.topMargin = 0; first.layoutParams = it }
+            }
+            return
+        }
         // They go back where the first of them was (after the day card), in the chosen order.
         val at = all.minOf { parent.indexOfChild(it) }
         all.forEach { parent.removeView(it) }
@@ -382,6 +445,14 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
             name.text = PrayerRepo.name(i, if (tomorrowNext) n.date else today) + if (tomorrowNext) t(" غدًا") else ""
             time.text = PrayerRepo.formatTime(ctx, t, withAmPm = true)
             icon.setImageResource(icons[i])
+            val badge = row.findViewById<TextView>(R.id.badge)
+            // In a column the row is narrow: «القادمة» goes under the name rather than beside the time.
+            if (columns != null) {
+                (badge.parent as ViewGroup).removeView(badge)
+                (name.parent as ViewGroup).addView(badge, 1, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                ).apply { topMargin = (4 * d).toInt() })
+            }
 
             val isNext = i == n.index && (n.date == today || tomorrowNext)
             // Today's own prayer only: just after midnight the window can be yesterday's Isha.
@@ -393,18 +464,16 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
             // On a chosen card colour the text and icons take that colour's own (see [TodayColors]).
             val ink = shade?.text ?: ctx.getColor(R.color.on_surface)
             val quiet = shade?.muted ?: ctx.getColor(R.color.on_surface_variant)
-            name.setTextColor(if (highlight) ctx.getColor(R.color.on_primary_container) else ink)
-            time.setTextColor(if (highlight) ctx.getColor(R.color.on_primary_container) else ink)
-            iqama.setTextColor(if (highlight) ctx.getColor(R.color.on_primary_container) else quiet)
-            icon.imageTintList = ColorStateList.valueOf(if (highlight) ctx.getColor(R.color.on_primary_container) else shade?.accent ?: ctx.getColor(R.color.primary))
-            iconWrap.background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(when {
-                    highlight -> ctx.getColor(R.color.primary_container)
-                    shade != null -> TodayColors.tile(shade)
-                    else -> ctx.getColor(R.color.surface_variant)
-                })
-            }
+            name.setTextColor(if (highlight) ctx.getColor(R.color.on_zellige_container) else ink)
+            time.setTextColor(if (highlight) ctx.getColor(R.color.on_zellige_container) else ink)
+            iqama.setTextColor(if (highlight) ctx.getColor(R.color.on_zellige_container) else quiet)
+            icon.imageTintList = ColorStateList.valueOf(if (highlight) ctx.getColor(R.color.on_zellige) else shade?.accent ?: ctx.getColor(R.color.primary))
+            // The icon sits in the app's small cut, like every icon tile (no circles).
+            iconWrap.background = Shapes.cut(ctx, Shapes.SMALL, when {
+                highlight -> ctx.getColor(R.color.zellige)
+                shade != null -> TodayColors.tile(shade)
+                else -> ctx.getColor(R.color.surface_variant)
+            })
 
             PrayerRepo.iqamaMillis(i, t, if (tomorrowNext) n.date else today, iqamaMinutes)?.let { iq ->
                 // A time and its ص/م stay on one line with large text (a no-break space).
@@ -431,24 +500,23 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
                 iqamaBar?.visibility = View.VISIBLE
             }
             if (highlight) {
-                card.background = cutShape(ctx.getColor(R.color.primary_container), 10 * d)
-                row.findViewById<TextView>(R.id.badge).apply {
+                // «Now» is teal in the design system (gold is kept for buttons).
+                card.background = Shapes.cut(ctx, Shapes.MEDIUM, ctx.getColor(R.color.zellige_container))
+                badge.apply {
                     text = if (inIqama) t("الإقامة") else t("القادمة")
                     visibility = View.VISIBLE
-                    setTextColor(ctx.getColor(R.color.on_primary))
-                    backgroundTintList = ColorStateList.valueOf(ctx.getColor(R.color.primary))
+                    setTextColor(ctx.getColor(R.color.on_zellige))
+                    background = Shapes.cut(ctx, Shapes.SMALL, ctx.getColor(R.color.zellige))
                 }
             } else if (soft) {
-                val mark = shade?.accent ?: ctx.getColor(R.color.primary)
-                card.background = cutShape(corner = 10 * d, strokeWidth = 1.5f * d, strokeColor = mark)
-                row.findViewById<TextView>(R.id.badge).apply {
+                val mark = shade?.accent ?: ctx.getColor(R.color.zellige)
+                card.background = Shapes.cut(ctx, Shapes.MEDIUM, android.graphics.Color.TRANSPARENT, mark, 1.5f)
+                badge.apply {
                     text = t("القادمة")
                     visibility = View.VISIBLE
                     setTextColor(mark)
-                    backgroundTintList = ColorStateList.valueOf(
-                        if (shade != null) TodayColors.tile(shade)
-                        else ctx.getColor(R.color.surface_variant),
-                    )
+                    background = Shapes.cut(ctx, Shapes.SMALL,
+                        if (shade != null) TodayColors.tile(shade) else ctx.getColor(R.color.surface_variant))
                 }
             } else if (t < now) {
                 // Faded once past (whatever the card colour).

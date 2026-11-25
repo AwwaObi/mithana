@@ -112,14 +112,22 @@ class PageScrubber @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? 
     }
 
     /** Horizontal: the thumb is a pill carrying the page number, on the row between the arrows. */
-    private val pillW = 52 * d
-    private val pillH = 26 * d
+    private val pillW get() = (if (compact) 36 else 52) * d
+    private val pillH get() = (if (compact) 14 else 26) * d
+    /** Horizontal: half as tall (a wide screen's reader, the user 2026-11-25). */
+    var compact = false
+        set(v) {
+            field = v
+            pillText.textSize = (if (v) 10 else 13) * d
+            invalidate()
+        }
     /** Horizontal: the track's height above the view's bottom (the middle of the arrows' row). */
     var trackFromBottom = 32 * d
         set(v) { field = v; invalidate() }
     /** Horizontal: the thumb's own words, the page number. */
     var short: (Int) -> String = { QuranData.arabicDigits(it + 1) }
     private val pillText = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 13 * d; textAlign = Paint.Align.CENTER }
+    private val pillPath = android.graphics.Path()
 
     private fun thumbLeft(): Float {
         val f = page.toFloat() / lastPage.coerceAtLeast(1)
@@ -133,7 +141,13 @@ class PageScrubber @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? 
         val left = thumbLeft()
         val grow = if (dragging) 2 * d else 0f
         r.set(left - grow, y - pillH / 2 - grow, left + pillW + grow, y + pillH / 2 + grow)
-        c.drawRoundRect(r, pillH, pillH, thumb)
+        // The app's small cut, not a pill.
+        val cut = minOf(4 * d, r.height() / 2)
+        pillPath.reset()
+        pillPath.moveTo(r.left + cut, r.top); pillPath.lineTo(r.right - cut, r.top); pillPath.lineTo(r.right, r.top + cut)
+        pillPath.lineTo(r.right, r.bottom - cut); pillPath.lineTo(r.right - cut, r.bottom); pillPath.lineTo(r.left + cut, r.bottom)
+        pillPath.lineTo(r.left, r.bottom - cut); pillPath.lineTo(r.left, r.top + cut); pillPath.close()
+        c.drawPath(pillPath, thumb)
         pillText.color = text.color
         c.drawText(short(page), left + pillW / 2, y - (pillText.descent() + pillText.ascent()) / 2, pillText)
         if (!dragging) return

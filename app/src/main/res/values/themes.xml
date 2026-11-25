@@ -51,8 +51,9 @@
         <item name="appFont">@font/plex_arabic</item>
         <item name="headingFont">@font/reemkufi</item>
         <item name="adhanCornerFamily">1</item>
-        <item name="adhanCardCorner">12dp</item>
-        <item name="adhanButtonCorner">10dp</item>
+        <item name="adhanCardCorner">10dp</item>
+        <item name="adhanButtonCorner">6dp</item>
+        <item name="adhanPanelCorner">16dp</item>
         <item name="android:fontFamily">?attr/appFont</item>
         <item name="fontFamily">?attr/appFont</item>
         <item name="textAppearanceDisplaySmall">@style/Text.DisplaySmall</item>
@@ -216,10 +217,18 @@
         <item name="shapeAppearance">@style/ShapeAppearance.Adhan.BottomNavIndicator</item>
     </style>
 
+    <!-- The rail on wide screens: the same octagon indicator as the bottom bar. -->
+    <style name="Widget.Adhan.RailIndicator" parent="Widget.Material3.NavigationRailView.ActiveIndicator">
+        <item name="android:color">@color/zellige</item>
+        <item name="android:width">56dp</item>
+        <item name="android:height">30dp</item>
+        <item name="shapeAppearance">@style/ShapeAppearance.Adhan.BottomNavIndicator</item>
+    </style>
+
     <!-- A stretched octagon, like the icon tiles. -->
     <style name="ShapeAppearance.Adhan.BottomNavIndicator" parent="">
         <item name="cornerFamily">cut</item>
-        <item name="cornerSize">9dp</item>
+        <item name="cornerSize">6dp</item>
     </style>
 
     <!-- The chamfer: corners cut at 45° instead of rounded. -->
@@ -237,7 +246,7 @@
     </style>
     <style name="ShapeAppearance.Adhan.Dialog" parent="">
         <item name="cornerFamily">?attr/adhanCornerFamily</item>
-        <item name="cornerSize">?attr/adhanCardCorner</item>
+        <item name="cornerSize">?attr/adhanPanelCorner</item>
     </style>
 
     <!-- Bottom sheets: their top corners cut like the cards and dialogs. -->
@@ -258,7 +267,7 @@
 
     <!-- Chips (the rawatib, filters): cut like the buttons, a little shallower for their size. -->
     <style name="Widget.Adhan.Chip" parent="Widget.Material3.Chip.Assist">
-        <item name="chipCornerRadius">8dp</item>
+        <item name="chipCornerRadius">6dp</item>
         <item name="shapeAppearanceOverlay">@style/ShapeAppearanceOverlay.Adhan.Cut</item>
     </style>
 
@@ -400,13 +409,24 @@
         <item name="shapeAppearanceOverlay">@style/ShapeAppearanceOverlay.Adhan.Cut</item>
         <item name="android:stateListAnimator">@animator/press_scale</item>
     </style>
+    <!-- Icon buttons: the small cut, never a circle (or, with the cut family, a diamond). -->
+    <style name="ShapeAppearance.Adhan.Small" parent="">
+        <item name="cornerFamily">cut</item>
+        <item name="cornerSize">6dp</item>
+    </style>
     <style name="Widget.Adhan.Press.Icon" parent="Widget.Material3.Button.IconButton">
+        <item name="shapeAppearance">@style/ShapeAppearance.Adhan.Small</item>
+        <item name="shapeAppearanceOverlay">@null</item>
         <item name="android:stateListAnimator">@animator/press_scale</item>
     </style>
     <style name="Widget.Adhan.Press.Icon.Filled" parent="Widget.Material3.Button.IconButton.Filled">
+        <item name="shapeAppearance">@style/ShapeAppearance.Adhan.Small</item>
+        <item name="shapeAppearanceOverlay">@null</item>
         <item name="android:stateListAnimator">@animator/press_scale</item>
     </style>
     <style name="Widget.Adhan.Press.Icon.Tonal" parent="Widget.Material3.Button.IconButton.Filled.Tonal">
+        <item name="shapeAppearance">@style/ShapeAppearance.Adhan.Small</item>
+        <item name="shapeAppearanceOverlay">@null</item>
         <item name="android:stateListAnimator">@animator/press_scale</item>
     </style>
     <style name="Widget.Adhan.Card" parent="Widget.Material3.CardView.Outlined">

@@ -13,6 +13,7 @@ import android.transition.ChangeBounds
 import android.transition.TransitionManager
 import android.view.Gravity
 import android.view.LayoutInflater
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
@@ -25,6 +26,7 @@ import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.doOnNextLayout
+import androidx.core.view.drawToBitmap
 import androidx.core.view.updatePadding
 import androidx.core.widget.NestedScrollView
 import androidx.media3.common.MediaItem
@@ -53,7 +55,7 @@ import kotlin.concurrent.thread
  * a button returns to where reading stopped. Tapping an ayah selects it: listen to it, read its
  * tafsir, bookmark or copy it. Recitation plays in the background (see [QuranPlaybackService]).
  */
-class QuranFragment : QuranThemedFragment() {
+class QuranFragment : QuranThemedFragment(), KeyHandler {
     companion object {
         /** Opens at this sura (0-based) instead of the last reading place. */
         const val ARG_SURA = "sura"
@@ -106,6 +108,19 @@ class QuranFragment : QuranThemedFragment() {
     private lateinit var progress: ProgressBar
     private val manager by lazy { LinearLayoutManager(requireContext()) }
     private val pageManager by lazy { LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false) }
+    private val pageSnap = PagerSnapHelper()
+
+    /**
+     * At rest a page lies square in its place. A relayout (new margins, sizes, a restored place)
+     * can leave the pager part-way between two pages, which the book turn would show as a leaf
+     * stuck half-turned.
+     */
+    private fun squarePage() {
+        if (!pageMode || pager.scrollState != RecyclerView.SCROLL_STATE_IDLE) return
+        val snap = pageSnap.findSnapView(pageManager) ?: return
+        val (dx, _) = pageSnap.calculateDistanceToFinalSnap(pageManager, snap)?.let { it[0] to it[1] } ?: return
+        if (dx != 0) pager.scrollBy(dx, 0)
+    }
     private var items: List<Item> = emptyList()
     private var headerPos = IntArray(114)
     private var itemOfAyah = IntArray(6236)
@@ -153,10 +168,21 @@ class QuranFragment : QuranThemedFragment() {
         get() = prefs.getFloat("size", 24f)
         set(v) = prefs.edit().putFloat("size", v).apply()
 
-    /** Continuous scroll (default) or one page at a time. */
+    /**
+     * Continuous scroll (default) or one page at a time. On a wide screen it is a choice of its
+     * own, pages by default: the open mushaf of two framed pages (the user, 2026-11-25).
+     */
     private var pageMode: Boolean
-        get() = prefs.getBoolean("pages", false)
-        set(v) = prefs.edit().putBoolean("pages", v).apply()
+        get() = if (wideReader) prefs.getBoolean("pagesWide", true) else prefs.getBoolean("pages", false)
+        set(v) = prefs.edit().putBoolean(if (wideReader) "pagesWide" else "pages", v).apply()
+
+    private val wideReader get() = context?.let(WideScreen::isWide) == true
+
+    /** Around the open mushaf: its margin from the screen's sides, and each page's frame padding. */
+    private val spreadMargin get() = 0
+    /** The open mushaf's one frame round both pages: its inset to the pages. */
+    private val spreadInset get() = 0
+    private val framePad get() = (14 * d).toInt()
 
     /**
      * Page turning in page mode: right-to-left (the next page comes from the left, as in a
@@ -177,9 +203,13 @@ class QuranFragment : QuranThemedFragment() {
     private val spread get() = pageMode && context?.let(WideScreen::isWide) == true
     private fun posOf(page: Int) = if (spread) page / 2 else page
     private fun pageAt(pos: Int) = if (spread) pos * 2 else pos
-    private val spreadGap get() = (16 * d).toInt()
+    /** Between the two pages: only the spine's line (the user's sketch). */
+    private val spreadGap get() = d.toInt().coerceAtLeast(1)
     /** On a wide screen, the scrolling text is one column of limited width in the middle. */
-    private val wideSide get() = context?.let(WideScreen::sidePadding) ?: 0
+    private val wideSide get() = context?.let {
+        WideScreen.sidePadding(it, rail = WideScreen.railShown && activity?.findViewById<View>(R.id.mainNav)?.visibility == View.VISIBLE &&
+            activity?.findViewById<View>(R.id.navHolder)?.visibility != View.GONE)
+    } ?: 0
     /** The reader's chosen line spacing: 0 close, 1 regular (as it always was), 2 wide. */
     private var lineGap: Int
         get() = prefs.getInt("lineGap", 1)
@@ -298,10 +328,16 @@ class QuranFragment : QuranThemedFragment() {
         if (WideScreen.isWide(view.context)) joinTopRows(view)
         pager.layoutManager = pageManager
         pager.itemAnimator = null
-        PagerSnapHelper().attachToRecyclerView(pager)
+        pageSnap.attachToRecyclerView(pager)
+        pager.addOnItemTouchListener(curlTouch())
         saved?.let {
             val ayah = it.getInt("readerAyah", -1)
             if (ayah >= 0) pendingReaderPoint = QuranReadingPoint(ayah, it.getInt("readerCharacter"))
+        }
+        // Tabletop: the reading area grown or shrunk (full screen, the header) is measured against
+        // the hinge again, so the text still ends at it.
+        (list.parent as View).addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+            if (tabletopHinge != null && (top != oldTop || bottom != oldBottom)) view?.post { applyTabletop() }
         }
         pager.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             // Entering or leaving full screen moves the bottom edge.
@@ -470,9 +506,23 @@ class QuranFragment : QuranThemedFragment() {
         pager.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrollStateChanged(rv: RecyclerView, state: Int) {
                 if (state == RecyclerView.SCROLL_STATE_DRAGGING) userMovedAt = System.currentTimeMillis()
-                if (state == RecyclerView.SCROLL_STATE_IDLE) syncPosition()
+                if (state == RecyclerView.SCROLL_STATE_IDLE) {
+                    squarePage()
+                    syncPosition()
+                }
             }
+
+            override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) = turnPages()
         })
+        // After every layout too: pages placed without a scroll (opening, a restored place, new
+        // margins) must be held square. turnPages touches no layout, so this can't loop.
+        // The window's observer: removed again in onDestroyView, or it would keep this screen.
+        pageLayoutListener = android.view.ViewTreeObserver.OnGlobalLayoutListener {
+            if (view == null) return@OnGlobalLayoutListener
+            // A page left part-way (opening at a saved place) is set square; once square this does nothing.
+            squarePage()
+            turnPages()
+        }.also { pager.viewTreeObserver.addOnGlobalLayoutListener(it) }
         applyMode()
         setupSearch()
         requireView().findViewById<MaterialButton>(R.id.btnMarks).setOnClickListener { showBookmarks() }
@@ -524,13 +574,14 @@ class QuranFragment : QuranThemedFragment() {
         controller?.let { onPlayerChanged(it) }
     }
 
-    /** Shows the scroll or the pages, keeping the place. */
-    private fun applyMode(keepAyah: Int = -1) {
-        val point = if (keepAyah >= 0) QuranReadingPoint(keepAyah)
-            else if (pageMode) currentReaderPoint() else QuranReadingPoint(currentAyah().coerceAtLeast(0))
+    /**
+     * While scrolling the header hides as the text goes up; it stays with the pages, and in
+     * tabletop (the hinge must stay where the reader ends).
+     */
+    private fun updateHeaderScroll() {
         val header = requireView().findViewById<View>(R.id.quranHeaderContainer)
         val headerParams = header.layoutParams as AppBarLayout.LayoutParams
-        val scrollFlags = if (pageMode) 0 else AppBarLayout.LayoutParams.SCROLL_FLAG_SCROLL or
+        val scrollFlags = if (pageMode || tabletop) 0 else AppBarLayout.LayoutParams.SCROLL_FLAG_SCROLL or
             AppBarLayout.LayoutParams.SCROLL_FLAG_ENTER_ALWAYS or AppBarLayout.LayoutParams.SCROLL_FLAG_SNAP
         if (headerParams.scrollFlags != scrollFlags) {
             headerParams.scrollFlags = scrollFlags
@@ -538,6 +589,13 @@ class QuranFragment : QuranThemedFragment() {
             if (!prefs.getBoolean("fullscreen", false)) header.visibility = View.VISIBLE
             requireView().findViewById<AppBarLayout>(R.id.readingAppBar).setExpanded(true, false)
         }
+    }
+
+    /** Shows the scroll or the pages, keeping the place. */
+    private fun applyMode(keepAyah: Int = -1) {
+        val point = if (keepAyah >= 0) QuranReadingPoint(keepAyah)
+            else if (pageMode) currentReaderPoint() else QuranReadingPoint(currentAyah().coerceAtLeast(0))
+        updateHeaderScroll()
         list.visibility = if (pageMode) View.GONE else View.VISIBLE
         pager.visibility = if (pageMode) View.VISIBLE else View.GONE
         // Only the pager's direction changes; every page keeps right-to-left Arabic text.
@@ -768,7 +826,8 @@ class QuranFragment : QuranThemedFragment() {
 
     private fun showAppChrome(show: Boolean) {
         val act = activity ?: return
-        act.findViewById<View>(R.id.bottomNav)?.visibility = if (show) View.VISIBLE else View.GONE
+        // The bar with its side/bottom button where there is one (a wide screen), else the bar.
+        (act.findViewById(R.id.navHolder) ?: act.findViewById<View>(R.id.mainNav))?.visibility = if (show) View.VISIBLE else View.GONE
         val c = androidx.core.view.WindowCompat.getInsetsController(act.window, act.window.decorView)
         if (show) {
             c.show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
@@ -776,6 +835,8 @@ class QuranFragment : QuranThemedFragment() {
             c.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             c.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
         }
+        // Beside the rail the screen's own side padding changes with it.
+        act.findViewById<View>(R.id.content)?.let(ViewCompat::requestApplyInsets)
     }
 
     override fun onResume() {
@@ -792,7 +853,15 @@ class QuranFragment : QuranThemedFragment() {
         }
     }
 
+    /** The pages' layout listener on the window ([turnPages]); taken off with the view. */
+    private var pageLayoutListener: android.view.ViewTreeObserver.OnGlobalLayoutListener? = null
+
     override fun onDestroyView() {
+        pageLayoutListener?.let { pager.viewTreeObserver.removeOnGlobalLayoutListener(it) }
+        pageLayoutListener = null
+        curlAnim?.cancel()
+        curl?.clear()
+        curl = null
         if (pageMode && items.isNotEmpty()) pendingReaderPoint = currentReaderPoint()
         cancelReaderRequest()
         readerPages = emptyList()
@@ -877,6 +946,8 @@ class QuranFragment : QuranThemedFragment() {
         if (items.isEmpty()) return
         val a = currentAyah()
         if (a < 0) return
+        // Tabletop opened before the text was ready: its panel takes the first ayah now.
+        if (tabletop && selectedAyah < 0) select(a)
         val sura = QuranData.suraOf(a)
         val mushafPage = QuranData.pageOf(a)
         val displayPage = if (pageMode) currentPage() else mushafPage
@@ -2589,7 +2660,8 @@ class QuranFragment : QuranThemedFragment() {
     private fun tint(color: Int, alpha: Int) = (color and 0x00FFFFFF) or (alpha shl 24)
     private val flashColor get() = tint(requireContext().getColor(R.color.primary), 0x4D)
     private val selectColor get() = tint(requireContext().getColor(R.color.primary), 0x47)
-    private val playColor get() = tint(requireContext().getColor(R.color.qibla_ok), 0x38)
+    /** Teal: the design system keeps it for «now» — the ayah being recited. */
+    private val playColor get() = tint(requireContext().getColor(R.color.zellige), 0x38)
 
     /** The meaning of each tajweed colour: a coloured dot and its rule. */
     private fun tajweedLegend(ctx: Context, compact: Boolean = false): View {
@@ -2870,7 +2942,7 @@ class QuranFragment : QuranThemedFragment() {
                 panelDismissed = true
                 select(-1)
             },
-        )
+        ).also(panelWindowButtons::add)
         // With an ayah chosen, the buttons sit in its row (one line: arrows, the ayah, «— ×»);
         // with only the player showing, in a short row of their own on top.
         val ayahRow = ayahLabelView.parent as LinearLayout
@@ -3031,7 +3103,9 @@ class QuranFragment : QuranThemedFragment() {
     }
 
     /** Selects ayah [a] (-1 = none) and shows what can be done with it. */
-    private fun select(a: Int) {
+    private fun select(choice: Int) {
+        // In tabletop the panel below the hinge always holds an ayah: the first on screen.
+        val a = if (choice < 0 && tabletop) currentAyah() else choice
         // A new choice brings a closed panel back.
         if (a >= 0) panelDismissed = false
         val old = selectedAyah
@@ -3109,7 +3183,8 @@ class QuranFragment : QuranThemedFragment() {
     private fun updateBottomSpace() {
         val d = resources.displayMetrics.density
         var space = 16 * d
-        if (!panelClosed) {
+        // In tabletop the text already ends at the hinge, above the panel.
+        if (!panelClosed && !tabletop) {
             val k = panelSize()
             if (ayahSection.visibility == View.VISIBLE) space += 160 * d * k
             if (playerBar.visibility == View.VISIBLE) space += 64 * d * k
@@ -3141,7 +3216,8 @@ class QuranFragment : QuranThemedFragment() {
         val height = if (pageMode) (110 * d).toInt() else ViewGroup.LayoutParams.MATCH_PARENT
         val gravity = if (pageMode) Gravity.BOTTOM else Gravity.LEFT
         val top = if (pageMode) 0 else (8 * d).toInt()
-        val bottom = if (pageMode) lift else (72 * d).toInt()
+        // In tabletop the text, and so the scrubber beside it, ends at the hinge.
+        val bottom = if (pageMode) lift else (72 * d).toInt() + (list.layoutParams as ViewGroup.MarginLayoutParams).bottomMargin
         val side = if (pageMode) (52 * d).toInt() else 0
         if (lp.width != width || lp.height != height || lp.gravity != gravity || lp.topMargin != top || lp.bottomMargin != bottom || lp.leftMargin != side) {
             lp.leftMargin = side
@@ -3154,9 +3230,17 @@ class QuranFragment : QuranThemedFragment() {
             scrubber.layoutParams = lp
         }
         // The arrows' row: 2dp under a 48dp button, its middle 26dp up.
-        scrubber.trackFromBottom = 26 * d
+        scrubber.compact = wideReader
+        scrubber.trackFromBottom = if (wideReader) (BOTTOM_BAR_DP / 2f + 2) * d else 26 * d
         val bar = if (pageMode) lift else 0
-        if (pager.paddingBottom != bar) pager.setPadding(0, 0, 0, bar)
+        // The open mushaf keeps a margin from the screen's sides.
+        val sides = if (spread) spreadMargin else 0
+        if (pager.paddingBottom != bar || pager.paddingLeft != sides) {
+            val at = posOf(currentPage())
+            pager.setPadding(sides, 0, sides, bar)
+            // New margins move the page off its place: put it back square.
+            pager.post { if (view != null) pageManager.scrollToPositionWithOffset(at, 0) }
+        }
         if (list.paddingLeft != wideSide) list.setPadding(wideSide, 0, wideSide, list.paddingBottom)
         updatePageBar(lift)
     }
@@ -3197,7 +3281,7 @@ class QuranFragment : QuranThemedFragment() {
         pageBar?.let(frame::removeView)
         pageBar = null
         if (!show) return
-        val bar = pageFooter(p, readerPages.size, step = if (spread) 2 else 1) { pager.smoothScrollToPosition(posOf(it)) }
+        val bar = pageFooter(p, readerPages.size, step = if (spread) 2 else 1) { turnPageTo(posOf(it)) }
         frame.addView(bar, frame.indexOfChild(scrubber), android.widget.FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM,
         ).apply { bottomMargin = lift })
@@ -3213,6 +3297,7 @@ class QuranFragment : QuranThemedFragment() {
      */
     private fun updateReaderBottomSpace() {
         if (view == null) return
+        if (tabletop) return dockPanel()
         val panel = ayahBar.parent as View
         if (ayahBar.visibility != View.VISIBLE) {
             panel.animate().cancel()
@@ -3248,7 +3333,7 @@ class QuranFragment : QuranThemedFragment() {
 
     /** Keeps ayah [a] uncovered: the panel goes to the top when the ayah is under its place at the bottom. */
     private fun placePanelAwayFrom(a: Int) {
-        if (view == null || panelMovedByUser || ayahBar.visibility != View.VISIBLE) return
+        if (view == null || tabletop || panelMovedByUser || ayahBar.visibility != View.VISIBLE) return
         val panel = ayahBar.parent as View
         val tv = textViewOf(a) ?: return
         val lay = tv.layout ?: return
@@ -3270,6 +3355,8 @@ class QuranFragment : QuranThemedFragment() {
             val panel = ayahBar.parent as View
             when (e.actionMasked) {
                 android.view.MotionEvent.ACTION_DOWN -> {
+                    // In tabletop it stays put below the hinge.
+                    if (tabletop) return@OnTouchListener false
                     // Near the panel's sides the corners take the touch (to size it), not the move.
                     val card = IntArray(2).also { ayahBar.getLocationOnScreen(it) }
                     val zone = 32 * d * panel.scaleX
@@ -3514,6 +3601,8 @@ class QuranFragment : QuranThemedFragment() {
 
     private fun setupPlayerBar(view: View) {
         playerBar = view.findViewById(R.id.playerBar)
+        // A card inside the panel: the medium cut, not a long pill.
+        playerBar.background = Shapes.cut(view.context, Shapes.MEDIUM, view.context.getColor(R.color.primary_container))
         playerTitle = view.findViewById(R.id.playerTitle)
         playerSub = view.findViewById(R.id.playerSub)
         playerPlay = view.findViewById(R.id.playerPlay)
@@ -3563,9 +3652,143 @@ class QuranFragment : QuranThemedFragment() {
     /** When the reader went out of sight: back after a long time, the wird is no longer counted. */
     private var stoppedAt = 0L
 
+    // ---- Tabletop: a fold half open with its hinge across, standing on its lower half ----
+
+    /** The hinge, in window pixels, while the phone is in tabletop; null otherwise. */
+    private var tabletopHinge: android.graphics.Rect? = null
+    /** The reader ends at the hinge and the panel (recitation and the ayah) sits still below it. */
+    private var tabletop = false
+    private var foldTracker: androidx.window.java.layout.WindowInfoTrackerCallbackAdapter? = null
+    private val foldListener = androidx.core.util.Consumer<androidx.window.layout.WindowLayoutInfo> { info ->
+        val fold = info.displayFeatures.filterIsInstance<androidx.window.layout.FoldingFeature>().firstOrNull {
+            it.state == androidx.window.layout.FoldingFeature.State.HALF_OPENED &&
+                it.orientation == androidx.window.layout.FoldingFeature.Orientation.HORIZONTAL
+        }
+        val hinge = fold?.bounds?.let { android.graphics.Rect(it) }
+        if (hinge != tabletopHinge) {
+            tabletopHinge = hinge
+            view?.post { applyTabletop() }
+        }
+    }
+    /** The panel's «— ×»: hidden in tabletop, where the panel always shows. */
+    private val panelWindowButtons = mutableListOf<View>()
+
+    private fun applyTabletop() {
+        if (view == null || !::playerBar.isInitialized) return
+        val frame = list.parent as View
+        if (frame.height == 0) {
+            frame.post { applyTabletop() }
+            return
+        }
+        val hinge = tabletopHinge
+        val wasOn = tabletop
+        // Header fixed first, so the reader's place on screen is final when measured.
+        tabletop = hinge != null
+        updateHeaderScroll()
+        frame.post {
+            if (view == null) return@post
+            val at = IntArray(2).also { frame.getLocationInWindow(it) }[1]
+            // Only when the hinge crosses the reader with room above it for the text.
+            val top = hinge?.let { it.top - at } ?: -1
+            tabletop = hinge != null && top > frame.height / 4 && top < frame.height
+            if (!tabletop) updateHeaderScroll()
+            val below = if (tabletop) frame.height - top else 0
+            for (r in arrayOf<View>(list, pager)) {
+                val lp = r.layoutParams as ViewGroup.MarginLayoutParams
+                if (lp.bottomMargin != below) {
+                    lp.bottomMargin = below
+                    r.layoutParams = lp
+                }
+            }
+            panelWindowButtons.forEach { it.visibility = if (tabletop) View.GONE else View.VISIBLE }
+            // Nor is it dragged there: no handle.
+            (panelTopRow as? ViewGroup)?.getChildAt(0)?.visibility = if (tabletop) View.INVISIBLE else View.VISIBLE
+            placeScrubber()
+            if (tabletop) {
+                panelClosed = false
+                panelDismissed = false
+                panelMovedByUser = false
+                if (selectedAyah < 0) select(-1)  // the first ayah on screen
+            } else if (wasOn) {
+                (ayahBar.parent as View).translationY = 0f
+            }
+            pageBottomSpace = -1  // measured again
+            updatePanel()
+            (ayahBar.parent as View).post { updateReaderBottomSpace() }
+        }
+    }
+
+    /** Tabletop: the panel in the middle of the half below the hinge (above the page bar), kept there. */
+    private fun dockPanel() {
+        val hinge = tabletopHinge ?: return
+        val panel = ayahBar.parent as View
+        if (ayahBar.visibility != View.VISIBLE) return
+        panel.animate().cancel()
+        val restTop = IntArray(2).also { panel.getLocationInWindow(it) }[1] - panel.translationY
+        // It is scaled from its bottom: its drawn top is lower than its laid-out one.
+        val drawnTop = restTop + panel.height * (1 - panel.scaleY)
+        val drawnHeight = panel.height * panel.scaleY
+        val frame = list.parent as View
+        val frameBottom = IntArray(2).also { frame.getLocationInWindow(it) }[1] + frame.height
+        val lowerBottom = frameBottom - if (pageMode && scrubberOn) 110 * d else 0f
+        val target = hinge.bottom + ((lowerBottom - hinge.bottom - drawnHeight) / 2).coerceAtLeast(12 * d)
+        panel.translationY = (target - drawnTop).coerceAtMost(0f)
+    }
+
+    // ---- Keyboard: pages, the recitation, search ----
+
+    override fun onKeyboardKey(keyCode: Int, event: KeyEvent): Boolean {
+        if (view == null || items.isEmpty()) return false
+        if (event.isCtrlPressed && keyCode == KeyEvent.KEYCODE_F) {
+            requireView().findViewById<View>(R.id.btnSearch).performClick()
+            return true
+        }
+        if (!event.hasNoModifiers()) return false
+        // In a printed mushaf the next page is on the left (pages laid right to left).
+        val nextArrow = if (pagesRtl) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
+        val prevArrow = if (pagesRtl) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
+        when (keyCode) {
+            KeyEvent.KEYCODE_SPACE -> {
+                if (playerBar.visibility == View.VISIBLE) playerPlay.performClick()
+                else (selectedAyah.takeIf { it >= 0 } ?: currentAyah()).takeIf { it >= 0 }?.let { playAyah(it) }
+                return true
+            }
+            KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_UP,
+            nextArrow, prevArrow -> {
+                val forward = keyCode == KeyEvent.KEYCODE_PAGE_DOWN || keyCode == KeyEvent.KEYCODE_DPAD_DOWN || keyCode == nextArrow
+                if (pageMode) {
+                    val count = pager.adapter?.itemCount ?: return true
+                    val to = posOf(currentPage()) + if (forward) 1 else -1
+                    if (to in 0 until count) turnPageTo(to)
+                } else {
+                    if (keyCode == nextArrow || keyCode == prevArrow) return false  // nothing sideways while scrolling
+                    // A screen at a time, or a few lines with the arrows.
+                    val whole = keyCode == KeyEvent.KEYCODE_PAGE_DOWN || keyCode == KeyEvent.KEYCODE_PAGE_UP
+                    val by = (list.height * if (whole) 0.85f else 0.2f).toInt()
+                    list.smoothScrollBy(0, if (forward) by else -by)
+                }
+                return true
+            }
+        }
+        return false
+    }
+
+    override fun keyboardShortcuts() = android.view.KeyboardShortcutGroup(t("القرآن"), listOf(
+        android.view.KeyboardShortcutInfo(t("الصفحة التالية"), KeyEvent.KEYCODE_PAGE_DOWN, 0),
+        android.view.KeyboardShortcutInfo(t("الصفحة التالية"), if (pagesRtl) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT, 0),
+        android.view.KeyboardShortcutInfo(t("الصفحة السابقة"), KeyEvent.KEYCODE_PAGE_UP, 0),
+        android.view.KeyboardShortcutInfo(t("الصفحة السابقة"), if (pagesRtl) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT, 0),
+        android.view.KeyboardShortcutInfo(t("تشغيل التلاوة أو إيقافها"), KeyEvent.KEYCODE_SPACE, 0),
+        android.view.KeyboardShortcutInfo(t("البحث في القرآن"), KeyEvent.KEYCODE_F, KeyEvent.META_CTRL_ON),
+    ))
+
     override fun onStart() {
         super.onStart()
         val ctx = requireContext()
+        val act = requireActivity()
+        foldTracker = androidx.window.java.layout.WindowInfoTrackerCallbackAdapter(
+            androidx.window.layout.WindowInfoTracker.getOrCreate(act),
+        ).also { it.addWindowLayoutInfoListener(act, ContextCompat.getMainExecutor(act), foldListener) }
         if (stoppedAt > 0 && System.currentTimeMillis() - stoppedAt > 30 * 60_000L) {
             Khatma.stopCounting()
             updateWird()
@@ -3588,6 +3811,8 @@ class QuranFragment : QuranThemedFragment() {
     override fun onStop() {
         super.onStop()
         stoppedAt = System.currentTimeMillis()
+        foldTracker?.removeWindowLayoutInfoListener(foldListener)
+        foldTracker = null
         playRequest++  // a list still being built doesn't start playing after the screen has gone
         controller?.removeListener(listener)
         controllerFuture?.let { MediaController.releaseFuture(it) }
@@ -4123,8 +4348,11 @@ class QuranFragment : QuranThemedFragment() {
     private fun updateReaderPages() {
         if (view == null || !pageMode || items.isEmpty() || pager.adapter == null) return
         // Each page of a spread is measured at its half of the width, less the gutter between them.
-        val width = if (spread) (pager.width - spreadGap) / 2 else pager.width
-        val height = pager.height - pager.paddingBottom
+        // The open mushaf: inside its side margins, and each page inside its frame.
+        val frame = if (spread) framePad * 2 else 0
+        val inset = if (spread) spreadInset * 2 else 0
+        val width = if (spread) (pager.width - pager.paddingLeft - pager.paddingRight - inset - spreadGap) / 2 - frame else pager.width
+        val height = pager.height - pager.paddingBottom - frame - inset
         if (width <= 0 || height <= 0) return
         val ctx = pager.context
         val style = marks ?: return
@@ -4250,13 +4478,365 @@ class QuranFragment : QuranThemedFragment() {
         val moved = (0 until top.childCount).map { top.getChildAt(it) }
         top.removeAllViews()
         moved.forEachIndexed { i, v ->
-            tools.addView(v, gap + i, LinearLayout.LayoutParams(0, (48 * d).toInt(), 1f).apply {
+            // Each at its own width, on one line: the place (below) takes what is left.
+            tools.addView(v, gap + i, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, (48 * d).toInt()).apply {
                 marginStart = (4 * d).toInt()
                 marginEnd = (4 * d).toInt()
             })
+            (v as? TextView)?.maxLines = 1
         }
         top.visibility = View.GONE
+        // One thin strip in all (the user's sketch, 2026-11-25): the surah tabs go (the surahs
+        // stay one tap away under «السور»), and the place and its buttons join the tools' row.
+        view.findViewById<View>(R.id.tabs)?.visibility = View.GONE
+        view.findViewById<View>(R.id.readingDivider)?.visibility = View.GONE
+        val place = view.findViewById<LinearLayout>(R.id.readerQuickControls) ?: return
+        val parts = (0 until place.childCount).map { place.getChildAt(it) }
+        place.removeAllViews()
+        place.visibility = View.GONE
+        parts.forEach { v ->
+            // «^» folds the header away, and in this row would fold itself away with it: the
+            // header is one thin strip here anyway. Kept (hidden) for the code that wires it.
+            if (v.id == R.id.btnHeaderToggle) v.visibility = View.GONE
+            // The place («صفحة … · الجزء …») takes the room left, on one line; the rest their own width.
+            val isPlace = v.id == R.id.lblPos
+            tools.addView(v, LinearLayout.LayoutParams(
+                if (isPlace) 0 else ViewGroup.LayoutParams.WRAP_CONTENT, (48 * d).toInt(), if (isPlace) 1f else 0f,
+            ).apply { marginStart = (4 * d).toInt() })
+            (v as? TextView)?.apply {
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                gravity = Gravity.CENTER_VERTICAL or Gravity.START
+            }
+        }
+        // «خيارات القراءة» as its icon alone here (its name stays for TalkBack and a long press).
+        view.findViewById<MaterialButton>(R.id.btnReading)?.apply {
+            contentDescription = text
+            androidx.appcompat.widget.TooltipCompat.setTooltipText(this, text)
+            text = ""
+            iconPadding = 0
+            minWidth = (48 * d).toInt()
+            minimumWidth = (48 * d).toInt()
+        }
+        // Half as tall (the user, 2026-11-25): every control in the strip at the compact height,
+        // without the buttons' own top and bottom insets, and no padding round the strip.
+        val h = (COMPACT_BAR_DP * d).toInt()
+        // One grid for the strip (the user, 2026-11-25): every control the same height, the same
+        // gap between them, no box round any but «خيارات القراءة», the one filled button.
+        fun flatten(v: View) {
+            (v as? MaterialButton)?.apply {
+                insetTop = 0
+                insetBottom = 0
+                minHeight = 0
+                minimumHeight = 0
+                setPadding(paddingLeft, 0, paddingRight, 0)
+                if (id != R.id.btnReading) strokeWidth = 0
+            }
+            (v as? com.google.android.material.card.MaterialCardView)?.strokeWidth = 0
+            if (v is ViewGroup) for (i in 0 until v.childCount) flatten(v.getChildAt(i))
+        }
+        var first = true
+        for (i in 0 until tools.childCount) {
+            val v = tools.getChildAt(i)
+            (v.layoutParams as? LinearLayout.LayoutParams)?.let {
+                it.height = h
+                it.marginStart = if (first) 0 else (8 * d).toInt()
+                it.marginEnd = 0
+                it.gravity = Gravity.CENTER_VERTICAL
+                v.layoutParams = it
+            }
+            if (v.visibility != View.GONE) first = false
+            flatten(v)
+            v.minimumHeight = 0
+        }
+        tools.gravity = Gravity.CENTER_VERTICAL
+        // A little room round the size between «A−» and «A+».
+        view.findViewById<TextView>(R.id.lblQuickFontSize)?.let { it.setPadding((6 * d).toInt(), 0, (6 * d).toInt(), 0) }
+        // In order (the user, 2026-11-25): where you are and how to move, at the start; the room
+        // between; the reading tools together at the end, «خيارات القراءة» last.
+        val order = listOf(
+            R.id.btnBack, R.id.lblPos, R.id.btnSuras, R.id.btnJuz, R.id.btnGoto, 0,
+            R.id.btnSearch, R.id.btnSimilarPage, R.id.btnResume, R.id.btnMarks, R.id.readerFontControls,
+            R.id.btnFullscreen, R.id.btnReading, R.id.btnHeaderToggle,
+        )
+        val all = (0 until tools.childCount).map { tools.getChildAt(it) }
+        tools.removeAllViews()
+        var groupStart = true
+        for (id in order + all.map { it.id }.filter { it !in order }) {
+            if (id == 0) {
+                tools.addView(android.widget.Space(view.context), LinearLayout.LayoutParams(0, h, 1f))
+                groupStart = true
+                continue
+            }
+            val v = all.firstOrNull { it.id == id } ?: continue
+            val width = v.layoutParams?.width?.takeIf { it > 0 } ?: ViewGroup.LayoutParams.WRAP_CONTENT
+            tools.addView(v, LinearLayout.LayoutParams(width, h).apply {
+                marginStart = if (groupStart) 0 else (8 * d).toInt()
+                gravity = Gravity.CENTER_VERTICAL
+            })
+            if (v.visibility != View.GONE) groupStart = false
+        }
+        tools.setPadding((12 * d).toInt(), (2 * d).toInt(), (12 * d).toInt(), (2 * d).toInt())
+        view.findViewById<LinearLayout>(R.id.readingHeader)?.let { it.setPadding(it.paddingLeft, 0, it.paddingRight, 0) }
     }
+
+    /**
+     * Pages turn like a book's (the user, 2026-11-25), not slide. The pager still scrolls (so
+     * swipes, snapping and the arrows work as before), but every item is held in place and a leaf
+     * turns on the spine instead: the page being left lifts and turns over (to edge-on at half
+     * way), then the back of that leaf — the next page — comes down on the other side. With two
+     * pages (the open mushaf) the leaf is the outer page and lands on the inner one.
+     *
+     * For each item p is where it stands: 0 in place, toward +1 on the side already read, toward
+     * −1 on the side still to come.
+     */
+    private fun turnPages() {
+        if (view == null || !pageMode) return
+        val w = pager.width - pager.paddingLeft - pager.paddingRight
+        if (w <= 0) return
+        val rtl = pagesRtl
+        for (i in 0 until pager.childCount) {
+            val item = pager.getChildAt(i)
+            val holder = pager.getChildViewHolder(item) as? ReaderPageHolder ?: continue
+            // How far the item's middle is from the reading area's middle.
+            val shift = (item.left + item.width / 2f) - (pager.paddingLeft + w / 2f)
+            // Pages laid right to left: the read ones go to the right.
+            val p = ((if (rtl) shift else -shift) / item.width.coerceAtLeast(1)).coerceIn(-1f, 1f)
+            item.translationX = -shift
+            val f = kotlin.math.abs(p)
+            // The leaf on this item: its outer page when leaving (p > 0), its inner one when coming.
+            val pages = holder.scrolls
+            val outer = if (rtl) pages.last() else pages.first()
+            val inner = if (rtl) pages.first() else pages.last()
+            pages.forEach {
+                it.rotationY = 0f
+                it.alpha = 1f
+                shadeOf(it).alpha = 0
+            }
+            val leaf: View
+            val angle: Float
+            val visible: Boolean
+            if (p >= 0f) {
+                // Being left: with one page the whole way, with two up to half way (then the
+                // next item's leaf takes over).
+                leaf = outer
+                val share = if (pages.size > 1) (f * 2).coerceAtMost(1f) else f
+                angle = 90f * share
+                visible = share < 1f
+                item.translationZ = if (pages.size > 1 && f > 0.5f) 0f else 1f
+            } else {
+                leaf = inner
+                if (pages.size > 1) {
+                    // Coming: its inner page is the back of the turning leaf, down from edge-on
+                    // over the second half of the turn (hidden during the first).
+                    angle = 90f * (f * 2).coerceAtMost(1f)
+                    visible = f < 0.5f
+                    item.translationZ = if (f < 0.5f) 2f else 0f
+                } else {
+                    angle = 0f
+                    visible = true
+                    item.translationZ = 0f
+                }
+            }
+            if (angle == 0f) continue
+            leaf.cameraDistance = 9000 * d
+            leaf.pivotY = leaf.height / 2f
+            // The spine: the leaf's edge toward the other page (the right one when laid right to left).
+            val spineRight = (leaf === outer) == rtl
+            leaf.pivotX = if (spineRight) leaf.width.toFloat() else 0f
+            leaf.rotationY = if (spineRight) -angle else angle
+            leaf.alpha = if (visible) 1f else 0f
+            // A little shade as it turns away from the light.
+            shadeOf(leaf).alpha = (angle / 90f * 0x40).toInt()
+        }
+    }
+
+    // ---- The paper turn (the user, 2026-11-25): a page curls over like a printed book's ----
+
+    private var curl: PageCurlOverlay? = null
+    private var curlFrom = -1
+    private var curlTo = -1
+    private var curlAnim: android.animation.ValueAnimator? = null
+    /** Laid right to left, as the mushaf is; the other direction keeps the turn on the spine. */
+    private val curlOn get() = pageMode && pagesRtl && view != null
+
+    /** Goes to item [to]: the next or previous turned over like paper, a farther one directly. */
+    private fun turnPageTo(to: Int) {
+        val from = posOf(currentPage())
+        if (curlOn && curl?.visibility != View.VISIBLE && kotlin.math.abs(to - from) == 1) {
+            if (startCurl(forward = to > from) { finishCurl(true, 0f) }) return
+        }
+        pager.smoothScrollToPosition(to)
+    }
+
+    /**
+     * Starts a turn toward the next item ([forward]) or the previous: the picture of the item on
+     * screen, then the pager moved to the other item and its picture taken once laid out. [ready]
+     * runs then. False when there is no page that way.
+     */
+    private fun startCurl(forward: Boolean, ready: () -> Unit = {}): Boolean {
+        val count = pager.adapter?.itemCount ?: return false
+        val from = posOf(currentPage())
+        val to = from + if (forward) 1 else -1
+        if (to !in 0 until count) return false
+        val item = pageManager.findViewByPosition(from) ?: return false
+        if (item.width == 0 || item.height == 0) return false
+        val shot = runCatching { item.drawToBitmap() }.getOrNull() ?: return false
+        val frame = pager.parent as FrameLayout
+        val overlay = curl ?: PageCurlOverlay(requireContext()).also {
+            frame.addView(it, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            curl = it
+        }
+        overlay.clear()
+        overlay.left = (pager.left + item.left).toFloat()
+        overlay.top = (pager.top + item.top).toFloat()
+        overlay.spread = spread
+        overlay.spine = overlay.left + if (spread) item.width / 2f else item.width.toFloat()
+        overlay.paper = if (paper) pageColor else requireContext().getColor(R.color.bg)
+        // The earlier picture is the turning leaf; what is under it, the later one.
+        if (forward) overlay.early = shot else overlay.late = shot
+        overlay.fold = if (forward) overlay.left else overlay.spine
+        overlay.visibility = View.VISIBLE
+        overlay.bringToFront()
+        curlFrom = from
+        curlTo = to
+        pageManager.scrollToPositionWithOffset(to, 0)
+        pager.doOnNextLayout {
+            val other = pageManager.findViewByPosition(to)?.let { runCatching { it.drawToBitmap() }.getOrNull() }
+            if (other == null || curl !== overlay) {
+                cancelCurlNow()
+                return@doOnNextLayout
+            }
+            if (forward) overlay.late = other else overlay.early = other
+            overlay.invalidate()
+            ready()
+        }
+        return true
+    }
+
+    /** Ends a turn: carried through ([done], to the other item) or let fall back, from [speed]. */
+    private fun finishCurl(done: Boolean, speed: Float) {
+        val overlay = curl ?: return
+        val forward = curlTo > curlFrom
+        // Forward the fold goes to the spine; back, to the left edge (and the reverse if let go).
+        val end = if (done == forward) overlay.spine else overlay.left
+        curlAnim?.cancel()
+        val span = kotlin.math.abs(end - overlay.fold) / (overlay.spine - overlay.left).coerceAtLeast(1f)
+        curlAnim = android.animation.ValueAnimator.ofFloat(overlay.fold, end).apply {
+            // Quick and light (the user, 2026-11-25): about a quarter of a second for a whole turn.
+            duration = (if (speed > 0f) 160L else 260L).times(span.coerceIn(0.3f, 1f)).toLong()
+            interpolator = android.view.animation.DecelerateInterpolator()
+            addUpdateListener { overlay.fold = it.animatedValue as Float }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    if (!done && view != null) pageManager.scrollToPositionWithOffset(curlFrom, 0)
+                    overlay.visibility = View.GONE
+                    overlay.clear()
+                    curlAnim = null
+                    if (view != null) syncPosition()
+                }
+            })
+            start()
+        }
+    }
+
+    /** Drops a turn at once (its other picture couldn't be taken): the first item back. */
+    private fun cancelCurlNow() {
+        curlAnim?.cancel()
+        curl?.apply {
+            visibility = View.GONE
+            clear()
+        }
+        if (view != null && curlFrom >= 0) pageManager.scrollToPositionWithOffset(curlFrom, 0)
+    }
+
+    /** Takes sideways drags over the pages for the paper turn, before the pager would slide. */
+    private fun curlTouch() = object : RecyclerView.SimpleOnItemTouchListener() {
+        private var downX = 0f
+        private var downY = 0f
+        private var fold0 = 0f
+        private var active = false
+        private var velocity: android.view.VelocityTracker? = null
+        private val slop = android.view.ViewConfiguration.get(requireContext()).scaledTouchSlop
+
+        override fun onInterceptTouchEvent(rv: RecyclerView, e: android.view.MotionEvent): Boolean {
+            when (e.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    downX = e.x
+                    downY = e.y
+                    active = false
+                }
+                android.view.MotionEvent.ACTION_MOVE -> {
+                    if (!curlOn || curl?.visibility == View.VISIBLE) return false
+                    val dx = e.x - downX
+                    val dy = e.y - downY
+                    if (kotlin.math.abs(dx) > slop && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 1.2f) {
+                        // Laid right to left: a drag to the right lifts the next page.
+                        if (startCurl(forward = dx > 0)) {
+                            active = true
+                            fold0 = curl?.fold ?: 0f
+                            downX = e.x
+                            velocity = android.view.VelocityTracker.obtain()
+                            rv.parent?.requestDisallowInterceptTouchEvent(true)
+                            userMovedAt = System.currentTimeMillis()
+                            return true
+                        }
+                    }
+                }
+            }
+            return false
+        }
+
+        override fun onTouchEvent(rv: RecyclerView, e: android.view.MotionEvent) {
+            if (!active) return
+            val overlay = curl ?: return
+            velocity?.addMovement(e)
+            when (e.actionMasked) {
+                // The leaf's edge follows the finger: the fold moves half as far.
+                android.view.MotionEvent.ACTION_MOVE -> overlay.fold = fold0 + (e.x - downX) / 2
+                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                    velocity?.computeCurrentVelocity(1000)
+                    val vx = velocity?.xVelocity ?: 0f
+                    velocity?.recycle()
+                    velocity = null
+                    active = false
+                    val forward = curlTo > curlFrom
+                    val range = overlay.spine - overlay.left
+                    val turned = if (forward) (overlay.fold - overlay.left) / range else (overlay.spine - overlay.fold) / range
+                    val fling = 800 * d
+                    val flung = if (forward) vx > fling else vx < -fling
+                    val back = if (forward) vx < -fling else vx > fling
+                    val done = e.actionMasked == android.view.MotionEvent.ACTION_UP && !back && (flung || turned > 0.3f)
+                    finishCurl(done, kotlin.math.abs(vx))
+                }
+            }
+        }
+    }
+
+    /**
+     * The page's own shade for turning, put on once: setting a new foreground asks for a layout,
+     * which would come back here on every frame. Its alpha alone changes after that.
+     */
+    private fun shadeOf(page: View): android.graphics.drawable.ColorDrawable {
+        (page.getTag(R.id.tag_turn_shade) as? android.graphics.drawable.ColorDrawable)?.let { return it }
+        val shade = android.graphics.drawable.ColorDrawable(android.graphics.Color.BLACK).apply { alpha = 0 }
+        page.foreground = shade
+        page.setTag(R.id.tag_turn_shade, shade)
+        return shade
+    }
+
+    /**
+     * A page of the open mushaf: a sheet a shade lighter than what is around it, its corners cut
+     * (the card size) and edged with a faint line of the reader's accent.
+     */
+    private fun pageFrame(ctx: Context): android.graphics.drawable.Drawable {
+        val edge = ColorUtils.setAlphaComponent(if (paper) paperAccent else ctx.getColor(R.color.primary), 0x59)
+        return Shapes.cut(ctx, Shapes.SMALL, sheetColor(ctx), edge, 1f)
+    }
+
+    private fun sheetColor(ctx: Context) =
+        if (paper) ColorUtils.blendARGB(pageColor, if (night) 0xFF3A3F37.toInt() else 0xFFFFFFFF.toInt(), 0.45f)
+        else ctx.getColor(R.color.surface)
 
     /** One item of the pager: a page, or a spread of two pages (the right one first). */
     private class ReaderPageHolder(
@@ -4277,19 +4857,16 @@ class QuranFragment : QuranThemedFragment() {
                 orientation = LinearLayout.HORIZONTAL
                 // The first page of a spread on the right, as in the printed mushaf.
                 layoutDirection = View.LAYOUT_DIRECTION_RTL
+                // The open mushaf: one frame round both pages (its colours set when bound).
+                if (type == 2) setPadding(spreadInset, spreadInset, spreadInset, spreadInset)
             }
             val scrolls = ArrayList<NestedScrollView>()
             val contents = ArrayList<LinearLayout>()
             repeat(type) { i ->
                 if (i > 0) {
-                    // The gutter between the two pages: a faint line down the middle.
-                    row.addView(View(ctx).apply { setBackgroundColor((inkDim and 0x00FFFFFF) or 0x33000000) },
-                        LinearLayout.LayoutParams(d.toInt().coerceAtLeast(1), ViewGroup.LayoutParams.MATCH_PARENT).apply {
-                            marginStart = (spreadGap - 1) / 2
-                            marginEnd = spreadGap - 1 - (spreadGap - 1) / 2
-                            topMargin = (12 * d).toInt()
-                            bottomMargin = (12 * d).toInt()
-                        })
+                    // The spine between the two pages: one line from top to bottom.
+                    row.addView(View(ctx).apply { setBackgroundColor((inkDim and 0x00FFFFFF) or 0x4D000000) },
+                        LinearLayout.LayoutParams(spreadGap, ViewGroup.LayoutParams.MATCH_PARENT))
                 }
                 val content = LinearLayout(ctx).apply {
                     orientation = LinearLayout.VERTICAL
@@ -4300,6 +4877,8 @@ class QuranFragment : QuranThemedFragment() {
                     isNestedScrollingEnabled = false
                     overScrollMode = View.OVER_SCROLL_NEVER
                     isVerticalScrollBarEnabled = false
+                    // A page of the open mushaf sits inside its frame (measured in updateReaderPages).
+                    if (type == 2) setPadding(framePad, framePad, framePad, framePad)
                     addView(content)
                 }
                 row.addView(scroll, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
@@ -4324,6 +4903,9 @@ class QuranFragment : QuranThemedFragment() {
             holder.contents.forEachIndexed { i, content ->
                 val scroll = holder.scrolls[i]
                 scroll.scrollTo(0, 0)
+                // Pages are opaque: the next one lies under the turning leaf (turnPages). No card
+                // round them: two pages filling the screen, the spine's line between (the user).
+                scroll.background = android.graphics.drawable.ColorDrawable(if (paper) pageColor else ctx.getColor(R.color.bg))
                 content.removeAllViews()
                 val p = first + i
                 // The last spread of an odd count has its left page empty.
@@ -4363,6 +4945,17 @@ class QuranFragment : QuranThemedFragment() {
             val target = p + if (next) step else -step
             isEnabled = target in 0 until count
             setOnClickListener { onPage(target) }
+            // On a wide screen the bar is half as tall (the user, 2026-11-25).
+            if (wideReader) {
+                insetTop = 0
+                insetBottom = 0
+                minHeight = (BOTTOM_BAR_DP * d).toInt()
+                minimumHeight = minHeight
+                iconSize = (14 * d).toInt()
+                setPadding(0, 0, 0, 0)
+                iconGravity = MaterialButton.ICON_GRAVITY_TEXT_START
+                layoutParams = LinearLayout.LayoutParams((36 * d).toInt(), (BOTTOM_BAR_DP * d).toInt())
+            }
         }
         return LinearLayout(ctx).apply {
             layoutDirection = if (pagesRtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
@@ -4384,6 +4977,12 @@ class QuranFragment : QuranThemedFragment() {
         }
     }
 }
+
+/** On a wide screen, the Mushaf's top strip and bottom bar this tall (half the usual 48 dp + padding). */
+private const val COMPACT_BAR_DP = 32
+
+/** On a wide screen, the Mushaf's bottom bar (arrows and page slider) this tall: half again (the user). */
+private const val BOTTOM_BAR_DP = 16
 
 /** One tap of A+ / A−; split pages shrink by at most this much to take the next ayah. */
 private const val FONT_STEP = 2f

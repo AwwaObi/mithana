@@ -38,3 +38,19 @@ fun cutShape(
 fun MaterialCardView.cutCorners(corner: Float) {
     shapeAppearanceModel = shapeAppearanceModel.toBuilder().setAllCorners(CornerFamily.CUT, corner).build()
 }
+
+/**
+ * The design system's three cut sizes, in dp (2026-11-25): [SMALL] for icons, buttons and chips,
+ * [MEDIUM] for cards, [LARGE] for panels and the player. No circles, pills or diamonds.
+ */
+object Shapes {
+    const val SMALL = 6f
+    const val MEDIUM = 10f
+    const val LARGE = 16f
+
+    /** [cutShape] at one of the sizes above ([cutDp]), with an optional [stroke]. */
+    fun cut(ctx: android.content.Context, cutDp: Float, color: Int, stroke: Int? = null, strokeDp: Float = 1f): Drawable {
+        val d = ctx.resources.displayMetrics.density
+        return if (stroke == null) cutShape(color, cutDp * d) else cutShape(color, cutDp * d, strokeDp * d, stroke)
+    }
+}

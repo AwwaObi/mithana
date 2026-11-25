@@ -2145,5 +2145,12 @@
 "أطول من 30 ثانية: للأذان فقط": "30 saniyeden uzun: yalnızca ezan için",
 "صوت الإقامة لازم يكون 30 ثانية أو أقل؛ هذا الملف يبقى للأذان": "Kamet sesi 30 saniye veya daha kısa olmalı; bu dosya ezan için kalır",
 "أُضيف «{0}» لأصواتي، لكنه أطول من 30 ثانية فيبقى للأذان": "«{0}» Seslerim'e eklendi, ancak 30 saniyeden uzun olduğu için ezanda kalır",
-"عندك تلاوة موقوفة، وإعادة الفتح تنهيها. تعيد الفتح الآن باللغة الجديدة؟": "Duraklatılmış bir tilavet var ve yeniden açmak onu bitirir. Şimdi yeni dilde yeniden açılsın mı?"
+"عندك تلاوة موقوفة، وإعادة الفتح تنهيها. تعيد الفتح الآن باللغة الجديدة؟": "Duraklatılmış bir tilavet var ve yeniden açmak onu bitirir. Şimdi yeni dilde yeniden açılsın mı?",
+"اختصارات لوحة المفاتيح": "Klavye kısayolları",
+"التنقل": "Gezinme",
+"عدّ مرة": "Bir say",
+"تشغيل التلاوة أو إيقافها": "Tilaveti oynat veya duraklat",
+"البحث في القرآن": "Kur'an'da ara",
+"انقل شريط التنقل إلى الأسفل": "Gezinme çubuğunu alta taşı",
+"انقل شريط التنقل إلى الجانب": "Gezinme çubuğunu yana taşı"
 }

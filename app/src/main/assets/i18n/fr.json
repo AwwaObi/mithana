@@ -2145,5 +2145,12 @@
 "أطول من 30 ثانية: للأذان فقط": "Plus de 30 secondes : pour l’adhan seulement",
 "صوت الإقامة لازم يكون 30 ثانية أو أقل؛ هذا الملف يبقى للأذان": "Le son de l’iqama doit durer 30 secondes ou moins ; ce fichier reste pour l’adhan",
 "أُضيف «{0}» لأصواتي، لكنه أطول من 30 ثانية فيبقى للأذان": "«{0}» a été ajouté à Mes sons, mais il dépasse 30 secondes et reste donc pour l’adhan",
-"عندك تلاوة موقوفة، وإعادة الفتح تنهيها. تعيد الفتح الآن باللغة الجديدة؟": "Une récitation est en pause, et la réouverture y mettra fin. Rouvrir maintenant dans la nouvelle langue ?"
+"عندك تلاوة موقوفة، وإعادة الفتح تنهيها. تعيد الفتح الآن باللغة الجديدة؟": "Une récitation est en pause, et la réouverture y mettra fin. Rouvrir maintenant dans la nouvelle langue ?",
+"اختصارات لوحة المفاتيح": "Raccourcis clavier",
+"التنقل": "Navigation",
+"عدّ مرة": "Compter un",
+"تشغيل التلاوة أو إيقافها": "Lire ou mettre en pause la récitation",
+"البحث في القرآن": "Rechercher dans le Coran",
+"انقل شريط التنقل إلى الأسفل": "Placer la barre de navigation en bas",
+"انقل شريط التنقل إلى الجانب": "Placer la barre de navigation sur le côté"
 }

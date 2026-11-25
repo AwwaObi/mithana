@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A wide screen with the main destinations along the bottom, in one short row (icon beside
+     its name, half the usual height: the user, 2026-11-25) (the user's choice, from the button
+     at the rail's foot); the button at this bar's end puts them back on the side. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:layoutDirection="locale"
+    android:orientation="vertical">
+
+    <FrameLayout
+        android:id="@+id/content"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
+
+    <LinearLayout
+        android:id="@+id/navHolder"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/main_navigation_bg"
+        android:elevation="8dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <com.google.android.material.bottomnavigation.BottomNavigationView
+            android:id="@+id/mainNav"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:background="@android:color/transparent"
+            app:labelVisibilityMode="labeled"
+            app:itemIconGravity="start"
+            app:iconLabelHorizontalSpacing="8dp"
+            app:itemPaddingTop="6dp"
+            app:itemPaddingBottom="6dp"
+            app:itemIconSize="20dp"
+            app:itemActiveIndicatorStyle="@style/Widget.Adhan.BottomNavIndicator"
+            app:itemRippleColor="@android:color/transparent"
+            app:itemIconTint="@color/main_navigation_tint"
+            app:itemTextColor="@color/main_navigation_tint"
+            app:menu="@menu/bottom_nav" />
+
+        <ImageButton
+            android:id="@+id/navSwitch"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_marginEnd="12dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:src="@drawable/ic_nav_to_side"
+            app:tint="@color/on_surface_variant" />
+    </LinearLayout>
+</LinearLayout>

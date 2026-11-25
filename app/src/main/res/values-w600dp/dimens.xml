@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- A wide screen's bottom bar (activity_main_bar) is one short row, icon beside its name:
+         half the usual 80 dp (the user, 2026-11-25). Phones keep Material's own height. -->
+    <!-- Material's own dimens (their defaults live in the library): not missing. -->
+    <dimen name="m3_bottom_nav_min_height" tools:override="true" tools:ignore="MissingDefaultResource">44dp</dimen>
+    <dimen name="design_bottom_navigation_height" tools:override="true" tools:ignore="MissingDefaultResource">44dp</dimen>
+</resources>

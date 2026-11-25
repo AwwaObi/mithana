@@ -9,6 +9,8 @@
     <attr name="adhanCornerFamily" format="integer" />
     <attr name="adhanCardCorner" format="dimension" />
     <attr name="adhanButtonCorner" format="dimension" />
+    <!-- Panels, dialogs and sheets: the large cut of the design system (Shapes.LARGE). -->
+    <attr name="adhanPanelCorner" format="dimension" />
 
     <!-- Palette colours shared by the app themes. -->
     <attr name="palBg" format="color" />

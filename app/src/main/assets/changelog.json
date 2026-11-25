@@ -1,6 +1,79 @@
 {
   "versions": [
     {
+      "version": "4.0",
+      "items": [
+        "الشاشات الكبيرة والأجهزة القابلة للطي: شريط تنقل جانبي يُنقل للأسفل بزر، والرئيسية في عمودين",
+        "المصحف على الشاشة الكبيرة صفحتان متقابلتان كالمصحف المطبوع، وتُقلَّب الصفحات كالورق",
+        "وضع الطاولة في الأجهزة القابلة للطي: الآيات فوق الطيّة وأدوات التلاوة تحتها",
+        "اختصارات لوحة المفاتيح، واضغط Ctrl+/ لعرضها",
+        "أنماط جديدة لـ«أوقات اليوم» وألوان لبطاقات الرئيسية من «المظهر»",
+        "صوت الإقامة من «أصواتي»",
+        "شكل واحد متناسق للأزرار والبطاقات والألوان في كل التطبيق",
+        "إصلاحات وتحسينات"
+      ],
+      "items_en": [
+        "Large screens and foldables: a side navigation rail you can move to the bottom with a button, and the home page in two columns",
+        "On a large screen the Mushaf shows two facing pages like a printed mushaf, and the pages turn like paper",
+        "Tabletop mode on foldables: the ayat above the fold and the recitation controls below it",
+        "Keyboard shortcuts; press Ctrl+/ to see them",
+        "New styles for «Today's times» and colours for the home cards, in «Appearance»",
+        "The iqama sound can come from «My sounds»",
+        "One consistent look for buttons, cards and colours across the app",
+        "Fixes and improvements"
+      ],
+      "items_fr": [
+        "Grands écrans et appareils pliables : une barre de navigation latérale que l'on peut placer en bas d'un bouton, et l'accueil sur deux colonnes",
+        "Sur grand écran, le Mushaf affiche deux pages en vis-à-vis comme un mushaf imprimé, et les pages se tournent comme du papier",
+        "Mode table sur les pliables : les versets au-dessus du pli et les commandes de récitation en dessous",
+        "Raccourcis clavier ; appuyez sur Ctrl+/ pour les afficher",
+        "De nouveaux styles pour « Horaires du jour » et des couleurs pour les cartes de l'accueil, dans « Apparence »",
+        "Le son de l'iqama peut venir de « Mes sons »",
+        "Un même style cohérent pour les boutons, les cartes et les couleurs dans toute l'application",
+        "Corrections et améliorations"
+      ],
+      "items_in": [
+        "Layar besar dan perangkat lipat: bilah navigasi samping yang bisa dipindah ke bawah dengan satu tombol, dan beranda dalam dua kolom",
+        "Di layar besar, Mushaf menampilkan dua halaman berhadapan seperti mushaf cetak, dan halaman dibalik seperti kertas",
+        "Mode meja pada perangkat lipat: ayat di atas lipatan dan kontrol bacaan di bawahnya",
+        "Pintasan keyboard; tekan Ctrl+/ untuk melihatnya",
+        "Gaya baru untuk «Waktu hari ini» dan warna untuk kartu beranda, di «Tampilan»",
+        "Suara iqamah bisa dari «Suaraku»",
+        "Tampilan yang seragam untuk tombol, kartu, dan warna di seluruh aplikasi",
+        "Perbaikan dan peningkatan"
+      ],
+      "items_ms": [
+        "Skrin besar dan peranti boleh lipat: bar navigasi tepi yang boleh dialihkan ke bawah dengan satu butang, dan laman utama dalam dua lajur",
+        "Pada skrin besar, Mushaf memaparkan dua halaman bertentangan seperti mushaf bercetak, dan halaman diselak seperti kertas",
+        "Mod meja pada peranti boleh lipat: ayat di atas lipatan dan kawalan bacaan di bawahnya",
+        "Pintasan papan kekunci; tekan Ctrl+/ untuk melihatnya",
+        "Gaya baharu untuk «Waktu hari ini» dan warna untuk kad laman utama, dalam «Rupa»",
+        "Bunyi iqamah boleh daripada «Bunyi saya»",
+        "Rupa yang seragam untuk butang, kad dan warna di seluruh aplikasi",
+        "Pembaikan dan penambahbaikan"
+      ],
+      "items_tr": [
+        "Büyük ekranlar ve katlanabilir cihazlar: bir düğmeyle alta taşınabilen yan gezinme çubuğu ve iki sütunlu ana sayfa",
+        "Büyük ekranda Mushaf, basılı bir mushaf gibi karşılıklı iki sayfa gösterir ve sayfalar kâğıt gibi çevrilir",
+        "Katlanabilirlerde masa modu: ayetler katlama yerinin üstünde, tilavet kontrolleri altında",
+        "Klavye kısayolları; görmek için Ctrl+/ tuşlarına basın",
+        "«Bugünün vakitleri» için yeni stiller ve ana sayfa kartları için renkler, «Görünüm» içinde",
+        "Kamet sesi «Seslerim»den seçilebilir",
+        "Uygulamanın tamamında düğmeler, kartlar ve renkler için tek ve uyumlu bir görünüm",
+        "Düzeltmeler ve iyileştirmeler"
+      ],
+      "items_ur": [
+        "بڑی اسکرینیں اور فولڈ ہونے والے آلات: ایک بٹن سے نیچے لے جانے والی سائیڈ نیویگیشن بار، اور ہوم پیج دو کالموں میں",
+        "بڑی اسکرین پر مصحف چھپے ہوئے مصحف کی طرح آمنے سامنے دو صفحے دکھاتا ہے، اور صفحے کاغذ کی طرح پلٹتے ہیں",
+        "فولڈ ہونے والے آلات پر ٹیبل ٹاپ موڈ: آیات فولڈ کے اوپر اور تلاوت کے کنٹرول نیچے",
+        "کی بورڈ شارٹ کٹس؛ دیکھنے کے لیے Ctrl+/ دبائیں",
+        "«آج کے اوقات» کے نئے انداز اور ہوم کارڈز کے رنگ، «ظاہری شکل» میں",
+        "اقامت کی آواز «میری آوازیں» سے",
+        "پوری ایپ میں بٹنوں، کارڈز اور رنگوں کا ایک ہم آہنگ انداز",
+        "اصلاحات اور بہتریاں"
+      ]
+    },
+    {
       "version": "3.9",
       "items": [
         "حدّ النص في الويدجت صار ملاصقًا للحروف، بلا نسخة ثانية مزاحة خلفها",

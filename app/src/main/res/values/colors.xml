@@ -16,6 +16,11 @@
     <!-- The one zellige colour: the active tab and the star between cards. Night values in values-night. -->
     <color name="zellige">#2F7F78</color>
     <color name="zellige_container">#D9EAE6</color>
+    <!-- Text on the teal tints («now»: the next prayer). -->
+    <color name="on_zellige_container">#0F3F3B</color>
+    <color name="on_zellige">#FFFFFF</color>
+    <!-- The navigation rail on wide screens (both modes). -->
+    <color name="rail_navy">#13284A</color>
 
     <!-- Times card: a sky that follows the time of day (drawn by HeroSkyView), white text.
          Light cream gold reads on the gold day sky as well as the dark night. -->

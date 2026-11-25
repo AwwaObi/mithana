@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Wide screens (600 dp across or more): the main destinations in a rail on the start side, with
+     a button at its foot that moves them to a bar along the bottom (activity_main_bar). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:layoutDirection="locale"
+    android:orientation="horizontal">
+
+    <FrameLayout
+        android:id="@+id/navHolder"
+        android:layout_width="96dp"
+        android:layout_height="match_parent">
+
+        <com.google.android.material.navigationrail.NavigationRailView
+            android:id="@+id/mainNav"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@drawable/main_navigation_rail_bg"
+            android:elevation="8dp"
+            app:labelVisibilityMode="labeled"
+            app:menuGravity="center"
+            app:itemIconSize="23dp"
+            app:itemActiveIndicatorStyle="@style/Widget.Adhan.RailIndicator"
+            app:itemRippleColor="@android:color/transparent"
+            app:itemIconTint="@color/rail_navigation_tint"
+            app:itemTextColor="@color/rail_navigation_tint"
+            app:menu="@menu/bottom_nav" />
+
+        <ImageButton
+            android:id="@+id/navSwitch"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_gravity="bottom|center_horizontal"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:elevation="9dp"
+            android:src="@drawable/ic_nav_to_bottom"
+            app:tint="@color/rail_navigation_tint" />
+    </FrameLayout>
+
+    <FrameLayout
+        android:id="@+id/content"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1" />
+</LinearLayout>

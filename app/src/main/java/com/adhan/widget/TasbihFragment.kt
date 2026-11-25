@@ -207,4 +207,15 @@ class TasbihFragment : Fragment(), KeyHandler {
         }
         return false
     }
+
+    /** On a keyboard, Space or Enter counts one. */
+    override fun onKeyboardKey(keyCode: Int, event: KeyEvent): Boolean {
+        if (!event.hasNoModifiers() || keyCode !in COUNT_KEYS) return false
+        // A held key counts once, not with every repeat.
+        if (event.repeatCount > 0) return true
+        view?.let { tick(it) }
+        return true
+    }
+
+    override fun keyboardShortcuts() = countShortcuts(t("المسبحة"))
 }
