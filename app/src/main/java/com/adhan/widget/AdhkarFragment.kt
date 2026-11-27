@@ -98,7 +98,7 @@ class AdhkarFragment : Fragment(), KeyHandler {
             }.apply { isDaemon = true }.start()
         }
         font = runCatching { ResourcesCompat.getFont(ctx, R.font.amiri) }.getOrNull()
-        quranFont = runCatching { ResourcesCompat.getFont(ctx, R.font.amiri_quran) }.getOrNull()
+        quranFont = runCatching { ResourcesCompat.getFont(ctx, R.font.kfgqpc_hafs) }.getOrNull()
 
         val toolbar = MaterialToolbar(ctx).apply {
             title = t("الأذكار")
@@ -348,9 +348,14 @@ class AdhkarFragment : Fragment(), KeyHandler {
      */
     private fun withVerses(text: String): CharSequence {
         if (!text.contains('﴿')) return text
-        val sb = android.text.SpannableString(text)
+        // The verses are drawn in the Hafs font, so in its marks (one mark for another: the places stay).
+        val verses = Regex("﴿[^﴾]*﴾").findAll(text).toList()
+        val shown = if (quranFont == null) text else StringBuilder(text).also { b ->
+            for (m in verses) b.replace(m.range.first, m.range.last + 1, HafsText.convert(m.value))
+        }.toString()
+        val sb = android.text.SpannableString(shown)
         val color = verseColor()
-        Regex("﴿[^﴾]*﴾").findAll(text).forEach { m ->
+        verses.forEach { m ->
             val s = m.range.first
             val e = m.range.last + 1
             quranFont?.let { sb.setSpan(FontSpan(it), s, e, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }

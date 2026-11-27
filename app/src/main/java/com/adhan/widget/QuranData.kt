@@ -4,7 +4,8 @@ import android.content.Context
 import org.json.JSONObject
 
 /**
- * The Quran text (Tanzil Project, Uthmani script, verbatim in assets/quran) and its index of
+ * The Quran text (Tanzil Project, Uthmani script, verbatim in assets/quran; held in memory in
+ * the King Fahd Complex's marks for its Hafs font, see [HafsText]) and its index of
  * surahs, juz, quarters and the 604 pages of the Madani mushaf. Ayahs are numbered 0..6235.
  */
 object QuranData {
@@ -35,13 +36,13 @@ object QuranData {
                 list += line.substring(line.indexOf('|', line.indexOf('|') + 1) + 1)
             }
         }
-        ayahs = list.toTypedArray()
         val json = JSONObject(ctx.assets.open("quran/index.json").bufferedReader().readText())
         val s = json.getJSONArray("suras")
         suras = (0 until s.length()).map {
             val a = s.getJSONArray(it)
             Sura(a.getString(0), a.getInt(1), a.getInt(2), a.getString(3) == "M")
         }
+        ayahs = HafsText.convertAll(list, suras.map { it.start }.toHashSet())
         fun ints(name: String) = json.getJSONArray(name).let { a -> IntArray(a.length()) { a.getInt(it) } }
         juz = ints("juz")
         quarters = ints("quarters")
@@ -73,7 +74,7 @@ object QuranData {
     }
 
     /** Diacritics and Quranic marks, ignored when comparing letters. */
-    private fun isMark(c: Char) = c in '\u064B'..'\u065F' || c == '\u0670' || c in '\u06D6'..'\u06ED' || c == '\u0640'
+    private fun isMark(c: Char) = c in '\u064B'..'\u065F' || c == '\u0670' || c in '\u06D6'..'\u06ED' || c == '\u0640' || c in '\u08F0'..'\u08F2'
 
     /**
      * [text] without a leading basmala, compared by letters only: some surahs write it with

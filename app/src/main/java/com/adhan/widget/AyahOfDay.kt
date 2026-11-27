@@ -26,7 +26,8 @@ object AyahOfDay {
                 val a = JSONArray(ctx.assets.open("widget_ayahs.json").bufferedReader().use { it.readText() })
                 (0 until a.length()).map {
                     val o = a.getJSONObject(it)
-                    Entry(o.getString("text"), o.getString("sura"), o.getInt("suraNo"), o.getInt("ayah"))
+                    // Shown in the Hafs font (widget_ayah), so in its marks.
+                    Entry(HafsText.convert(o.getString("text")), o.getString("sura"), o.getInt("suraNo"), o.getInt("ayah"))
                 }
             }.getOrDefault(emptyList())
             cache = list

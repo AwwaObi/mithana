@@ -432,7 +432,7 @@ class KhatmaPageWidget : AppWidgetProvider() {
                 Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.2f * scale; color = (accent and 0x00FFFFFF) or 0x55000000 })
 
             val ui = ResourcesCompat.getFont(ctx, R.font.amiri) ?: Typeface.DEFAULT
-            val quran = runCatching { ResourcesCompat.getFont(ctx, R.font.amiri_quran) }.getOrNull() ?: ui
+            val quran = runCatching { ResourcesCompat.getFont(ctx, R.font.kfgqpc_hafs) }.getOrNull() ?: ui
             val pad = 14 * scale
             fun small(color: Int, sp: Float, bold: Boolean = false) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                 this.color = color

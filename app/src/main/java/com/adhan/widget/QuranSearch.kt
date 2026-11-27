@@ -32,7 +32,7 @@ import kotlin.concurrent.thread
 object QuranMatch {
     class Folded(val text: String, val map: IntArray)
 
-    private fun isMark(c: Char) = c in 'ً'..'ٟ' || c == 'ٰ' || c in 'ۖ'..'ۭ' || c == 'ـ'
+    private fun isMark(c: Char) = c in 'ً'..'ٟ' || c == 'ٰ' || c in 'ۖ'..'ۭ' || c == 'ـ' || c in 'ࣰ'..'ࣲ'
 
     /** The letter [c] stands for, or null when it is left out of the comparison. */
     private fun letter(c: Char): Char? = when {
@@ -138,7 +138,7 @@ object QuranSearchSheet {
         val primary = ctx.getColor(R.color.primary)
         val onSurface = ctx.getColor(R.color.on_surface)
         val dim = ctx.getColor(R.color.on_surface_variant)
-        val quranFont = runCatching { ResourcesCompat.getFont(ctx, R.font.amiri_quran) }.getOrNull()
+        val quranFont = runCatching { ResourcesCompat.getFont(ctx, R.font.kfgqpc_hafs) }.getOrNull()
         val sheet = BottomSheetDialog(ctx)
 
         val root = LinearLayout(ctx).apply {

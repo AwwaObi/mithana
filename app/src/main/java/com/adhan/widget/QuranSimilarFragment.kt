@@ -193,7 +193,7 @@ open class QuranSimilarFragment : QuranThemedFragment() {
         val ctx = requireContext().applicationContext
         thread(name = "QuranSimilarLoad", isDaemon = true) {
             QuranData.load(ctx)
-            val loadedFont = runCatching { ResourcesCompat.getFont(ctx, R.font.amiri_quran) }.getOrNull()
+            val loadedFont = runCatching { ResourcesCompat.getFont(ctx, R.font.kfgqpc_hafs) }.getOrNull()
             activity?.runOnUiThread {
                 if (view == this.view) {
                     font = loadedFont

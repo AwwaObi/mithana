@@ -67,6 +67,7 @@ object Tajweed {
             any = true
         }
         if (!any) return
+        wholeLetters(sb, at, colour)
         var i = 0
         while (i < length) {
             if (isGap(sb[at + i])) {
@@ -87,6 +88,28 @@ object Tajweed {
                 }
             }
             i = end
+        }
+    }
+
+    private fun isMark(c: Char) = Character.getType(c) == Character.NON_SPACING_MARK.toInt()
+
+    /**
+     * A letter and its marks take one colour: the letter's own, else its first coloured mark's.
+     * Android draws each colour apart, so a mark coloured apart from its letter (the small alif
+     * of a madd, say) lost its place on the letter and ran into the marks beside it.
+     */
+    internal fun wholeLetters(text: CharSequence, at: Int, colour: IntArray) {
+        var s = 0
+        val n = colour.size
+        while (s < n) {
+            var e = s + 1
+            while (e < n && isMark(text[at + e])) e++
+            if (e - s > 1) {
+                var c = colour[s]
+                if (c == 0) for (k in s + 1 until e) if (colour[k] != 0) { c = colour[k]; break }
+                java.util.Arrays.fill(colour, s, e, c)
+            }
+            s = e
         }
     }
 

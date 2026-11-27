@@ -441,7 +441,7 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         thread {
             QuranData.load(app)
             Tajweed.load(app)
-            val font = runCatching { ResourcesCompat.getFont(app, R.font.amiri_quran) }.getOrNull()
+            val font = runCatching { ResourcesCompat.getFont(app, R.font.kfgqpc_hafs) }.getOrNull()
             val built = buildItems()
             activity?.runOnUiThread {
                 if (this.view === view) show(built, font)
@@ -1541,7 +1541,7 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         }
         val d = resources.displayMetrics.density
         fun dp(v: Int) = (v * d).toInt()
-        val font = runCatching { ResourcesCompat.getFont(ctx, R.font.amiri_quran) }.getOrNull()
+        val font = runCatching { ResourcesCompat.getFont(ctx, R.font.kfgqpc_hafs) }.getOrNull()
         fun verse() = TextView(ctx).apply {
             typeface = font
             textSize = 24f
@@ -2719,7 +2719,7 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         val ctx = requireContext()
         val d = resources.displayMetrics.density
         fun dp(v: Int) = (v * d).toInt()
-        val font = runCatching { ResourcesCompat.getFont(ctx, R.font.amiri_quran) }.getOrNull()
+        val font = runCatching { ResourcesCompat.getFont(ctx, R.font.kfgqpc_hafs) }.getOrNull()
         val box = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = L.direction
