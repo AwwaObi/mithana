@@ -16,3 +16,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "AdhanWidget"
 include(":app")
+include(":core")
+include(":wear")

@@ -186,6 +186,7 @@ object AppPrefs {
             .putString("lng", lng.toString())
             .apply { if (zone == null) remove("zone") else putString("zone", zone) }
             .apply()
+        WearLink.push(ctx)
     }
 
     // ---- second, travel city (multi-city and travel-mode widgets) ----

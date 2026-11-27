@@ -1,4 +1,5 @@
 {
+"المزيد": "More",
 "إضافة إلى الشاشة الرئيسية": "Add to home screen",
 " · بدون صوت أو اهتزاز": " · no sound or vibration",
 "مباشرة بعد انتهاء الأذان": "Right after the adhan ends",
@@ -2152,5 +2153,10 @@
 "تشغيل التلاوة أو إيقافها": "Play or pause the recitation",
 "البحث في القرآن": "Search the Quran",
 "انقل شريط التنقل إلى الأسفل": "Move the navigation bar to the bottom",
-"انقل شريط التنقل إلى الجانب": "Move the navigation bar to the side"
+"انقل شريط التنقل إلى الجانب": "Move the navigation bar to the side",
+"تنبيه الساعة": "Watch alert",
+"على الساعة والجوال": "On the watch and the phone",
+"على الساعة فقط (الجوال بدون صوت)": "Watch only (phone stays silent)",
+"على الجوال فقط": "Phone only",
+"إشعار فقط: التنبيه على الساعة": "Notification only: the alert was on the watch"
 }

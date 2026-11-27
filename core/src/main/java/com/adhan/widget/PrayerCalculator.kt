@@ -17,9 +17,9 @@ import kotlin.math.tan
  * The common calculation methods (the angles PrayTimes.org lists). Umm al-Qura is the official
  * Saudi one: Fajr at 18.5°, Isha 90 minutes after Maghrib, 120 in Ramadan.
  * [ishaMinutes] > 0 means Isha is a fixed interval after Maghrib instead of a sun angle.
- * [label] is a getter so it follows the app's language.
+ * [arName] is the Arabic name; the phone app shows it translated (`label` there).
  */
-enum class CalcMethod(private val ar: String, val fajrAngle: Double, val ishaAngle: Double, val ishaMinutes: Int) {
+enum class CalcMethod(val arName: String, val fajrAngle: Double, val ishaAngle: Double, val ishaMinutes: Int) {
     UMM_AL_QURA("تقويم أم القرى", 18.5, 0.0, 90),
     MWL("رابطة العالم الإسلامي", 18.0, 17.0, 0),
     EGYPT("الهيئة المصرية العامة للمساحة", 19.5, 17.5, 0),
@@ -32,8 +32,6 @@ enum class CalcMethod(private val ar: String, val fajrAngle: Double, val ishaAng
     MOROCCO("المملكة المغربية", 19.0, 17.0, 0),
     FRANCE("اتحاد المنظمات الإسلامية في فرنسا (١٢°)", 12.0, 12.0, 0),
     RUSSIA("الإدارة الدينية لمسلمي روسيا", 16.0, 15.0, 0);
-
-    val label: String get() = t(ar)
 
     companion object {
         /**
@@ -58,31 +56,15 @@ enum class CalcMethod(private val ar: String, val fajrAngle: Double, val ishaAng
 
         /** Where Asr is usually by the Hanafi way (twice the shadow). */
         val HANAFI_ZONES = setOf("Asia/Karachi", "Asia/Kolkata", "Asia/Calcutta", "Asia/Dhaka", "Asia/Kabul")
+
+        /**
+         * Asr as the country's own table has it: by the Hanafi way only with the Karachi method, or
+         * automatically where that is the usual way. A method chosen by hand keeps its own Asr, so
+         * Umm al-Qura stays Umm al-Qura's when travelling. [chosen] null = automatic.
+         */
+        fun hanafi(chosen: CalcMethod?, zone: String): Boolean =
+            if (chosen != null) chosen == KARACHI else zone in HANAFI_ZONES
     }
-}
-
-/** The method chosen in the settings, or found from the place ("auto"); Asr goes with it. */
-object CalcPrefs {
-    private fun sp(ctx: android.content.Context) = ctx.getSharedPreferences("global", android.content.Context.MODE_PRIVATE)
-
-    /** null = automatic. */
-    fun chosen(ctx: android.content.Context): CalcMethod? =
-        sp(ctx).getString("method", null)?.let { n -> CalcMethod.entries.firstOrNull { it.name == n } }
-
-    fun setChosen(ctx: android.content.Context, m: CalcMethod?) =
-        sp(ctx).edit().apply { if (m == null) remove("method") else putString("method", m.name) }.apply()
-
-    fun method(ctx: android.content.Context, loc: LocationInfo): CalcMethod = chosen(ctx) ?: CalcMethod.forZone(loc.zoneId.id)
-
-    fun hanafi(ctx: android.content.Context, loc: LocationInfo): Boolean = hanafi(chosen(ctx), loc.zoneId.id)
-
-    /**
-     * Asr as the country's own table has it: by the Hanafi way only with the Karachi method, or
-     * automatically where that is the usual way. A method chosen by hand keeps its own Asr, so
-     * Umm al-Qura stays Umm al-Qura's when travelling.
-     */
-    fun hanafi(chosen: CalcMethod?, zone: String): Boolean =
-        if (chosen != null) chosen == CalcMethod.KARACHI else zone in CalcMethod.HANAFI_ZONES
 }
 
 /**

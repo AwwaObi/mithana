@@ -5,3 +5,5 @@
 /.kotlin/
 /local.properties
 /keystore/
+/core/build/
+/wear/build/

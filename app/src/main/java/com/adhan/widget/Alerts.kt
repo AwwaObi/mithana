@@ -607,6 +607,7 @@ object AlertScheduler {
     fun nextEvent(ctx: Context, now: Long = System.currentTimeMillis()): Event? = AlertPlan.next(events(ctx), now)
 
     fun scheduleNext(ctx: Context) {
+        WearLink.push(ctx)  // the watch computes the same times from the same settings
         if (!AlertPrefs.enabled(ctx) || !AlertPrefs.duaOn(ctx)) cancelPendingDua(ctx)
         Ongoing.update(ctx)
         PrayerCheck.schedule(ctx)
@@ -757,6 +758,8 @@ object Notifier {
             .setWhen(prayerAt)
             .setShowWhen(true)
             .setAutoCancel(true)
+            // The watch vibrates its own alert: this one stays off it, so it doesn't come twice.
+            .setLocalOnly(WearLink.watchAlerts(ctx))
         if (playing) {
             val stop = PendingIntent.getBroadcast(
                 ctx, 3, Intent(ctx, AlertReceiver::class.java).setAction(AlertScheduler.ACTION_STOP),
@@ -1005,7 +1008,8 @@ class AlertReceiver : BroadcastReceiver() {
 object Adhan {
     /** [full]: the whole adhan even when "short" is chosen. */
     /** [log]: a real adhan (not a try-out), noted in [AdhanLog]. */
-    fun start(ctx: Context, index: Int, prayerAt: Long, full: Boolean = false, scheduleDua: Boolean = false, log: Boolean = false) {
+    /** [phoneAnyway]: sound here even in «on the watch only» (the watch turned out unreachable). */
+    fun start(ctx: Context, index: Int, prayerAt: Long, full: Boolean = false, scheduleDua: Boolean = false, log: Boolean = false, phoneAnyway: Boolean = false) {
         fun note(how: String) { if (log) AdhanLog.add(ctx, index, prayerAt, how) }
         // A try-out never takes the place (sound or notification) of a real adhan sounding now.
         if (!log && AdhanService.playingReal) return
@@ -1013,6 +1017,18 @@ object Adhan {
         val uri = AlertPrefs.soundUriFor(ctx, index)
         val quiet = quietReason(ctx)
         fun dua(soundPlays: Boolean) { if (scheduleDua) AlertScheduler.scheduleDua(ctx, index, prayerAt, soundPlays) }
+        // «On the watch only»: the watch vibrates; here just the notification, no sound or vibration.
+        if (log && !phoneAnyway && WearLink.phoneSilent(ctx)) {
+            Notifier.post(ctx, Notifier.ID_ADHAN, Notifier.adhan(ctx, index, prayerAt, playing = false))
+            runCatching { dua(false) }
+            // The cached «connected» may be old (battery gone, app killed): ask now, and if no
+            // watch answers, the adhan sounds here after all (it replaces the silent notification).
+            WearLink.checkReachable(ctx) { reachable ->
+                if (reachable) note(AdhanLog.WATCH_ONLY)
+                else runCatching { start(ctx, index, prayerAt, full, scheduleDua = false, log = true, phoneAnyway = true) }
+            }
+            return
+        }
         if (uri == null || quiet != null) {
             notifyOnly(ctx, index, prayerAt, log, quiet ?: AdhanLog.NOTIFICATION)
             runCatching { dua(false) }

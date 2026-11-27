@@ -1,4 +1,5 @@
 {
+"المزيد": "Daha fazla",
 "إضافة إلى الشاشة الرئيسية": "Ana ekrana ekle",
 " · بدون صوت أو اهتزاز": " · sessiz ve titreşimsiz",
 "مباشرة بعد انتهاء الأذان": "Ezan biter bitmez",
@@ -2152,5 +2153,10 @@
 "تشغيل التلاوة أو إيقافها": "Tilaveti oynat veya duraklat",
 "البحث في القرآن": "Kur'an'da ara",
 "انقل شريط التنقل إلى الأسفل": "Gezinme çubuğunu alta taşı",
-"انقل شريط التنقل إلى الجانب": "Gezinme çubuğunu yana taşı"
+"انقل شريط التنقل إلى الجانب": "Gezinme çubuğunu yana taşı",
+"تنبيه الساعة": "Saat uyarısı",
+"على الساعة والجوال": "Saatte ve telefonda",
+"على الساعة فقط (الجوال بدون صوت)": "Yalnızca saatte (telefon sessiz)",
+"على الجوال فقط": "Yalnızca telefonda",
+"إشعار فقط: التنبيه على الساعة": "Yalnızca bildirim: uyarı saatteydi"
 }

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">مئذنہ</string>
+    <string name="fajr">فجر</string>
+    <string name="sunrise">طلوعِ آفتاب</string>
+    <string name="dhuhr">ظہر</string>
+    <string name="asr">عصر</string>
+    <string name="maghrib">مغرب</string>
+    <string name="isha">عشاء</string>
+    <string name="times_short">نماز کے اوقات</string>
+    <string name="times_title">نماز کے اوقات</string>
+    <string name="jumuah">جمعہ</string>
+    <string name="next_prayer">اگلی نماز</string>
+    <string name="after_fmt">%1$s کے بعد</string>
+    <string name="adhan_title">%1$s کی اذان کا وقت ہو گیا</string>
+    <string name="sunrise_title">سورج طلوع ہو گیا</string>
+    <string name="channel_adhan">اذان</string>
+    <string name="channel_adhan_desc">نماز کے وقت کی اطلاع</string>
+    <string name="open_phone">اپنا شہر مقرر کرنے کے لیے فون پر مئذنہ کھولیں</string>
+    <string name="allow_exact">بروقت اطلاع کی اجازت کے لیے دبائیں</string>
+</resources>

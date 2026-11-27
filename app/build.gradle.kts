@@ -75,6 +75,10 @@ kotlin {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
+    // The prayer-time calculation, shared with the watch app.
+    implementation(project(":core"))
+    // Sends the place and settings to Mithana on a paired watch (Data Layer).
+    implementation("com.google.android.gms:play-services-wearable:19.0.0")
     implementation("androidx.core:core-ktx:1.19.1")
     implementation("androidx.appcompat:appcompat:1.8.0")
     implementation("androidx.activity:activity-ktx:1.13.0")

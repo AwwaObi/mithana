@@ -1,11 +1,11 @@
 ---
 name: mithana-wear-os
-description: Plan and build a Wear OS (smartwatch) version of Mithana — prayer times, next-prayer tile and complication, adhan alert on the wrist. Use when the user wants to work on the watch app. No watch code exists yet (Wear OS was un-cancelled by the user on 2026-11-27).
+description: Plan and build a Wear OS (smartwatch) version of Mithana — prayer times, next-prayer tile and complication, adhan alert on the wrist. Use when the user wants to work on the watch app. Phase 1 exists: `:core` (shared calculator) and `:wear` (times screens).
 ---
 
 # Wear OS for Mithana
 
-Nothing exists yet, so **start with discussion** (CLAUDE.md §2) — the scope below is a starting
+Phase 1 is built (`:core`, `:wear`; build: `./gradlew :wear:assembleDebug`). For new parts **start with discussion** (CLAUDE.md §2) — the scope below is a starting
 point, not decided. Record each confirmed choice in `../DEVELOPMENT_CONTEXT.md`.
 
 ## 1. Questions to settle first (ask in stages, clickable options)
@@ -45,3 +45,15 @@ background, gold numbers, teal for «now», cut corners on buttons/chips. User a
 - Play: add the Wear OS form factor in Play Console (the user does it), upload the wear AAB
   (`:wear:bundleRelease`, same keystore) to the same app; Wear needs its own screenshots.
 - Same release rules: changelog in 7 languages, no removed features mentioned.
+
+## 5. Emulator testing (set up 2026-11-27)
+- AVD `Wear_Round` (Wear OS 6, `system-images;android-36;android-wear-signed;x86_64`); start:
+  `"$LOCALAPPDATA/Android/Sdk/emulator/emulator.exe" -avd Wear_Round -no-snapshot-save` (background).
+  sdkmanager/avdmanager live in `Sdk/cmdline-tools/latest/bin` (need `JAVA_HOME` = Android Studio `jbr`).
+- In Git Bash set `MSYS_NO_PATHCONV=1` before `adb push … /data/local/tmp/…`.
+- Fake a sync without a paired phone: write `shared_prefs/wear.xml` (keys in `WearSettings`/`Sync.save`)
+  via `run-as io.github.awwaobi.mithana.test`; grant `POST_NOTIFICATIONS` and
+  `appops set … SCHEDULE_EXACT_ALARM allow`; check `dumpsys alarm` (window=0 = exact).
+- Tile: `am broadcast -a com.google.android.wearable.app.DEBUG_SURFACE --es operation add-tile --ecn component <pkg>/com.adhan.widget.wear.NextPrayerTile`,
+  then `-a com.google.android.wearable.app.DEBUG_SYSUI --es operation show-tile --ei index 0`.
+- The emulator's default face (Orbita) has no enabled complication slots — test the complication on a real watch.

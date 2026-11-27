@@ -1,4 +1,5 @@
 {
+"المزيد": "Lagi",
 "إضافة إلى الشاشة الرئيسية": "Tambah ke skrin utama",
 " · بدون صوت أو اهتزاز": " · tanpa bunyi atau getaran",
 "مباشرة بعد انتهاء الأذان": "Sejurus selepas azan tamat",
@@ -2152,5 +2153,10 @@
 "تشغيل التلاوة أو إيقافها": "Main atau jeda bacaan",
 "البحث في القرآن": "Cari dalam al-Quran",
 "انقل شريط التنقل إلى الأسفل": "Alihkan bar navigasi ke bawah",
-"انقل شريط التنقل إلى الجانب": "Alihkan bar navigasi ke tepi"
+"انقل شريط التنقل إلى الجانب": "Alihkan bar navigasi ke tepi",
+"تنبيه الساعة": "Peringatan jam tangan",
+"على الساعة والجوال": "Pada jam tangan dan telefon",
+"على الساعة فقط (الجوال بدون صوت)": "Jam tangan sahaja (telefon senyap)",
+"على الجوال فقط": "Telefon sahaja",
+"إشعار فقط: التنبيه على الساعة": "Pemberitahuan sahaja: peringatan pada jam tangan"
 }

@@ -172,6 +172,7 @@ object Hijri {
     fun setOffset(ctx: Context, days: Int) {
         offset = days.coerceIn(-2, 2)
         ctx.getSharedPreferences("app", Context.MODE_PRIVATE).edit().putInt("hijri_offset", offset).apply()
+        WearLink.push(ctx)  // the watch reads the offset too (Ramadan's Isha)
     }
 
     private fun noonMillis(date: LocalDate, zone: ZoneId) =

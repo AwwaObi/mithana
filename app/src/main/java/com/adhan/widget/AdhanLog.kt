@@ -15,6 +15,8 @@ object AdhanLog {
     const val IN_CALL = "call"
     const val FALLBACK = "fallback"
     const val NO_PERMISSION = "no_permission"
+    /** «On the watch only»: the watch alerted; the phone showed its notification without sound. */
+    const val WATCH_ONLY = "watch"
     /** Reached more than 15 minutes late (phone off or the alarm held back): not sounded. */
     const val TOO_LATE = "late"
 
@@ -51,6 +53,7 @@ object AdhanLog {
         IN_CALL -> t("إشعار فقط: كنت في مكالمة")
         FALLBACK -> t("إشعار بصوت الأذان (رفض الجوال تشغيل الخدمة)")
         NO_PERMISSION -> t("لم يظهر: الإشعارات موقوفة")
+        WATCH_ONLY -> t("إشعار فقط: التنبيه على الساعة")
         else -> t("لم يؤذّن: وصل متأخراً أكثر من ربع ساعة")
     }
 }

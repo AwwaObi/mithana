@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Mithana</string>
+    <string name="fajr">Fajr</string>
+    <string name="sunrise">Lever du soleil</string>
+    <string name="dhuhr">Dhuhr</string>
+    <string name="asr">Asr</string>
+    <string name="maghrib">Maghrib</string>
+    <string name="isha">Isha</string>
+    <string name="times_short">Heures de prière</string>
+    <string name="times_title">Les heures des prières</string>
+    <string name="jumuah">Joumou‘a</string>
+    <string name="next_prayer">Prochaine prière</string>
+    <string name="after_fmt">Après %1$s</string>
+    <string name="adhan_title">C’est l’heure de l’adhan de %1$s</string>
+    <string name="sunrise_title">Le soleil s’est levé</string>
+    <string name="channel_adhan">Adhan</string>
+    <string name="channel_adhan_desc">Alerte de l’heure de prière</string>
+    <string name="open_phone">Ouvrez Mithana sur votre téléphone pour choisir votre ville</string>
+    <string name="allow_exact">Touchez pour autoriser les alertes à l’heure</string>
+</resources>

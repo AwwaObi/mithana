@@ -1,4 +1,5 @@
 {
+"المزيد": "Plus",
 "إضافة إلى الشاشة الرئيسية": "Ajouter à l'écran d'accueil",
 " · بدون صوت أو اهتزاز": " · sans son ni vibration",
 "مباشرة بعد انتهاء الأذان": "Dès la fin de l'adhan",
@@ -2152,5 +2153,10 @@
 "تشغيل التلاوة أو إيقافها": "Lire ou mettre en pause la récitation",
 "البحث في القرآن": "Rechercher dans le Coran",
 "انقل شريط التنقل إلى الأسفل": "Placer la barre de navigation en bas",
-"انقل شريط التنقل إلى الجانب": "Placer la barre de navigation sur le côté"
+"انقل شريط التنقل إلى الجانب": "Placer la barre de navigation sur le côté",
+"تنبيه الساعة": "Alerte sur la montre",
+"على الساعة والجوال": "Sur la montre et le téléphone",
+"على الساعة فقط (الجوال بدون صوت)": "Montre seulement (téléphone silencieux)",
+"على الجوال فقط": "Téléphone seulement",
+"إشعار فقط: التنبيه على الساعة": "Notification seule : l’alerte était sur la montre"
 }

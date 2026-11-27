@@ -37,6 +37,8 @@ class AlertsFragment : GroupedFragment() {
         parentFragmentManager.setFragmentResultListener(OPEN_IQAMA_SETTINGS, viewLifecycleOwner) { _, _ ->
             chooseIqamaTimes()
         }
+        // A watch with Mithana adds «تنبيه الساعة»; look again each time this screen opens.
+        WearLink.push(requireContext()) { if (isAdded) refresh() }
     }
 
     private val icons = intArrayOf(
@@ -117,6 +119,15 @@ class AlertsFragment : GroupedFragment() {
                 row(R.drawable.ic_list_check, t("الصلوات"), namesOf((0..5).filter { AlertPrefs.prayerOn(ctx, it) }, today)) {
                     chooseMany(t("الصلوات التي يؤذّن لها"), (0..5).toList(), { AlertPrefs.prayerOn(ctx, it) }) { i, v ->
                         AlertPrefs.setPrayerOn(ctx, i, v)
+                    }
+                }
+                if (WearLink.hasWatch(ctx)) {
+                    row(R.drawable.ic_vibrate, t("تنبيه الساعة"), WearLink.modeLabel(WearLink.mode(ctx))) {
+                        val modes = listOf(WearLink.MODE_BOTH, WearLink.MODE_WATCH, WearLink.MODE_PHONE)
+                        choose(t("تنبيه الساعة"), modes.map { WearLink.modeLabel(it) }, modes.indexOf(WearLink.mode(ctx))) {
+                            WearLink.setMode(ctx, modes[it])
+                            refresh()
+                        }
                     }
                 }
                 row(R.drawable.ic_music, t("صوت الأذان"), AlertPrefs.soundLabel(ctx, fajr = false)) { chooseSound(fajr = false) }

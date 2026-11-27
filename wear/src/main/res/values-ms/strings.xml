@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Mithana</string>
+    <string name="fajr">Subuh</string>
+    <string name="sunrise">Matahari terbit</string>
+    <string name="dhuhr">Zohor</string>
+    <string name="asr">Asar</string>
+    <string name="maghrib">Maghrib</string>
+    <string name="isha">Isyak</string>
+    <string name="times_short">Waktu solat</string>
+    <string name="times_title">Waktu-waktu solat</string>
+    <string name="jumuah">Jumaat</string>
+    <string name="next_prayer">Solat seterusnya</string>
+    <string name="after_fmt">Selepas %1$s</string>
+    <string name="adhan_title">Sudah masuk waktu azan %1$s</string>
+    <string name="sunrise_title">Matahari telah terbit</string>
+    <string name="channel_adhan">Azan</string>
+    <string name="channel_adhan_desc">Peringatan waktu solat</string>
+    <string name="open_phone">Buka Mithana di telefon untuk menetapkan bandar anda</string>
+    <string name="allow_exact">Ketik untuk membenarkan peringatan tepat pada masanya</string>
+</resources>

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">مِئذنة</string>
+    <string name="fajr">الفجر</string>
+    <string name="sunrise">الشروق</string>
+    <string name="dhuhr">الظهر</string>
+    <string name="asr">العصر</string>
+    <string name="maghrib">المغرب</string>
+    <string name="isha">العشاء</string>
+    <string name="times_short">المواقيت</string>
+    <string name="times_title">مواقيت الصلاة</string>
+    <string name="jumuah">الجمعة</string>
+    <string name="next_prayer">الصلاة القادمة</string>
+    <string name="after_fmt">بعد %1$s</string>
+    <string name="adhan_title">حان الآن وقت أذان %1$s</string>
+    <string name="sunrise_title">حان وقت الشروق</string>
+    <string name="channel_adhan">الأذان</string>
+    <string name="channel_adhan_desc">تنبيه دخول وقت الصلاة</string>
+    <string name="open_phone">افتح مِئذنة على جوالك لضبط مدينتك</string>
+    <string name="allow_exact">اضغط للسماح بالتنبيه في وقته</string>
+</resources>
