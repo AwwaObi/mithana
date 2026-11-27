@@ -127,6 +127,15 @@
             android:contentDescription="@string/ui_fullscreen"
             app:icon="@drawable/ic_fullscreen" />
 
+        <!-- Wide screens only: holds «المتشابهات» and «آخر قراءة» when the strip runs out of room. -->
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnStripMore"
+            style="@style/Widget.Adhan.Press.Icon"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:visibility="gone"
+            app:icon="@drawable/ic_more_horiz" />
+
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnReading"
             style="@style/Widget.Adhan.Press.Tonal"

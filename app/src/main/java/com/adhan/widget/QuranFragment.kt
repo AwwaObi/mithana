@@ -534,7 +534,7 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         val a = if (lastAyah >= 0) lastAyah else if (saved > 0) firstAyah(saved) else -1
         if (a > 0) {
             resume.text = t("آخر قراءة: {0}", QuranData.suras[QuranData.suraOf(a)].name)
-            resume.visibility = View.VISIBLE
+            setResumeVisibility(resume, View.VISIBLE)
             resume.setOnClickListener {
                 if (pageMode) {
                     goToReaderPoint(QuranReadingPoint(a, prefs.getInt("lastAyahCharacter", 0)))
@@ -543,20 +543,20 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
                 } else {
                     goToAyah(a, flash = false)
                 }
-                resume.visibility = View.INVISIBLE
+                setResumeVisibility(resume, View.INVISIBLE)
             }
         }
         // Opened for one sura (Surat al-Kahf from the Friday reminder): straight there, once.
         arguments?.getInt(ARG_SURA, -1)?.takeIf { it in QuranData.suras.indices }?.let {
             arguments?.remove(ARG_SURA)
-            resume.visibility = View.INVISIBLE
+            setResumeVisibility(resume, View.INVISIBLE)
             // Reading outside the wird: it never counts toward it.
             Khatma.stopCounting()
             goToSura(it)
         }
         if (arguments?.getBoolean(ARG_WIRD) == true) {
             arguments?.remove(ARG_WIRD)
-            if (Khatma.active(requireContext())) resume.visibility = View.INVISIBLE
+            if (Khatma.active(requireContext())) setResumeVisibility(resume, View.INVISIBLE)
             openWird()
         }
         if (arguments?.getBoolean(ARG_PLAN) == true) {
@@ -4568,7 +4568,7 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         val order = listOf(
             R.id.btnBack, R.id.lblPos, R.id.btnSuras, R.id.btnJuz, R.id.btnGoto, 0,
             R.id.btnSearch, R.id.btnSimilarPage, R.id.btnResume, R.id.btnMarks, R.id.readerFontControls,
-            R.id.btnFullscreen, R.id.btnReading, R.id.btnHeaderToggle,
+            R.id.btnFullscreen, R.id.btnStripMore, R.id.btnReading, R.id.btnHeaderToggle,
         )
         val all = (0 until tools.childCount).map { tools.getChildAt(it) }
         tools.removeAllViews()
@@ -4589,6 +4589,121 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         }
         tools.setPadding((12 * d).toInt(), (2 * d).toInt(), (12 * d).toInt(), (2 * d).toInt())
         view.findViewById<LinearLayout>(R.id.readingHeader)?.let { it.setPadding(it.paddingLeft, 0, it.paddingRight, 0) }
+        // «آخر قراءة» not shown yet: no blank gap for it in this strip.
+        view.findViewById<View>(R.id.btnResume)?.let { if (it.visibility == View.INVISIBLE) it.visibility = View.GONE }
+        // Not enough room (an open fold held upright, «آخر قراءة» shown): «المتشابهات» and
+        // «آخر قراءة» go into «⋯» (the user, 2026-11-27); the tools keep their full size.
+        view.findViewById<MaterialButton>(R.id.btnStripMore)?.apply {
+            contentDescription = t("المزيد")
+            androidx.appcompat.widget.TooltipCompat.setTooltipText(this, contentDescription)
+            setOnClickListener { anchor ->
+                androidx.appcompat.widget.PopupMenu(anchor.context, anchor, Gravity.START).apply {
+                    for (id in stripCollapsible) {
+                        val b = view.findViewById<MaterialButton>(id) ?: continue
+                        if ((b.getTag(R.id.btnStripMore) as? Int ?: b.visibility) != View.VISIBLE) continue
+                        menu.add(b.text).setOnMenuItemClickListener { b.performClick(); true }
+                    }
+                }.show()
+            }
+        }
+        tools.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> fitStrip(tools) }
+    }
+
+    /** The strip's buttons that go into «⋯» when the row runs out of room. */
+    private val stripCollapsible = listOf(R.id.btnSimilarPage, R.id.btnResume)
+
+    /**
+     * Shows or hides «آخر قراءة». While it waits in «⋯» only its saved state changes (so the menu
+     * lists it or not); the strip is then checked again.
+     */
+    private fun setResumeVisibility(resume: View, requested: Int) {
+        // In the wide strip a hidden button leaves no blank gap (the phone keeps its slot).
+        val visibility = if (requested == View.INVISIBLE && WideScreen.isWide(resume.context)) View.GONE else requested
+        if (resume.getTag(R.id.btnStripMore) != null) {
+            resume.setTag(R.id.btnStripMore, visibility)
+            (resume.parent as? View)?.requestLayout()
+        } else resume.visibility = visibility
+    }
+
+    /**
+     * Checks whether the whole strip fits at full size; if not, hides [stripCollapsible] (their own
+     * visibility kept in a tag, so «⋯» lists only what would show) and shows «⋯» instead.
+     */
+    private fun fitStrip(tools: LinearLayout) {
+        val avail = tools.width - tools.paddingLeft - tools.paddingRight
+        if (avail <= 0) return
+        val more = tools.findViewById<View>(R.id.btnStripMore) ?: return
+        val unspec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        fun natural(v: View): Int {
+            val lp = v.layoutParams as LinearLayout.LayoutParams
+            if (lp.width > 0) return lp.width
+            v.measure(unspec, View.MeasureSpec.makeMeasureSpec(lp.height.coerceAtLeast(0), View.MeasureSpec.EXACTLY))
+            val natural = v.measuredWidth
+            // Back to the size it is laid out at: no new layout may follow, and a text keeps its «…».
+            if (v.width > 0 && v.height > 0) v.measure(
+                View.MeasureSpec.makeMeasureSpec(v.width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(v.height, View.MeasureSpec.EXACTLY),
+            )
+            return natural
+        }
+        val gap = (8 * d).toInt()
+        var need = 0
+        for (i in 0 until tools.childCount) {
+            val v = tools.getChildAt(i)
+            val lp = v.layoutParams as? LinearLayout.LayoutParams ?: continue
+            if (v === more || v is android.widget.Space) continue
+            if (v.id in stripCollapsible) {
+                val wanted = v.getTag(R.id.btnStripMore) as? Int ?: v.visibility
+                if (wanted != View.GONE) need += gap + natural(v)
+                continue
+            }
+            if (v.visibility == View.GONE) continue
+            need += lp.marginStart + lp.marginEnd + natural(v)
+        }
+        val collapse = need > avail
+        var changed = false
+        for (id in stripCollapsible) {
+            val v = tools.findViewById<View>(id) ?: continue
+            val saved = v.getTag(R.id.btnStripMore) as? Int
+            if (collapse && saved == null) {
+                v.setTag(R.id.btnStripMore, v.visibility)
+                v.visibility = View.GONE
+                changed = true
+            } else if (!collapse && saved != null) {
+                v.setTag(R.id.btnStripMore, null)
+                v.visibility = saved
+                changed = true
+            }
+        }
+        // Still short after that: the place («صفحة … · الجزء …») shortens with «…», never the tools.
+        tools.findViewById<View>(R.id.lblPos)?.let { pos ->
+            val lp = pos.layoutParams as LinearLayout.LayoutParams
+            val w = if (collapse) 0 else ViewGroup.LayoutParams.WRAP_CONTENT
+            val weight = if (collapse) 1f else 0f
+            if (lp.width != w || lp.weight != weight) {
+                lp.width = w
+                lp.weight = weight
+                pos.layoutParams = lp
+                changed = true
+            }
+        }
+        // ...and the empty gap between the two groups leaves all the room left to the place.
+        for (i in 0 until tools.childCount) {
+            val gapView = tools.getChildAt(i) as? android.widget.Space ?: continue
+            val lp = gapView.layoutParams as LinearLayout.LayoutParams
+            val weight = if (collapse) 0f else 1f
+            if (lp.weight != weight) {
+                lp.weight = weight
+                gapView.layoutParams = lp
+                changed = true
+            }
+        }
+        val moreVis = if (collapse) View.VISIBLE else View.GONE
+        if (more.visibility != moreVis) {
+            more.visibility = moreVis
+            changed = true
+        }
+        if (changed) tools.post { tools.requestLayout() }
     }
 
     /**
