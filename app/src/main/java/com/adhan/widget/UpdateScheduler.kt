@@ -111,7 +111,9 @@ class SystemEventsReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         if (intent.action !in actions) return
         if (intent.action == Intent.ACTION_TIMEZONE_CHANGED) AutoLocation.onZoneChanged(ctx)
-        PrayerWidgetProvider.updateAll(ctx)
-        AlertScheduler.scheduleNext(ctx)  // alarms are cleared on reboot
+        PrayerWidgetProvider.runInBackground(this) {
+            PrayerWidgetProvider.updateAllNow(ctx)
+            AlertScheduler.scheduleNext(ctx)  // alarms are cleared on reboot
+        }
     }
 }

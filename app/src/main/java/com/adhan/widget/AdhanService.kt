@@ -309,6 +309,25 @@ class AdhanService : Service() {
             return p
         }
 
+        /**
+         * [create] without waiting on the main thread (the previews): [ready] gets the prepared
+         * player, [failed] is called when it can't play. Both arrive on the calling (main) thread.
+         * The returned player may be released before it is ready.
+         */
+        fun createAsync(ctx: Context, uri: Uri, ready: (MediaPlayer) -> Unit, failed: () -> Unit): MediaPlayer {
+            val p = MediaPlayer()
+            try {
+                setUp(ctx, p, uri)
+                p.setOnPreparedListener { ready(it) }
+                p.setOnErrorListener { _, _, _ -> failed(); true }
+                p.prepareAsync()
+            } catch (e: Exception) {
+                p.release()
+                throw e
+            }
+            return p
+        }
+
         /** The alarm stream, the file and the user's alert volume; not yet prepared. */
         private fun setUp(ctx: Context, p: MediaPlayer, uri: Uri) {
             p.setAudioAttributes(ALARM_ATTRS)

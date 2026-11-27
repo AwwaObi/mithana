@@ -954,7 +954,9 @@ class AlertReceiver : BroadcastReceiver() {
             )
             Ongoing.ACTION_TICK -> Ongoing.update(ctx)
             PrayerCheck.ACTION_ASK -> PrayerCheck.ask(ctx, intent.getIntExtra("index", -1), intent.getLongExtra("day", 0L))
-            PrayerCheck.ACTION_DONE -> PrayerCheck.done(ctx, intent.getIntExtra("index", -1), intent.getLongExtra("day", 0L))
+            PrayerCheck.ACTION_DONE -> PrayerWidgetProvider.runInBackground(this) {
+                PrayerCheck.done(ctx, intent.getIntExtra("index", -1), intent.getLongExtra("day", 0L))
+            }
             Silencer.ACTION_UNSILENCE -> Silencer.off(ctx)
             AlertScheduler.ACTION_ALERT -> {
                 // The weekly copy, also for whoever rarely opens the app (a cheap check most times).

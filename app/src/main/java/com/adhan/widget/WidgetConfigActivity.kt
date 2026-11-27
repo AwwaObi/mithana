@@ -2375,7 +2375,7 @@ class WidgetConfigActivity : AppCompatActivity() {
         style.save(this, widgetId)
         if (style.bgType == WidgetStyle.BG_IMAGE) finalImage.copyTo(WidgetStyle.lastImageFile(this), overwrite = true)
 
-        PrayerWidgetProvider.updateWidget(this, AppWidgetManager.getInstance(this), widgetId)
+        PrayerWidgetProvider.updateOne(this, widgetId)
         UpdateScheduler.scheduleNext(this)
         setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId))
         toast(t("تم حفظ الويدجت"))

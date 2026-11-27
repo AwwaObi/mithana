@@ -87,6 +87,6 @@ object PrayerCheck {
         val date = LocalDate.ofEpochDay(day)
         if (index >= 0 && !PrayerLog.isChecked(ctx, date, index)) PrayerLog.toggle(ctx, date, index)
         NotificationManagerCompat.from(ctx).cancel(ID)
-        PrayerWidgetProvider.updateAll(ctx)
+        PrayerWidgetProvider.updateAllNow(ctx)  // the receiver's background work (goAsync)
     }
 }

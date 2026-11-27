@@ -3,6 +3,7 @@ package com.adhan.widget
 import android.annotation.SuppressLint
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -18,16 +19,20 @@ import android.widget.RemoteViews
 open class PrayerWidgetProvider : AppWidgetProvider() {
 
     override fun onUpdate(ctx: Context, mgr: AppWidgetManager, ids: IntArray) {
-        ids.forEach { updateWidget(ctx, mgr, it) }
-        UpdateScheduler.scheduleNext(ctx)
+        runInBackground(this) {
+            ids.forEach { updateWidget(ctx, mgr, it) }
+            UpdateScheduler.scheduleNext(ctx)
+        }
     }
 
     /** Called by the launcher whenever the user resizes the widget. */
     override fun onAppWidgetOptionsChanged(ctx: Context, mgr: AppWidgetManager, id: Int, newOptions: Bundle) {
         HiddenWidgets.show(ctx, id)
-        updateWidget(ctx, mgr, id)
-        // The new size may show a dhikr or the iqama bar, or stop showing it: redraw times change.
-        UpdateScheduler.scheduleNext(ctx)
+        runInBackground(this) {
+            updateWidget(ctx, mgr, id)
+            // The new size may show a dhikr or the iqama bar, or stop showing it: redraw times change.
+            UpdateScheduler.scheduleNext(ctx)
+        }
     }
 
     override fun onDeleted(ctx: Context, ids: IntArray) {
@@ -42,7 +47,7 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
     override fun onReceive(ctx: Context, intent: Intent) {
         super.onReceive(ctx, intent)
         if (intent.action == ACTION_REFRESH) {
-            updateAll(ctx)
+            runInBackground(this) { updateAllNow(ctx) }
             return
         }
         val id = when (intent.action) {
@@ -56,7 +61,11 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
         val mgr = AppWidgetManager.getInstance(ctx)
         val provider = mgr.getAppWidgetInfo(id)?.provider ?: return
         if (provider.packageName != ctx.packageName || PROVIDERS.none { it.name == provider.className }) return
+        // The change and its redraw together, in order, off the main thread.
+        runInBackground(this) { handle(ctx, mgr, intent, id) }
+    }
 
+    private fun handle(ctx: Context, mgr: AppWidgetManager, intent: Intent, id: Int) {
         if (intent.action == ACTION_DHIKR_COUNT) {
             val style = WidgetStyle.load(ctx, id)
             style.dhikrCount = (style.dhikrCount + 1).coerceAtMost(9999)
@@ -73,14 +82,14 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
             val prayer = intent.getIntExtra(EXTRA_PRAYER, -1)
             if (prayer in 0..5 && prayer != PrayerCalculator.SUNRISE) {
                 PrayerLog.toggle(ctx, PrayerRepo.today(ctx), prayer)
-                updateAll(ctx)
+                updateAllNow(ctx)
             }
         }
         if (intent.action == ACTION_TOGGLE_SUNNAH) {
             val key = intent.getIntExtra(EXTRA_PRAYER, -1)
             if (key in 0..11) {
                 Sunnah.toggle(ctx, Sunnah.day(ctx), key)
-                updateAll(ctx)  // every rawatib widget shows the same day
+                updateAllNow(ctx)  // every rawatib widget shows the same day
             }
         }
         // A widget just added from the app: it takes the design chosen there.
@@ -97,7 +106,7 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
                 val home = AppPrefs.location(ctx)
                 AppPrefs.setLocation(ctx, away.name, away.lat, away.lng, away.zoneId.id)
                 AppPrefs.setTravel(ctx, City(home.name, home.lat, home.lng, home.zoneId.id))
-                updateAll(ctx)
+                updateAllNow(ctx)
                 AlertScheduler.scheduleNext(ctx)
             }
         }
@@ -157,7 +166,35 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
             }
         }
 
+        /**
+         * Runs [work] on the widgets' background thread and keeps [receiver] alive (goAsync) until
+         * it ends: drawing widgets is too slow for the main thread.
+         */
+        fun runInBackground(receiver: BroadcastReceiver, work: () -> Unit) {
+            val pending = receiver.goAsync()
+            layoutRefresher.execute {
+                try {
+                    work()
+                } finally {
+                    pending.finish()
+                }
+            }
+        }
+
+        /** Redraws every placed widget, in the background (it is often called from the UI thread). */
         fun updateAll(ctx: Context) {
+            val app = ctx.applicationContext
+            layoutRefresher.execute { updateAllNow(app) }
+        }
+
+        /** Redraws one widget, in the background. */
+        fun updateOne(ctx: Context, id: Int) {
+            val app = ctx.applicationContext
+            layoutRefresher.execute { updateWidget(app, AppWidgetManager.getInstance(app), id) }
+        }
+
+        /** [updateAll] on the caller's thread: a receiver's background work, or just before the process ends. */
+        fun updateAllNow(ctx: Context) {
             val mgr = AppWidgetManager.getInstance(ctx)
             ids(ctx).forEach { updateWidget(ctx, mgr, it) }
             UpdateScheduler.scheduleNext(ctx)

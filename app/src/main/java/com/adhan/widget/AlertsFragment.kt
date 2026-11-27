@@ -915,25 +915,38 @@ class AlertsFragment : GroupedFragment() {
         stopPreview()
         if (same) return
         runCatching {
-            val p = AdhanService.create(requireContext(), uri).apply {
-                setOnCompletionListener { stopPreview() }
-                start()
-            }
+            lateinit var p: MediaPlayer
+            val app = requireContext().applicationContext
+            // Prepared off the main thread: the button shows «stop» at once, the sound starts when ready.
+            p = AdhanService.createAsync(requireContext(), uri, ready = {
+                if (preview === p) {
+                    p.setOnCompletionListener { stopPreview() }
+                    p.start()
+                    // Only once playing: asking a preparing player its position counts as an error.
+                    if (stopMs != null) stopShortAt(app, uri, p, button, stopMs)
+                }
+            }, failed = {
+                if (preview === p) {
+                    stopPreview()
+                    if (isAdded) main.toast(t("تعذّر تشغيل الصوت"))
+                }
+            })
             preview = p
             previewButton = button
             button.setIconResource(R.drawable.ic_stop)
-            if (stopMs != null) {
-                val app = requireContext().applicationContext
-                thread {
-                    val at = stopMs.takeIf { it > 0 } ?: TakbirDetector.cutMs(app, uri) ?: return@thread
-                    button.post {
-                        if (preview !== p) return@post
-                        val left = at - runCatching { p.currentPosition.toLong() }.getOrDefault(0L)
-                        button.postDelayed({ if (preview === p) stopPreview() }, left.coerceAtLeast(0))
-                    }
-                }
-            }
         }.onFailure { main.toast(t("تعذّر تشغيل الصوت")) }
+    }
+
+    /** Stops the playing preview [p] at [stopMs] (-1: after the second takbir, found in the background). */
+    private fun stopShortAt(app: android.content.Context, uri: Uri, p: MediaPlayer, button: MaterialButton, stopMs: Long) {
+        thread {
+            val at = stopMs.takeIf { it > 0 } ?: TakbirDetector.cutMs(app, uri) ?: return@thread
+            button.post {
+                if (preview !== p) return@post
+                val left = at - runCatching { p.currentPosition.toLong() }.getOrDefault(0L)
+                button.postDelayed({ if (preview === p) stopPreview() }, left.coerceAtLeast(0))
+            }
+        }
     }
 
     /** Where the short adhan stops: automatic, or a second chosen and tried here. */

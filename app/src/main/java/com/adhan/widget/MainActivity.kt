@@ -937,7 +937,7 @@ class MainActivity : AppCompatActivity() {
     fun restartApp() {
         val intent = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         startActivity(intent)
-        PrayerWidgetProvider.updateAll(this)
+        PrayerWidgetProvider.updateAllNow(this)  // drawn before the process ends
         Runtime.getRuntime().exit(0)
     }
 

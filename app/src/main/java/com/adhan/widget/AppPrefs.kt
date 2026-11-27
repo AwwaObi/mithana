@@ -58,20 +58,45 @@ object Cities {
         mains + Governorates.all.filter { g -> g.name !in sameAsMain && mains.none { it.name == g.name } }
     }
 
-    /** The Saudi list, then the cities of the other countries once [loadWorld] has read them. */
-    @Volatile
-    var list: List<City> = saudi
-        private set
+    /** The Saudi list, then the cities of the other countries (read on first use, [loadWorld]). */
+    val list: List<City>
+        get() = full ?: (saudi + world()).also { if (worldCities != null) full = it }
 
     @Volatile
-    private var world: List<City> = emptyList()
+    private var full: List<City>? = null
+
+    /** The world cities, once read; empty before [loadWorld] (unit tests). */
+    @Volatile
+    private var worldCities: List<City>? = null
+
+    @Volatile
+    private var appCtx: Context? = null
+
+    /**
+     * Starts reading the world cities in the background (at app start, so that whatever needs
+     * them first, often the main thread, rarely waits).
+     */
+    fun loadWorld(ctx: Context) {
+        appCtx = ctx.applicationContext
+        kotlin.concurrent.thread(name = "Cities") { world() }
+    }
+
+    /** The world cities: read now if the background reading hasn't finished (it waits for it then). */
+    private fun world(): List<City> {
+        worldCities?.let { return it }
+        val ctx = appCtx ?: return emptyList()
+        synchronized(this) {
+            worldCities?.let { return it }
+            return readWorld(ctx).also { worldCities = it }
+        }
+    }
 
     /**
      * Reads the world cities (assets/places/world.json, made by art/make_world_places.py from
      * Wikidata): their names in the app's language, English where Wikidata has none, and the
      * country as the region, by country.
      */
-    fun loadWorld(ctx: Context) {
+    private fun readWorld(ctx: Context): List<City> {
         val cities = runCatching {
             val arr = org.json.JSONArray(ctx.assets.open("places/world.json").bufferedReader(Charsets.UTF_8).use { it.readText() })
             fun label(o: org.json.JSONObject) = o.optString(L.lang).ifEmpty { o.optString("en") }
@@ -82,8 +107,7 @@ object Cities {
             }
         }.getOrDefault(emptyList()).filter { c -> runCatching { ZoneId.of(c.zone) }.isSuccess }
         val collator = java.text.Collator.getInstance(L.locale)
-        world = cities.sortedWith(compareBy<City, String>(collator) { it.region }.thenByDescending { it.pop })
-        list = saudi + world
+        return cities.sortedWith(compareBy<City, String>(collator) { it.region }.thenByDescending { it.pop })
     }
 
     /**
@@ -94,12 +118,18 @@ object Cities {
     /** The list with the cities of the phone's country first (outside Saudi Arabia). */
     fun forPicker(zone: String = java.time.ZoneId.systemDefault().id): List<City> {
         val country = startCity(zone)?.region ?: return list
-        val home = world.filter { it.region == country }
+        val home = world().filter { it.region == country }
         return home + list.filter { it.region != country }
     }
 
     fun startCity(zone: String): City? =
-        if (zone == "Asia/Riyadh") null else world.filter { it.zone == zone }.maxByOrNull { it.pop }
+        if (zone == "Asia/Riyadh") null else world().filter { it.zone == zone }.maxByOrNull { it.pop }
+
+    /** The listed city at [lat], [lng] in the app's language: the Saudi list first, so it needn't wait for the world list. */
+    fun nameAt(lat: Double, lng: Double): String? {
+        fun at(c: City) = kotlin.math.abs(c.lat - lat) < 1e-4 && kotlin.math.abs(c.lng - lng) < 1e-4
+        return (saudi.firstOrNull(::at) ?: world().firstOrNull(::at))?.name
+    }
 
     /** Letters that are often typed either way (أ/ا, ة/ه, ى/ي), for search. */
     fun normalize(t: String) = t.replace(Regex("[أإآٱ]"), "ا").replace('ة', 'ه').replace('ى', 'ي').trim().lowercase()
@@ -146,8 +176,7 @@ object AppPrefs {
      * A city from the app's lists is shown in the app's current language (it was saved in the
      * language of the day it was picked); a place found by GPS keeps the name it was given.
      */
-    private fun listedName(lat: Double, lng: Double): String? =
-        Cities.list.firstOrNull { kotlin.math.abs(it.lat - lat) < 1e-4 && kotlin.math.abs(it.lng - lng) < 1e-4 }?.name
+    private fun listedName(lat: Double, lng: Double): String? = Cities.nameAt(lat, lng)
 
     /** [zone] null = follow the phone's time zone (used for GPS locations). */
     fun setLocation(ctx: Context, name: String, lat: Double, lng: Double, zone: String?) {
