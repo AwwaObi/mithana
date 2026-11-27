@@ -45,6 +45,8 @@
         <item name="bottomSheetDialogTheme">@style/ThemeOverlay.Adhan.BottomSheet</item>
         <item name="borderlessButtonStyle">@style/Widget.Adhan.Press.Text</item>
         <item name="materialCardViewStyle">@style/Widget.Adhan.Card</item>
+        <!-- Popup menus («⋯», the adhkar sections…): the cards' cut corners as well. -->
+        <item name="popupMenuStyle">@style/Widget.Adhan.PopupMenu</item>
 
         <!-- One font everywhere, including Material components' own text styles. The app font
              setting swaps appFont with a FontOverlay.* style (see AppFonts). -->
@@ -247,6 +249,10 @@
     <style name="ShapeAppearance.Adhan.Dialog" parent="">
         <item name="cornerFamily">?attr/adhanCornerFamily</item>
         <item name="cornerSize">?attr/adhanPanelCorner</item>
+    </style>
+
+    <style name="Widget.Adhan.PopupMenu" parent="Widget.Material3.PopupMenu">
+        <item name="android:popupBackground">@drawable/popup_cut</item>
     </style>
 
     <!-- Bottom sheets: their top corners cut like the cards and dialogs. -->

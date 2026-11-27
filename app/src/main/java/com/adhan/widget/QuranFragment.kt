@@ -4646,21 +4646,24 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
             )
             return natural
         }
-        val gap = (8 * d).toInt()
         var need = 0
+        var foldable = 0  // what «⋯» would free
         for (i in 0 until tools.childCount) {
             val v = tools.getChildAt(i)
             val lp = v.layoutParams as? LinearLayout.LayoutParams ?: continue
             if (v === more || v is android.widget.Space) continue
             if (v.id in stripCollapsible) {
                 val wanted = v.getTag(R.id.btnStripMore) as? Int ?: v.visibility
-                if (wanted != View.GONE) need += gap + natural(v)
+                // Its own margins, as for every other child (not a guessed gap).
+                if (wanted != View.GONE) natural(v).let { w -> need += lp.marginStart + lp.marginEnd + w; foldable += lp.marginStart + lp.marginEnd + w }
                 continue
             }
             if (v.visibility == View.GONE) continue
             need += lp.marginStart + lp.marginEnd + natural(v)
         }
-        val collapse = need > avail
+        // «⋯» takes room too: fold only when that leaves more room than it takes.
+        val moreLp = more.layoutParams as LinearLayout.LayoutParams
+        val collapse = need > avail && foldable > moreLp.marginStart + moreLp.marginEnd + natural(more)
         var changed = false
         for (id in stripCollapsible) {
             val v = tools.findViewById<View>(id) ?: continue

@@ -2,3 +2,6 @@
 # bring their own rules. Keep readable stack traces for crash reports.
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
+
+# Named by class from res/drawable/popup_cut.xml (inflated by reflection).
+-keep class com.adhan.widget.CutPopupBackground { public <init>(); }

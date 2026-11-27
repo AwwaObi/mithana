@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Popup menus with the cards' cut corners (see CutPopupBackground). -->
+<drawable xmlns:android="http://schemas.android.com/apk/res/android"
+    class="com.adhan.widget.CutPopupBackground" />
