@@ -1,6 +1,16 @@
 {
   "versions": [
     {
+      "version": "5.0",
+      "items": ["مِئذنة على ساعات Wear OS: أوقات اليوم والصلاة القادمة وتنبيه الأذان على الساعة", "على الأجهزة القابلة للطي: «المتشابهات اللفظية» و«آخر قراءة» تحت «⋯» في شريط المصحف عند ضيق المساحة", "القوائم المنسدلة بشكل التطبيق في الوضعين الفاتح والداكن", "ويدجت أسرع وتشغيل أنعم لتجربة الأصوات"],
+      "items_en": ["Mithana on Wear OS watches: today's times, the next prayer and the adhan alert on the watch", "On foldables: «Similar wording» and «Last read» move under «⋯» in the Mushaf bar when space is tight", "Drop-down menus in the app's own style, in light and dark", "Faster widgets and smoother sound previews"],
+      "items_fr": ["Mithana sur les montres Wear OS : les horaires du jour, la prochaine prière et l'alerte de l'adhan sur la montre", "Sur les appareils pliables : « Versets aux mots proches » et « Dernière lecture » passent sous « ⋯ » dans la barre du Mushaf quand la place manque", "Menus déroulants au style de l'application, en clair et en sombre", "Widgets plus rapides et écoute des sons plus fluide"],
+      "items_in": ["Mithana di jam tangan Wear OS: jadwal hari ini, salat berikutnya, dan pengingat azan di jam tangan", "Di perangkat lipat: «Ayat berlafaz mirip» dan «Terakhir dibaca» pindah ke «⋯» di bilah Mushaf saat ruang sempit", "Menu tarik-turun bergaya aplikasi, dalam mode terang dan gelap", "Widget lebih cepat dan pratinjau suara lebih lancar"],
+      "items_ms": ["Mithana pada jam tangan Wear OS: waktu hari ini, solat seterusnya dan peringatan azan pada jam tangan", "Pada peranti boleh lipat: «Ayat berlafaz serupa» dan «Bacaan terakhir» berada di bawah «⋯» dalam bar Mushaf apabila ruang sempit", "Menu lungsur mengikut gaya aplikasi, dalam mod cerah dan gelap", "Widget lebih pantas dan pratonton bunyi lebih lancar"],
+      "items_tr": ["Wear OS saatlerde Mithana: günün vakitleri, sıradaki namaz ve saatte ezan uyarısı", "Katlanabilir cihazlarda: yer dar olduğunda «Benzer ifadeli ayetler» ve «Son okunan» Mushaf çubuğunda «⋯» altına geçer", "Açılır menüler uygulamanın tarzında, açık ve koyu modda", "Daha hızlı widget'lar ve daha akıcı ses önizlemesi"],
+      "items_ur": ["Wear OS گھڑیوں پر مِئذنة: آج کے اوقات، اگلی نماز اور گھڑی پر اذان کی اطلاع", "فولڈ ہونے والے آلات پر: جگہ کم ہو تو «ملتے جلتے الفاظ» اور «آخری مطالعہ» مصحف کی پٹی میں «⋯» کے نیچے", "ڈراپ ڈاؤن مینو ایپ کے انداز میں، روشن اور تاریک دونوں میں", "تیز ویجیٹ اور آوازوں کا ہموار پیش نظارہ"]
+    },
+    {
       "version": "4.1",
       "items": ["إصلاحات وتحسينات"],
       "items_en": ["Fixes and improvements"],
