@@ -26,8 +26,8 @@ android {
         // Android 7.0+ (java.time is back-ported by desugaring below).
         minSdk = 24
         targetSdk = 36
-        versionCode = 54
-        versionName = "5.1"
+        versionCode = 55
+        versionName = "5.2"
     }
 
     signingConfigs {
@@ -86,8 +86,10 @@ dependencies {
     implementation("com.google.android.material:material:1.14.0")
     // Folding phones: the hinge's place and posture (the Mushaf's tabletop layout).
     implementation("androidx.window:window-java:1.5.1")
-    // Google Play in-app updates: offers a new version from the store inside the app.
+    // Google Play's own rating sheet inside the app.
     implementation("com.google.android.play:review-ktx:2.0.2")
+    // Google Play in-app updates: offers a new version from the store inside the app.
+    implementation("com.google.android.play:app-update-ktx:2.1.0")
     // Quran recitation: ExoPlayer with a media session (background playback, notification, headset keys).
     implementation("androidx.media3:media3-exoplayer:1.5.1")
     implementation("androidx.media3:media3-session:1.5.1")

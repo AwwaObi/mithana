@@ -20,8 +20,11 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
 
     override fun onUpdate(ctx: Context, mgr: AppWidgetManager, ids: IntArray) {
         runInBackground(this) {
-            ids.forEach { updateWidget(ctx, mgr, it) }
-            UpdateScheduler.scheduleNext(ctx)
+            try {
+                ids.forEach { updateSafely(ctx, mgr, it) }
+            } finally {
+                UpdateScheduler.scheduleNext(ctx)
+            }
         }
     }
 
@@ -195,9 +198,19 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
 
         /** [updateAll] on the caller's thread: a receiver's background work, or just before the process ends. */
         fun updateAllNow(ctx: Context) {
-            val mgr = AppWidgetManager.getInstance(ctx)
-            ids(ctx).forEach { updateWidget(ctx, mgr, it) }
-            UpdateScheduler.scheduleNext(ctx)
+            try {
+                val mgr = AppWidgetManager.getInstance(ctx)
+                ids(ctx).forEach { updateSafely(ctx, mgr, it) }
+            } finally {
+                // Always, so the widgets keep moving on even after one failed to draw.
+                UpdateScheduler.scheduleNext(ctx)
+            }
+        }
+
+        /** [updateWidget], but one widget that can't be drawn never stops the others. */
+        fun updateSafely(ctx: Context, mgr: AppWidgetManager, id: Int) {
+            runCatching { updateWidget(ctx, mgr, id) }
+                .onFailure { android.util.Log.w("PrayerWidget", "widget $id not drawn", it) }
         }
 
         /**

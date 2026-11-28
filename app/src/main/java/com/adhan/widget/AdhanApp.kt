@@ -13,6 +13,9 @@ internal fun Context.isDarkAppearance(): Boolean =
 class AdhanApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        // Before the first unlock only the ":locked" process runs ([LockedAlerts]); the settings
+        // can't be read yet, so nothing is set up.
+        if (!LockedAlerts.unlocked(this)) return
         // A language left for later (a recitation or download was running): it applies now.
         L.applyPendingLanguage(this)
         L.init(this)
@@ -20,13 +23,19 @@ class AdhanApp : Application() {
         Hijri.load(this)
         applyTheme(AppPrefs.theme(this))
         night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        ready = true
     }
 
     private var night = 0
 
+    /** onCreate set the app up (not so in the ":locked" process before the first unlock). */
+    private var ready = false
+
     /** The phone switched light/dark: widgets that follow it are redrawn. */
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        // Not set up (the ":locked" process before unlock): the widgets' settings can't be read.
+        if (!ready) return
         val now = newConfig.uiMode and Configuration.UI_MODE_NIGHT_MASK
         if (now != night) {
             night = now

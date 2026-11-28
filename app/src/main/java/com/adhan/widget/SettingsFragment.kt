@@ -372,7 +372,8 @@ class SettingsFragment : GroupedFragment() {
                     .setPositiveButton(t("فهمت"), null)
                     .show()
             }
-            row(R.drawable.ic_update, t("البحث عن تحديث"), t("من Google Play")) { AppUpdates.openStore(main) }
+            row(R.drawable.ic_update, t("البحث عن تحديث"), t("من Google Play")) { main.inAppUpdate.checkNow() }
+            row(R.drawable.ic_star, t("قيّم مِئذنة"), t("على Google Play")) { AppUpdates.rate(main) }
             row(R.drawable.ic_history, t("سجل التحديثات"), t("ما الجديد في كل إصدار")) { main.push(ChangelogFragment()) }
             row(R.drawable.ic_shield, t("سياسة الخصوصية"), t("لا حسابات ولا إعلانات ولا تتبّع")) {
                 open(Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY_URL)))

@@ -124,6 +124,8 @@ object AlertPrefs {
         if (i >= 0 && own == REM_SAME) return reminderSound(ctx, -1)
         val tone = sp(ctx).getString(keyFor(i, "rem_tone"), null)
         if (own == REM_TONE && tone == null) return Sound(REM_CHIME, null, null)
+        // A file removed from «أصواتي» (or left on the old phone by a restore): the chime.
+        if (own == REM_FILE && (tone == null || !libFile(ctx, tone).exists())) return Sound(REM_CHIME, null, null)
         return Sound(own, tone, sp(ctx).getString(keyFor(i, "rem_tone_name"), null))
     }
 
@@ -132,7 +134,7 @@ object AlertPrefs {
 
     fun setReminderSound(ctx: Context, key: String, toneUri: String? = null, toneName: String? = null, i: Int = -1) {
         val e = sp(ctx).edit().putString(keyFor(i, "rem_sound"), key)
-        if (key == REM_TONE) e.putString(keyFor(i, "rem_tone"), toneUri).putString(keyFor(i, "rem_tone_name"), toneName)
+        if (key == REM_TONE || key == REM_FILE) e.putString(keyFor(i, "rem_tone"), toneUri).putString(keyFor(i, "rem_tone_name"), toneName)
         e.apply()
     }
 
@@ -205,6 +207,12 @@ object AlertPrefs {
      */
     const val IQ_FILE = "iq_file"
     const val IQAMA_MAX_MS = 30_000L
+
+    /**
+     * The reminder's file from «أصواتي»: the same kind of sound as [IQ_FILE] (same stored key, so
+     * labels and links are shared), with the same 30-second limit for the same reason.
+     */
+    const val REM_FILE = IQ_FILE
 
     /**
      * How long a file of «أصواتي» plays, in ms (0 when it can't be read): from its tags, else
@@ -614,7 +622,10 @@ object AlertScheduler {
         Silencer.restoreIfDue(ctx)  // a missed «sound back» (phone off, clock changed, option turned off)
         if (!Silencer.enabled(ctx)) Silencer.off(ctx)
         val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val e = nextEvent(ctx)
+        val all = events(ctx)
+        val e = AlertPlan.next(all, System.currentTimeMillis())
+        // The coming adhans, also for a reboot before the phone is unlocked ([LockedAlerts]).
+        runCatching { LockedAlerts.save(ctx, all) }
         val intent = Intent(ctx, AlertReceiver::class.java).setAction(ACTION_ALERT)
         if (e != null) {
             intent.putExtra("at", e.at).putExtra("index", e.index)
@@ -826,6 +837,7 @@ object Notifier {
         val vib = AlertPrefs.reminderVibrate(ctx, i)
         val base = when (sound.key) {
             AlertPrefs.REM_TONE -> "reminder_tone_" + Integer.toHexString(sound.toneUri.hashCode())
+            AlertPrefs.REM_FILE -> "reminder_file_" + Integer.toHexString(sound.toneUri.hashCode())
             else -> "reminder_" + sound.key
         }
         // The first channel (chime with vibration) keeps its old id so its settings carry over.
@@ -962,16 +974,23 @@ class AlertReceiver : BroadcastReceiver() {
             }
             Silencer.ACTION_UNSILENCE -> Silencer.off(ctx)
             AlertScheduler.ACTION_ALERT -> {
+                // Kept open while an adhan still waits for an answer (the watch: is it there?), so
+                // Android doesn't end the app before the phone can sound it. Ends when all are done.
+                val pending = goAsync()
+                val open = java.util.concurrent.atomic.AtomicInteger(1)
+                val release = { if (open.decrementAndGet() == 0) pending.finish() }
+                val hold = { open.incrementAndGet(); release }
                 // The weekly copy, also for whoever rarely opens the app (a cheap check most times).
                 AutoBackup.maybeRun(ctx)
                 try {
                     val at = intent.getLongExtra("at", 0)
                     // The sound always comes back, even late (the phone was off at that time).
                     if (intent.getIntExtra("silence", 0) == AlertScheduler.SILENCE_OFF) Silencer.off(ctx)
-                    deliverDue(ctx, at, System.currentTimeMillis())
+                    deliverDue(ctx, at, System.currentTimeMillis(), hold)
                 } finally {
                     // Whatever happened above, the next alarm is always planned.
                     AlertScheduler.scheduleNext(ctx)
+                    release()
                 }
             }
         }
@@ -982,7 +1001,7 @@ class AlertReceiver : BroadcastReceiver() {
      * times and settings, each event once (also when the same alarm arrives twice or is planned
      * again): e.g. a 04:55 reminder reaching the phone at 05:02 gives the 05:00 adhan, not the reminder.
      */
-    private fun deliverDue(ctx: Context, at: Long, now: Long) {
+    private fun deliverDue(ctx: Context, at: Long, now: Long, hold: () -> (() -> Unit)) {
         val done = AlertPrefs.delivered(ctx)
         val due = AlertPlan.due(AlertScheduler.events(ctx, since = at), at, now, done)
         if (due.handled.isEmpty()) return
@@ -997,7 +1016,7 @@ class AlertReceiver : BroadcastReceiver() {
                     e.silence == AlertScheduler.SILENCE_OFF -> Silencer.off(ctx)
                     e.iqama -> Notifier.iqama(ctx, e.index, e.prayerAt)
                     e.reminder -> Notifier.reminder(ctx, e.index, e.prayerAt)
-                    else -> Adhan.start(ctx, e.index, e.prayerAt, scheduleDua = true, log = true)
+                    else -> Adhan.start(ctx, e.index, e.prayerAt, scheduleDua = true, log = true, hold = hold)
                 }
             }.onFailure { android.util.Log.w("AlertReceiver", "alert failed", it) }
         }
@@ -1009,7 +1028,14 @@ object Adhan {
     /** [full]: the whole adhan even when "short" is chosen. */
     /** [log]: a real adhan (not a try-out), noted in [AdhanLog]. */
     /** [phoneAnyway]: sound here even in «on the watch only» (the watch turned out unreachable). */
-    fun start(ctx: Context, index: Int, prayerAt: Long, full: Boolean = false, scheduleDua: Boolean = false, log: Boolean = false, phoneAnyway: Boolean = false) {
+    /**
+     * [hold]: from an alarm's receiver — called before waiting on the watch's answer, it keeps the
+     * receiver alive and returns what to call once that wait is over (sound started or not).
+     */
+    fun start(
+        ctx: Context, index: Int, prayerAt: Long, full: Boolean = false, scheduleDua: Boolean = false,
+        log: Boolean = false, phoneAnyway: Boolean = false, hold: (() -> (() -> Unit))? = null,
+    ) {
         fun note(how: String) { if (log) AdhanLog.add(ctx, index, prayerAt, how) }
         // A try-out never takes the place (sound or notification) of a real adhan sounding now.
         if (!log && AdhanService.playingReal) return
@@ -1023,9 +1049,14 @@ object Adhan {
             runCatching { dua(false) }
             // The cached «connected» may be old (battery gone, app killed): ask now, and if no
             // watch answers, the adhan sounds here after all (it replaces the silent notification).
+            val release = hold?.invoke()
             WearLink.checkReachable(ctx) { reachable ->
-                if (reachable) note(AdhanLog.WATCH_ONLY)
-                else runCatching { start(ctx, index, prayerAt, full, scheduleDua = false, log = true, phoneAnyway = true) }
+                try {
+                    if (reachable) note(AdhanLog.WATCH_ONLY)
+                    else runCatching { start(ctx, index, prayerAt, full, scheduleDua = false, log = true, phoneAnyway = true) }
+                } finally {
+                    release?.invoke()
+                }
             }
             return
         }

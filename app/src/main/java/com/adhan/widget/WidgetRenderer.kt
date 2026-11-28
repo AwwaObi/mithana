@@ -171,6 +171,16 @@ object WidgetRenderer {
             (style.showDhikr || style.footer != WidgetStyle.FOOTER_NONE) &&
             dhikrHeight(kindFor(style, wDp, hDp), wDp, hDp) > 0
 
+    /**
+     * Whether the bottom line is the bar between the prayer that passed and the next one, at
+     * this size (it moves, so the widget is redrawn every few minutes, like a dhikr).
+     */
+    fun showsProgress(style: WidgetStyle, wDp: Int, hDp: Int): Boolean {
+        if (style.footer != WidgetStyle.FOOTER_PROGRESS || !showsBottomLine(style, wDp, hDp)) return false
+        val kind = kindFor(style, wDp, hDp)
+        return kind != Kind.STRIP && (kind != Kind.SMALL || hDp >= 150)
+    }
+
     /** Whether a widget of this style and size shows the bar between an adhan and its iqama. */
     fun showsIqamaBar(style: WidgetStyle, wDp: Int, hDp: Int): Boolean {
         if (style.layout in NO_EXTRAS) return false
@@ -342,8 +352,9 @@ object WidgetRenderer {
         // The board and the seal show the date only (no city).
         val dateOnly = layout == WidgetStyle.LAYOUT_M_BOARD || layout == WidgetStyle.LAYOUT_M_SEAL
         if (!noHeader && headerFits && ((style.showCity && !dateOnly) || style.showHijri || style.showGregorian)) result += SizeTarget.HEADER
-        if (showsIqamaBar(style, wDp, hDp)) result += SizeTarget.IQAMA
-        if (style.showDhikr && dhikrHeight(kind, wDp, hDp) > 0) result += SizeTarget.DHIKR
+        // «شريط التقدم» writes its prayer names at the iqama's size, and has no dhikr.
+        if (showsIqamaBar(style, wDp, hDp) || showsProgress(style, wDp, hDp)) result += SizeTarget.IQAMA
+        if (style.showDhikr && style.footer != WidgetStyle.FOOTER_PROGRESS && dhikrHeight(kind, wDp, hDp) > 0) result += SizeTarget.DHIKR
         return result
     }
 
@@ -393,7 +404,8 @@ object WidgetRenderer {
         // What this layout has room for whatever is switched on now (a switch must stay in place
         // after it is turned off, or the part could never come back).
         val targets = visibleSizeTargets(
-            style.copy(showCity = true, showHijri = true, showGregorian = true, showCountdown = true, showDhikr = true, showIqamaBar = true),
+            // The bottom line counted as a dhikr, so its chooser stays whichever line is picked.
+            style.copy(showCity = true, showHijri = true, showGregorian = true, showCountdown = true, showDhikr = true, showIqamaBar = true, footer = WidgetStyle.FOOTER_NONE),
             wDp, hDp,
         )
         val header = SizeTarget.HEADER in targets
@@ -679,6 +691,8 @@ object WidgetRenderer {
                 WidgetDhikr.Dhikr("${nextName} ${time(next.millis)}", t("الصلاة القادمة"))
             style.footer == WidgetStyle.FOOTER_WEATHER ->
                 WidgetDhikr.Dhikr(weatherText(ctx, style) ?: "🌡️ —", t("الطقس"))
+            // The bar takes the iqama bar's place below, not the dhikr's box.
+            style.footer == WidgetStyle.FOOTER_PROGRESS -> null
             style.footer == WidgetStyle.FOOTER_DHIKR || style.showDhikr ->
                 WidgetDhikr.at(ctx, now, maxDhikr, style.dhikrIndex)
             else -> null
@@ -689,9 +703,16 @@ object WidgetRenderer {
         // no room for that line, the dhikr waits until the iqama instead.
         if (kind == Kind.ROW && visualLayout != WidgetStyle.LAYOUT_M_DHIKR && dhikr != null && window != null && hDp - dhikrH - 26 < ROW_HEADER_MIN) dhikr = null
         if (dhikr == null) dhikrH = 0
-        visible(R.id.iqama_box, window != null)
+        // «شريط التقدم»: always there, except while an iqama is awaited (its own bar shows then).
+        val between = window == null && showsProgress(style, wDp, hDp)
+        visible(R.id.iqama_box, window != null || between)
+        // The bar's own height is set on Android 12+ (taller with the names drawn in it).
+        val sizedBar = Build.VERSION.SDK_INT >= 31
+        // The height «شريط التقدم» takes under the cells, with its margin (it grows with its text).
+        var barDp = 26f
         if (window != null) {
             val mins = ((window.iqama - now + 59_999) / 60_000).toInt().coerceAtLeast(1)
+            visible(R.id.iqama_text, true)
             setText(
                 R.id.iqama_text,
                 t("إقامة {0} {1} · باقي {2}", PrayerRepo.name(window.index, today), time(window.iqama), AlertPrefs.minutesText(mins)),
@@ -699,9 +720,37 @@ object WidgetRenderer {
             rv.setTextColor(R.id.iqama_text, subText)
             rv.setTextViewTextSize(R.id.iqama_text, TypedValue.COMPLEX_UNIT_SP, 12f * style.sizeIqama / 100f)
             val done = ((now - window.adhan).toFloat() / (window.iqama - window.adhan).coerceAtLeast(1)).coerceIn(0f, 1f)
+            if (sizedBar) {
+                // Back to the plain bar's size (a home screen may reuse the views of «شريط التقدم»).
+                rv.setViewLayoutHeight(R.id.iqama_bar, 5f, TypedValue.COMPLEX_UNIT_DIP)
+                rv.setViewLayoutWidth(R.id.iqama_bar, android.view.ViewGroup.LayoutParams.MATCH_PARENT.toFloat(), TypedValue.COMPLEX_UNIT_PX)
+            }
             rv.setImageViewBitmap(R.id.iqama_bar, iqamaBar(ctx, wDp, done, accent, text))
+        } else if (between) {
+            val start = PrayerRepo.previousMillis(ctx, next)
+            val done = ((now - start).toFloat() / (next.millis - start).coerceAtLeast(1)).coerceIn(0f, 1f)
+            val prevName = previousName(ctx, next)
+            val sp = 11f * style.sizeIqama / 100f * style.textScale / 100f
+            if (sizedBar) {
+                // The two names at the bar's ends, drawn with it in the widget's own font.
+                visible(R.id.iqama_text, false)
+                val face = font?.let { runCatching { ResourcesCompat.getFont(ctx, it.font) }.getOrNull() }
+                val (bmp, hBar) = progressBar(ctx, wDp, done, accent, subText, prevName, nextName, sp, face)
+                // Exactly the picture's size: fitXY would otherwise stretch the names with it.
+                rv.setViewLayoutHeight(R.id.iqama_bar, hBar, TypedValue.COMPLEX_UNIT_DIP)
+                rv.setViewLayoutWidth(R.id.iqama_bar, bmp.width / ctx.resources.displayMetrics.density, TypedValue.COMPLEX_UNIT_DIP)
+                rv.setImageViewBitmap(R.id.iqama_bar, bmp)
+                barDp = hBar + 4f
+            } else {
+                visible(R.id.iqama_text, true)
+                setText(R.id.iqama_text, if (L.rtl) "$prevName ← $nextName" else "$prevName → $nextName")
+                rv.setTextColor(R.id.iqama_text, subText)
+                rv.setTextViewTextSize(R.id.iqama_text, TypedValue.COMPLEX_UNIT_SP, sp)
+                rv.setImageViewBitmap(R.id.iqama_bar, iqamaBar(ctx, wDp, done, accent, text, fromRight = L.rtl))
+                barDp = (sp * 1.3f + 13f).coerceAtLeast(26f)
+            }
         }
-        val hT = (hDp - dhikrH - if (window != null) 26 else 0)
+        val hT = (hDp - dhikrH - if (window != null) 26 else if (between) barDp.toInt() else 0)
             .coerceAtLeast(40)
         visible(R.id.dhikr_box, dhikr != null)
         if (dhikr != null && style.cut && visualLayout != WidgetStyle.LAYOUT_M_DHIKR) rv.setInt(R.id.dhikr_box, "setBackgroundResource", R.drawable.dhikr_bg_cut)
@@ -824,7 +873,8 @@ object WidgetRenderer {
                 fillCells(ctx, rv, style, today, next, sizes, 12f * s, 15f * s, ::setText, ::time, visualLayout)
             }
             Kind.ROW, Kind.LIST -> {
-                val list = kind == Kind.LIST
+                // What the design draws (the board is a row even at a list's size), not the size's own kind.
+                val list = renderKind == Kind.LIST
                 if (visualLayout == WidgetStyle.LAYOUT_MINIMAL || visualLayout == WidgetStyle.LAYOUT_M_FRIEZE || visualLayout == WidgetStyle.LAYOUT_M_DHIKR) {
                     visible(R.id.header_title, false)
                     visible(R.id.header_date, false)
@@ -1074,7 +1124,8 @@ object WidgetRenderer {
      * The wait from adhan to iqama as a thin rounded bar: [done] (0..1) filled in [fill] from the
      * start side (the right, in Arabic), the rest a faint track of [ink].
      */
-    private fun iqamaBar(ctx: Context, wDp: Int, done: Float, fill: Int, ink: Int): android.graphics.Bitmap {
+    /** [fromRight]: where the filled part starts (the iqama's bar always fills from the right). */
+    private fun iqamaBar(ctx: Context, wDp: Int, done: Float, fill: Int, ink: Int, fromRight: Boolean = true): android.graphics.Bitmap {
         val d = ctx.resources.displayMetrics.density
         val w = ((wDp - 32) * d).toInt().coerceAtLeast(8)
         val h = (5 * d).toInt().coerceAtLeast(2)
@@ -1086,8 +1137,62 @@ object WidgetRenderer {
         c.drawRoundRect(0f, 0f, w.toFloat(), h.toFloat(), r, r, p)
         p.color = fill
         val filled = (w * done).coerceAtLeast(h.toFloat())
-        c.drawRoundRect(w - filled, 0f, w.toFloat(), h.toFloat(), r, r, p)
+        if (fromRight) c.drawRoundRect(w - filled, 0f, w.toFloat(), h.toFloat(), r, r, p)
+        else c.drawRoundRect(0f, 0f, filled, h.toFloat(), r, r, p)
         return bmp
+    }
+
+    /** The name of the prayer before [next] (sunrise skipped), as [PrayerRepo.previousMillis] counts it. */
+    private fun previousName(ctx: Context, next: PrayerRepo.Next): String {
+        val prev = (next.index - 1 downTo 0).firstOrNull { it != PrayerCalculator.SUNRISE }
+        return if (prev != null) PrayerRepo.name(prev, next.date)
+        else PrayerRepo.name(PrayerCalculator.ISHA, next.date.minusDays(1))
+    }
+
+    /**
+     * «شريط التقدم»: the prayer that passed at the bar's start, the next one at its end (in the
+     * accent), and the bar under them, filled by [done] from the start — the right in Arabic and
+     * Urdu. Returns the picture and its height in dp. [sp] is the names' size; [face] their font.
+     */
+    private fun progressBar(
+        ctx: Context, wDp: Int, done: Float, fill: Int, ink: Int,
+        prevName: String, nextName: String, sp: Float, face: Typeface?,
+    ): Pair<android.graphics.Bitmap, Float> {
+        val d = ctx.resources.displayMetrics.density
+        val scaled = ctx.resources.displayMetrics.scaledDensity
+        val w = ((wDp - 32) * d).toInt().coerceAtLeast(8)
+        val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        p.typeface = face ?: Typeface.DEFAULT
+        p.textSize = sp * scaled
+        val fm = p.fontMetrics
+        val textH = fm.descent - fm.ascent
+        val gap = 3 * d
+        val barH = (5 * d).coerceAtLeast(2f)
+        val h = (textH + gap + barH).toInt() + 1
+        val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(bmp)
+        val rtl = L.rtl
+        val baseline = -fm.ascent
+        // Each name keeps to its own half, shortened with «…» if the widget is narrow.
+        val half = w / 2f - 4 * d
+        fun fit(s: String) = android.text.TextUtils.ellipsize(s, android.text.TextPaint(p), half, android.text.TextUtils.TruncateAt.END).toString()
+        p.color = ink
+        p.isFakeBoldText = false
+        val prev = fit(prevName)
+        c.drawText(prev, if (rtl) w - p.measureText(prev) else 0f, baseline, p)
+        p.color = fill
+        p.isFakeBoldText = face == null
+        val nxt = fit(nextName)
+        c.drawText(nxt, if (rtl) 0f else w - p.measureText(nxt), baseline, p)
+        val top = textH + gap
+        val r = barH / 2f
+        p.color = ColorUtils.setAlphaComponent(ink, 0x40)
+        c.drawRoundRect(0f, top, w.toFloat(), top + barH, r, r, p)
+        p.color = fill
+        val filled = (w * done).coerceAtLeast(barH)
+        if (rtl) c.drawRoundRect(w - filled, top, w.toFloat(), top + barH, r, r, p)
+        else c.drawRoundRect(0f, top, filled, top + barH, r, r, p)
+        return bmp to h / d
     }
 
     /** The smallest height a shown dhikr needs (two short lines), in dp. */
@@ -1270,6 +1375,7 @@ object WidgetRenderer {
                 v = v.parent as View
             }
             val textLeft = (cd.layout?.getLineLeft(0)?.toInt() ?: 0) + cd.compoundPaddingLeft
+            val textRight = (cd.layout?.getLineRight(0)?.toInt() ?: cd.width) + cd.compoundPaddingLeft
             val top = y + ((cd.height - cd.lineHeight) / 2).coerceAtLeast(0)
             cd.visibility = View.INVISIBLE
             out.setViewVisibility(R.id.countdown, View.VISIBLE)
@@ -1277,7 +1383,19 @@ object WidgetRenderer {
             out.setChronometerCountDown(R.id.countdown, true)
             out.setTextColor(R.id.countdown, accent)
             out.setTextViewTextSize(R.id.countdown, TypedValue.COMPLEX_UNIT_PX, cd.textSize / k)
-            out.setViewPadding(R.id.countdownBox, ((x + textLeft) / k).toInt(), (top / k).toInt(), 0, 0)
+            // The home screen draws it in its own font and digits, often wider than here. It is
+            // held by the side next to its label («العشاء بعد» before it), so any extra width goes
+            // into the free space after it, never over the label: its right edge in Arabic and
+            // Urdu, its left edge in left-to-right languages. A countdown with no room on its left
+            // (the last thing on a row, at the widget's edge) keeps its left edge, so it isn't cut off.
+            val roomLeft = x + textLeft
+            if (L.direction == View.LAYOUT_DIRECTION_RTL && roomLeft >= (textRight - textLeft) / 2) {
+                out.setInt(R.id.countdownBox, "setGravity", android.view.Gravity.RIGHT or android.view.Gravity.TOP)
+                out.setViewPadding(R.id.countdownBox, 0, (top / k).toInt(), ((canvasW - x - textRight) / k).toInt().coerceAtLeast(0), 0)
+            } else {
+                out.setInt(R.id.countdownBox, "setGravity", android.view.Gravity.LEFT or android.view.Gravity.TOP)
+                out.setViewPadding(R.id.countdownBox, ((x + textLeft) / k).toInt(), (top / k).toInt(), 0, 0)
+            }
         } else {
             // Said every time: a home screen may reuse the previous drawing's views, and an
             // overlay left on from it would show an old countdown over the picture.
@@ -1308,7 +1426,12 @@ object WidgetRenderer {
         val canvas = android.graphics.Canvas(bmp)
         root.draw(canvas)
         WidgetOutline.draw(root, canvas, style, density, refill = true)
-        out.setImageViewBitmap(R.id.image, bmp)
+        // Handed over at the widget's own size: a bigger canvas ([k]) would only be shrunk by the
+        // home screen, and could pass the memory it allows a widget's pictures.
+        val picture = if (k > 1f) {
+            android.graphics.Bitmap.createScaledBitmap(bmp, wPx, hPx, true).also { if (it !== bmp) bmp.recycle() }
+        } else bmp
+        out.setImageViewBitmap(R.id.image, picture)
         out.setContentDescription(R.id.image, spoken(root).take(400))
         out.setOnClickPendingIntent(android.R.id.background, open)
         out

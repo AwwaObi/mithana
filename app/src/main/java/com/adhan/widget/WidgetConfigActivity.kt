@@ -429,7 +429,7 @@ class WidgetConfigActivity : AppCompatActivity() {
         highlight = Choices(findViewById(R.id.cgHighlight), listOf(t("خلفية ولون"), t("لون فقط"), t("بدون"))) { style.highlight = it }
         footer = Choices(
             findViewById(R.id.cgFooter),
-            listOf(t("بدون"), t("تاريخ هجري"), t("الصلاة القادمة"), t("ذكر / دعاء"), t("الطقس")),
+            listOf(t("بدون"), t("تاريخ هجري"), t("الصلاة القادمة"), t("ذكر / دعاء"), t("الطقس"), t("شريط التقدم")),
         ) {
             // One bottom line: the dhikr here is the same as the «أذكار» switch, so they move together.
             style.footer = it
@@ -2372,6 +2372,12 @@ class WidgetConfigActivity : AppCompatActivity() {
             editImage.delete()
         }
         if (style.bgType == WidgetStyle.BG_IMAGE && !finalImage.exists()) style.bgType = WidgetStyle.BG_SOLID
+        // The counter and the dhikr shown move with taps on the widget, even while this screen is
+        // open; the editor never changes them, so it keeps what the widget has now.
+        WidgetStyle.load(this, widgetId).let { now ->
+            style.dhikrCount = now.dhikrCount
+            style.dhikrIndex = now.dhikrIndex
+        }
         style.save(this, widgetId)
         if (style.bgType == WidgetStyle.BG_IMAGE) finalImage.copyTo(WidgetStyle.lastImageFile(this), overwrite = true)
 

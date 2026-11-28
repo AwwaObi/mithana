@@ -45,7 +45,9 @@ object UpdateScheduler {
         )
         val midnight = LocalDate.now(zone).plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
         // Only for what a placed widget really shows at its size (a strip or 2x2 has no dhikr).
-        val dhikr = PrayerWidgetProvider.anyShows(ctx, WidgetRenderer::showsDhikr)
+        // «شريط التقدم» moves too: redrawn as often as a dhikr.
+        val dhikr = PrayerWidgetProvider.anyShows(ctx, WidgetRenderer::showsDhikr) ||
+            PrayerWidgetProvider.anyShows(ctx, WidgetRenderer::showsProgress)
         val waiting = PrayerRepo.currentIqama(ctx, now)
             ?.takeIf { PrayerWidgetProvider.anyShows(ctx, WidgetRenderer::showsIqamaBar) }
         val world = PrayerWidgetProvider.anyShows(ctx, WidgetRenderer::showsWorldClock)

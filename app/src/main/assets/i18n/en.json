@@ -2158,5 +2158,16 @@
 "على الساعة والجوال": "On the watch and the phone",
 "على الساعة فقط (الجوال بدون صوت)": "Watch only (phone stays silent)",
 "على الجوال فقط": "Phone only",
-"إشعار فقط: التنبيه على الساعة": "Notification only: the alert was on the watch"
+"إشعار فقط: التنبيه على الساعة": "Notification only: the alert was on the watch",
+"تحديث متوفر": "Update available",
+"حدّث": "Update",
+"اكتمل تنزيل التحديث": "Update downloaded",
+"أعد التشغيل": "Restart",
+"مِئذنة محدّثة": "Mithana is up to date",
+"التحديث يُنزَّل الآن": "The update is downloading",
+"قيّم مِئذنة": "Rate Mithana",
+"على Google Play": "On Google Play",
+"الأذان بعد إعادة التشغيل": "Adhan after a restart",
+"صوت التذكير لازم يكون 30 ثانية أو أقل؛ هذا الملف يبقى للأذان": "The reminder sound must be 30 seconds or less; this file stays for the adhan",
+"شريط التقدم": "Progress bar"
 }

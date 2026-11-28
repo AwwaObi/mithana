@@ -1193,8 +1193,13 @@ class AlertsFragment : GroupedFragment() {
     /**
      * [forIqama]: added from the iqama's sound: one file of 30 seconds or less becomes the
      * iqama's sound (a longer one stays in «أصواتي» for the adhan, and the user is told why).
+     * [reminder]: added from prayer [reminder]'s reminder sound (-1 = the general one), the same
+     * way; [after] then redraws that picker, which stays open.
      */
-    private fun importAudio(uris: List<Uri>, fajr: Boolean, forIqama: Boolean = false) {
+    private fun importAudio(
+        uris: List<Uri>, fajr: Boolean, forIqama: Boolean = false, reminder: Int? = null, after: (() -> Unit)? = null,
+    ) {
+        val short = forIqama || reminder != null
         val ctx = requireContext().applicationContext
         val activity = main
         activity.toast(if (uris.size == 1) t("جارٍ تجهيز الصوت…") else t("جارٍ إضافة {0} أصوات…", uris.size))
@@ -1219,12 +1224,21 @@ class AlertsFragment : GroupedFragment() {
                     failed++
                 }
             }
-            // For the iqama: whether the one file is short enough (read here, off the main thread).
-            val iqamaFits = forIqama && added.size == 1 && AlertPrefs.fitsIqama(ctx, added[0].first)
+            // For the iqama or a reminder: whether each file is short enough (read here, off the main thread).
+            val fits = if (short) added.associate { (id, _) -> id to AlertPrefs.fitsIqama(ctx, id) } else emptyMap()
+            val iqamaFits = short && added.size == 1 && fits[added[0].first] == true
             activity.runOnUiThread {
                 added.forEach { (id, name) -> AlertPrefs.addToLibrary(ctx, id, name) }
+                fitsShort.putAll(fits)
                 when {
                     added.isEmpty() -> activity.toast(t("الملف ما ينفع كصوت — جرّب ملف mp3"))
+                    reminder != null && added.size == 1 && iqamaFits -> {
+                        val (id, name) = added[0]
+                        AlertPrefs.setReminderSound(ctx, AlertPrefs.REM_FILE, id, name, reminder)
+                        activity.toast(t("تمت إضافة «{0}» واختياره", name))
+                    }
+                    reminder != null && added.size == 1 ->
+                        activity.toast(t("أُضيف «{0}» لأصواتي، لكنه أطول من 30 ثانية فيبقى للأذان", added[0].second))
                     forIqama && added.size == 1 && iqamaFits -> {
                         val (id, name) = added[0]
                         AlertPrefs.setIqamaSound(ctx, AlertPrefs.IQ_FILE, id, name)
@@ -1244,6 +1258,7 @@ class AlertsFragment : GroupedFragment() {
                 if (isAdded) {
                     refresh()
                     when {
+                        reminder != null -> after?.invoke()
                         forIqama -> chooseIqamaSound()
                         added.size > 1 -> chooseSound(fajr)
                     }
@@ -1383,6 +1398,84 @@ class AlertsFragment : GroupedFragment() {
                 }
             }
             box.addView(row)
+        }
+        fileRows(box, i, current, own, changed)
+    }
+
+    /** Whether each file of «أصواتي» is 30 seconds or less, once read (each file is opened). */
+    private val fitsShort = HashMap<String, Boolean>()
+
+    /**
+     * «أصواتي» under prayer [i]'s reminder sounds, as in the iqama's picker: files of 30 seconds or
+     * less can be the reminder (a notification sound plays to its end); longer ones say why not.
+     */
+    private fun fileRows(box: LinearLayout, i: Int, current: AlertPrefs.Sound, own: Boolean, changed: () -> Unit) {
+        // The dialog's own context throughout: it can outlive this screen.
+        val ctx = box.context
+        val density = ctx.resources.displayMetrics.density
+        fun px(v: Int) = (v * density).toInt()
+        val library = AlertPrefs.library(ctx)
+        box.addView(TextView(ctx).apply {
+            text = t("أصواتي")
+            setTextAppearance(R.style.Text_LabelLarge)
+            setTextColor(ctx.getColor(R.color.primary))
+            setPadding(px(24), px(16), px(24), px(4))
+        })
+        library.forEach { s ->
+            // Its length is read in the background; until then the row waits («…»).
+            val known = fitsShort[s.id]
+            val fits = known == true
+            val selected = own && current.key == AlertPrefs.REM_FILE && current.toneUri == s.id
+            val row = android.view.LayoutInflater.from(ctx).inflate(R.layout.item_sound, box, false)
+            row.findViewById<TextView>(R.id.label).text = when (known) {
+                null -> s.name + " …"
+                true -> s.name
+                false -> s.name + "\n" + t("أطول من 30 ثانية: للأذان فقط")
+            }
+            row.findViewById<View>(R.id.check).visibility = if (selected) View.VISIBLE else View.INVISIBLE
+            if (!fits) row.alpha = 0.6f
+            val play = row.findViewById<MaterialButton>(R.id.play)
+            val uri = Uri.fromFile(AlertPrefs.libFile(ctx, s.id))
+            play.contentDescription = t("استمع إلى {0}", s.name)
+            play.setOnClickListener { togglePreview(uri, play) }
+            row.setOnClickListener {
+                stopPreview()
+                if (known == null) return@setOnClickListener
+                if (!fits) {
+                    android.widget.Toast.makeText(
+                        ctx, t("صوت التذكير لازم يكون 30 ثانية أو أقل؛ هذا الملف يبقى للأذان"), android.widget.Toast.LENGTH_LONG,
+                    ).show()
+                    return@setOnClickListener
+                }
+                AlertPrefs.setReminderSound(ctx, AlertPrefs.REM_FILE, s.id, s.name, i)
+                changed()
+            }
+            box.addView(row)
+        }
+        val add = android.view.LayoutInflater.from(ctx).inflate(R.layout.item_sound, box, false)
+        add.findViewById<TextView>(R.id.label).text = t("إضافة صوت من الجوال…")
+        add.findViewById<View>(R.id.check).visibility = View.INVISIBLE
+        add.findViewById<View>(R.id.play).visibility = View.INVISIBLE
+        add.setOnClickListener {
+            stopPreview()
+            // Adding needs this screen (its file picker); without it the row does nothing.
+            if (!isAdded) return@setOnClickListener
+            main.pickAudioFiles { uris ->
+                if (uris.isNotEmpty() && isAdded) importAudio(uris, fajr = false, reminder = i) { if (box.isAttachedToWindow) changed() }
+            }
+        }
+        box.addView(add)
+        // Lengths not read yet: read off the main thread, then the rows are drawn again.
+        val unknown = library.map { it.id }.filter { it !in fitsShort }
+        if (unknown.isNotEmpty()) {
+            val app = ctx.applicationContext
+            thread {
+                val read = unknown.associateWith { AlertPrefs.fitsIqama(app, it) }
+                box.post {
+                    fitsShort.putAll(read)
+                    if (isAdded && box.isAttachedToWindow) changed()
+                }
+            }
         }
     }
 

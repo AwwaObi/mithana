@@ -44,6 +44,22 @@ interface Refreshable {
  */
 class MainActivity : AppCompatActivity() {
 
+    /** Google Play updates inside the app; its bar sits above the bottom bar (not over the side rail). */
+    val inAppUpdate = InAppUpdate(this) {
+        // Not while full-screen reading hides the bar: a hidden anchor would misplace the bar.
+        if (::nav.isInitialized && nav !is NavigationRailView) navHolder().takeIf { it.visibility == View.VISIBLE } else null
+    }
+
+    override fun onStart() {
+        super.onStart()
+        inAppUpdate.onStart()
+    }
+
+    override fun onStop() {
+        inAppUpdate.onStop()
+        super.onStop()
+    }
+
     private val locationPermission =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
             when {
@@ -261,10 +277,10 @@ class MainActivity : AppCompatActivity() {
         }
         AlertScheduler.scheduleNext(this)
         if (savedInstanceState == null) {
-            AppUpdates.showWhatsNew(this)
+            val whatsNew = AppUpdates.showWhatsNew(this)
             showSoundLostNotice()
             AutoBackup.maybeRun(this)
-            if (!GuideFragment.shouldShow(this)) AppUpdates.maybeAskReview(this)
+            if (!GuideFragment.shouldShow(this)) AppUpdates.maybeAskReview(this, ask = !whatsNew)
         }
     }
 

@@ -413,6 +413,8 @@ data class WidgetStyle(
         const val FOOTER_NEXT = 2
         const val FOOTER_DHIKR = 3
         const val FOOTER_WEATHER = 4
+        /** A bar from the prayer that passed to the next one (the iqama's bar while it is awaited). */
+        const val FOOTER_PROGRESS = 5
 
         const val DIGITS_LATIN = 0
         const val DIGITS_ARABIC = 1

@@ -68,20 +68,28 @@ object WearLink {
 
     /**
      * Asks now whether a watch with Mithana is connected; [done] gets the answer on the main
-     * thread (false also when Play services can't tell, so the phone alerts rather than no one).
+     * thread (false also when Play services can't tell, so the phone alerts rather than no one),
+     * once, and within [REACH_TIMEOUT_MS]: an answer that never comes counts as no watch, so the
+     * adhan isn't held back past the time Android lets an alarm start its sound.
      */
     fun checkReachable(ctx: Context, done: (Boolean) -> Unit) {
         val app = ctx.applicationContext
+        val answered = java.util.concurrent.atomic.AtomicBoolean(false)
+        fun answer(reachable: Boolean) { if (answered.compareAndSet(false, true)) done(reachable) }
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ answer(false) }, REACH_TIMEOUT_MS)
         runCatching {
             Wearable.getCapabilityClient(app).getCapability(CAPABILITY, CapabilityClient.FILTER_REACHABLE)
                 .addOnSuccessListener { info ->
                     val reachable = info.nodes.isNotEmpty()
                     saveReachable(app, reachable)
-                    done(reachable)
+                    answer(reachable)
                 }
-                .addOnFailureListener { done(false) }
-        }.onFailure { done(false) }
+                .addOnFailureListener { answer(false) }
+        }.onFailure { answer(false) }
     }
+
+    /** Well inside the seconds Android gives an alarm's receiver and its background start. */
+    private const val REACH_TIMEOUT_MS = 4_000L
 
     internal fun saveReady(ctx: Context, ready: Boolean) = sp(ctx).edit().putBoolean("watch_ready", ready).apply()
 
