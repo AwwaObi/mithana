@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- The Friday widget in two matching columns, each a small label, a large value and a small line:
+     the day (its date, one of its sunnahs) and what is left (days or the countdown, the sermon). -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@android:id/background"
     android:layout_width="match_parent"
@@ -14,66 +16,133 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:gravity="center_horizontal"
-        android:orientation="vertical"
-        android:paddingStart="16dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="14dp"
         android:paddingTop="10dp"
-        android:paddingEnd="16dp"
+        android:paddingEnd="14dp"
         android:paddingBottom="10dp">
 
-        <TextView
-            android:id="@+id/friday_title"
-            android:layout_width="match_parent"
+        <!-- The day (first: the right side in Arabic). -->
+        <LinearLayout
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_weight="1"
             android:gravity="center"
-            android:text="@string/ui_114"
-            android:textColor="@color/base_on_surface"
-            android:textSize="28sp"
-            android:textStyle="bold" />
+            android:orientation="vertical">
 
-        <TextView
-            android:id="@+id/friday_date"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center"
-            android:maxLines="1"
-            android:textColor="@color/base_on_surface_variant"
-            android:textSize="10sp" />
+            <TextView
+                android:id="@+id/friday_title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="@string/ui_114"
+                android:textColor="@color/base_on_surface_variant"
+                android:textSize="11sp" />
 
-        <TextView
-            android:id="@+id/friday_label"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:gravity="center"
-            android:textColor="@color/base_on_surface_variant"
-            android:textSize="10sp" />
+            <TextView
+                android:id="@+id/friday_date"
+                android:layout_width="match_parent"
+                android:layout_height="26dp"
+                android:layout_marginTop="4dp"
+                android:autoSizeMaxTextSize="18sp"
+                android:autoSizeMinTextSize="11sp"
+                android:autoSizeStepGranularity="0.5sp"
+                android:autoSizeTextType="uniform"
+                android:gravity="center"
+                android:maxLines="1"
+                android:textColor="@color/base_on_surface"
+                android:textSize="18sp"
+                android:textStyle="bold" />
 
-        <Chronometer
-            android:id="@+id/friday_countdown"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:fontFeatureSettings="tnum"
-            android:gravity="center"
-            android:textColor="@color/base_primary"
-            android:textSize="26sp"
-            android:textStyle="bold" />
+            <!-- «سنن الجمعة», a button to the sunan page. Its tap area (friday_hint_tap) is larger
+                 than it: the column's whole width and 8dp above and below, the extra height taken
+                 back by negative margins so the button stays where it was drawn. -->
+            <FrameLayout
+                android:id="@+id/friday_hint_tap"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="-3dp"
+                android:layout_marginBottom="-8dp"
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp">
 
-        <TextView
-            android:id="@+id/friday_time"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center"
-            android:textColor="@color/base_on_surface"
-            android:textSize="14sp" />
+                <TextView
+                    android:id="@+id/friday_hint"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:paddingStart="10dp"
+                    android:paddingTop="3dp"
+                    android:paddingEnd="10dp"
+                    android:paddingBottom="3dp"
+                    android:ellipsize="end"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:textColor="@color/base_on_surface_variant"
+                    android:textSize="11sp" />
+            </FrameLayout>
+        </LinearLayout>
 
-        <TextView
-            android:id="@+id/friday_hint"
-            android:layout_width="match_parent"
+        <!-- A thin line between the two, as tall as they are (its colour from the widget's text). -->
+        <FrameLayout
+            android:id="@+id/friday_rule"
+            android:layout_width="1dp"
+            android:layout_height="56dp"
+            android:layout_marginStart="10dp"
+            android:layout_marginEnd="10dp" />
+
+        <!-- What is left. -->
+        <LinearLayout
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_weight="1"
             android:gravity="center"
-            android:maxLines="1"
-            android:textColor="@color/base_on_surface_variant"
-            android:textSize="9sp" />
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/friday_label"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:maxLines="1"
+                android:textColor="@color/base_on_surface_variant"
+                android:textSize="11sp" />
+
+            <TextView
+                android:id="@+id/friday_days"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:gravity="center"
+                android:maxLines="1"
+                android:textColor="@color/base_primary"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+
+            <Chronometer
+                android:id="@+id/friday_countdown"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:fontFeatureSettings="tnum"
+                android:gravity="center"
+                android:maxLines="1"
+                android:textColor="@color/base_primary"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/friday_time"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:gravity="center"
+                android:maxLines="1"
+                android:textColor="@color/base_on_surface_variant"
+                android:textSize="11sp" />
+        </LinearLayout>
     </LinearLayout>
 </FrameLayout>

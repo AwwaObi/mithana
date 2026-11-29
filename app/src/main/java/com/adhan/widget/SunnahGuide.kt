@@ -23,6 +23,9 @@ import org.json.JSONObject
  * life (assets/daily_sunan.json): a few words each, with a cited hadith.
  */
 object SunnahGuide {
+    /** The Friday group's name in daily_sunan.json (the Friday widget opens the sunan page at it). */
+    const val FRIDAY_GROUP = "يوم الجمعة"
+
     class Daily(val group: String, val title: String, val hadith: Hadiths.Hadith)
 
     private fun hadith(o: JSONObject, topic: String) = Hadiths.Hadith(
@@ -43,14 +46,14 @@ object SunnahGuide {
     /** A group's shortcut: «في الصلاة». */
     fun chipLabel(group: String): String = when (group) {
         "آداب يومية" -> t("آداب يومية")
-        "يوم الجمعة" -> t("يوم الجمعة")
+        FRIDAY_GROUP -> t("يوم الجمعة")
         else -> t("في {0}", t(group))
     }
 
-    /** One a day, the same all day. */
-    fun ofDay(ctx: Context, day: java.time.LocalDate): Daily {
+    /** One a day, the same all day; or the one [offset] after it (taps on the widget's text). */
+    fun ofDay(ctx: Context, day: java.time.LocalDate, offset: Int = 0): Daily {
         val list = daily(ctx)
-        return list[Math.floorMod(day.toEpochDay() + 7, list.size.toLong()).toInt()]
+        return list[Math.floorMod(day.toEpochDay() + 7 + offset, list.size.toLong()).toInt()]
     }
 
     /** The sheet for one sunnah prayer: how it is prayed, then its hadiths. */
@@ -139,7 +142,7 @@ class DailySunanFragment : Fragment() {
         var group: String? = null
         val daily = SunnahGuide.daily(ctx)
         val shown = if (PrayerRepo.today(ctx).dayOfWeek == java.time.DayOfWeek.FRIDAY)
-            daily.filter { it.group == "يوم الجمعة" } + daily.filter { it.group != "يوم الجمعة" }
+            daily.filter { it.group == SunnahGuide.FRIDAY_GROUP } + daily.filter { it.group != SunnahGuide.FRIDAY_GROUP }
         else daily
         for (s in shown) {
             if (s.group != group) {
@@ -152,7 +155,7 @@ class DailySunanFragment : Fragment() {
                 }
                 box.addView(header)
                 sectionHeaders.putIfAbsent(s.group, header)
-                if (s.group == "يوم الجمعة") box.addView(MaterialButton(ctx).apply {
+                if (s.group == SunnahGuide.FRIDAY_GROUP) box.addView(MaterialButton(ctx).apply {
                     text = t("اقرأ سورة الكهف")
                     setOnClickListener { (activity as? MainActivity)?.openKahf() }
                 })
@@ -221,6 +224,43 @@ class DailySunanFragment : Fragment() {
                 bottomMargin = dp(4)
             })
             addView(scroll.apply { addView(box) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            scrollView = scroll
+            headers = sectionHeaders
+            // Opened for one group (the Friday widget's «سنن الجمعة»): straight to its section,
+            // the first time only (a turned phone keeps where the reader was).
+            if (savedInstanceState == null) arguments?.getString(ARG_GROUP)?.let { scrollToGroup(it) }
         }
+    }
+
+    private var scrollView: ScrollView? = null
+    private var headers: Map<String, View> = emptyMap()
+
+    /** Shows [group]'s section (also when the page is open already and the widget asks again). */
+    fun scrollToGroup(group: String) {
+        val scroll = scrollView ?: return
+        val header = headers[group] ?: return
+        if (header.height > 0) {
+            scroll.smoothScrollTo(0, header.top)
+            return
+        }
+        // Once laid out (its place is known only then).
+        scroll.viewTreeObserver.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
+            override fun onGlobalLayout() {
+                if (header.height == 0) return
+                scroll.viewTreeObserver.removeOnGlobalLayoutListener(this)
+                scroll.scrollTo(0, header.top)
+            }
+        })
+    }
+
+    override fun onDestroyView() {
+        super.onDestroyView()
+        scrollView = null
+        headers = emptyMap()
+    }
+
+    companion object {
+        /** The group to open at, as in daily_sunan.json («يوم الجمعة»). */
+        const val ARG_GROUP = "group"
     }
 }

@@ -526,11 +526,25 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
                 bar.setIndicatorColor(ctx.getColor(R.color.primary))
                 bar.trackColor = ctx.getColor(R.color.outline)
             }
+            adjustable(row, i)
             prayers.addView(row)
         }
         bindSunnah(Sunnah.day(ctx))
         dressHomeCards(shade)
         updateCountdown()
+    }
+
+    /** A long press on time [i] moves it by the user's own minutes, to match their mosque. */
+    private fun adjustable(v: View, i: Int) {
+        v.isLongClickable = true
+        v.setOnLongClickListener {
+            TimeAdjustDialog.show(requireContext(), i) { refresh() }
+            true
+        }
+        androidx.core.view.ViewCompat.replaceAccessibilityAction(
+            v, androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_LONG_CLICK,
+            t("تعديل الوقت"), null,
+        )
     }
 
     /** The depth of the app's cut card corners (?attr/adhanCardCorner), in px. */
@@ -554,7 +568,7 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
             // No inner room for the cut corners: the panel lines up with the cards below.
             card.preventCornerOverlap = false
             // One gold panel behind the six cards: it shows in the frame and the thin gaps.
-            prayers.background = PrayerPanelFrame(cut = 14 * d, starAt = 14 * d, star = 7 * d, line = 1.2f * d, base = shade?.accent ?: ctx.getColor(R.color.primary))
+            prayers.background = PrayerPanelFrame(cut = 7 * d, starAt = 7 * d, star = 7 * d, line = 1.2f * d, base = shade?.accent ?: ctx.getColor(R.color.primary))
             val frame = (GRID_FRAME * d).toInt()
             prayers.setPadding(frame, frame, frame, frame)
             return
@@ -612,9 +626,10 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
         }
         // A marked box: the app's soft fill with the default colours; on a chosen colour, a soft wash
         // of its accent with a line in that accent (the card colour still shows through the wash).
+        // [depth] comes from the theme's card corner, already the halved size: taken as is.
         fun markedBackground(depth: Float) =
-            if (shade == null) cutShape(ctx.getColor(R.color.primary_container), depth)
-            else cutShape(androidx.core.graphics.ColorUtils.blendARGB(shade.card, mark, 0.24f), depth, 1.5f * d, mark)
+            if (shade == null) exactCutShape(ctx.getColor(R.color.primary_container), depth)
+            else exactCutShape(androidx.core.graphics.ColorUtils.blendARGB(shade.card, mark, 0.24f), depth, 1.5f * d, mark)
         val markedInk = if (shade == null) ctx.getColor(R.color.on_primary_container) else ink
         val markedTag = if (shade == null) ctx.getColor(R.color.primary) else mark
 
@@ -651,6 +666,7 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
                     row.addView(left, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
                     row.addView(text(time, R.style.Text_TitleLarge, if (on) markedInk else ink, 19f))
                     row.contentDescription = listOfNotNull(name, time, if (on) tag(i) else null, iq).joinToString(if (L.rtl) "، " else ", ")
+                    adjustable(row, i)
                     prayers.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
                 }
             }
@@ -661,8 +677,8 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
                 // Arabic). The gold shows through thin gaps; the cards' 45° cuts meet there in small
                 // diamonds, and each panel corner's card is cut deeper, leaving room for its star.
                 val gap = px(GRID_GAP)
-                val innerCut = px(10f).toFloat()
-                val outerCut = px(26f).toFloat()
+                val innerCut = px(5f).toFloat()
+                val outerCut = px(13f).toFloat()
                 // The app's direction (the views' own isn't resolved yet while they are built).
                 val rtl = L.rtl
                 // The cards in the chosen colour (or the app's own): its card, text and accent.
@@ -736,6 +752,7 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
                         cell.addView(box, android.widget.FrameLayout.LayoutParams(
                             android.widget.FrameLayout.LayoutParams.MATCH_PARENT, android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
                         ))
+                        adjustable(cell, i)
                         line.addView(cell, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply {
                             if (c > 0) marginStart = gap
                         })
@@ -775,6 +792,7 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
                         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                         androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(this, 9, 15, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
                     }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(22f)))
+                    adjustable(cell, i)
                     strip.addView(cell, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
                         marginStart = px(1f)
                         marginEnd = px(1f)

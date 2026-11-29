@@ -175,6 +175,43 @@ object WidgetOutline {
         }
     }
 
+    /**
+     * Draws the ornamented background held back while [rv] was built ([BackgroundRenderer.Pending]),
+     * now with the ornament wiped out under the letters themselves (in their own shape, with a thin
+     * margin): the widget is laid out as the home screen lays it out and every visible text, live
+     * clocks included, is drawn into a mask.
+     */
+    fun maskOrnament(ctx: Context, rv: RemoteViews, style: WidgetStyle, reachDp: Float = 6f) {
+        val p = BackgroundRenderer.pending.get() ?: return
+        BackgroundRenderer.pending.set(null)
+        val ink = runCatching {
+            val root = WidgetText.layOut(ctx, rv, p.wDp, p.hDp, style)
+            val bmp = Bitmap.createBitmap(root.width.coerceAtLeast(1), root.height.coerceAtLeast(1), Bitmap.Config.ALPHA_8)
+            val canvas = Canvas(bmp)
+            inkOf(root, 0f, 0f) { tv, x, y ->
+                // Faded text (dates, labels) still clears the ornament fully under it.
+                tv.setTextColor(androidx.core.graphics.ColorUtils.setAlphaComponent(tv.currentTextColor, 0xFF))
+                fillText(tv, canvas, x, y)
+            }
+            bmp
+        }.getOrNull()
+        rv.setImageViewBitmap(R.id.bg, BackgroundRenderer.render(ctx, p.style, p.imageFile, p.wDp, p.hDp, ink, masked = true, maskReachDp = reachDp))
+    }
+
+    /** Every visible text under [v], live clocks too (at [x], [y] in the root). */
+    private fun inkOf(v: View, x: Float, y: Float, each: (TextView, Float, Float) -> Unit) {
+        if (v.visibility != View.VISIBLE || v.alpha <= 0f) return
+        if (v is TextView) {
+            if (!v.text.isNullOrBlank()) each(v, x, y)
+            return
+        }
+        if (v !is ViewGroup) return
+        for (i in 0 until v.childCount) {
+            val c = v.getChildAt(i)
+            inkOf(c, x + c.left + c.translationX - v.scrollX, y + c.top + c.translationY - v.scrollY, each)
+        }
+    }
+
     private class Placed(val tv: TextView, val x: Float, val y: Float, val part: String?)
 
     /** The text's letters alone, where TextView itself draws them. */

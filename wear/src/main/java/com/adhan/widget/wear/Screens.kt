@@ -73,7 +73,7 @@ fun StarScreen(day: DayTimes, note: Note?) {
             for (i in 0 until 6) {
                 val shown = i == pager.currentPage
                 val color = if (i == day.next && !shown) WearColors.teal else WearColors.gold
-                val shape = CutCornerShape(2.dp)
+                val shape = CutCornerShape(1.dp)
                 Box(
                     Modifier.size(s * 0.04f)
                         .then(if (shown || i == day.next) Modifier.background(color, shape) else Modifier)
@@ -162,7 +162,7 @@ fun GridScreen(day: DayTimes) {
                     for (col in 0 until 2) {
                         val i = row * 2 + col
                         val now = i == day.next
-                        val shape = CutCornerShape(10.dp)  // a card: the medium cut
+                        val shape = CutCornerShape(5.dp)  // a card: the medium cut (halved 2026-11-29)
                         Column(
                             Modifier.width(s * 0.33f).height(s * 0.185f)
                                 .alpha(if (day.past(i)) PAST_ALPHA else 1f)

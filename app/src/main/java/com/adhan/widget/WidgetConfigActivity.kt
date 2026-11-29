@@ -125,6 +125,7 @@ class WidgetConfigActivity : AppCompatActivity() {
 
     private lateinit var bgType: Choices
     private lateinit var gradientDir: Choices
+    private lateinit var ornament: Choices
     private lateinit var font: Choices
     private lateinit var digits: Choices
     private lateinit var highlight: Choices
@@ -416,6 +417,11 @@ class WidgetConfigActivity : AppCompatActivity() {
             style.bgType = it
             if (it == WidgetStyle.BG_IMAGE && !hasImage()) launchPicker()
         }
+        // The zellige ornament: with the background, alone (stays at 0% opacity), or none.
+        findViewById<TextView>(R.id.lblOrnament).text = t("الزخرفة")
+        ornament = Choices(findViewById(R.id.cgOrnament), listOf(t("مع الخلفية"), t("الزخرفة فقط"), t("بدون زخرفة"))) {
+            style.ornament = it
+        }
         gradientDir = Choices(findViewById(R.id.cgGradientDir), listOf(t("قطري"), t("أفقي"), t("عمودي"))) { style.gradientDir = it }
         font = Choices(findViewById(R.id.cgFont), listOf(t("عادي"), t("عريض"), t("رفيع"), t("مكثّف"))) { style.fontStyle = it }
         btnFont.setOnClickListener {
@@ -522,6 +528,7 @@ class WidgetConfigActivity : AppCompatActivity() {
         appearance.select(if (style.followSystem) 0 else 1)
         bgType.select(style.bgType)
         gradientDir.select(style.gradientDir)
+        ornament.select(style.ornamentMode())
         font.select(style.fontStyle)
         digits.select(style.digits)
         highlight.select(style.highlight)
@@ -662,7 +669,7 @@ class WidgetConfigActivity : AppCompatActivity() {
         fun show(id: Int, visible: Boolean) {
             findViewById<View>(id)?.visibility = if (visible) View.VISIBLE else View.GONE
         }
-        listOf(R.id.lblBgType, R.id.cgBgType, R.id.lblTransparency, R.id.slTransparency, R.id.lblBorder, R.id.slBorder)
+        listOf(R.id.lblBgType, R.id.cgBgType, R.id.lblOrnament, R.id.cgOrnament, R.id.lblTransparency, R.id.slTransparency, R.id.lblBorder, R.id.slBorder)
             .forEach { show(it, !haram) }
         if (haram) {
             show(R.id.groupColors, false)
@@ -2377,6 +2384,8 @@ class WidgetConfigActivity : AppCompatActivity() {
         WidgetStyle.load(this, widgetId).let { now ->
             style.dhikrCount = now.dhikrCount
             style.dhikrIndex = now.dhikrIndex
+            style.textIndex = now.textIndex
+            style.textDay = now.textDay
         }
         style.save(this, widgetId)
         if (style.bgType == WidgetStyle.BG_IMAGE) finalImage.copyTo(WidgetStyle.lastImageFile(this), overwrite = true)

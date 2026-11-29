@@ -111,6 +111,7 @@ object WearLink {
                 putString("city", loc.name)
                 putString("method", CalcPrefs.chosen(app)?.name ?: "")
                 putInt("hijri_offset", app.getSharedPreferences("app", Context.MODE_PRIVATE).getInt("hijri_offset", 0))
+                putIntegerArrayList("adjust", ArrayList(TimeAdjust.all(app).toList()))
                 putBoolean("alerts", AlertPrefs.enabled(app))
                 putString("prayers", (0..5).joinToString("") { if (AlertPrefs.prayerOn(app, it)) "1" else "0" })
                 putInt("mode", mode(app))

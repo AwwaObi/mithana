@@ -11,10 +11,11 @@ object AyahOfDay {
     @Volatile
     private var cache: List<Entry>? = null
 
-    fun at(ctx: Context, date: LocalDate): Entry? {
+    /** The day's ayah, or the one [offset] after it (taps on the widget's text). */
+    fun at(ctx: Context, date: LocalDate, offset: Int = 0): Entry? {
         val list = entries(ctx)
         if (list.isEmpty()) return null
-        val i = ((date.toEpochDay() % list.size) + list.size).toInt() % list.size
+        val i = Math.floorMod(date.toEpochDay() + offset, list.size.toLong()).toInt()
         return list[i]
     }
 

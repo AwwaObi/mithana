@@ -57,7 +57,7 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
             WidgetPin.ACTION_PINNED -> intent.getIntExtra(
                 AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID,
             )
-            ACTION_DHIKR_COUNT, ACTION_NEXT_DHIKR, ACTION_TOGGLE_PRAYER, ACTION_TOGGLE_SUNNAH, ACTION_SWAP_TRAVEL ->
+            ACTION_DHIKR_COUNT, ACTION_NEXT_DHIKR, ACTION_NEXT_TEXT, ACTION_TOGGLE_PRAYER, ACTION_TOGGLE_SUNNAH, ACTION_SWAP_TRAVEL ->
                 intent.getIntExtra(EXTRA_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
             else -> return
         }
@@ -78,6 +78,14 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
         if (intent.action == ACTION_NEXT_DHIKR) {
             val style = WidgetStyle.load(ctx, id)
             style.dhikrIndex += 1
+            style.write(ctx, "$id.")
+            updateWidget(ctx, mgr, id)
+        }
+        if (intent.action == ACTION_NEXT_TEXT) {
+            // The next ayah / hadith / dua; it stays for the rest of the day, then the day's own one returns.
+            val style = WidgetStyle.load(ctx, id)
+            style.textIndex = WidgetRenderer.textOffset(ctx, style) + 1
+            style.textDay = WidgetRenderer.textToday(ctx)
             style.write(ctx, "$id.")
             updateWidget(ctx, mgr, id)
         }
@@ -119,6 +127,8 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
         const val ACTION_REFRESH = "com.adhan.widget.REFRESH"
         const val ACTION_DHIKR_COUNT = "com.adhan.widget.DHIKR_COUNT"
         const val ACTION_NEXT_DHIKR = "com.adhan.widget.NEXT_DHIKR"
+        /** A tap on a widget's text (ayah, hadith, dua): the next one. */
+        const val ACTION_NEXT_TEXT = "com.adhan.widget.NEXT_TEXT"
         const val ACTION_TOGGLE_PRAYER = "com.adhan.widget.TOGGLE_PRAYER"
         const val ACTION_SWAP_TRAVEL = "com.adhan.widget.SWAP_TRAVEL"
         const val ACTION_TOGGLE_SUNNAH = "com.adhan.widget.TOGGLE_SUNNAH"

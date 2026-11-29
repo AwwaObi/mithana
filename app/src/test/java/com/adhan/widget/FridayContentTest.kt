@@ -11,7 +11,7 @@ class FridayContentTest {
     @Test fun fridayPracticesHaveDistinctTitlesAndSources() {
         val items = JSONArray(File("src/main/assets/daily_sunan.json").readText())
         val friday = (0 until items.length()).map { items.getJSONObject(it) }
-            .filter { it.getString("group") == "يوم الجمعة" }
+            .filter { it.getString("group") == SunnahGuide.FRIDAY_GROUP }
         assertEquals(7, friday.size)
         assertEquals(friday.size, friday.map { it.getString("title") }.toSet().size)
         friday.forEach {

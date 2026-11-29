@@ -49,7 +49,7 @@ object AlertPrefs {
     fun builtinUri(ctx: Context, b: Builtin): Uri = Uri.parse("android.resource://${ctx.packageName}/${b.res}")
 
     /** The bundled adhan chosen for this slot (none stored yet: the Makkah adhan). */
-    fun builtin(ctx: Context, fajr: Boolean) = BUILTINS.firstOrNull { it.key == toneUri(ctx, fajr) } ?: BUILTINS[0]
+    fun builtin(ctx: Context, slot: Int) = BUILTINS.firstOrNull { it.key == toneUri(ctx, slot) } ?: BUILTINS[0]
 
     /** One soft bell strike synthesised for the app (see art/make_tones.py). */
     fun chimeUri(ctx: Context): Uri = Uri.parse("android.resource://${ctx.packageName}/${R.raw.chime_soft}")
@@ -246,18 +246,27 @@ object AlertPrefs {
     fun fitsIqama(ctx: Context, id: String): Boolean = durationMs(ctx, id).let { it in 1..IQAMA_MAX_MS + 500 }
 
     /** Before 1.1 the iqama always used the chime; new installs start with the two bells. */
-    fun iqamaSound(ctx: Context): Sound {
-        val key = sp(ctx).getString("iq_sound", null) ?: if (sp(ctx).contains("iqama")) REM_CHIME else IQ_BELLS
-        val tone = sp(ctx).getString("iq_tone", null)
+    /**
+     * The iqama sound for prayer [i] (-1 = the general one). A prayer left on [REM_SAME] uses the
+     * general sound, as the reminder's do.
+     */
+    fun iqamaSound(ctx: Context, i: Int = -1): Sound {
+        val general = sp(ctx).getString("iq_sound", null) ?: if (sp(ctx).contains("iqama")) REM_CHIME else IQ_BELLS
+        val key = if (i < 0) general else sp(ctx).getString("iq_sound_$i", REM_SAME) ?: REM_SAME
+        if (i >= 0 && key == REM_SAME) return iqamaSound(ctx, -1)
+        val tone = sp(ctx).getString(keyFor(i, "iq_tone"), null)
         if (key == REM_TONE && tone == null) return Sound(IQ_BELLS, null, null)
         // A file removed from «أصواتي» (or left on the old phone by a restore): the two bells.
         if (key == IQ_FILE && (tone == null || !libFile(ctx, tone).exists())) return Sound(IQ_BELLS, null, null)
-        return Sound(key, tone, sp(ctx).getString("iq_tone_name", null))
+        return Sound(key, tone, sp(ctx).getString(keyFor(i, "iq_tone_name"), null))
     }
 
-    fun setIqamaSound(ctx: Context, key: String, toneUri: String? = null, toneName: String? = null) {
-        val e = sp(ctx).edit().putString("iq_sound", key)
-        if (key == REM_TONE || key == IQ_FILE) e.putString("iq_tone", toneUri).putString("iq_tone_name", toneName)
+    /** Whether prayer [i] has an iqama sound of its own (not the general one). */
+    fun hasOwnIqamaSound(ctx: Context, i: Int) = sp(ctx).getString("iq_sound_$i", REM_SAME) != REM_SAME
+
+    fun setIqamaSound(ctx: Context, key: String, toneUri: String? = null, toneName: String? = null, i: Int = -1) {
+        val e = sp(ctx).edit().putString(keyFor(i, "iq_sound"), key)
+        if (key == REM_TONE || key == IQ_FILE) e.putString(keyFor(i, "iq_tone"), toneUri).putString(keyFor(i, "iq_tone_name"), toneName)
         e.apply()
     }
 
@@ -274,7 +283,7 @@ object AlertPrefs {
         return uri
     }
 
-    fun iqamaSoundUri(ctx: Context): Uri? = soundUri(ctx, iqamaSound(ctx))
+    fun iqamaSoundUri(ctx: Context, i: Int = -1): Uri? = soundUri(ctx, iqamaSound(ctx, i))
 
     fun iqamaVibrate(ctx: Context) = sp(ctx).getBoolean("iq_vib", true)
     fun setIqamaVibrate(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("iq_vib", v).apply()
@@ -315,12 +324,22 @@ object AlertPrefs {
     fun setStopsOthers(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("stopsOthers", v).apply()
     fun setRespectSilent(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("respectSilent", v).apply()
 
-    private fun key(fajr: Boolean) = if (fajr) "fajr" else "main"
+    /** The general adhan slot; a prayer's own slot is its index (Fajr keeps its older «fajr» keys). */
+    const val MAIN = -1
 
-    fun sound(ctx: Context, fajr: Boolean): Int {
-        val v = sp(ctx).getInt("sound_" + key(fajr), if (fajr) SOUND_SAME else SOUND_BUILTIN)
+    /** The general slot and each of the six times, for loops over every sound. */
+    val SLOTS = listOf(MAIN) + (0..5)
+
+    private fun key(slot: Int) = when (slot) {
+        MAIN -> "main"
+        PrayerCalculator.FAJR -> "fajr"
+        else -> "p$slot"
+    }
+
+    fun sound(ctx: Context, slot: Int): Int {
+        val v = sp(ctx).getInt("sound_" + key(slot), if (slot != MAIN) SOUND_SAME else SOUND_BUILTIN)
         // A chosen file that's gone (deleted from "my sounds") falls back to the short adhan.
-        return if (v == SOUND_FILE && chosenFile(ctx, fajr) == null) SOUND_BUILTIN else v
+        return if (v == SOUND_FILE && chosenFile(ctx, slot) == null) SOUND_BUILTIN else v
     }
 
     // ---- "My sounds": audio files the user added from their phone (kept on this phone only) ----
@@ -331,7 +350,7 @@ object AlertPrefs {
         java.io.File(java.io.File(ctx.filesDir, "sounds").apply { mkdirs() }, "$id.audio")
 
     /** Single-file location used by version 1.5, moved into the library on first use. */
-    private fun legacyFile(ctx: Context, fajr: Boolean) = java.io.File(ctx.filesDir, "adhan_${key(fajr)}.audio")
+    private fun legacyFile(ctx: Context, slot: Int) = java.io.File(ctx.filesDir, "adhan_${key(slot)}.audio")
 
     fun library(ctx: Context): List<MySound> {
         migrateLegacy(ctx)
@@ -354,22 +373,22 @@ object AlertPrefs {
     }
 
     private fun migrateLegacy(ctx: Context) {
-        for (fajr in listOf(false, true)) {
-            val old = legacyFile(ctx, fajr)
+        for (slot in listOf(MAIN, PrayerCalculator.FAJR)) {
+            val old = legacyFile(ctx, slot)
             if (!old.exists()) continue
-            val id = "legacy_" + key(fajr)
-            val name = soundName(ctx, fajr) ?: t("صوت من الجوال")
+            val id = "legacy_" + key(slot)
+            val name = soundName(ctx, slot) ?: t("صوت من الجوال")
             if (old.renameTo(libFile(ctx, id))) {
                 addToLibrary(ctx, id, name)
-                if (sp(ctx).getInt("sound_" + key(fajr), -1) == SOUND_FILE) setSound(ctx, fajr, SOUND_FILE, id, name)
+                if (sp(ctx).getInt("sound_" + key(slot), -1) == SOUND_FILE) setSound(ctx, slot, SOUND_FILE, id, name)
             }
         }
     }
 
     /** The library file chosen for this slot, if it still exists. */
-    private fun chosenFile(ctx: Context, fajr: Boolean): java.io.File? {
+    private fun chosenFile(ctx: Context, slot: Int): java.io.File? {
         migrateLegacy(ctx)
-        val id = toneUri(ctx, fajr) ?: return null
+        val id = toneUri(ctx, slot) ?: return null
         return libFile(ctx, id).takeIf { it.exists() }
     }
 
@@ -381,39 +400,52 @@ object AlertPrefs {
     const val LENGTH_FULL = 1
 
     /** Chosen per slot, next to the sound (version 1.7 had one global setting, used as the fallback). */
-    fun adhanLength(ctx: Context, fajr: Boolean) =
-        sp(ctx).getInt("length_" + key(fajr), sp(ctx).getInt("length", LENGTH_SHORT))
-    fun setAdhanLength(ctx: Context, fajr: Boolean, v: Int) = sp(ctx).edit().putInt("length_" + key(fajr), v).apply()
+    // A prayer's own slot not set yet takes the general one's choice; Fajr keeps its older
+    // fallback (the one global setting), so an update never changes how its adhan plays.
+    fun adhanLength(ctx: Context, slot: Int): Int {
+        val p = sp(ctx)
+        val k = "length_" + key(slot)
+        return lengthFor(slot, if (p.contains(k)) p.getInt(k, LENGTH_SHORT) else null,
+            if (p.contains("length_main")) p.getInt("length_main", LENGTH_SHORT) else null, p.getInt("length", LENGTH_SHORT))
+    }
+
+    /** [own] the slot's saved length, [general] the general slot's, [old] the one global setting of 1.7. */
+    internal fun lengthFor(slot: Int, own: Int?, general: Int?, old: Int): Int {
+        val g = general ?: old
+        if (slot == MAIN) return g
+        return own ?: if (slot == PrayerCalculator.FAJR) old else g
+    }
+    fun setAdhanLength(ctx: Context, slot: Int, v: Int) = sp(ctx).edit().putInt("length_" + key(slot), v).apply()
 
     /**
      * Where the short adhan stops, in seconds from its start, chosen by the user for this slot;
      * 0 = found automatically after the second «الله أكبر» ([TakbirDetector]).
      */
-    fun shortStopSec(ctx: Context, fajr: Boolean) = sp(ctx).getInt("short_stop_" + key(fajr), 0)
-    fun setShortStopSec(ctx: Context, fajr: Boolean, v: Int) = sp(ctx).edit().putInt("short_stop_" + key(fajr), v).apply()
+    fun shortStopSec(ctx: Context, slot: Int) = sp(ctx).getInt("short_stop_" + key(slot), 0)
+    fun setShortStopSec(ctx: Context, slot: Int, v: Int) = sp(ctx).edit().putInt("short_stop_" + key(slot), v).apply()
 
     /** The manual stop point for prayer [index]'s slot in ms, or 0 for automatic. */
     fun shortStopMsFor(ctx: Context, index: Int) = shortStopSec(ctx, slotFor(ctx, index)) * 1000L
 
     /** Whether the slot's sound is a complete adhan that can be cut after the opening takbirs. */
-    fun hasLengthChoice(ctx: Context, fajr: Boolean) = when (sound(ctx, fajr)) {
-        SOUND_BUILTIN -> builtin(ctx, fajr).whole
+    fun hasLengthChoice(ctx: Context, slot: Int) = when (sound(ctx, slot)) {
+        SOUND_BUILTIN -> builtin(ctx, slot).whole
         SOUND_FILE -> true
         else -> false
     }
 
     /** True when prayer [index] should stop after «الله أكبر، الله أكبر». */
     fun playShort(ctx: Context, index: Int): Boolean {
-        val fajr = slotFor(ctx, index)
-        return hasLengthChoice(ctx, fajr) && adhanLength(ctx, fajr) == LENGTH_SHORT
+        val slot = slotFor(ctx, index)
+        return hasLengthChoice(ctx, slot) && adhanLength(ctx, slot) == LENGTH_SHORT
     }
 
     /** [uri] is the picked tone; [name] is shown in settings. */
-    fun setSound(ctx: Context, fajr: Boolean, type: Int, uri: String? = null, name: String? = null) {
+    fun setSound(ctx: Context, slot: Int, type: Int, uri: String? = null, name: String? = null) {
         sp(ctx).edit()
-            .putInt("sound_" + key(fajr), type)
-            .putString("uri_" + key(fajr), uri)
-            .putString("name_" + key(fajr), name)
+            .putInt("sound_" + key(slot), type)
+            .putString("uri_" + key(slot), uri)
+            .putString("name_" + key(slot), name)
             .apply()
     }
 
@@ -424,13 +456,13 @@ object AlertPrefs {
      */
     fun repairSoundsAfterRestore(ctx: Context): Boolean {
         var lost = false
-        for (fajr in listOf(false, true)) {
-            val type = sp(ctx).getInt("sound_" + key(fajr), -1)
+        for (slot in SLOTS) {
+            val type = sp(ctx).getInt("sound_" + key(slot), -1)
             val missing = when (type) {
-                SOUND_FILE -> chosenFile(ctx, fajr) == null
+                SOUND_FILE -> chosenFile(ctx, slot) == null
                 // Only a tone that isn't there: one this app may not open itself (no read grant,
                 // a SecurityException) can still play through the alarm, so it stays.
-                SOUND_TONE -> toneUri(ctx, fajr)?.let { u ->
+                SOUND_TONE -> toneUri(ctx, slot)?.let { u ->
                     try {
                         val fd = ctx.contentResolver.openAssetFileDescriptor(Uri.parse(u), "r")
                         fd?.close()
@@ -444,7 +476,7 @@ object AlertPrefs {
                 else -> false
             }
             if (missing) {
-                setSound(ctx, fajr, SOUND_BUILTIN, BUILTINS[0].key)
+                setSound(ctx, slot, SOUND_BUILTIN, BUILTINS[0].key)
                 lost = true
             }
         }
@@ -459,35 +491,39 @@ object AlertPrefs {
         return true
     }
 
-    fun toneUri(ctx: Context, fajr: Boolean) = sp(ctx).getString("uri_" + key(fajr), null)
-    fun soundName(ctx: Context, fajr: Boolean) = sp(ctx).getString("name_" + key(fajr), null)
+    fun toneUri(ctx: Context, slot: Int) = sp(ctx).getString("uri_" + key(slot), null)
+    fun soundName(ctx: Context, slot: Int) = sp(ctx).getString("name_" + key(slot), null)
 
-    /** Which slot's settings apply to prayer [index]: Fajr's own, unless it's "same as the others". */
-    private fun slotFor(ctx: Context, index: Int) = index == PrayerCalculator.FAJR && sound(ctx, true) != SOUND_SAME
+    /** Which slot's settings apply to prayer [index]: its own, unless it's "same as the others". */
+    private fun slotFor(ctx: Context, index: Int) = if (index in 0..5 && sound(ctx, index) != SOUND_SAME) index else MAIN
 
     /** The sound to play for prayer [index], or null for none. */
-    fun soundUriFor(ctx: Context, index: Int): Uri? {
-        val fajr = slotFor(ctx, index)
-        return when (sound(ctx, fajr)) {
-            SOUND_TONE -> toneUri(ctx, fajr)?.let(Uri::parse)
-            SOUND_FILE -> chosenFile(ctx, fajr)?.let(Uri::fromFile)
-            SOUND_BUILTIN -> builtinUri(ctx, builtin(ctx, fajr))
+    fun soundUriFor(ctx: Context, index: Int): Uri? = slotSoundUri(ctx, slotFor(ctx, index))
+
+    /** What [slot] itself plays (the general one for a slot left «same as the others»). */
+    fun slotSoundUri(ctx: Context, slot: Int): Uri? {
+        @Suppress("NAME_SHADOWING")
+        val slot = if (slot != MAIN && sound(ctx, slot) == SOUND_SAME) MAIN else slot
+        return when (sound(ctx, slot)) {
+            SOUND_TONE -> toneUri(ctx, slot)?.let(Uri::parse)
+            SOUND_FILE -> chosenFile(ctx, slot)?.let(Uri::fromFile)
+            SOUND_BUILTIN -> builtinUri(ctx, builtin(ctx, slot))
             SOUND_SILENT -> null
             else -> chimeUri(ctx)
         }
     }
 
-    fun soundLabel(ctx: Context, fajr: Boolean): String {
-        val name = when (sound(ctx, fajr)) {
+    fun soundLabel(ctx: Context, slot: Int): String {
+        val name = when (sound(ctx, slot)) {
             SOUND_SAME -> t("مثل باقي الصلوات")
-            SOUND_TONE -> t("نغمة: ") + (soundName(ctx, fajr) ?: t("من الجوال"))
-            SOUND_FILE -> soundName(ctx, fajr) ?: t("صوت من الجوال")
+            SOUND_TONE -> t("نغمة: ") + (soundName(ctx, slot) ?: t("من الجوال"))
+            SOUND_FILE -> soundName(ctx, slot) ?: t("صوت من الجوال")
             SOUND_SILENT -> t("بدون صوت (إشعار فقط)")
-            SOUND_BUILTIN -> builtin(ctx, fajr).label
+            SOUND_BUILTIN -> builtin(ctx, slot).label
             else -> CHIME_LABEL
         }
-        if (!hasLengthChoice(ctx, fajr)) return name
-        return name + if (adhanLength(ctx, fajr) == LENGTH_SHORT) t(" · قصير") else t(" · كامل")
+        if (!hasLengthChoice(ctx, slot)) return name
+        return name + if (adhanLength(ctx, slot) == LENGTH_SHORT) t(" · قصير") else t(" · كامل")
     }
 }
 
@@ -901,19 +937,27 @@ object Notifier {
  * The channel for the iqama alert, made for its chosen sound and vibration (a channel's sound is
  * fixed once made); the chime with vibration keeps the first channel's id so its settings carry over.
  */
-fun Notifier.iqamaChannel(ctx: Context): String {
-    ensureChannels(ctx)
-    val sound = AlertPrefs.iqamaSound(ctx)
+private fun iqamaChannelId(ctx: Context, i: Int): String {
+    val sound = AlertPrefs.iqamaSound(ctx, i)
     val vib = AlertPrefs.iqamaVibrate(ctx)
     val base = when (sound.key) {
         AlertPrefs.REM_TONE -> "iqama_tone_" + Integer.toHexString(sound.toneUri.hashCode())
         AlertPrefs.IQ_FILE -> "iqama_file_" + Integer.toHexString(sound.toneUri.hashCode())
         else -> "iqama_" + sound.key
     }
-    val id = if (base == "iqama_${AlertPrefs.REM_CHIME}" && vib) Notifier.CH_IQAMA else base + if (vib) "" else "_quiet"
+    return if (base == "iqama_${AlertPrefs.REM_CHIME}" && vib) Notifier.CH_IQAMA else base + if (vib) "" else "_quiet"
+}
+
+/** Prayer [i]'s iqama channel (its own sound, or the general one); channels no prayer uses are removed. */
+fun Notifier.iqamaChannel(ctx: Context, i: Int = -1): String {
+    ensureChannels(ctx)
+    val sound = AlertPrefs.iqamaSound(ctx, i)
+    val vib = AlertPrefs.iqamaVibrate(ctx)
+    val id = iqamaChannelId(ctx, i)
     val nm = NotificationManagerCompat.from(ctx)
     if (Build.VERSION.SDK_INT >= 26) {
-        nm.notificationChannels.filter { it.id.startsWith("iqama_") && it.id != id && it.id != Notifier.CH_IQAMA }
+        val used = (listOf(-1) + (0..5).filter { it != PrayerCalculator.SUNRISE }).map { iqamaChannelId(ctx, it) }.toSet() + Notifier.CH_IQAMA
+        nm.notificationChannels.filter { it.id.startsWith("iqama_") && it.id !in used }
             .forEach { nm.deleteNotificationChannel(it.id) }
     }
     if (id != Notifier.CH_IQAMA) {
@@ -922,7 +966,7 @@ fun Notifier.iqamaChannel(ctx: Context): String {
                 .setName(t("الإقامة · ") + AlertPrefs.soundLabel(sound))
                 .setDescription(t("تنبيه بوقت إقامة الصلاة"))
                 .setSound(
-                    AlertPrefs.iqamaSoundUri(ctx),
+                    AlertPrefs.iqamaSoundUri(ctx, i),
                     AudioAttributes.Builder()
                         .setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT)
                         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
@@ -938,7 +982,7 @@ fun Notifier.iqamaChannel(ctx: Context): String {
 /** Short iqama alert, on its own channel with the sound chosen for it. [test]: tried from the settings. */
 fun Notifier.iqama(ctx: Context, index: Int, iqamaAt: Long, test: Boolean = false) {
     val name = PrayerRepo.name(index, PrayerRepo.today(ctx))
-    val n = NotificationCompat.Builder(ctx, iqamaChannel(ctx))
+    val n = NotificationCompat.Builder(ctx, iqamaChannel(ctx, index))
         .setSmallIcon(R.drawable.ic_stat_athan)
         .setColor(ContextCompat.getColor(ctx, R.color.notify_gold))
         .setContentTitle((if (test) t("تجربة · ") else "") + t("حان وقت إقامة صلاة {0}", name))
@@ -951,7 +995,7 @@ fun Notifier.iqama(ctx: Context, index: Int, iqamaAt: Long, test: Boolean = fals
         )
         .setCategory(NotificationCompat.CATEGORY_REMINDER)
         .setPriority(NotificationCompat.PRIORITY_HIGH)
-        .setSound(AlertPrefs.iqamaSoundUri(ctx))  // Android 7 has no channels
+        .setSound(AlertPrefs.iqamaSoundUri(ctx, index))  // Android 7 has no channels
         .setAutoCancel(true)
         // Gone an hour after the adhan (the iqama comes its set minutes after it); a test, sooner.
         .setTimeoutAfter(if (test) 15 * 60_000L else Notifier.untilHourAfter(iqamaAt - IqamaPrefs.minutes(ctx, index).coerceAtLeast(0) * 60_000L))
@@ -969,6 +1013,7 @@ class AlertReceiver : BroadcastReceiver() {
             )
             Ongoing.ACTION_TICK -> Ongoing.update(ctx)
             PrayerCheck.ACTION_ASK -> PrayerCheck.ask(ctx, intent.getIntExtra("index", -1), intent.getLongExtra("day", 0L))
+            PrayerCheck.ACTION_END -> PrayerCheck.endSoon(ctx, intent.getIntExtra("index", -1), intent.getLongExtra("day", 0L))
             PrayerCheck.ACTION_DONE -> PrayerWidgetProvider.runInBackground(this) {
                 PrayerCheck.done(ctx, intent.getIntExtra("index", -1), intent.getLongExtra("day", 0L))
             }

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The icon tile: a regular octagon, the same chamfer as the cards. -->
+<!-- The icon tile: a square with short cut corners (halved 2026-11-29). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="44dp"
     android:height="44dp"
@@ -7,5 +7,5 @@
     android:viewportHeight="44">
     <path
         android:fillColor="@color/surface_variant"
-        android:pathData="M12.9,0L31.1,0L44,12.9L44,31.1L31.1,44L12.9,44L0,31.1L0,12.9Z" />
+        android:pathData="M6.45,0L37.55,0L44,6.45L44,37.55L37.55,44L6.45,44L0,37.55L0,6.45Z" />
 </vector>

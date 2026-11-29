@@ -36,10 +36,32 @@ object AppUpdates {
     }
 
     /**
-     * «قيّم مِئذنة» in Settings: the app's page on Play, where the rating is. Play's own small
-     * sheet is not used here: Play may silently not show it, and a button that does nothing looks broken.
+     * «قيّم مِئذنة» in Settings: Play's own small rating sheet in the app (the user picks the stars
+     * and sends). Play never says whether it showed it and may skip it (asked too often, or not
+     * installed from Play): a flow that ends at once showed nothing, so the store page opens instead
+     * and the button never does nothing.
      */
-    fun rate(activity: Activity) = openStore(activity)
+    fun rate(activity: Activity) {
+        val m = runCatching { com.google.android.play.core.review.ReviewManagerFactory.create(activity.applicationContext) }
+            .getOrNull() ?: return openStore(activity)
+        m.requestReviewFlow()
+            .addOnSuccessListener { info ->
+                if (activity.isFinishing || activity.isDestroyed) return@addOnSuccessListener
+                val started = android.os.SystemClock.elapsedRealtime()
+                m.launchReviewFlow(activity, info).addOnCompleteListener {
+                    if (android.os.SystemClock.elapsedRealtime() - started < SHEET_SKIPPED_MS &&
+                        !activity.isFinishing && !activity.isDestroyed
+                    ) openStore(activity)
+                }
+            }
+            .addOnFailureListener { if (!activity.isFinishing && !activity.isDestroyed) openStore(activity) }
+    }
+
+    /**
+     * A rating flow that ends sooner than this never showed its sheet: a skipped one ends almost
+     * at once, while a shown one takes longer than this just to slide in and be closed.
+     */
+    private const val SHEET_SKIPPED_MS = 400L
 
     /** The app's page on Google Play. */
     fun openStore(activity: Activity) {

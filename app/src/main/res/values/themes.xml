@@ -53,9 +53,9 @@
         <item name="appFont">@font/plex_arabic</item>
         <item name="headingFont">@font/reemkufi</item>
         <item name="adhanCornerFamily">1</item>
-        <item name="adhanCardCorner">10dp</item>
-        <item name="adhanButtonCorner">6dp</item>
-        <item name="adhanPanelCorner">16dp</item>
+        <item name="adhanCardCorner">5dp</item>
+        <item name="adhanButtonCorner">3dp</item>
+        <item name="adhanPanelCorner">8dp</item>
         <item name="android:fontFamily">?attr/appFont</item>
         <item name="fontFamily">?attr/appFont</item>
         <item name="textAppearanceDisplaySmall">@style/Text.DisplaySmall</item>
@@ -230,7 +230,7 @@
     <!-- A stretched octagon, like the icon tiles. -->
     <style name="ShapeAppearance.Adhan.BottomNavIndicator" parent="">
         <item name="cornerFamily">cut</item>
-        <item name="cornerSize">6dp</item>
+        <item name="cornerSize">3dp</item>
     </style>
 
     <!-- The chamfer: corners cut at 45° instead of rounded. -->
@@ -418,7 +418,7 @@
     <!-- Icon buttons: the small cut, never a circle (or, with the cut family, a diamond). -->
     <style name="ShapeAppearance.Adhan.Small" parent="">
         <item name="cornerFamily">cut</item>
-        <item name="cornerSize">6dp</item>
+        <item name="cornerSize">3dp</item>
     </style>
     <style name="Widget.Adhan.Press.Icon" parent="Widget.Material3.Button.IconButton">
         <item name="shapeAppearance">@style/ShapeAppearance.Adhan.Small</item>

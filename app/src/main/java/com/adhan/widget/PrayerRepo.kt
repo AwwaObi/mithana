@@ -27,8 +27,19 @@ object PrayerRepo {
     fun timesFor(ctx: Context, date: LocalDate): LongArray =
         timesFor(ctx, date, AppPrefs.location(ctx))
 
-    /** Times for any place (the travel widget uses this for the second city). */
-    fun timesFor(ctx: Context, date: LocalDate, loc: LocationInfo): LongArray =
+    /**
+     * Times for any place (the travel widget uses this for the second city). The user's own
+     * minutes ([TimeAdjust]) apply to the app's own city only: they match its mosque's table.
+     */
+    fun timesFor(ctx: Context, date: LocalDate, loc: LocationInfo): LongArray {
+        val raw = rawTimesFor(ctx, date, loc)
+        val home = AppPrefs.location(ctx)
+        if (loc.lat != home.lat || loc.lng != home.lng || !TimeAdjust.active(ctx)) return raw
+        return TimeAdjust.apply(ctx, raw) { rawTimesFor(ctx, date.plusDays(1), loc)[PrayerCalculator.FAJR] }
+    }
+
+    /** The calculated times, without the user's own minutes (the sky follows the real sun). */
+    fun rawTimesFor(ctx: Context, date: LocalDate, loc: LocationInfo = AppPrefs.location(ctx)): LongArray =
         PrayerCalculator.compute(
             date, loc.lat, loc.lng, loc.zoneId,
             CalcPrefs.method(ctx, loc), hanafi = CalcPrefs.hanafi(ctx, loc),
@@ -40,7 +51,7 @@ object PrayerRepo {
      * doesn't rise and set normally on [date] at this place.
      */
     fun sunTimes(ctx: Context, date: LocalDate): Pair<Long, Long>? = runCatching {
-        val t = timesFor(ctx, date)
+        val t = rawTimesFor(ctx, date)
         val rise = t[PrayerCalculator.SUNRISE]
         val set = t[PrayerCalculator.MAGHRIB]
         if (set > rise && set - rise < 24 * 3_600_000L) rise to set else null
@@ -140,6 +151,104 @@ object PrayerRepo {
 
     /** e.g. "24 أكتوبر (10)" — the month's number follows its name. */
     fun gregorian(date: LocalDate): String = DateTimeFormatter.ofPattern("d MMMM (M)", AR).format(date)
+}
+
+/**
+ * The user's own minutes added to each calculated time (index as the times; earlier when
+ * negative), to match their mosque. No fixed limit: only the neighbouring times bound it
+ * ([PrayerCalculator.adjustRange]), and [PrayerCalculator.adjust] keeps the day's order.
+ * They belong to the city they were set in (its mosque): in another city (a new one, or the
+ * travel city swapped in) they rest, and come back with that city.
+ */
+object TimeAdjust {
+    private fun sp(ctx: Context) = ctx.getSharedPreferences("time_adjust", Context.MODE_PRIVATE)
+    /** The six times' minutes for the app's city now (none in another city than theirs), read once. */
+    fun all(ctx: Context): IntArray {
+        val p = sp(ctx)
+        val m = IntArray(6) { p.getInt("m$it", 0) }
+        return if (m.all { it == 0 } || forHome(ctx)) m else IntArray(6)
+    }
+    /** Time [i]'s minutes for the app's city now. */
+    fun minutes(ctx: Context, i: Int): Int = all(ctx)[i]
+    fun any(ctx: Context) = all(ctx).any { it != 0 }
+
+    /** Places this close count as the same city (a new «موقعي الحالي» at home moves the point a little). */
+    internal const val SAME_CITY_KM = 15.0
+
+    /** Whether the app's city is the one they were set for (minutes saved before that was kept: yes). */
+    private fun forHome(ctx: Context): Boolean {
+        val lat = sp(ctx).getString("lat", null)?.toDoubleOrNull() ?: return true
+        val lng = sp(ctx).getString("lng", null)?.toDoubleOrNull() ?: return true
+        val home = AppPrefs.location(ctx)
+        return distanceKm(lat, lng, home.lat, home.lng) <= SAME_CITY_KM
+    }
+
+    internal fun distanceKm(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Double {
+        val dLat = Math.toRadians(lat2 - lat1)
+        val dLng = Math.toRadians(lng2 - lng1)
+        val a = Math.sin(dLat / 2).let { it * it } +
+            Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2)) * Math.sin(dLng / 2).let { it * it }
+        return 2 * 6371.0 * Math.asin(Math.sqrt(a.coerceIn(0.0, 1.0)))
+    }
+
+    /** Minutes that apply now (saved, and the app is in their city). */
+    fun active(ctx: Context) = any(ctx)
+
+    /**
+     * [raw] with the minutes, Isha kept before the next day's Fajr ([nextRawFajr], unmoved). That
+     * day is worked out only when Isha comes near it (within two hours of a day after this Fajr: a clock change moves the next one by an hour).
+     */
+    fun apply(ctx: Context, raw: LongArray, nextRawFajr: () -> Long): LongArray {
+        val m = all(ctx)
+        if (m.all { it == 0 }) return raw
+        return withMinutes(raw, m, nextRawFajr)
+    }
+
+    /** [raw] moved by [m], Isha bounded by the next day's Fajr only when it comes near it. */
+    internal fun withMinutes(raw: LongArray, m: IntArray, nextRawFajr: () -> Long): LongArray {
+        val out = PrayerCalculator.adjust(raw, m)
+        val fajrMin = m[PrayerCalculator.FAJR] * 60_000L
+        if (out[PrayerCalculator.ISHA] < raw[PrayerCalculator.FAJR] + fajrMin + 22 * 3_600_000L) return out
+        return PrayerCalculator.adjust(raw, m, nextRawFajr() + fajrMin)
+    }
+
+    /**
+     * Saves [v] minutes for time [i] and moves everything that follows the times. In another city
+     * than the saved minutes' one, these start afresh for this city.
+     */
+    fun set(ctx: Context, i: Int, v: Int) {
+        val home = AppPrefs.location(ctx)
+        val e = sp(ctx).edit()
+        if (!forHome(ctx)) e.clear()
+        e.putString("lat", home.lat.toString()).putString("lng", home.lng.toString())
+        if (v == 0) e.remove("m$i") else e.putInt("m$i", v)
+        e.apply()
+        changed(ctx)
+    }
+
+    fun reset(ctx: Context) {
+        sp(ctx).edit().clear().apply()
+        changed(ctx)
+    }
+
+    /** The range time [i] may take today (see [PrayerCalculator.adjustRange]). */
+    fun range(ctx: Context, i: Int): IntRange {
+        val today = PrayerRepo.today(ctx)
+        val m = all(ctx)
+        val raw = PrayerRepo.rawTimesFor(ctx, today)
+        // Last night's Isha as the app uses it (bounded by this Fajr on a short night).
+        val prevIsha = withMinutes(PrayerRepo.rawTimesFor(ctx, today.minusDays(1)), m) { raw[PrayerCalculator.FAJR] }[PrayerCalculator.ISHA]
+        val nextFajr = PrayerCalculator.adjust(PrayerRepo.rawTimesFor(ctx, today.plusDays(1)), m)[PrayerCalculator.FAJR]
+        val r = PrayerCalculator.adjustRange(i, raw, m, prevIsha, nextFajr)
+        // A value saved on a longer day stays reachable (adjust() keeps the order anyway).
+        return minOf(r.first, m[i])..maxOf(r.last, m[i])
+    }
+
+    private fun changed(ctx: Context) {
+        PrayerWidgetProvider.updateAll(ctx)
+        AlertScheduler.scheduleNext(ctx)
+        WearLink.push(ctx)
+    }
 }
 
 /** The iqama delay after each adhan, per prayer; starts at [PrayerRepo.DEFAULT_IQAMA_MINUTES]. */

@@ -47,6 +47,8 @@ object Sync {
             .putString("city", m.getString("city"))
             .putString("method", m.getString("method")?.takeIf { it.isNotEmpty() })
             .putInt("hijri_offset", m.getInt("hijri_offset"))
+            // The user's own minutes per time (none from an older phone app).
+            .putString("adjust", m.getIntegerArrayList("adjust")?.joinToString(",") ?: "")
             .putBoolean("alerts", m.getBoolean("alerts"))
             .putString("prayers", m.getString("prayers") ?: "")
             .putInt("mode", m.getInt("mode"))

@@ -225,6 +225,13 @@ class SettingsFragment : GroupedFragment() {
                     main.onSettingsChanged()
                 }
             }
+            // The user's own minutes per time, to match their mosque (also a long press on the home screen).
+            row(
+                R.drawable.ic_timer, t("تعديل الأوقات"),
+                if (TimeAdjust.any(ctx)) t("معدّلة يدويًا لتوافق مسجدك") else t("تقديم أو تأخير كل وقت بالدقائق"),
+            ) {
+                TimeAdjustDialog.showAll(main) { main.onSettingsChanged() }
+            }
             row(R.drawable.ic_my_location, t("استخدم موقعي الحالي"), t("تحديد المدينة تلقائياً من الجوال")) {
                 main.useCurrentLocation()
             }

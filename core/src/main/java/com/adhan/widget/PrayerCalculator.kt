@@ -103,6 +103,37 @@ object PrayerCalculator {
         return hours.map { base + (it * 60.0).roundToLong() * 60_000L }.toLongArray()
     }
 
+    /**
+     * The day's [times] moved by the user's own [minutes] (one per time, as in the times; earlier
+     * when negative), to match a mosque's table. The day's order always holds: a time never comes
+     * at or before the one before it (it is then a minute after that one). With [nextFajr] (the
+     * next day's adjusted Fajr), Isha also stays a minute before it: a short night (high latitudes
+     * in summer) may not have room for minutes chosen on a long one.
+     */
+    fun adjust(times: LongArray, minutes: IntArray, nextFajr: Long? = null): LongArray {
+        val out = LongArray(times.size) { times[it] + (minutes.getOrNull(it) ?: 0) * 60_000L }
+        for (i in 1 until out.size) if (out[i] <= out[i - 1]) out[i] = out[i - 1] + 60_000L
+        val last = out.size - 1
+        if (nextFajr != null && last > 0 && out[last] >= nextFajr) {
+            out[last] = maxOf(nextFajr - 60_000L, out[last - 1] + 60_000L)
+        }
+        return out
+    }
+
+    /**
+     * How far (in minutes, as a range) time [i] may be moved on a day whose times are [raw] and the
+     * other times moved by [minutes]: never reaching the time before it or the one after it (Fajr
+     * after the day before's Isha [prevIsha], Isha before the next day's Fajr [nextFajr]).
+     */
+    fun adjustRange(i: Int, raw: LongArray, minutes: IntArray, prevIsha: Long, nextFajr: Long): IntRange {
+        fun at(k: Int) = raw[k] + (minutes.getOrNull(k) ?: 0) * 60_000L
+        val before = if (i == 0) prevIsha else at(i - 1)
+        val after = if (i == raw.size - 1) nextFajr else at(i + 1)
+        val lo = Math.floorDiv(before - raw[i], 60_000L).toInt() + 1
+        val hi = -Math.floorDiv(raw[i] - after, 60_000L).toInt() - 1
+        return if (lo <= hi) lo..hi else 0..0
+    }
+
     /** Above this latitude some days have no sunrise/sunset or twilight angle (see [compute]). */
     const val FALLBACK_LATITUDE = 48.5
 

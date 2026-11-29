@@ -26,6 +26,11 @@ data class WidgetStyle(
     var textOutlineParts: String = "",
     /** Chamfered (cut) corners, the app's own shape, instead of rounded ones. */
     var cut: Boolean = false,
+    /**
+     * The zellige ornament: [ORNAMENT_AUTO] (with the background, but none over a photo),
+     * [ORNAMENT_WITH_BG], [ORNAMENT_ONLY] (the ornament with no background at all), [ORNAMENT_NONE].
+     */
+    var ornament: Int = ORNAMENT_AUTO,
     var textColor: Int = 0xFF1C1C1E.toInt(),
     /** Colour of the prayer times; 0 = same as [textColor]. */
     var numberColor: Int = 0,
@@ -139,6 +144,10 @@ data class WidgetStyle(
     var dhikrCount: Int = 0,
     /** User-tapped offset for the rotating dhikr/dua line. */
     var dhikrIndex: Int = 0,
+    /** Taps on the text (ayah, hadith, dua): how many texts on from the day's own, on [textDay] only. */
+    var textIndex: Int = 0,
+    /** The day (epoch day) [textIndex] was tapped on; a new day starts from that day's own text again. */
+    var textDay: Long = 0L,
     /** Runtime-only id used by interactive widgets; never persisted. */
     var widgetId: Int = -1,
     /**
@@ -226,6 +235,13 @@ data class WidgetStyle(
         followSystem = false
     }
 
+    /** The ornament as drawn: [ORNAMENT_AUTO] resolved (none over a photo, else with the background). */
+    fun ornamentMode(): Int = when {
+        ornament != ORNAMENT_AUTO -> ornament
+        bgType == BG_IMAGE -> ORNAMENT_NONE
+        else -> ORNAMENT_WITH_BG
+    }
+
     /** Saves this widget's design, and keeps it as the starting design for new widgets. */
     fun save(ctx: Context, id: Int) {
         write(ctx, "$id.")
@@ -247,6 +263,7 @@ data class WidgetStyle(
             .putInt(k + "textOutlineColor", textOutlineColor)
             .putString(k + "textOutlineParts", textOutlineParts)
             .putBoolean(k + "cut", cut)
+            .putInt(k + "ornament", ornament)
             .putInt(k + "textColor", textColor)
             .putInt(k + "numberColor", numberColor)
             .putInt(k + "accentColor", accentColor)
@@ -315,6 +332,8 @@ data class WidgetStyle(
             .putBoolean(k + "showTimeColors", showTimeColors)
             .putInt(k + "dhikrCount", dhikrCount)
             .putInt(k + "dhikrIndex", dhikrIndex)
+            .putInt(k + "textIndex", textIndex)
+            .putLong(k + "textDay", textDay)
             .putString(k + "fontKey", fontKey)
             .putInt(k + "sizeHeader", sizeHeader)
             .putInt(k + "sizeNext", sizeNext)
@@ -332,6 +351,11 @@ data class WidgetStyle(
         const val BG_SOLID = 0
         const val BG_GRADIENT = 1
         const val BG_IMAGE = 2
+
+        const val ORNAMENT_AUTO = -1
+        const val ORNAMENT_WITH_BG = 0
+        const val ORNAMENT_ONLY = 1
+        const val ORNAMENT_NONE = 2
 
         const val GRADIENT_DIAGONAL = 0
         const val GRADIENT_HORIZONTAL = 1
@@ -451,6 +475,8 @@ data class WidgetStyle(
             if (k == LAST) {
                 style.dhikrCount = 0
                 style.dhikrIndex = 0
+                style.textIndex = 0
+                style.textDay = 0L
                 style.write(ctx, "$id.")
             }
             return style.resolveAppearance(ctx)
@@ -492,6 +518,7 @@ data class WidgetStyle(
                 textOutlineParts = p.getString(k + "textOutlineParts", d.textOutlineParts) ?: "",
                 // Widgets saved before the choice existed take the app's cut corners too.
                 cut = p.getBoolean(k + "cut", true),
+                ornament = p.getInt(k + "ornament", d.ornament),
                 textColor = p.getInt(k + "textColor", d.textColor),
                 numberColor = p.getInt(k + "numberColor", d.numberColor),
                 accentColor = p.getInt(k + "accentColor", d.accentColor),
@@ -560,6 +587,8 @@ data class WidgetStyle(
                 showTimeColors = p.getBoolean(k + "showTimeColors", d.showTimeColors),
                 dhikrCount = p.getInt(k + "dhikrCount", d.dhikrCount),
                 dhikrIndex = p.getInt(k + "dhikrIndex", d.dhikrIndex),
+                textIndex = p.getInt(k + "textIndex", d.textIndex),
+                textDay = p.getLong(k + "textDay", d.textDay),
                 fontKey = p.getString(k + "fontKey", d.fontKey) ?: d.fontKey,
                 sizeHeader = p.getInt(k + "sizeHeader", d.sizeHeader),
                 sizeNext = p.getInt(k + "sizeNext", d.sizeNext),

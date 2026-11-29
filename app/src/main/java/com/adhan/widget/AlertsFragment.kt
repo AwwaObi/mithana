@@ -105,7 +105,7 @@ class AlertsFragment : GroupedFragment() {
                 key = "adhan",
                 icon = R.drawable.ic_tune,
                 title = t("خيارات الأذان"),
-                summary = namesOf((0..5).filter { AlertPrefs.prayerOn(ctx, it) }, today) + " · " + AlertPrefs.soundLabel(ctx, fajr = false),
+                summary = namesOf((0..5).filter { AlertPrefs.prayerOn(ctx, it) }, today) + " · " + AlertPrefs.soundLabel(ctx, AlertPrefs.MAIN),
             ) {
                 switchActionRow(
                     R.drawable.ic_sparkle, t("دعاء بعد الأذان"), AlertPrefs.duaOn(ctx),
@@ -130,8 +130,11 @@ class AlertsFragment : GroupedFragment() {
                         }
                     }
                 }
-                row(R.drawable.ic_music, t("صوت الأذان"), AlertPrefs.soundLabel(ctx, fajr = false)) { chooseSound(fajr = false) }
-                row(R.drawable.ic_p_fajr, t("صوت أذان الفجر"), AlertPrefs.soundLabel(ctx, fajr = true)) { chooseSound(fajr = true) }
+                row(R.drawable.ic_music, t("صوت الأذان"), AlertPrefs.soundLabel(ctx, AlertPrefs.MAIN)) { chooseSound(AlertPrefs.MAIN) }
+                // Each prayer may have its own adhan; the others keep the general one.
+                row(R.drawable.ic_list_check, t("صوت لكل صلاة"), ownSoundsSummary(soundPrayers()) { AlertPrefs.sound(ctx, it) != AlertPrefs.SOUND_SAME }) {
+                    choosePerPrayer(t("صوت لكل صلاة"), soundPrayers(), { AlertPrefs.soundLabel(ctx, it) }) { chooseSound(it) }
+                }
                 row(R.drawable.ic_play, t("جرّب الأذان الآن"), t("كما سيصلك وقت الصلاة، وتوقفه من الإشعار")) {
                     main.requestNotifications { granted ->
                         if (granted) {
@@ -173,14 +176,14 @@ class AlertsFragment : GroupedFragment() {
                     ) {
                         AlertPrefs.setStopsOthers(ctx, it)
                     }
-                    for (fajr in listOf(false, true)) {
-                        if (!AlertPrefs.hasLengthChoice(ctx, fajr) || AlertPrefs.adhanLength(ctx, fajr) != AlertPrefs.LENGTH_SHORT) continue
-                        if (fajr && AlertPrefs.sound(ctx, true) == AlertPrefs.SOUND_SAME) continue
-                        val stop = AlertPrefs.shortStopSec(ctx, fajr)
+                    for (slot in AlertPrefs.SLOTS) {
+                        if (slot != AlertPrefs.MAIN && AlertPrefs.sound(ctx, slot) == AlertPrefs.SOUND_SAME) continue
+                        if (!AlertPrefs.hasLengthChoice(ctx, slot) || AlertPrefs.adhanLength(ctx, slot) != AlertPrefs.LENGTH_SHORT) continue
+                        val stop = AlertPrefs.shortStopSec(ctx, slot)
                         row(
-                            R.drawable.ic_timer, if (fajr) t("توقف أذان الفجر القصير") else t("توقف الأذان القصير"),
+                            R.drawable.ic_timer, shortStopTitle(slot),
                             if (stop == 0) t("تلقائي: بعد «الله أكبر» الثانية") else t("يدوي: بعد {0} ثانية من البداية", stop),
-                        ) { chooseShortStop(fajr) }
+                        ) { chooseShortStop(slot) }
                     }
                 }
             }
@@ -244,6 +247,12 @@ class AlertsFragment : GroupedFragment() {
                     if (AlertPrefs.iqamaVibrate(ctx)) t(" · مع الاهتزاز") else "",
             ) {
                 row(R.drawable.ic_music, t("صوت الإقامة"), AlertPrefs.soundLabel(AlertPrefs.iqamaSound(ctx))) { chooseIqamaSound() }
+                val iqamaPrayers = (0..5).filter { it != PrayerCalculator.SUNRISE }
+                row(R.drawable.ic_list_check, t("صوت لكل صلاة"), ownSoundsSummary(iqamaPrayers) { AlertPrefs.hasOwnIqamaSound(ctx, it) }) {
+                    choosePerPrayer(t("صوت الإقامة لكل صلاة"), iqamaPrayers, {
+                        if (AlertPrefs.hasOwnIqamaSound(ctx, it)) AlertPrefs.soundLabel(AlertPrefs.iqamaSound(ctx, it)) else t("مثل صوت الإقامة")
+                    }) { chooseIqamaSound(it) }
+                }
                 switchRow(R.drawable.ic_vibrate, t("الاهتزاز مع الإقامة"), AlertPrefs.iqamaVibrate(ctx), compact = true) {
                     AlertPrefs.setIqamaVibrate(ctx, it)
                 }
@@ -384,10 +393,32 @@ class AlertsFragment : GroupedFragment() {
                 R.drawable.ic_timer, t("إشعار دائم بالوقت المتبقي"), Ongoing.on(ctx) && allowed,
                 summary = t("عدّ تنازلي للصلاة القادمة، وللإقامة بعد الأذان"),
             ) { checked -> setEnabled(checked) { Ongoing.setOn(ctx, it) } }
-            switchRow(
+            // Its time after the adhan is the user's (half an hour until changed); the row opens it.
+            switchActionRow(
                 R.drawable.ic_list_check, t("تذكير بتسجيل الصلاة"), PrayerCheck.on(ctx) && allowed,
-                summary = t("بعد الأذان بنصف ساعة: هل صلّيت؟ مع زر لتسجيلها"),
-            ) { checked -> setEnabled(checked) { PrayerCheck.setOn(ctx, it) } }
+                t("بعد الأذان بـ{0}: هل صلّيت؟ مع زر لتسجيلها", AlertPrefs.minutesText(PrayerCheck.minutes(ctx))),
+                onToggle = { checked -> setEnabled(checked) { PrayerCheck.setOn(ctx, it) } },
+            ) {
+                pickMinutes(t("تذكير بتسجيل الصلاة"), PrayerCheck.minutes(ctx), PrayerCheck.MINUTES_RANGE, {
+                    t("بعد الأذان بـ{0}", AlertPrefs.minutesText(it))
+                }) {
+                    PrayerCheck.setMinutes(ctx, it)
+                    reschedule()
+                }
+            }
+            // Before the time ends (Isha: the middle of the night), only for a prayer not logged.
+            switchActionRow(
+                R.drawable.ic_hourglass, t("قبل خروج وقت الصلاة"), PrayerCheck.endOn(ctx) && allowed,
+                t("قبل خروج الوقت بـ{0}، إن لم تسجّل الصلاة في «صلواتي»", AlertPrefs.minutesText(PrayerCheck.endMinutes(ctx))),
+                onToggle = { checked -> setEnabled(checked) { PrayerCheck.setEndOn(ctx, it) } },
+            ) {
+                pickMinutes(t("قبل خروج وقت الصلاة"), PrayerCheck.endMinutes(ctx), PrayerCheck.END_MINUTES_RANGE, {
+                    t("قبل خروج الوقت بـ{0}. الفجر ينتهي بالشروق، والعشاء بمنتصف الليل", AlertPrefs.minutesText(it))
+                }) {
+                    PrayerCheck.setEndMinutes(ctx, it)
+                    reschedule()
+                }
+            }
         }
 
         footer(t("صوت الأذان يتبع مستوى صوت المنبّه في جوالك، وتوقفه بالضغط على الإشعار."))
@@ -570,11 +601,37 @@ class AlertsFragment : GroupedFragment() {
         b.show()
     }
 
+    /** The times that can have an adhan of their own: the five prayers, and sunrise when it is on. */
+    private fun soundPrayers(): List<Int> {
+        val ctx = requireContext()
+        return (0..5).filter { it != PrayerCalculator.SUNRISE || AlertPrefs.prayerOn(ctx, it) }
+    }
+
+    /** «كلها بالصوت العام», or the names of the prayers with a sound of their own. */
+    private fun ownSoundsSummary(prayers: List<Int>, own: (Int) -> Boolean): String {
+        val withOwn = prayers.filter(own)
+        return if (withOwn.isEmpty()) t("كلها بالصوت العام") else t("خاص: {0}", namesOf(withOwn, PrayerRepo.today(requireContext())))
+    }
+
+    /** A list of [prayers], each with what it sounds like; tapping one opens its own picker. */
+    private fun choosePerPrayer(title: String, prayers: List<Int>, label: (Int) -> String, pick: (Int) -> Unit) {
+        val today = PrayerRepo.today(requireContext())
+        MaterialAlertDialogBuilder(requireContext())
+            .setTitle(title)
+            .setItems(prayers.map { PrayerRepo.name(it, today) + " · " + label(it) }.toTypedArray()) { _, n -> pick(prayers[n]) }
+            .setNegativeButton(t("إغلاق"), null)
+            .show()
+    }
+
+    private fun shortStopTitle(slot: Int) =
+        if (slot == AlertPrefs.MAIN) t("توقف الأذان القصير")
+        else t("توقف أذان {0} القصير", PrayerRepo.name(slot, PrayerRepo.today(requireContext())))
+
     /** The iqama sound's dialog while open (closed while a file is picked, then opened again). */
     private var iqamaDialog: androidx.appcompat.app.AlertDialog? = null
 
-    /** The iqama's sound, each heard first with its play button. */
-    private fun chooseIqamaSound() {
+    /** The iqama's sound for prayer [i] (-1 = the general one), each heard first with its play button. */
+    private fun chooseIqamaSound(i: Int = -1) {
         val ctx = requireContext()
         // Whether each file of «أصواتي» is short enough, read once while the dialog is open.
         val fitsIqama = HashMap<String, Boolean>()
@@ -584,18 +641,22 @@ class AlertsFragment : GroupedFragment() {
         }
         fun fill() {
             list.removeAllViews()
-            val current = AlertPrefs.iqamaSound(ctx)
-            AlertPrefs.IQAMA_CHOICES.forEach { o ->
-                val selected = current.key == o.key
+            val current = AlertPrefs.iqamaSound(ctx, i)
+            val own = i < 0 || AlertPrefs.hasOwnIqamaSound(ctx, i)
+            // A prayer's own list starts with «the general sound».
+            val choices = (if (i >= 0) listOf(AlertPrefs.ReminderSound(AlertPrefs.REM_SAME,
+                t("مثل صوت الإقامة · {0}", AlertPrefs.soundLabel(AlertPrefs.iqamaSound(ctx))))) else emptyList()) + AlertPrefs.IQAMA_CHOICES
+            choices.forEach { o ->
+                val selected = if (o.key == AlertPrefs.REM_SAME) !own else own && current.key == o.key
                 val label = if (o.key == AlertPrefs.REM_TONE && selected) AlertPrefs.soundLabel(current) else o.label
                 val row = android.view.LayoutInflater.from(ctx).inflate(R.layout.item_sound, list, false)
                 row.findViewById<TextView>(R.id.label).text = label
                 row.findViewById<View>(R.id.check).visibility = if (selected) View.VISIBLE else View.INVISIBLE
                 val play = row.findViewById<MaterialButton>(R.id.play)
-                val uri = if (o.key == AlertPrefs.REM_TONE) {
-                    if (selected) AlertPrefs.soundUri(ctx, current) else null
-                } else {
-                    AlertPrefs.soundUri(ctx, AlertPrefs.Sound(o.key, null, null))
+                val uri = when (o.key) {
+                    AlertPrefs.REM_SAME -> AlertPrefs.iqamaSoundUri(ctx)
+                    AlertPrefs.REM_TONE -> if (selected) AlertPrefs.soundUri(ctx, current) else null
+                    else -> AlertPrefs.soundUri(ctx, AlertPrefs.Sound(o.key, null, null))
                 }
                 if (uri == null) play.visibility = View.INVISIBLE
                 play.contentDescription = t("استمع إلى {0}", label)
@@ -605,12 +666,12 @@ class AlertsFragment : GroupedFragment() {
                     if (o.key == AlertPrefs.REM_TONE) {
                         main.pickTone(current.toneUri?.let(Uri::parse)) { picked, name ->
                             if (picked != null) {
-                                AlertPrefs.setIqamaSound(ctx, AlertPrefs.REM_TONE, picked.toString(), name)
+                                AlertPrefs.setIqamaSound(ctx, AlertPrefs.REM_TONE, picked.toString(), name, i)
                                 fill()
                             }
                         }
                     } else {
-                        AlertPrefs.setIqamaSound(ctx, o.key)
+                        AlertPrefs.setIqamaSound(ctx, o.key, i = i)
                         fill()
                     }
                 }
@@ -629,7 +690,7 @@ class AlertsFragment : GroupedFragment() {
                 // Its length is read in the background; until then the row waits («…»).
                 val known = fitsIqama[s.id]
                 val fits = known == true
-                val selected = current.key == AlertPrefs.IQ_FILE && current.toneUri == s.id
+                val selected = own && current.key == AlertPrefs.IQ_FILE && current.toneUri == s.id
                 val row = android.view.LayoutInflater.from(ctx).inflate(R.layout.item_sound, list, false)
                 row.findViewById<TextView>(R.id.label).text = when (known) {
                     null -> s.name + " …"
@@ -649,7 +710,7 @@ class AlertsFragment : GroupedFragment() {
                         main.toast(t("صوت الإقامة لازم يكون 30 ثانية أو أقل؛ هذا الملف يبقى للأذان"))
                         return@setOnClickListener
                     }
-                    AlertPrefs.setIqamaSound(ctx, AlertPrefs.IQ_FILE, s.id, s.name)
+                    AlertPrefs.setIqamaSound(ctx, AlertPrefs.IQ_FILE, s.id, s.name, i)
                     fill()
                 }
                 list.addView(row)
@@ -662,9 +723,9 @@ class AlertsFragment : GroupedFragment() {
                 stopPreview()
                 iqamaDialog?.dismiss()
                 main.pickAudioFiles { uris ->
-                    if (uris.isNotEmpty()) importAudio(uris, fajr = false, forIqama = true)
+                    if (uris.isNotEmpty()) importAudio(uris, slot = i, forIqama = true)
                     // Nothing picked: back to the sounds as they were.
-                    else if (isAdded) chooseIqamaSound()
+                    else if (isAdded) chooseIqamaSound(i)
                 }
             }
             list.addView(add)
@@ -681,7 +742,7 @@ class AlertsFragment : GroupedFragment() {
             }
         }
         iqamaDialog = MaterialAlertDialogBuilder(ctx)
-            .setTitle(t("صوت الإقامة"))
+            .setTitle(if (i >= 0) t("صوت إقامة {0}", PrayerRepo.name(i, PrayerRepo.today(ctx))) else t("صوت الإقامة"))
             .setView(ScrollView(ctx).apply { addView(list) })
             .setPositiveButton(t("تم"), null)
             .setOnDismissListener {
@@ -961,10 +1022,10 @@ class AlertsFragment : GroupedFragment() {
     }
 
     /** Where the short adhan stops: automatic, or a second chosen and tried here. */
-    private fun chooseShortStop(fajr: Boolean) {
+    private fun chooseShortStop(slot: Int) {
         val ctx = requireContext()
-        val uri = AlertPrefs.soundUriFor(ctx, if (fajr) PrayerCalculator.FAJR else PrayerCalculator.DHUHR) ?: return
-        val manual = AlertPrefs.shortStopSec(ctx, fajr)
+        val uri = AlertPrefs.slotSoundUri(ctx, slot) ?: return
+        val manual = AlertPrefs.shortStopSec(ctx, slot)
         var sec = manual.takeIf { it > 0 } ?: 10
         val box = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
@@ -1003,10 +1064,10 @@ class AlertsFragment : GroupedFragment() {
         }
         box.addView(tryIt)
         MaterialAlertDialogBuilder(ctx)
-            .setTitle(if (fajr) t("توقف أذان الفجر القصير") else t("توقف الأذان القصير"))
+            .setTitle(shortStopTitle(slot))
             .setView(box)
-            .setPositiveButton(t("حفظ")) { _, _ -> AlertPrefs.setShortStopSec(ctx, fajr, sec); refresh() }
-            .setNeutralButton(t("تلقائي")) { _, _ -> AlertPrefs.setShortStopSec(ctx, fajr, 0); refresh() }
+            .setPositiveButton(t("حفظ")) { _, _ -> AlertPrefs.setShortStopSec(ctx, slot, sec); refresh() }
+            .setNeutralButton(t("تلقائي")) { _, _ -> AlertPrefs.setShortStopSec(ctx, slot, 0); refresh() }
             .setNegativeButton(t("إلغاء"), null)
             .setOnDismissListener { stopPreview() }
             .show()
@@ -1026,17 +1087,17 @@ class AlertsFragment : GroupedFragment() {
         val section: String,
     )
 
-    private fun chooseSound(fajr: Boolean) {
+    private fun chooseSound(slot: Int) {
         val ctx = requireContext()
-        val currentType = AlertPrefs.sound(ctx, fajr)
-        val currentId = AlertPrefs.toneUri(ctx, fajr)
-        val currentBuiltin = AlertPrefs.builtin(ctx, fajr).key
-        val currentLength = AlertPrefs.adhanLength(ctx, fajr)
+        val currentType = AlertPrefs.sound(ctx, slot)
+        val currentId = AlertPrefs.toneUri(ctx, slot)
+        val currentBuiltin = AlertPrefs.builtin(ctx, slot).key
+        val currentLength = AlertPrefs.adhanLength(ctx, slot)
         val adhans = t("الأذان")
         val mine = t("أصواتي")
         val other = t("أصوات أخرى")
         val options = buildList {
-            if (fajr) add(SoundOption(AlertPrefs.SOUND_SAME, t("مثل باقي الصلوات"), null, section = ""))
+            if (slot != AlertPrefs.MAIN) add(SoundOption(AlertPrefs.SOUND_SAME, t("مثل باقي الصلوات"), null, section = ""))
             AlertPrefs.BUILTINS.forEach { b ->
                 add(SoundOption(
                     AlertPrefs.SOUND_BUILTIN, b.label, AlertPrefs.builtinUri(ctx, b),
@@ -1092,9 +1153,9 @@ class AlertsFragment : GroupedFragment() {
             val play = row.findViewById<MaterialButton>(R.id.play)
             if (o.previewUri == null) play.visibility = View.INVISIBLE
             // A complete adhan previews the way it is set to play: short stops after the takbirs.
-            val shortPreview = o.lengthChoice && AlertPrefs.adhanLength(ctx, fajr) == AlertPrefs.LENGTH_SHORT
+            val shortPreview = o.lengthChoice && AlertPrefs.adhanLength(ctx, slot) == AlertPrefs.LENGTH_SHORT
             // The chosen sound uses its own stop point if one was set; the others the automatic one.
-            val manualStop = if (isCurrent(o)) AlertPrefs.shortStopSec(ctx, fajr) * 1000L else 0L
+            val manualStop = if (isCurrent(o)) AlertPrefs.shortStopSec(ctx, slot) * 1000L else 0L
             play.setOnClickListener {
                 o.previewUri?.let { togglePreview(it, play, if (shortPreview) manualStop.takeIf { s -> s > 0 } ?: -1L else null) }
             }
@@ -1108,14 +1169,14 @@ class AlertsFragment : GroupedFragment() {
                     .forEach { (id, length) ->
                         row.findViewById<View>(id).setOnClickListener {
                             dialog.dismiss()
-                            AlertPrefs.setAdhanLength(ctx, fajr, length)
-                            applySound(o, fajr)
+                            AlertPrefs.setAdhanLength(ctx, slot, length)
+                            applySound(o, slot)
                         }
                     }
             }
             row.setOnClickListener {
                 dialog.dismiss()
-                applySound(o, fajr)
+                applySound(o, slot)
             }
             // Long-press one of "my sounds" to delete it from the phone.
             o.libId?.let { id ->
@@ -1127,7 +1188,7 @@ class AlertsFragment : GroupedFragment() {
                             dialog.dismiss()
                             AlertPrefs.removeFromLibrary(ctx, id)
                             refresh()
-                            chooseSound(fajr)
+                            chooseSound(slot)
                         }
                         .setNegativeButton(t("إلغاء"), null)
                         .show()
@@ -1138,34 +1199,34 @@ class AlertsFragment : GroupedFragment() {
         }
         if (AlertPrefs.library(ctx).isNotEmpty()) list.addView(note(t("اضغط مطولاً على صوت من أصواتك لحذفه"), 8))
         dialog = MaterialAlertDialogBuilder(ctx)
-            .setTitle(if (fajr) t("صوت أذان الفجر") else t("صوت الأذان"))
+            .setTitle(if (slot != AlertPrefs.MAIN) t("صوت أذان {0}", PrayerRepo.name(slot, PrayerRepo.today(ctx))) else t("صوت الأذان"))
             .setView(ScrollView(ctx).apply { addView(list) })
             .setNegativeButton(t("إغلاق"), null)
             .setOnDismissListener { stopPreview() }
             .show()
     }
 
-    private fun applySound(o: SoundOption, fajr: Boolean) {
+    private fun applySound(o: SoundOption, slot: Int) {
         if (!isAdded) return
         val ctx = requireContext()
         when (o.type) {
-            AlertPrefs.SOUND_TONE -> main.pickTone(AlertPrefs.toneUri(ctx, fajr)?.let(Uri::parse)) { uri, name ->
+            AlertPrefs.SOUND_TONE -> main.pickTone(AlertPrefs.toneUri(ctx, slot)?.let(Uri::parse)) { uri, name ->
                 if (uri != null) {
-                    AlertPrefs.setSound(ctx, fajr, o.type, uri.toString(), name)
+                    AlertPrefs.setSound(ctx, slot, o.type, uri.toString(), name)
                     refresh()
                 }
             }
             AlertPrefs.SOUND_FILE -> {
-                AlertPrefs.setSound(ctx, fajr, o.type, o.libId, o.label)
+                AlertPrefs.setSound(ctx, slot, o.type, o.libId, o.label)
                 refresh()
             }
             AlertPrefs.SOUND_BUILTIN -> {
-                AlertPrefs.setSound(ctx, fajr, o.type, o.builtinKey, o.label)
+                AlertPrefs.setSound(ctx, slot, o.type, o.builtinKey, o.label)
                 refresh()
             }
-            ADD -> main.pickAudioFiles { uris -> if (uris.isNotEmpty()) importAudio(uris, fajr) }
+            ADD -> main.pickAudioFiles { uris -> if (uris.isNotEmpty()) importAudio(uris, slot) }
             else -> {
-                AlertPrefs.setSound(ctx, fajr, o.type)
+                AlertPrefs.setSound(ctx, slot, o.type)
                 refresh()
             }
         }
@@ -1191,13 +1252,13 @@ class AlertsFragment : GroupedFragment() {
     }
 
     /**
-     * [forIqama]: added from the iqama's sound: one file of 30 seconds or less becomes the
+     * [forIqama]: added from the iqama's sound ([slot] = its prayer, -1 the general one): one file of 30 seconds or less becomes the
      * iqama's sound (a longer one stays in «أصواتي» for the adhan, and the user is told why).
      * [reminder]: added from prayer [reminder]'s reminder sound (-1 = the general one), the same
      * way; [after] then redraws that picker, which stays open.
      */
     private fun importAudio(
-        uris: List<Uri>, fajr: Boolean, forIqama: Boolean = false, reminder: Int? = null, after: (() -> Unit)? = null,
+        uris: List<Uri>, slot: Int, forIqama: Boolean = false, reminder: Int? = null, after: (() -> Unit)? = null,
     ) {
         val short = forIqama || reminder != null
         val ctx = requireContext().applicationContext
@@ -1241,14 +1302,14 @@ class AlertsFragment : GroupedFragment() {
                         activity.toast(t("أُضيف «{0}» لأصواتي، لكنه أطول من 30 ثانية فيبقى للأذان", added[0].second))
                     forIqama && added.size == 1 && iqamaFits -> {
                         val (id, name) = added[0]
-                        AlertPrefs.setIqamaSound(ctx, AlertPrefs.IQ_FILE, id, name)
+                        AlertPrefs.setIqamaSound(ctx, AlertPrefs.IQ_FILE, id, name, slot)
                         activity.toast(t("تمت إضافة «{0}» واختياره", name))
                     }
                     forIqama && added.size == 1 ->
                         activity.toast(t("أُضيف «{0}» لأصواتي، لكنه أطول من 30 ثانية فيبقى للأذان", added[0].second))
                     added.size == 1 -> {
                         val (id, name) = added[0]
-                        AlertPrefs.setSound(ctx, fajr, AlertPrefs.SOUND_FILE, id, name)
+                        AlertPrefs.setSound(ctx, slot, AlertPrefs.SOUND_FILE, id, name)
                         activity.toast(t("تمت إضافة «{0}» واختياره", name))
                     }
                     else -> activity.toast(
@@ -1259,8 +1320,8 @@ class AlertsFragment : GroupedFragment() {
                     refresh()
                     when {
                         reminder != null -> after?.invoke()
-                        forIqama -> chooseIqamaSound()
-                        added.size > 1 -> chooseSound(fajr)
+                        forIqama -> chooseIqamaSound(slot)
+                        added.size > 1 -> chooseSound(slot)
                     }
                 }
             }
@@ -1461,7 +1522,7 @@ class AlertsFragment : GroupedFragment() {
             // Adding needs this screen (its file picker); without it the row does nothing.
             if (!isAdded) return@setOnClickListener
             main.pickAudioFiles { uris ->
-                if (uris.isNotEmpty() && isAdded) importAudio(uris, fajr = false, reminder = i) { if (box.isAttachedToWindow) changed() }
+                if (uris.isNotEmpty() && isAdded) importAudio(uris, slot = AlertPrefs.MAIN, reminder = i) { if (box.isAttachedToWindow) changed() }
             }
         }
         box.addView(add)

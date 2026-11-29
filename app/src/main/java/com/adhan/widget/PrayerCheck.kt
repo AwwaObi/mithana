@@ -10,52 +10,140 @@ import androidx.core.app.NotificationManagerCompat
 import java.time.LocalDate
 
 /**
- * An optional nudge a while after each adhan: «هل صلّيت الظهر؟» with a «صلّيت» button that ticks it
- * in the prayer log («صلواتي»). Nothing is shown for a prayer already logged.
+ * Two optional nudges tied to the prayer log («صلواتي»), each with a «صلّيت» button that ticks it:
+ * - a while after each adhan: «هل صلّيت الظهر؟» ([minutes] after it);
+ * - before a prayer's time ends: «بقي ٢٠ دقيقة على خروج وقت الظهر» ([endMinutes] before it).
+ * The time ends at sunrise for Fajr, at the next adhan for Dhuhr, Asr and Maghrib, and at the
+ * middle of the night for Isha ([PrayerWindow.end]; Ibn Baz and Ibn Uthaymeen). Nothing is shown
+ * for a prayer already logged.
  */
 object PrayerCheck {
     const val ACTION_ASK = "com.adhan.widget.PRAYER_CHECK"
     const val ACTION_DONE = "com.adhan.widget.PRAYER_DONE"
+    const val ACTION_END = "com.adhan.widget.PRAYER_END"
     private const val CHANNEL = "prayer_check"
+    private const val CHANNEL_END = "prayer_end"
     private const val ID = 1020
-    private const val AFTER = 30 * 60_000L
+    private const val ID_END = 1023
+
+    // Request codes: each notification's «صلّيت» has its own, so one never takes the other's prayer.
+    private const val RC_ASK = 1020
+    private const val RC_DONE = 1021
+    private const val RC_OPEN = 1022
+    private const val RC_END = 1024
+    private const val RC_END_DONE = 1025
+
+    const val DEFAULT_MINUTES = 30
+    const val DEFAULT_END_MINUTES = 20
+    val MINUTES_RANGE = 5..120
+    val END_MINUTES_RANGE = 5..60
 
     private fun sp(ctx: Context) = ctx.getSharedPreferences("alerts", Context.MODE_PRIVATE)
     fun on(ctx: Context) = sp(ctx).getBoolean("prayer_check", false)
     fun setOn(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("prayer_check", v).apply()
 
-    private fun pending(ctx: Context, action: String, index: Int = -1, date: LocalDate? = null) = PendingIntent.getBroadcast(
-        ctx, 1020 + (if (action == ACTION_DONE) 1 else 0),
+    /** Minutes after the adhan for «هل صلّيت؟» (half an hour until changed). */
+    fun minutes(ctx: Context) = sp(ctx).getInt("prayer_check_min", DEFAULT_MINUTES).coerceIn(MINUTES_RANGE)
+    fun setMinutes(ctx: Context, v: Int) = sp(ctx).edit().putInt("prayer_check_min", v.coerceIn(MINUTES_RANGE)).apply()
+
+    /** The reminder before a prayer's time ends: on/off and how many minutes before. */
+    fun endOn(ctx: Context) = sp(ctx).getBoolean("prayer_end", false)
+    fun setEndOn(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("prayer_end", v).apply()
+    fun endMinutes(ctx: Context) = sp(ctx).getInt("prayer_end_min", DEFAULT_END_MINUTES).coerceIn(END_MINUTES_RANGE)
+    fun setEndMinutes(ctx: Context, v: Int) = sp(ctx).edit().putInt("prayer_end_min", v.coerceIn(END_MINUTES_RANGE)).apply()
+
+    private fun pending(ctx: Context, code: Int, action: String, index: Int = -1, date: LocalDate? = null) = PendingIntent.getBroadcast(
+        ctx, code,
         Intent(ctx, AlertReceiver::class.java).setAction(action)
             .putExtra("index", index).putExtra("day", date?.toEpochDay() ?: 0L),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
-    /** The next nudge: [AFTER] the next adhan (not sunrise). Off: nothing planned. */
+    /**
+     * When the «before its time ends» reminder for a prayer from [start] to [end] goes out: [before]
+     * minutes before the end, but never in the first half of a time shorter than that.
+     */
+    fun endAlertAt(start: Long, end: Long, before: Int): Long =
+        maxOf(end - before * 60_000L, start + (end - start) / 2)
+
+    /** Both nudges' next alarms (each only while it is on). */
     fun schedule(ctx: Context) {
+        scheduleAsk(ctx)
+        scheduleEnd(ctx)
+    }
+
+    /** The next «هل صلّيت؟»: [minutes] after the next adhan (not sunrise). Off: nothing planned. */
+    private fun scheduleAsk(ctx: Context) {
         val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         if (!on(ctx)) {
-            am.cancel(pending(ctx, ACTION_ASK))
+            am.cancel(pending(ctx, RC_ASK, ACTION_ASK))
+            return
+        }
+        val after = minutes(ctx) * 60_000L
+        val now = System.currentTimeMillis()
+        // The prayer whose nudge is still ahead: the last adhan if under [after] ago, else the next.
+        val today = PrayerRepo.today(ctx)
+        val times = PrayerRepo.timesFor(ctx, today)
+        val due = PrayerStats.PRAYERS.map { it to times[it] + after }.firstOrNull { it.second > now }
+        val (index, at, date) = if (due != null) Triple(due.first, due.second, today) else {
+            val next = PrayerRepo.next(ctx, now)
+            Triple(next.index, next.millis + after, next.date)
+        }
+        // Not to the second: a little late is fine for this one.
+        am.setWindow(AlarmManager.RTC_WAKEUP, at, 5 * 60_000L, pending(ctx, RC_ASK, ACTION_ASK, index, date))
+    }
+
+    /**
+     * The next reminder before a prayer's time ends. Yesterday's table too: Isha's time runs past
+     * midnight. Exact where the app may, as it is about the time itself.
+     */
+    private fun scheduleEnd(ctx: Context) {
+        val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        if (!endOn(ctx)) {
+            am.cancel(pending(ctx, RC_END, ACTION_END))
             return
         }
         val now = System.currentTimeMillis()
-        // The prayer whose nudge is still ahead: the last adhan if under [AFTER] ago, else the next.
+        val before = endMinutes(ctx)
         val today = PrayerRepo.today(ctx)
-        val times = PrayerRepo.timesFor(ctx, today)
-        val due = PrayerStats.PRAYERS.map { it to times[it] + AFTER }.firstOrNull { it.second > now }
-        val (index, at, date) = if (due != null) Triple(due.first, due.second, today) else {
-            val next = PrayerRepo.next(ctx, now)
-            Triple(next.index, next.millis + AFTER, next.date)
+        val tables = (-1L..1L).associate { d -> today.plusDays(d).let { it to PrayerRepo.timesFor(ctx, it) } }
+        // The real times (for the ends), each day once.
+        val real = (-1L..2L).associate { d -> today.plusDays(d).let { it to PrayerRepo.rawTimesFor(ctx, it) } }
+        var best: Triple<Int, Long, LocalDate>? = null
+        for (d in -1L..1L) {
+            val date = today.plusDays(d)
+            val times = tables.getValue(date)
+            val nextFajr = real.getValue(date.plusDays(1))[PrayerCalculator.FAJR]
+            for (i in PrayerStats.PRAYERS) {
+                val end = PrayerWindow.end(i, real.getValue(date), nextFajr)
+                if (end <= times[i]) continue
+                val at = endAlertAt(times[i], end, before)
+                if (at > now && (best == null || at < best.second)) best = Triple(i, at, date)
+            }
         }
-        val pi = pending(ctx, ACTION_ASK, index, date)
-        // Not to the second: a little late is fine for this one.
-        am.setWindow(AlarmManager.RTC_WAKEUP, at, 5 * 60_000L, pi)
+        val (index, at, date) = best ?: return
+        val pi = pending(ctx, RC_END, ACTION_END, index, date)
+        // On time where allowed: Android stretches a window to 10 minutes, which could pass the end itself.
+        if (UpdateScheduler.canExact(ctx)) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+        else am.setWindow(AlarmManager.RTC_WAKEUP, at, 60_000L, pi)
     }
+
+    /**
+     * When prayer [i] of [date] really ends: from the calculated times, not the user's own minutes
+     * ([TimeAdjust] moves a mosque's adhan, not the sun), so a later adhan never stretches the time.
+     */
+    private fun realEnd(ctx: Context, i: Int, date: LocalDate): Long =
+        PrayerWindow.end(i, PrayerRepo.rawTimesFor(ctx, date), PrayerRepo.rawTimesFor(ctx, date.plusDays(1))[PrayerCalculator.FAJR])
+
+    private fun openApp(ctx: Context) = PendingIntent.getActivity(
+        ctx, RC_OPEN, Intent(ctx, MainActivity::class.java),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
 
     /** From the alarm: ask about [index] unless it is logged already, then plan the next. */
     @android.annotation.SuppressLint("MissingPermission")  // checked by Notifier.canNotify
     fun ask(ctx: Context, index: Int, day: Long) {
-        schedule(ctx)
+        scheduleAsk(ctx)
         if (!on(ctx) || index < 0 || !Notifier.canNotify(ctx)) return
         val date = LocalDate.ofEpochDay(day)
         if (PrayerLog.isChecked(ctx, date, index)) return
@@ -63,30 +151,62 @@ object PrayerCheck {
         nm.createNotificationChannel(
             NotificationChannelCompat.Builder(CHANNEL, NotificationManagerCompat.IMPORTANCE_DEFAULT)
                 .setName(t("تذكير بتسجيل الصلاة"))
-                .setDescription(t("بعد الأذان بنصف ساعة: هل صلّيت؟ مع زر لتسجيلها"))
+                .setDescription(t("بعد الأذان بوقت تختاره: هل صلّيت؟ مع زر لتسجيلها"))
                 .build(),
         )
         val name = PrayerRepo.name(index, date)
-        val open = PendingIntent.getActivity(
-            ctx, 1022, Intent(ctx, MainActivity::class.java),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
         val n = NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_athan)
             .setContentTitle(t("هل صلّيت {0}؟", name))
             .setContentText(t("سجّلها في «صلواتي» بضغطة"))
-            .setContentIntent(open)
+            .setContentIntent(openApp(ctx))
             .setAutoCancel(true)
-            .addAction(0, t("صلّيت ✓"), pending(ctx, ACTION_DONE, index, date))
+            .addAction(0, t("صلّيت ✓"), pending(ctx, RC_DONE, ACTION_DONE, index, date))
             .build()
         runCatching { nm.notify(ID, n) }
     }
 
-    /** «صلّيت»: logged, widgets refreshed, the nudge gone. */
+    /** From the alarm: [index]'s time is ending; said unless it is logged already, then the next planned. */
+    @android.annotation.SuppressLint("MissingPermission")  // checked by Notifier.canNotify
+    fun endSoon(ctx: Context, index: Int, day: Long) {
+        scheduleEnd(ctx)
+        if (!endOn(ctx) || index < 0 || !Notifier.canNotify(ctx)) return
+        val date = LocalDate.ofEpochDay(day)
+        if (PrayerLog.isChecked(ctx, date, index)) return
+        val end = realEnd(ctx, index, date)
+        val left = ((end - System.currentTimeMillis() + 30_000L) / 60_000L).toInt()
+        if (left <= 0) return  // a late alarm: the time has gone already
+        val nm = NotificationManagerCompat.from(ctx)
+        nm.createNotificationChannel(
+            NotificationChannelCompat.Builder(CHANNEL_END, NotificationManagerCompat.IMPORTANCE_HIGH)
+                .setName(t("قبل خروج وقت الصلاة"))
+                .setDescription(t("إن لم تسجّل الصلاة في «صلواتي»: تذكير قبل خروج وقتها"))
+                .build(),
+        )
+        val name = PrayerRepo.name(index, date)
+        val n = NotificationCompat.Builder(ctx, CHANNEL_END)
+            .setSmallIcon(R.drawable.ic_stat_athan)
+            .setColor(androidx.core.content.ContextCompat.getColor(ctx, R.color.notify_gold))
+            .setContentTitle(t("بقي {0} على خروج وقت {1}", AlertPrefs.minutesText(left), name))
+            .setContentText(t("إن كنت صلّيت، سجّلها في «صلواتي» بضغطة"))
+            .setContentIntent(openApp(ctx))
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setTimeoutAfter((end - System.currentTimeMillis()).coerceAtLeast(60_000L))
+            .addAction(0, t("صلّيت ✓"), pending(ctx, RC_END_DONE, ACTION_DONE, index, date))
+            .build()
+        runCatching { nm.notify(ID_END, n) }
+    }
+
+    /** «صلّيت»: logged, widgets refreshed, the nudges gone. */
     fun done(ctx: Context, index: Int, day: Long) {
         val date = LocalDate.ofEpochDay(day)
         if (index >= 0 && !PrayerLog.isChecked(ctx, date, index)) PrayerLog.toggle(ctx, date, index)
-        NotificationManagerCompat.from(ctx).cancel(ID)
+        NotificationManagerCompat.from(ctx).apply {
+            cancel(ID)
+            cancel(ID_END)
+        }
         PrayerWidgetProvider.updateAllNow(ctx)  // the receiver's background work (goAsync)
     }
 }

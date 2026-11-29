@@ -10,7 +10,11 @@ import java.time.chrono.HijrahDate
 import java.time.temporal.ChronoField
 
 /** Where the times are computed for, with the phone's method and Hijri offset. */
-data class Place(val lat: Double, val lng: Double, val zone: ZoneId, val method: CalcMethod?, val hijriOffset: Int = 0)
+data class Place(
+    val lat: Double, val lng: Double, val zone: ZoneId, val method: CalcMethod?, val hijriOffset: Int = 0,
+    /** The phone's own minutes per time ([PrayerCalculator.adjust]); empty = none. */
+    val adjust: List<Int> = emptyList(),
+)
 
 /**
  * The phone's settings as last synced to the watch (see [SyncService]). Before the first sync
@@ -36,6 +40,7 @@ object WearSettings {
             zone = runCatching { ZoneId.of(p.getString("zone", null)) }.getOrDefault(ZoneId.systemDefault()),
             method = p.getString("method", null)?.let { n -> CalcMethod.entries.firstOrNull { it.name == n } },
             hijriOffset = p.getInt("hijri_offset", 0),
+            adjust = p.getString("adjust", "")!!.split(',').mapNotNull { it.trim().toIntOrNull() },
         )
     }
 
@@ -75,6 +80,21 @@ class DayTimes(val times: LongArray, val next: Int, val zone: ZoneId, val date: 
         }
 
         fun compute(date: LocalDate, p: Place): LongArray {
+            val raw = rawFor(date, p)
+            if (p.adjust.none { it != 0 }) return raw
+            val m = p.adjust.toIntArray()
+            // Isha stays before the next day's (adjusted) Fajr, as on the phone; that day is worked
+            // out only when Isha comes near it.
+            val out = PrayerCalculator.adjust(raw, m)
+            val fajrMin = (m.getOrNull(PrayerCalculator.FAJR) ?: 0) * 60_000L
+            if (out[PrayerCalculator.ISHA] < raw[PrayerCalculator.FAJR] + fajrMin + NEAR_NEXT_FAJR) return out
+            return PrayerCalculator.adjust(raw, m, rawFor(date.plusDays(1), p)[PrayerCalculator.FAJR] + fajrMin)
+        }
+
+        /** A day after this Fajr, less two hours: a clock change moves the next Fajr by an hour. */
+        private const val NEAR_NEXT_FAJR = 22 * 3_600_000L
+
+        private fun rawFor(date: LocalDate, p: Place): LongArray {
             val zoneId = p.zone.id
             val method = p.method ?: CalcMethod.forZone(zoneId)
             val ramadan = runCatching {

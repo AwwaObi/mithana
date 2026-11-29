@@ -312,7 +312,7 @@
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/prayerLogShortcut"
                 style="?attr/materialButtonOutlinedStyle"
-                app:cornerRadius="10dp"
+                app:cornerRadius="5dp"
                 app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.Adhan.Cut"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
@@ -322,7 +322,7 @@
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/monthTableShortcut"
                 style="?attr/materialButtonOutlinedStyle"
-                app:cornerRadius="10dp"
+                app:cornerRadius="5dp"
                 app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.Adhan.Cut"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"

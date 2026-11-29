@@ -352,6 +352,8 @@ class MainActivity : AppCompatActivity() {
         val tab = intent.getStringExtra(EXTRA_TAB)
         val shown = supportFragmentManager.findFragmentById(R.id.content)
         if (tab == TAB_WAKE && shown is AdhkarFragment) shown.showWakeChapter()
+        // The sunan page already open: to the asked group in place, not a second page on top.
+        if (tab == TAB_SUNAN && shown is DailySunanFragment) intent.getStringExtra(EXTRA_SUNAN_GROUP)?.let { shown.scrollToGroup(it) }
         if ((tab == TAB_QURAN && shown !is QuranFragment) || tab == TAB_KAHF || tab == TAB_WIRD || tab == TAB_PLAN || tab == TAB_HIFZ || (tab == TAB_ADHKAR && shown !is AdhkarFragment) ||
             (tab == TAB_WAKE && shown !is AdhkarFragment) ||
             (tab == TAB_SUNAN && shown !is DailySunanFragment) ||
@@ -369,7 +371,9 @@ class MainActivity : AppCompatActivity() {
         TAB_WIRD -> openQuranDestination(Bundle().apply { putBoolean(QuranFragment.ARG_WIRD, true) })
         TAB_PLAN -> openQuranDestination(Bundle().apply { putBoolean(QuranFragment.ARG_PLAN, true) })
         TAB_HIFZ -> openQuranDestination(Bundle().apply { putBoolean(QuranFragment.ARG_HIFZ, true) })
-        TAB_SUNAN -> push(DailySunanFragment())
+        TAB_SUNAN -> push(DailySunanFragment().apply {
+            intent.getStringExtra(EXTRA_SUNAN_GROUP)?.let { arguments = Bundle().apply { putString(DailySunanFragment.ARG_GROUP, it) } }
+        })
         TAB_QIBLA -> openQibla()
         TAB_TASBIH -> push(TasbihFragment())
         else -> openQuran()
@@ -980,6 +984,8 @@ class MainActivity : AppCompatActivity() {
             now - time in 0..30 * 60_000L && (accuracy == null || accuracy <= 2_000f)
 
         const val EXTRA_TAB = "tab"
+        /** With [TAB_SUNAN]: the group to open the sunan page at (the Friday widget's «سنن الجمعة»). */
+        const val EXTRA_SUNAN_GROUP = "sunan_group"
         const val TAB_QURAN = "quran"
         const val TAB_ADHKAR = "adhkar"
         const val TAB_WAKE = "adhkar_wake"

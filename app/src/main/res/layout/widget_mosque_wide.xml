@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The mosque on a wide widget: its name, then two columns — the adhan (prayer and time) and the
+     iqama — and the hint line under them. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <ImageView android:id="@+id/bg" android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no" android:scaleType="fitXY" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:padding="12dp">
+
+        <TextView android:id="@+id/mosque_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:text="@string/ui_116" android:textColor="@color/base_primary" android:textSize="15sp" android:textStyle="bold" />
+
+        <ImageView android:id="@+id/orn_strip" android:layout_width="match_parent" android:layout_height="7dp" android:layout_marginTop="3dp" android:layout_marginBottom="1dp" android:importantForAccessibility="no" android:scaleType="fitCenter" android:visibility="gone" />
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center_vertical" android:orientation="horizontal">
+            <!-- The adhan. -->
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:orientation="vertical">
+                <TextView android:id="@+id/mosque_next" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1" android:textColor="@color/base_on_surface" android:textSize="13sp" />
+                <TextView android:id="@+id/mosque_time" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFeatureSettings="tnum" android:maxLines="1" android:textColor="@color/base_on_surface" android:textSize="22sp" android:textStyle="bold" />
+            </LinearLayout>
+            <FrameLayout android:id="@+id/mosque_rule" android:layout_width="1dp" android:layout_height="44dp" android:layout_marginStart="8dp" android:layout_marginEnd="8dp" />
+            <!-- The iqama. -->
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:orientation="vertical">
+                <TextView android:id="@+id/mosque_iqama_label" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1" android:textColor="@color/base_on_surface" android:textSize="13sp" />
+                <TextView android:id="@+id/mosque_iqama" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFeatureSettings="tnum" android:maxLines="1" android:textColor="@color/base_on_surface" android:textSize="22sp" android:textStyle="bold" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <TextView android:id="@+id/mosque_hint" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:gravity="center" android:maxLines="1" android:textColor="@color/base_on_surface_variant" android:textSize="9sp" />
+    </LinearLayout>
+</FrameLayout>

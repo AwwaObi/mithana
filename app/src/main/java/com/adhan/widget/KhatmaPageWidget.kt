@@ -111,7 +111,7 @@ class KhatmaPageWidget : AppWidgetProvider() {
         private const val MAX_SIDE = 1080f
 
         /** Depth of the widget's chamfered corners. */
-        private const val CORNER_DP = 14f
+        private const val CORNER_DP = 7f
 
         // ---- the user's look: background, text size, and how a page is shown ----
 

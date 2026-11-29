@@ -27,14 +27,17 @@ object BackgroundRenderer {
     /** Keeps the bitmap well under the RemoteViews memory limit. */
     private const val MAX_SIDE = 900f
 
+    /** Depth of the widget's corners: the chosen radius, or half of it when they are cut (2026-11-29). */
     fun radiusPx(ctx: Context, style: WidgetStyle): Float {
         val density = ctx.resources.displayMetrics.density
-        if (style.radiusDp >= 0) return style.radiusDp * density
-        return if (Build.VERSION.SDK_INT >= 31) {
+        val r = if (style.radiusDp >= 0) {
+            style.radiusDp * density
+        } else if (Build.VERSION.SDK_INT >= 31) {
             ctx.resources.getDimension(android.R.dimen.system_app_widget_background_radius)
         } else {
             24 * density
         }
+        return if (style.cut) r / 2 else r
     }
 
     /**
@@ -44,7 +47,9 @@ object BackgroundRenderer {
      */
     fun clipInsetDp(ctx: Context, style: WidgetStyle): Int {
         if (Build.VERSION.SDK_INT < 31) return 0
-        if (style.opacity <= 0 && style.borderDp <= 0) return 0
+        if ((style.opacity <= 0 || style.ornamentMode() == WidgetStyle.ORNAMENT_ONLY) && style.borderDp <= 0 &&
+            !drawsOrnament(style)
+        ) return 0
         val inset = clipInsetDp(ctx, radiusPx(ctx, style) / ctx.resources.displayMetrics.density, style.cut)
         // Rounded corners as deep as the launcher's (the default) need no margin by the sum above,
         // so the border would sit right on the launcher's clip and lose its corners; keep a small
@@ -91,7 +96,30 @@ object BackgroundRenderer {
         close()
     }
 
-    fun render(ctx: Context, style: WidgetStyle, imageFile: File, wDp: Int, hDp: Int): Bitmap {
+    /** A background whose ornament still needs the text's places ([WidgetRenderer.build] fills it in). */
+    class Pending(val style: WidgetStyle, val imageFile: File, val wDp: Int, val hDp: Int)
+
+    /** While set, an ornamented background is held back as [Pending] (a clear 1×1 picture stands in). */
+    internal val deferOrnament = ThreadLocal<Boolean>()
+    internal val pending = ThreadLocal<Pending?>()
+
+    fun render(
+        ctx: Context,
+        style: WidgetStyle,
+        imageFile: File,
+        wDp: Int,
+        hDp: Int,
+        /** A picture of the widget's letters: the ornament is wiped out under them and round them. */
+        inkMask: Bitmap? = null,
+        /** true when the text's places are known (or can't be): drawn now, never held back. */
+        masked: Boolean = false,
+        /** How far round each letter the ornament is cleared, in dp. */
+        maskReachDp: Float = 6f,
+    ): Bitmap {
+        if (!masked && deferOrnament.get() == true && drawsOrnament(style)) {
+            pending.set(Pending(style, imageFile, wDp, hDp))
+            return Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+        }
         val density = ctx.resources.displayMetrics.density
         val rawW = wDp * density
         val rawH = hDp * density
@@ -102,7 +130,9 @@ object BackgroundRenderer {
         val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
         val r = radiusPx(ctx, style) * scale
-        if (style.opacity > 0) drawFill(canvas, style, imageFile, w, h, r)
+        val mode = style.ornamentMode()
+        if (style.opacity > 0 && mode != WidgetStyle.ORNAMENT_ONLY) drawFill(canvas, style, imageFile, w, h, r)
+        if (drawsOrnament(style)) drawLattice(canvas, style, w, h, r, density * scale, inkMask, maskReachDp)
 
         if (style.borderDp > 0) {
             val stroke = style.borderDp * density * scale
@@ -114,6 +144,66 @@ object BackgroundRenderer {
             canvas.drawPath(outline(RectF(half, half, w - half, h - half), max(0f, r - half), style.cut), border)
         }
         return out
+    }
+
+    /** Whether the zellige lattice shows: always with «الزخرفة فقط», with the background while it shows. */
+    fun drawsOrnament(style: WidgetStyle): Boolean = when (style.ornamentMode()) {
+        WidgetStyle.ORNAMENT_ONLY -> true
+        WidgetStyle.ORNAMENT_WITH_BG -> style.opacity > 0
+        else -> false
+    }
+
+    /**
+     * The app's zellige lattice behind the widget, in the text colour: faint on the widget's own
+     * background (fading with it), clearer with no background so it reads on the wallpaper. It is
+     * wiped out under the letters of [ink] and [reachDp] round them.
+     */
+    private fun drawLattice(
+        canvas: Canvas,
+        style: WidgetStyle,
+        w: Int,
+        h: Int,
+        r: Float,
+        px: Float,
+        ink: Bitmap?,
+        reachDp: Float,
+    ) {
+        val alpha = if (style.ornamentMode() == WidgetStyle.ORNAMENT_ONLY) {
+            0x46
+        } else {
+            // A dark ground needs a wider step than a light one to show the same (as in the app).
+            val dark = androidx.core.graphics.ColorUtils.calculateLuminance(style.color1) < 0.4
+            (if (dark) 0x24 else 0x1A) * style.opacity / 100
+        }
+        val line = androidx.core.graphics.ColorUtils.setAlphaComponent(style.textColor, alpha)
+        // Smaller tiles than the app's screens, so a widget shows a few whole stars.
+        val lattice = ZelligeLatticeDrawable(px * 0.7f, line)
+        lattice.setBounds(0, 0, w, h)
+        canvas.save()
+        canvas.clipPath(outline(RectF(0f, 0f, w.toFloat(), h.toFloat()), r, style.cut))
+        if (ink == null) {
+            lattice.draw(canvas)
+        } else {
+            // Drawn on its own layer, then wiped out under the letters and a little round them.
+            val layer = canvas.saveLayer(0f, 0f, w.toFloat(), h.toFloat(), null)
+            lattice.draw(canvas)
+            val wipe = Paint(Paint.FILTER_BITMAP_FLAG).apply {
+                xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_OUT)
+            }
+            val dst = RectF(0f, 0f, w.toFloat(), h.toFloat())
+            // Rings 1.5dp apart out to [reachDp] (6dp by default): no line of the ornament runs near a word.
+            val rings = (1..kotlin.math.ceil(reachDp / 1.5f).toInt()).map { it * 1.5f }
+            for (ring in rings) {
+                for (k in 0 until 16) {
+                    val a = k * Math.PI / 8
+                    val dx = (ring * px * Math.cos(a)).toFloat()
+                    val dy = (ring * px * Math.sin(a)).toFloat()
+                    canvas.drawBitmap(ink, null, RectF(dst.left + dx, dst.top + dy, dst.right + dx, dst.bottom + dy), wipe)
+                }
+            }
+            canvas.restoreToCount(layer)
+        }
+        canvas.restore()
     }
 
     private fun drawFill(canvas: Canvas, style: WidgetStyle, imageFile: File, w: Int, h: Int, r: Float) {
