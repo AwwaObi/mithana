@@ -683,7 +683,7 @@
 
 
             <com.google.android.material.card.MaterialCardView
-                android:id="@+id/eventsPill" android:visibility="gone"
+                android:id="@+id/eventsPill"
                 style="@style/GroupCard"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"

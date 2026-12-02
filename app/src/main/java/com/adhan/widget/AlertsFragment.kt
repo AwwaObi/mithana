@@ -29,6 +29,13 @@ class AlertsFragment : GroupedFragment() {
         t("جرّب الأذان الآن"), t("تنبيه وقت الإقامة"), t("تصميت الجوال"), t("أذكار الصباح"), t("أذكار المساء"),
         t("صلاة الضحى"), t("الوتر"), t("سورة الكهف يوم الجمعة"), t("الاهتزاز مع الإقامة"), t("احترام الوضع الصامت"),
     )
+    /** Explanations of a consequence, behind a (!); every other summary is a value shown under its title. */
+    override val infoTitles get() = setOf(
+        t("السماح بالإشعارات"), t("السماح بالتنبيهات الدقيقة"), t("إيقاف تحسين البطارية"),
+        t("زر الصوت يوقف الأذان"), t("الأذان يوقف الصوت والفيديو"), t("قبل خروج وقت الصلاة"),
+        nudgeTitle(Nudges.FAST), nudgeTitle(Nudges.LAST_THIRD), nudgeTitle(Nudges.FRIDAY_HOUR),
+    )
+    override val quietSummaries get() = setOf(t("تأكد أن لا شيء يمنع الأذان، وشاهد آخر الأذانات"))
     override val screenTitle = t("التنبيهات")
     override val dense = true
 

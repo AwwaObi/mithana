@@ -5,3 +5,5 @@
 
 # Named by class from res/drawable/popup_cut.xml (inflated by reflection).
 -keep class com.adhan.widget.CutPopupBackground { public <init>(); }
+# Named by class from res/drawable/row_ripple.xml.
+-keep class com.adhan.widget.CutRowMask { public <init>(); }

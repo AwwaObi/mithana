@@ -202,9 +202,11 @@ class WidgetConfigActivity : AppCompatActivity() {
         previewIsReal = exactSizes
 
         bindViews()
-        // Explanations open from a (!) after their option's title instead of showing under it.
-        for (id in intArrayOf(R.id.lblFixedHint, R.id.lblAppearance, R.id.lblColorHint, R.id.lblPartsHint, R.id.lblLayoutHint)) {
-            findViewById<TextView>(id)?.let { InfoHints.fold(it) }
+        // The fixed design's explanation opens from a (!) after its title; the other hints only
+        // restate their option, so they are not shown (the user, 2026-12-02).
+        findViewById<TextView>(R.id.lblFixedHint)?.let { InfoHints.fold(it) }
+        for (id in intArrayOf(R.id.lblAppearance, R.id.lblColorHint, R.id.lblPartsHint, R.id.lblLayoutHint)) {
+            findViewById<View>(id)?.visibility = View.GONE
         }
         setupListeners()
         syncControls()
@@ -982,7 +984,8 @@ class WidgetConfigActivity : AppCompatActivity() {
         // Every redraw (a new size, a turned screen): back inside if it no longer fits.
         compactPreview.doOnLayout { keepCompactInside() }
         // «—» tucks it away until «إرجاع»; «×» closes it for this visit, with no «إرجاع».
-        compactPreview.addView(FloatControls.windowButtons(this, dp(28),
+        // Bare icons (no chip behind them), a little higher and in from the corner handle (the user, 2026-12-02).
+        compactPreview.addView(FloatControls.windowButtons(this, dp(28), bare = true,
             onMinimize = {
                 FloatControls.setClosed(this, COMPACT_KEY, true)
                 compactPreview.post { setCompact(compactWanted) }
@@ -991,7 +994,10 @@ class WidgetConfigActivity : AppCompatActivity() {
                 compactDismissed = true
                 compactPreview.post { setCompact(compactWanted) }
             },
-        ), FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, dp(28), Gravity.TOP or Gravity.END).apply { setMargins(dp(6), dp(6), dp(6), dp(6)) })
+        ), FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, dp(28), Gravity.TOP or Gravity.END).apply {
+            topMargin = dp(2)
+            marginEnd = dp(14)
+        })
     }
 
     /**
@@ -1195,7 +1201,15 @@ class WidgetConfigActivity : AppCompatActivity() {
     private fun fold(tab: View, card: ViewGroup, title: CharSequence?, open: Boolean) {
         val inner = innerOf(card)
         val header = if (title == null) {
-            (inner.getChildAt(0) as LinearLayout).also { inner.removeView(it) }
+            // Naqsh's first row: its title with a (!) (a row already), or its title alone.
+            when (val first = inner.getChildAt(0).also { inner.removeViewAt(0) }) {
+                is LinearLayout -> first
+                else -> LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    layoutDirection = L.direction
+                    addView(first, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                }
+            }
         } else {
             LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -1449,8 +1463,9 @@ class WidgetConfigActivity : AppCompatActivity() {
             rows.addView(titleView, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
             ).apply { bottomMargin = dp(6) })
-            // What the group holds opens from the (!) after its title, as elsewhere.
-            InfoHints.attach(titleView, InfoHints.button(titleView, { title }, { summary }))
+            // Only «عام» explains something its title doesn't (what the wallpaper-colour switch
+            // does); the other groups' lists of contents are not shown (the user, 2026-12-02).
+            if (key == PART_GENERAL) InfoHints.attach(titleView, InfoHints.button(titleView, { title }, { summary }))
             val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 .apply { bottomMargin = dp(12) }
             if (inContent) contentTab.addView(group, contentAt++, params) else textTab.addView(group, textAt++, params)
@@ -2027,13 +2042,6 @@ class WidgetConfigActivity : AppCompatActivity() {
                 }
             })
         }
-        box.addView(TextView(this).apply {
-            text = t("باقي الخيارات في التبويبات تحت المعاينة.")
-            setTextAppearance(R.style.Text_BodySmall)
-            setTextColor(getColor(R.color.on_surface_variant))
-            setPadding(0, dp(16), 0, 0)
-        })
-        (box.getChildAt(box.childCount - 1) as? TextView)?.let { InfoHints.fold(it) }
         sheet.setContentView(androidx.core.widget.NestedScrollView(this).apply { addView(box) })
         sheet.behavior.state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
         // Keep the page's controls in step with what was changed here.
@@ -2066,7 +2074,7 @@ class WidgetConfigActivity : AppCompatActivity() {
         fun apply() {
             val wallpaper = if (light) R.drawable.preview_wall_light else R.drawable.preview_wall_dark
             wall.setBackgroundResource(wallpaper)
-            compactPreview.setBackgroundResource(wallpaper)
+            // The floating copy shows the widget alone, with no wallpaper behind it (the user, 2026-12-02).
             button.setIconResource(if (light) R.drawable.ic_moon else R.drawable.ic_sun)
             button.contentDescription = if (light) t("معاينة على خلفية داكنة") else t("معاينة على خلفية فاتحة")
         }

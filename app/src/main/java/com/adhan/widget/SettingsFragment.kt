@@ -18,8 +18,15 @@ import com.google.android.material.textfield.TextInputLayout
 
 /** Settings tab. */
 class SettingsFragment : GroupedFragment() {
-    /** Shown under the row as it is, not behind a (!). */
-    override val openSummaries get() = setOf(t("نسخة تلقائية كل أسبوع"))
+    /** The one explanation here worth a (!): when to turn it on. */
+    override val infoTitles get() = setOf(t("التوافق مع اللانشرات القديمة"))
+    /** Plain restatements of their titles. */
+    override val quietSummaries get() = setOf(
+        t("تأكد أن لا شيء يمنع الأذان، وشاهد آخر الأذانات"),
+        t("رتّب البطاقات تحت بطاقة اليوم، وأظهر أو أخفِ ما تريد"),
+        t("تقديم أو تأخير كل وقت بالدقائق"),
+        t("على Google Play"),
+    )
     /** These rows show their title alone. */
     override val bareTitles get() = setOf(
         t("حفظ نسخة احتياطية"), t("استرجاع نسخة احتياطية"), t("اسم المسجد"), t("مدينة السفر"),

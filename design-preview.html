@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>مِئذنة — معاينة نظام التصميم</title>
+<!-- Companion to DESIGN.md: tokens and components in light and dark. Values copied from
+     res/values*/colors.xml (the XML is the source of truth). Not shipped in the app. -->
+<style>
+@font-face { font-family: Plex; src: url(app/src/main/res/font/plex_arabic_regular.ttf); font-weight: 400; }
+@font-face { font-family: Plex; src: url(app/src/main/res/font/plex_arabic_semibold.ttf); font-weight: 600; }
+@font-face { font-family: Plex; src: url(app/src/main/res/font/plex_arabic_bold.ttf); font-weight: 700; }
+@font-face { font-family: Kufi; src: url(app/src/main/res/font/reemkufi_regular.ttf); }
+
+.light { --bg:#F6F2EA; --surface:#FFFFFF; --variant:#EFE9DE; --text:#1C1B19; --text2:#6B655A;
+  --outline:#DDD5C6; --gold:#83631F; --onGold:#FFFFFF; --goldC:#F5E7C4; --onGoldC:#4A3810;
+  --teal:#2F7F78; --tealC:#D9EAE6; --onTealC:#0F3F3B; --navy:#13284A; }
+.dark { --bg:#101114; --surface:#1B1C21; --variant:#25262C; --text:#ECE9E2; --text2:#A9A49A;
+  --outline:#33343B; --gold:#E0B84F; --onGold:#1E1F25; --goldC:#3A321F; --onGoldC:#F5E2B0;
+  --teal:#6FC2B8; --tealC:#1F3A37; --onTealC:#CFEDE8; --navy:#13284A; }
+
+* { box-sizing: border-box; }
+body { margin: 0; font-family: Plex, sans-serif; background: #8a857c; }
+.wrap { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); }
+.theme { background: var(--bg); color: var(--text); padding: 24px; }
+h1 { font-family: Kufi; font-weight: 400; font-size: 26px; margin: 0 0 4px; }
+h2 { font-family: Kufi; font-weight: 400; font-size: 18px; margin: 28px 0 12px; }
+.sub { color: var(--text2); font-size: 12px; margin: 0; }
+
+/* The only shape: the cut corner. 3 / 5 / 8 px stand for the dp sizes. */
+.cut-s { --c: 3px; } .cut-m { --c: 5px; } .cut-l { --c: 8px; }
+[class*=cut-] { clip-path: polygon(var(--c) 0, calc(100% - var(--c)) 0, 100% var(--c),
+  100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, var(--c) 100%, 0 calc(100% - var(--c)), 0 var(--c)); }
+/* Outlined cut card: the outline is drawn by a cut layer behind a 1px-smaller cut layer. */
+.card { background: var(--outline); padding: 1px; }
+.card > .in { background: var(--surface); padding: 14px 16px; --c: 4.6px; }
+
+.swatches { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.sw { padding: 1px; background: var(--outline); }
+.sw .chip { height: 44px; }
+.sw .lbl { background: var(--surface); padding: 6px 8px; font-size: 11px; color: var(--text2); }
+.sw .lbl b { display: block; color: var(--text); font-size: 12px; font-weight: 600; }
+
+.rows .row { display: flex; justify-content: space-between; align-items: baseline;
+  padding: 10px 14px; border-inline-start: 3px solid transparent; }
+.rows .row + .row { border-top: 1px solid var(--outline); }
+.row .name { font-size: 14px; color: var(--text2); }
+.row .time { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.row.past { opacity: .55; }
+.row.now { background: var(--tealC); border-inline-start-color: var(--teal); }
+.row.now .name { color: var(--onTealC); font-weight: 600; }
+.row.now .tag { font-size: 11px; color: var(--onTealC); margin-inline-start: 6px; }
+
+.btns { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.btn { min-height: 48px; padding: 0 20px; display: inline-flex; align-items: center;
+  font: 600 15px Plex; border: 0; }
+.btn.fill { background: var(--gold); color: var(--onGold); }
+.btn.tonal { background: var(--goldC); color: var(--onGoldC); }
+.btn.out { background: var(--outline); padding: 1px; }
+.btn.out span { background: var(--bg); color: var(--gold); min-height: 46px; padding: 0 19px;
+  display: inline-flex; align-items: center; --c: 2.6px; }
+.btn.press { transform: scale(.97); }
+.btn.off { opacity: .55; }
+.focusring { background: var(--teal); padding: 2px; --c: 4px; display: inline-block; }
+.focusring .btn { display: flex; }
+.state { font-size: 11px; color: var(--text2); display: block; text-align: center; margin-top: 4px; }
+
+.chips { display: flex; gap: 8px; }
+.chp { padding: 6px 12px; font-size: 13px; background: var(--variant); }
+.chp.sel { background: var(--goldC); color: var(--onGoldC); font-weight: 600; }
+
+.type p { margin: 6px 0; }
+.bar { height: 3px; background: var(--variant); overflow: hidden; margin: 8px 0 4px; }
+.bar i { display: block; height: 100%; width: 40%; background: var(--gold); }
+.empty { text-align: center; padding: 18px 8px; }
+.empty p { margin: 0 0 8px; font-size: 14px; color: var(--text2); }
+.link { color: var(--gold); font-weight: 600; font-size: 14px; }
+.err { border-inline-start: 3px solid #C62828; padding-inline-start: 10px; }
+.dark .err { border-color: #EF5350; }
+.star { display: flex; justify-content: center; margin: 4px 0; color: var(--teal); }
+.note { font-size: 11px; color: var(--text2); margin: 6px 0 0; }
+.rail { background: var(--navy); color: #fff; padding: 12px; display: flex; gap: 8px; justify-content: space-around; }
+.rail span { padding: 8px 10px; font-size: 12px; }
+.rail .open { background: var(--teal); color: #08211F; box-shadow: inset 0 0 0 1px #E0B84F; }
+.light .rail .open { color: #fff; }
+.donts { font-size: 13px; line-height: 1.8; margin: 0; padding-inline-start: 18px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+<template id="t">
+  <h1>مِئذنة</h1>
+  <p class="sub" data-mode></p>
+
+  <h2>الألوان — لكل لون وظيفة</h2>
+  <div class="swatches">
+    <div class="sw cut-m"><div class="chip" style="background:var(--bg)"></div><div class="lbl"><b>الخلفية</b>عاجي</div></div>
+    <div class="sw cut-m"><div class="chip" style="background:var(--surface)"></div><div class="lbl"><b>البطاقة</b>أبيض دافئ</div></div>
+    <div class="sw cut-m"><div class="chip" style="background:var(--navy)"></div><div class="lbl"><b>الكحلي</b>النص المهم واللوحات</div></div>
+    <div class="sw cut-m"><div class="chip" style="background:var(--gold)"></div><div class="lbl"><b>الذهبي</b>الأزرار فقط</div></div>
+    <div class="sw cut-m"><div class="chip" style="background:var(--teal)"></div><div class="lbl"><b>الفيروزي</b>«الآن» فقط</div></div>
+    <div class="sw cut-m"><div class="chip" style="background:var(--text2)"></div><div class="lbl"><b>نص ثانوي</b>الملاحظات وما مضى</div></div>
+  </div>
+
+  <h2>القص — ثلاث مقاسات فقط</h2>
+  <div class="btns">
+    <div><div class="chp cut-s">صغير 3</div><span class="state">أيقونات، أزرار، رقائق</span></div>
+    <div><div class="chp cut-m" style="padding:14px 22px">متوسط 5</div><span class="state">بطاقات، حوارات</span></div>
+    <div><div class="chp cut-l" style="padding:20px 26px">كبير 8</div><span class="state">لوحات، المشغّل</span></div>
+  </div>
+
+  <h2>الخطوط</h2>
+  <div class="card cut-m"><div class="in cut-m type">
+    <p style="font-family:Kufi;font-size:22px">عنوان القسم — كوفي</p>
+    <p style="font-size:16px;font-weight:600">عنوان فرعي 600</p>
+    <p style="font-size:15px">النص الأساسي: موقوفة للتطبيق، فلن يصلك أذان ولا تذكير.</p>
+    <p style="font-size:12px;color:var(--text2)">ملاحظة صغيرة · 12</p>
+  </div></div>
+
+  <h2>أوقات اليوم — القادمة بالفيروزي</h2>
+  <div class="card cut-m"><div class="in cut-m rows" style="padding:0">
+    <div class="row past"><span class="name">الفجر</span><span class="time">4:52</span></div>
+    <div class="row past"><span class="name">الظهر</span><span class="time">11:48</span></div>
+    <div class="row now"><span class="name">العصر<span class="tag">القادمة</span></span><span class="time">2:51</span></div>
+    <div class="row"><span class="name">المغرب</span><span class="time">5:12</span></div>
+    <div class="row"><span class="name">العشاء</span><span class="time">6:42</span></div>
+  </div></div>
+  <div class="star"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 1l2.6 5.7L20.5 4l-2.7 5.9L23 12l-5.2 2.1 2.7 5.9-5.9-2.7L12 23l-2.6-5.7L3.5 20l2.7-5.9L1 12l5.2-2.1L3.5 4l5.9 2.7z"/></svg></div>
+  <p class="note">النجمة الثمانية زخرفة بين البطاقات فقط.</p>
+
+  <h2>الأزرار وحالاتها</h2>
+  <div class="btns">
+    <div><button class="btn fill cut-s">حدّث</button><span class="state">عادي</span></div>
+    <div><button class="btn fill cut-s press">حدّث</button><span class="state">مضغوط 97%</span></div>
+    <div><button class="btn fill cut-s off">حدّث</button><span class="state">معطّل 55%</span></div>
+    <div><button class="btn tonal cut-s">أعد التشغيل</button><span class="state">ثانوي</span></div>
+    <div><div class="btn out cut-s"><span class="cut-s">لاحقًا</span></div><span class="state">بإطار</span></div>
+    <div><div class="focusring cut-s"><button class="btn fill cut-s">حدّث</button></div><span class="state">التركيز</span></div>
+  </div>
+  <h2>الرقائق</h2>
+  <div class="chips"><span class="chp cut-s sel">قبل الفجر</span><span class="chp cut-s">بعد الظهر</span><span class="chp cut-s">بعد المغرب</span></div>
+
+  <h2>التحميل، الفارغ، الخطأ</h2>
+  <div class="card cut-m"><div class="in cut-m">
+    <div style="font-size:13px;color:var(--text2)">جاري تحميل التلاوة</div>
+    <div class="bar"><i></i></div>
+  </div></div>
+  <div style="height:12px"></div>
+  <div class="card cut-m"><div class="in cut-m empty">
+    <p>ستظهر هنا صلواتك المسجلة</p><span class="link">سجّل صلاة</span>
+  </div></div>
+  <div style="height:12px"></div>
+  <div class="card cut-m"><div class="in cut-m">
+    <div class="err"><div style="font-size:14px">تعذّر تحميل التلاوة. تأكد من الاتصال.</div>
+    <span class="link">أعد المحاولة</span></div>
+  </div></div>
+  
+
+  <h2>الشريط الجانبي (الشاشات العريضة)</h2>
+  <div class="rail cut-l"><span class="cut-s open">الأوقات</span><span>القرآن</span><span>الأذكار</span><span>الإعدادات</span></div>
+
+  <h2>ممنوع</h2>
+  <ul class="donts">
+    <li>دوائر، كبسولات طويلة، معيّنات، زوايا مستديرة</li>
+    <li>فيروزي على زر، ذهبي على «الآن»</li>
+    <li>ظلال ثقيلة وتدرّجات للزينة</li>
+    <li>زخرفة خلف أي كلمة</li>
+    <li>علامة التعجب في النصوص</li>
+  </ul>
+</template>
+<section class="theme light"></section>
+<section class="theme dark"></section>
+</div>
+<script>
+document.querySelectorAll('.theme').forEach(s => {
+  s.append(document.getElementById('t').content.cloneNode(true));
+  s.querySelector('[data-mode]').textContent = s.classList.contains('dark') ? 'الوضع الداكن' : 'الوضع الفاتح';
+});
+</script>
+</body>
+</html>

@@ -221,12 +221,13 @@ object FloatControls {
     }
 
     /** A small round close button. */
-    fun closeButton(ctx: Context, icon: Int = R.drawable.ic_close, onClose: () -> Unit): View = ImageView(ctx).apply {
+    fun closeButton(ctx: Context, icon: Int = R.drawable.ic_close, bare: Boolean = false, onClose: () -> Unit): View = ImageView(ctx).apply {
         setImageResource(icon)
         imageTintList = ColorStateList.valueOf(ctx.getColor(R.color.on_surface_variant))
         val pad = (5 * ctx.resources.displayMetrics.density).toInt()
         setPadding(pad, pad, pad, pad)
-        background = chip(ctx)
+        // [bare]: the icon alone, with only the press highlight (the widget editor's float).
+        background = if (bare) ctx.getDrawable(R.drawable.row_ripple) else chip(ctx)
         contentDescription = if (icon == R.drawable.ic_close) t("إغلاق") else t("إخفاء")
         setOnClickListener { onClose() }
     }
@@ -235,13 +236,13 @@ object FloatControls {
      * The two buttons side by side, as on a desktop window: «—» tucks the element away and leaves
      * «إرجاع» to bring it back; «×» closes it with nothing left behind.
      */
-    fun windowButtons(ctx: Context, size: Int, onMinimize: () -> Unit, onClose: () -> Unit): View =
+    fun windowButtons(ctx: Context, size: Int, bare: Boolean = false, onMinimize: () -> Unit, onClose: () -> Unit): View =
         android.widget.LinearLayout(ctx).apply {
             orientation = android.widget.LinearLayout.HORIZONTAL
             layoutDirection = L.direction
             val gap = (4 * ctx.resources.displayMetrics.density).toInt()
-            addView(closeButton(ctx, R.drawable.ic_minimize, onMinimize), android.widget.LinearLayout.LayoutParams(size, size))
-            addView(closeButton(ctx, R.drawable.ic_close, onClose),
+            addView(closeButton(ctx, R.drawable.ic_minimize, bare, onMinimize), android.widget.LinearLayout.LayoutParams(size, size))
+            addView(closeButton(ctx, R.drawable.ic_close, bare, onClose),
                 android.widget.LinearLayout.LayoutParams(size, size).apply { marginStart = gap })
         }
 

@@ -34,17 +34,24 @@ abstract class GroupedFragment : Fragment(R.layout.fragment_settings), Refreshab
     protected open val oneLineRows: Boolean get() = dense
 
     /**
-     * Only the title shows under each row's icon: what was written under it (what the option does,
-     * or what is chosen now) opens from the (!) right after the title. Screens whose rows are
-     * results rather than options (the alerts check, the changelog) keep it shown.
+     * What a row has under its title (what is chosen now) shows there as a small line. Only the
+     * rows in [infoTitles] — whose text warns of a consequence — put it behind a (!) after the
+     * title instead (the user, 2026-12-02). Screens whose rows are results rather than options
+     * (the alerts check, the changelog) never use the (!).
      */
     protected open val summariesInInfo: Boolean get() = true
+
+    /** Rows whose summary is an explanation worth a (!) rather than a line under the title. */
+    protected open val infoTitles: Set<String> get() = emptySet()
 
     /** Rows shown with their title alone: no (!) and nothing under it. */
     protected open val bareTitles: Set<String> get() = emptySet()
 
-    /** Rows whose summary stays shown under the title (e.g. the last backup's date). */
-    protected open val openSummaries: Set<String> get() = emptySet()
+    /**
+     * Summaries that only say what the title already says: never shown, but kept on the row so the
+     * settings search still finds their words.
+     */
+    protected open val quietSummaries: Set<String> get() = emptySet()
 
     protected val main get() = requireActivity() as MainActivity
 
@@ -116,8 +123,8 @@ abstract class GroupedFragment : Fragment(R.layout.fragment_settings), Refreshab
         val row = layoutInflater.inflate(R.layout.item_setting_row, this, false)
         row.findViewById<ImageView>(R.id.icon).setImageResource(icon)
         row.findViewById<TextView>(R.id.title).text = title
-        val bare = title in bareTitles
-        val hidden = summariesInInfo && !summary.isNullOrEmpty() && title !in openSummaries
+        val bare = title in bareTitles || summary in quietSummaries
+        val hidden = summariesInInfo && !summary.isNullOrEmpty() && title in infoTitles
         row.findViewById<TextView>(R.id.summary).apply {
             text = summary
             visibility = if (summary.isNullOrEmpty() || hidden || bare) View.GONE else View.VISIBLE
