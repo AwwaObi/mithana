@@ -27,16 +27,23 @@ object WeatherRepo {
         val loc = AppPrefs.location(ctx)
         val lat = p.getString("lat", null)?.toDoubleOrNull() ?: return null
         val lng = p.getString("lng", null)?.toDoubleOrNull() ?: return null
-        if (Math.abs(lat - loc.lat) > 0.1 || Math.abs(lng - loc.lng) > 0.1) return null
+        // Same one-decimal cell as asked for, so any other place asks for its own weather at once.
+        if (coord(lat) != coord(loc.lat) || coord(lng) != coord(loc.lng)) return null
         return Report(
             p.getInt("temp", 0), p.getInt("code", 0), p.getString("label", null) ?: "—",
             lat, lng, at,
         )
     }
 
+    /**
+     * A coordinate as it leaves the phone: one decimal (about 11 km), an approximate location under
+     * Google Play's rules (coarser than 3 km²). The Data Safety form relies on it (WeatherRepoTest).
+     */
+    internal fun coord(d: Double): String = "%.1f".format(java.util.Locale.ROOT, d)
+
     /** The place as the weather asks for it (one decimal, about 11 km: approximate location only). */
     private fun placeKey(loc: LocationInfo) =
-        "%.1f,%.1f".format(java.util.Locale.ROOT, loc.lat, loc.lng)
+        "${coord(loc.lat)},${coord(loc.lng)}"
 
     /**
      * Starts one background request if the card is placed and its cache is stale. The wait
@@ -77,8 +84,8 @@ object WeatherRepo {
     private fun fetch(loc: LocationInfo): Report? = runCatching {
         // One decimal (about 11 km) is all the weather needs, and keeps what leaves the phone an
         // approximate location (coarser than Google Play's 3 km² line); the exact spot stays here.
-        val lat = "%.1f".format(java.util.Locale.ROOT, loc.lat)
-        val lng = "%.1f".format(java.util.Locale.ROOT, loc.lng)
+        val lat = coord(loc.lat)
+        val lng = coord(loc.lng)
         val url = URL(
             "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lng" +
                 "&current=temperature_2m,weather_code&timezone=auto",

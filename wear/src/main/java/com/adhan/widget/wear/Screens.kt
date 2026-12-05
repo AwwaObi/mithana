@@ -106,9 +106,10 @@ fun StarScreen(day: DayTimes, note: Note?, onSwipeClose: () -> Unit) {
     // right-to-left.
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val round = LocalConfiguration.current.isScreenRound
-    // Thin in both directions: a swipe right near the rim is also a page turn (back in LTR,
-    // forward in RTL); the page with nothing to show closes from anywhere.
-    val edge = 0.065f
+    // Left-to-right: the Wear OS pager's own 15% edge (what reviewers and users expect; a back-page
+    // swipe near the rim closes, as on every Wear pager). Right-to-left a swipe right is the way to
+    // the next page, so the edge stays thin there; the page with nothing to show closes from anywhere.
+    val edge = if (rtl) 0.065f else 0.15f
     val edgeOnly = remember(edge, round) { EdgeOnly(edge, round) }
     val slide = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
