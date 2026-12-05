@@ -22,8 +22,8 @@ android {
         minSdk = 30
         targetSdk = 36
         // Its own range so a watch build never takes a phone build's code: 1_000_000 + the phone's.
-        versionCode = 1_000_056
-        versionName = "5.3"
+        versionCode = 1_000_057
+        versionName = "5.4"
     }
 
     signingConfigs {
