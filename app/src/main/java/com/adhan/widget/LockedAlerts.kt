@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
 import android.media.AudioManager
+import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
@@ -32,7 +33,8 @@ object LockedAlerts {
     private const val WINDOW_MS = 48 * 3_600_000L
     private const val CHANNEL_PREFIX = "adhan_locked_"
 
-    data class Item(val at: Long, val title: String, val text: String, val channel: String)
+    /** [sound]: the channel's sound, set on the notification itself on Android 7 (no channels). */
+    data class Item(val at: Long, val title: String, val text: String, val channel: String, val sound: String? = null)
 
     private fun store(ctx: Context) =
         ctx.createDeviceProtectedStorageContext().getSharedPreferences("locked_alerts", Context.MODE_PRIVATE)
@@ -57,13 +59,13 @@ object LockedAlerts {
                 val date = java.time.Instant.ofEpochMilli(e.at).atZone(zone).toLocalDate()
                 val channel = if (silentPhone) Notifier.CH_ADHAN else soundChannel(ctx, e.index)
                 used += channel
-                arr.put(
-                    JSONObject()
-                        .put("at", e.at)
-                        .put("title", Notifier.adhanTitle(e.index, date))
-                        .put("text", "$place · ${PrayerRepo.formatTime(ctx, e.at, true)}")
-                        .put("channel", channel),
-                )
+                val o = JSONObject()
+                    .put("at", e.at)
+                    .put("title", Notifier.adhanTitle(e.index, date))
+                    .put("text", "$place · ${PrayerRepo.formatTime(ctx, e.at, true)}")
+                    .put("channel", channel)
+                if (channel != Notifier.CH_ADHAN) soundUri(ctx, e.index)?.let { o.put("sound", it.toString()) }
+                arr.put(o)
             }
         // Channels made for sounds no adhan uses any more.
         if (Build.VERSION.SDK_INT >= 26) {
@@ -83,8 +85,7 @@ object LockedAlerts {
      */
     private fun soundChannel(ctx: Context, index: Int): String {
         Notifier.ensureChannels(ctx)
-        val chosen = AlertPrefs.soundUriFor(ctx, index) ?: return Notifier.CH_ADHAN
-        val uri = chosen.takeIf { it.scheme == "android.resource" } ?: AlertPrefs.builtinUri(ctx, AlertPrefs.BUILTINS[0])
+        val uri = soundUri(ctx, index) ?: return Notifier.CH_ADHAN
         val id = CHANNEL_PREFIX + Integer.toHexString(uri.toString().hashCode())
         NotificationManagerCompat.from(ctx).createNotificationChannel(
             NotificationChannelCompat.Builder(id, NotificationManagerCompat.IMPORTANCE_HIGH)
@@ -101,11 +102,17 @@ object LockedAlerts {
         return id
     }
 
+    /** The sound of [soundChannel], readable before unlock; null = no sound chosen. */
+    private fun soundUri(ctx: Context, index: Int): Uri? {
+        val chosen = AlertPrefs.soundUriFor(ctx, index) ?: return null
+        return chosen.takeIf { it.scheme == "android.resource" } ?: AlertPrefs.builtinUri(ctx, AlertPrefs.BUILTINS[0])
+    }
+
     fun items(ctx: Context): List<Item> = runCatching {
         val arr = JSONArray(store(ctx).getString("items", "[]"))
         (0 until arr.length()).map { i ->
             val o = arr.getJSONObject(i)
-            Item(o.getLong("at"), o.getString("title"), o.getString("text"), o.getString("channel"))
+            Item(o.getLong("at"), o.getString("title"), o.getString("text"), o.getString("channel"), o.optString("sound").ifEmpty { null })
         }
     }.getOrDefault(emptyList())
 
@@ -132,7 +139,7 @@ object LockedAlerts {
         val inCall = audio.mode in setOf(AudioManager.MODE_IN_CALL, AudioManager.MODE_IN_COMMUNICATION, AudioManager.MODE_RINGTONE)
         val silentMode = store(ctx).getBoolean("respectSilent", true) && audio.ringerMode != AudioManager.RINGER_MODE_NORMAL
         val channel = if (inCall || silentMode) Notifier.CH_ADHAN else item.channel
-        val n = NotificationCompat.Builder(ctx, channel)
+        val b = NotificationCompat.Builder(ctx, channel)
             .setSmallIcon(R.drawable.ic_stat_athan)
             .setColor(ContextCompat.getColor(ctx, R.color.notify_gold))
             .setContentTitle(item.title)
@@ -143,8 +150,12 @@ object LockedAlerts {
             .setShowWhen(true)
             .setAutoCancel(true)
             .setTimeoutAfter(Notifier.untilHourAfter(item.at, now))
-            .build()
-        Notifier.post(ctx, Notifier.ID_ADHAN, n)
+        // Android 7 has no channels: the sound goes on the notification itself.
+        if (Build.VERSION.SDK_INT < 26 && channel != Notifier.CH_ADHAN && item.sound != null) {
+            @Suppress("DEPRECATION")
+            b.setSound(Uri.parse(item.sound), AudioManager.STREAM_ALARM)
+        }
+        Notifier.post(ctx, Notifier.ID_ADHAN, b.build())
     }
 }
 

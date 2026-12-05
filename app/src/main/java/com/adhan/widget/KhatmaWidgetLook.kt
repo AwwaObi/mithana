@@ -27,6 +27,9 @@ import com.google.android.material.chip.ChipGroup
  * widgets on the home screen redraw at once.
  */
 object KhatmaWidgetLook {
+    /** Draws the preview off the main thread, one at a time. */
+    private val worker = java.util.concurrent.Executors.newSingleThreadExecutor()
+
     fun build(ctx: Context, onChanged: () -> Unit = {}): LinearLayout {
         val d = ctx.resources.displayMetrics.density
         fun dp(v: Int) = (v * d).toInt()
@@ -65,8 +68,15 @@ object KhatmaWidgetLook {
         root.addView(image, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(230)).apply {
             topMargin = dp(12)
         })
+        // The Quran text and the page's layout are slow: drawn on one worker, the latest kept.
+        var generation = 0
         fun redraw() {
-            image.setImageBitmap(KhatmaPageWidget.samplePreview(ctx, 320, 300))
+            val gen = ++generation
+            worker.execute {
+                if (gen != generation) return@execute
+                val bitmap = runCatching { KhatmaPageWidget.samplePreview(ctx, 320, 300) }.getOrNull() ?: return@execute
+                image.post { if (gen == generation) image.setImageBitmap(bitmap) }
+            }
             onChanged()
         }
 
@@ -152,7 +162,7 @@ class KhatmaWidgetConfigActivity : AppCompatActivity() {
         setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId))
         val d = resources.displayMetrics.density
         fun dp(v: Int) = (v * d).toInt()
-        QuranData.load(this)
+        // The Quran text loads with the preview, off the main thread (KhatmaWidgetLook).
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = L.direction

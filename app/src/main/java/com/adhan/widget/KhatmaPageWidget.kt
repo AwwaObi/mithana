@@ -99,6 +99,8 @@ class KhatmaPageWidget : AppWidgetProvider() {
         class Done(val title: String, val next: String?, val lessonKey: String, val pages: IntRange) : Show()
         /** By prayer, before Fajr: nothing is open yet. */
         object BeforeFajr : Show()
+        /** By prayer, a short wird: no page is open yet; the first one opens at [prayer]. */
+        class Upcoming(val prayer: String) : Show()
     }
 
     companion object {
@@ -214,6 +216,11 @@ class KhatmaPageWidget : AppWidgetProvider() {
             var k2 = k
             while (k2 > 0 && share(d.from, d.to, k2).isEmpty()) k2--
             val mine = share(d.from, d.to, k2)
+            // Fewer than five pages: this and every earlier share are empty, so nothing was due yet.
+            if (mine.isEmpty()) {
+                val j = (k + 1..4).firstOrNull { !share(d.from, d.to, it).isEmpty() }
+                if (j != null) return Show.Upcoming(PrayerRepo.name(ORDER[j], today))
+            }
             val last = if (mine.isEmpty()) d.from - 1 else mine.last
             val name = PrayerRepo.name(ORDER[k], today)
             val next = Khatma.firstUnread(read, d.from, last)
@@ -332,6 +339,7 @@ class KhatmaPageWidget : AppWidgetProvider() {
             Show.NoPlan -> t("لا توجد خطة ختمة")
             Show.Finished -> t("ختمت القرآن، تقبّل الله منك")
             Show.BeforeFajr -> t("يبدأ ورد الفجر عند الأذان")
+            is Show.Upcoming -> t("ورد {0} يبدأ عند الأذان", show.prayer)
         }
 
         // ---- the benefit after the wird ----
@@ -510,6 +518,7 @@ class KhatmaPageWidget : AppWidgetProvider() {
                     val msg = when (show) {
                         Show.NoPlan -> t("ابدأ خطة ختمة من «خيارات القراءة» في المصحف، ويظهر هنا وردك صفحة صفحة")
                         Show.Finished -> t("ختمت القرآن، تقبّل الله منك")
+                        is Show.Upcoming -> t("ورد {0} يبدأ عند الأذان", show.prayer)
                         else -> t("يبدأ ورد الفجر عند الأذان")
                     }
                     drawFitted(c, SpannableStringBuilder(msg), RectF(pad, top, w - pad, h - pad), ui, ink, 8f * scale, 18f * scale)

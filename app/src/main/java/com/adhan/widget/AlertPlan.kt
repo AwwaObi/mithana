@@ -64,9 +64,12 @@ object AlertPlan {
         (PrayerRepo.iqamaMillis(i, adhan, date, iqamaMinutes)?.let { it + after * 60_000L })
             ?: (adhan + fridayMinutes * 60_000L)
 
-    /** The first event still ahead (more than a second away, so a just-fired one isn't repeated). */
+    /**
+     * The first event still ahead. Even one a moment away stays (planned from outside the alarm,
+     * skipping it would lose it for good); one that fires twice is delivered once ([due]'s done set).
+     */
     fun next(events: List<AlertScheduler.Event>, now: Long): AlertScheduler.Event? =
-        events.filter { it.at > now + 1_000 }.minByOrNull { it.at }
+        events.filter { it.at > now }.minByOrNull { it.at }
 
     /**
      * Hands the adhan to its player ([start]); only [start] failing means it can't sound, so only

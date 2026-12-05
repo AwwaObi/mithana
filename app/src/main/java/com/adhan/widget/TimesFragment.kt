@@ -24,6 +24,10 @@ import com.google.android.material.progressindicator.LinearProgressIndicator
  * Between an adhan and its iqama, the card counts down to the iqama instead.
  */
 class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
+    /** The title row and frieze stay on top while the page scrolls (see [pinHeader]). */
+    override fun onCreateView(inflater: android.view.LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
+        pinHeader(super.onCreateView(inflater, container, savedInstanceState) as android.widget.ScrollView, 2)
+
     private val icons = intArrayOf(
         R.drawable.ic_p_fajr, R.drawable.ic_p_sunrise, R.drawable.ic_p_dhuhr,
         R.drawable.ic_p_asr, R.drawable.ic_p_maghrib, R.drawable.ic_p_isha,
@@ -77,6 +81,8 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
 
     /** What the countdown runs to, and where its progress bar starts. */
     private var targetMillis = 0L
+    /** The day the screen was last bound for: a new day (midnight) binds it again. */
+    private var boundDay: java.time.LocalDate? = null
     private var startMillis = 0L
     private val handler = Handler(Looper.getMainLooper())
     private val tick = object : Runnable {
@@ -105,7 +111,7 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
         val ctx = view.context
         if (!WideScreen.twoColumns(ctx)) return
         val d = resources.displayMetrics.density
-        val page = (view as ViewGroup).getChildAt(0) as LinearLayout
+        val page = view.findViewById<ViewGroup>(R.id.timesRoot).getChildAt(0) as LinearLayout
         val hero = view.findViewById<FrameLayout>(R.id.hero)
         val row = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -123,54 +129,62 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
         ).apply { topMargin = heroParams.topMargin })
         page.removeView(hero)
         start.addView(hero, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, heroParams.height))
-        // A panel now, not an edge-to-edge band: the fades go, the large cut comes.
+        // A panel now, not an edge-to-edge band: the fades go, the large cut comes — erased, so
+        // nothing in the background colour sits over the lattice.
         view.findViewById<View>(R.id.heroFadeTop).visibility = View.GONE
         view.findViewById<View>(R.id.heroFadeBottom).visibility = View.GONE
-        hero.addView(CutMask(ctx, Shapes.LARGE * d, ctx.getColor(R.color.bg)), FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT,
-        ))
+        (hero as? FadeEdgesFrameLayout)?.apply {
+            fadeEdges = false
+            cutCorners = Shapes.LARGE * d
+        }
         columns = start to end
     }
 
     /** The two columns on a wide screen (start: day card and today's times; end: the rest). */
     private var columns: Pair<LinearLayout, LinearLayout>? = null
 
-    /** Paints the page colour over a box's four corners, cutting them at 45° ([cut] px deep). */
-    private class CutMask(ctx: android.content.Context, private val cut: Float, colour: Int) : View(ctx) {
-        private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = colour }
-        private val path = android.graphics.Path()
-
-        init {
-            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
-        }
-
-        override fun onDraw(canvas: android.graphics.Canvas) {
-            val w = width.toFloat()
-            val h = height.toFloat()
-            path.reset()
-            path.moveTo(0f, 0f); path.lineTo(cut, 0f); path.lineTo(0f, cut); path.close()
-            path.moveTo(w, 0f); path.lineTo(w - cut, 0f); path.lineTo(w, cut); path.close()
-            path.moveTo(0f, h); path.lineTo(cut, h); path.lineTo(0f, h - cut); path.close()
-            path.moveTo(w, h); path.lineTo(w - cut, h); path.lineTo(w, h - cut); path.close()
-            canvas.drawPath(path, paint)
-        }
-    }
-
     private fun dressHome(view: View) {
         val ctx = view.context
         val d = resources.displayMetrics.density
-        val bg = ctx.getColor(R.color.bg)
-        val clear = bg and 0x00FFFFFF
-        view.findViewById<View>(R.id.heroFadeTop).background =
-            GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(bg, clear))
-        view.findViewById<View>(R.id.heroFadeBottom).background =
-            GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(bg, clear))
+        // The day card's slight fade at its top and bottom is done by the card itself
+        // (FadeEdgesFrameLayout), to nothing, so the lattice behind stays still as the page scrolls.
         val row1 = view.findViewById<View>(R.id.shortcuts1)
-        val star = view.findViewById<View>(R.id.zelligeStar)
-        view.findViewById<View>(R.id.shortcuts2).addOnLayoutChangeListener { _, _, top, _, _, _, _, _, _ ->
-            // Midway in the gap between the two rows (the star is 22dp).
+        val star = view.findViewById<ZelligeDividerView>(R.id.zelligeStar)
+        val row2 = view.findViewById<ViewGroup>(R.id.shortcuts2)
+        var placed: List<Int>? = null
+        row2.addOnLayoutChangeListener { _, left, top, right, _, _, _, _, _ ->
+            // Only when the rows or the cards really moved: the listener runs on every layout pass.
+            val now = mutableListOf(left, top, right, row1.bottom)
+            for (i in 0 until row2.childCount) row2.getChildAt(i).let { now += listOf(it.left, it.width, it.visibility) }
+            if (now == placed) return@addOnLayoutChangeListener
+            placed = now
+            // Midway in the gap between the two rows (the divider is 22dp).
             star.translationY = (row1.bottom + top) / 2f - 11 * d
             star.visibility = View.VISIBLE
+            row2.post { notchUnderStar(row2, star, (top - row1.bottom) / 2f) }
+        }
+    }
+
+    /**
+     * The card of [row] under the divider's star gets a notch in its top edge for the star to sit
+     * in, [halfGap] being half the gap between the two rows; the other cards keep a plain edge.
+     */
+    private fun notchUnderStar(row: ViewGroup, star: ZelligeDividerView, halfGap: Float) {
+        val at = IntArray(2)
+        star.getLocationOnScreen(at)
+        val cx = at[0] + star.width / 2f
+        val r = star.starRadius
+        val margin = 2 * resources.displayMetrics.density
+        val depth = r - halfGap + margin
+        for (i in 0 until row.childCount) {
+            val card = row.getChildAt(i) as? MaterialCardView ?: continue
+            card.getLocationOnScreen(at)
+            val under = card.visibility == View.VISIBLE && depth > 0 && cx > at[0] && cx < at[0] + card.width
+            // The top edge's path starts where the top-left corner's cut ends.
+            val corner = card.shapeAppearanceModel.topLeftCornerSize
+                .getCornerSize(android.graphics.RectF(0f, 0f, card.width.toFloat(), card.height.toFloat()))
+            val edge = if (under) StarNotchEdge(cx - at[0] - corner, r * 0.75f, depth) else com.google.android.material.shape.EdgeTreatment()
+            card.shapeAppearanceModel = card.shapeAppearanceModel.toBuilder().setTopEdge(edge).build()
         }
     }
 
@@ -330,6 +344,7 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
         applyHomeLayout()
         val loc = AppPrefs.location(ctx)
         val today = PrayerRepo.today(ctx)
+        boundDay = today
         val times = PrayerRepo.timesFor(ctx, today)
         val n = PrayerRepo.next(ctx)
         val window = PrayerRepo.currentIqama(ctx)
@@ -998,7 +1013,7 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
             sunTrack.update(cycle, moon)
         }
         if (targetMillis == 0L) return
-        if (now >= targetMillis) {
+        if (now >= targetMillis || (view != null && boundDay != null && PrayerRepo.today(requireContext()) != boundDay)) {
             refresh()
             return
         }

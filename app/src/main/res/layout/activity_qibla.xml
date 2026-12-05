@@ -18,7 +18,7 @@
     <!-- The zellige frieze under the title. -->
     <com.adhan.widget.ZelligeStripView
         android:layout_width="match_parent"
-        android:layout_height="7dp"
+        android:layout_height="16dp"
         android:layout_marginStart="16dp"
         android:layout_marginEnd="16dp"
         android:layout_marginBottom="8dp" />
@@ -39,7 +39,7 @@
         android:layout_height="wrap_content"
         android:layout_gravity="center_horizontal"
         android:layout_marginTop="8dp"
-        android:background="@drawable/chip_bg"
+        android:background="@drawable/chip_cut"
         android:paddingStart="12dp"
         android:paddingTop="4dp"
         android:paddingEnd="12dp"

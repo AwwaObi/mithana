@@ -1,22 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
-<selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- A soft inset pill: the selected tab no longer reads as a heavy block. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+    <!-- A soft inset tile with the small cut: the selected tab no longer reads as a heavy block. -->
     <item android:state_selected="true">
         <inset
             android:insetLeft="7dp"
             android:insetTop="7dp"
             android:insetRight="7dp"
             android:insetBottom="7dp">
-            <shape android:shape="rectangle">
-                <corners android:radius="16dp" />
-                <solid android:color="@color/widget_config_tab_selected" />
-            </shape>
+            <drawable
+                class="com.adhan.widget.CutShapeDrawable"
+                app:cutSize="3dp"
+                app:cutFill="@color/widget_config_tab_selected" />
         </inset>
     </item>
-    <item>
-        <shape android:shape="rectangle">
-            <corners android:radius="16dp" />
-            <solid android:color="@android:color/transparent" />
-        </shape>
-    </item>
+    <item android:drawable="@android:color/transparent" />
 </selector>

@@ -490,11 +490,7 @@ class SettingsFragment : GroupedFragment() {
                         gravity = android.view.Gravity.CENTER_HORIZONTAL
                         setPadding(dp(8), dp(12), dp(8), dp(12))
                         addView(View(ctx).apply {
-                            background = android.graphics.drawable.GradientDrawable().apply {
-                                cornerRadius = dp(8).toFloat()
-                                setColor(c[1])
-                                setStroke(dp(2), c[2])
-                            }
+                            background = Shapes.cut(ctx, Shapes.SMALL, c[1], c[2], 2f)
                         }, LinearLayout.LayoutParams(dp(44), dp(24)))
                         addView(TextView(ctx).apply {
                             text = label + if (key == chosen) " ✓" else ""

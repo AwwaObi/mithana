@@ -15,6 +15,7 @@ object Backup {
     /** The app's preference files, without the ones libraries keep for themselves. */
     private fun files(ctx: Context): List<String> =
         File(ctx.applicationInfo.dataDir, "shared_prefs").listFiles().orEmpty()
+            .filter { it.name.endsWith(".xml") }  // not "<name>.xml.bak" left by a write in flight
             .map { it.name.removeSuffix(".xml") }
             .filter { !it.startsWith("androidx") && !it.startsWith("com.google") && !it.startsWith("WebView") && it != "updates" }
             .sorted()
@@ -116,6 +117,12 @@ object Backup {
                 .filterKeys { it in PLACE_KEYS }.filterValues { it != null }.mapValues { it.value!! }
             data = keepPlace(data, here)
         }
+        // Widget ids are given out per phone: each placed widget keeps this phone's own design
+        // and the hidden list stays this phone's; the app-wide keys ("last.*") come back.
+        val widgetsHere = ctx.getSharedPreferences("widgets", Context.MODE_PRIVATE).all
+            .filterValues { it != null }.mapValues { it.value!! }
+        val hiddenHere = ctx.getSharedPreferences("global", Context.MODE_PRIVATE).all[HIDDEN_KEY]
+        data = keepWidgets(data, widgetsHere, hiddenHere)
         return write(data, { name -> PrefsStore(ctx.getSharedPreferences(name, Context.MODE_PRIVATE)) })
     }
 
@@ -126,6 +133,28 @@ object Backup {
     fun keepPlace(data: Map<String, Map<String, Any>>, here: Map<String, Any>): Map<String, Map<String, Any>> {
         val global = data["global"] ?: return data
         return data + ("global" to (global.filterKeys { it !in PLACE_KEYS } + here.filterKeys { it in PLACE_KEYS }))
+    }
+
+    private const val HIDDEN_KEY = "hidden_widget_ids"
+
+    /** A key of one widget id in the "widgets" file: "<id>.…" or the editor's "draft.<id>.…". */
+    private fun perWidget(key: String): Boolean {
+        val k = key.removePrefix("draft.")
+        val dot = k.indexOf('.')
+        return dot > 0 && k.substring(0, dot).all { it.isDigit() || it == '-' }
+    }
+
+    /** [data] with this phone's per-widget keys and hidden widget list in place of the backup's. */
+    fun keepWidgets(data: Map<String, Map<String, Any>>, widgetsHere: Map<String, Any>, hiddenHere: Any?): Map<String, Map<String, Any>> {
+        var out = data
+        data["widgets"]?.let { w ->
+            out = out + ("widgets" to (w.filterKeys { !perWidget(it) } + widgetsHere.filterKeys { perWidget(it) }))
+        }
+        data["global"]?.let { g ->
+            val kept = g - HIDDEN_KEY
+            out = out + ("global" to (if (hiddenHere != null) kept + (HIDDEN_KEY to hiddenHere) else kept))
+        }
+        return out
     }
 
     /** One preference file as [write] sees it (an interface, so the rollback is unit-tested). */

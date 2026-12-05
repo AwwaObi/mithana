@@ -7,3 +7,5 @@
 -keep class com.adhan.widget.CutPopupBackground { public <init>(); }
 # Named by class from res/drawable/row_ripple.xml.
 -keep class com.adhan.widget.CutRowMask { public <init>(); }
+# Named by class from res/drawable/pill_bg.xml, soft_banner.xml, chip_cut.xml.
+-keep class com.adhan.widget.CutShapeDrawable { public <init>(); }

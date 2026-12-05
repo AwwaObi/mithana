@@ -24,8 +24,15 @@ object ImageLoader {
         val rotation = runCatching {
             cr.openInputStream(uri)?.use { ExifInterface(it).rotationDegrees } ?: 0
         }.getOrDefault(0)
-        if (rotation == 0) return bmp
-        val m = Matrix().apply { postRotate(rotation.toFloat()) }
-        return Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
+        // Sampling only halves, so the long side may still be up to twice maxSide: scale the rest.
+        val scale = maxSide.toFloat() / max(bmp.width, bmp.height)
+        if (rotation == 0 && scale >= 1f) return bmp
+        val m = Matrix().apply {
+            if (scale < 1f) postScale(scale, scale)
+            if (rotation != 0) postRotate(rotation.toFloat())
+        }
+        val out = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
+        if (out !== bmp) bmp.recycle()
+        return out
     }
 }

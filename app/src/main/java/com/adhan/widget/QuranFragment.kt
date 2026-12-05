@@ -230,6 +230,7 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
             rv.adapter = adapter
         }
         recentLayouts.clear()
+        readerFitters.clear()
         readerLayout = null
         applyMode(keepAyah)
     }
@@ -770,10 +771,7 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
                     textSize = 18f
                     gravity = Gravity.CENTER
                     setTextColor(ctx.getColor(R.color.on_primary))
-                    background = GradientDrawable().apply {
-                        shape = GradientDrawable.OVAL
-                        setColor(ctx.getColor(R.color.primary))
-                    }
+                    background = Shapes.cut(ctx, Shapes.SMALL, ctx.getColor(R.color.primary))
                 }, LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginEnd = dp(12) })
                 addView(LinearLayout(ctx).apply {
                     orientation = LinearLayout.VERTICAL
@@ -878,6 +876,10 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         readerPages = emptyList()
         readerLayout = null
         recentLayouts.clear()
+        readerFitters.clear()
+        // Views of the old tree: the new view adds its own; the new list starts with the XML padding.
+        panelWindowButtons.clear()
+        pageBottomSpace = -1
         headerMeasurement = null
         readerFocus = null
         quickFontSizeLabels = emptyList()
@@ -1952,9 +1954,7 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
                 text = android.text.SpannableString(sample).apply {
                     setSpan(AyahMarkSpan(AyahMarks(ctx, key), sample), 0, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
-                background = if (key == current) cutShape(ctx.getColor(R.color.primary_container), 10 * d, 1.5f * d, ctx.getColor(R.color.primary)) else GradientDrawable().apply {
-                    cornerRadius = 14 * d
-                }
+                background = if (key == current) cutShape(ctx.getColor(R.color.primary_container), 10 * d, 1.5f * d, ctx.getColor(R.color.primary)) else null
                 setOnClickListener {
                     AyahMarks.save(ctx, key)
                     marks = AyahMarks.load(ctx)
@@ -2697,12 +2697,8 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
                 setTextAppearance(R.style.Text_BodySmall)
                 setTextColor(ctx.getColor(R.color.on_surface))
                 compoundDrawablePadding = (6 * d).toInt()
-                val dot = android.graphics.drawable.GradientDrawable().apply {
-                    shape = android.graphics.drawable.GradientDrawable.OVAL
-                    setColor(r.color)
-                    setSize((10 * d).toInt(), (10 * d).toInt())
-                }
-                setCompoundDrawablesRelativeWithIntrinsicBounds(dot, null, null, null)
+                val dot = Shapes.cut(ctx, Shapes.SMALL * 0.6f, r.color).apply { setBounds(0, 0, (10 * d).toInt(), (10 * d).toInt()) }
+                setCompoundDrawablesRelative(dot, null, null, null)
                 setPadding(0, (2 * d).toInt(), (10 * d).toInt(), (2 * d).toInt())
             })
         }
@@ -2743,10 +2739,7 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
                     setPadding(dp(14), dp(12), dp(14), dp(12))
                     // The colour as it shows on the page.
                     addView(View(ctx).apply {
-                        background = android.graphics.drawable.GradientDrawable().apply {
-                            shape = android.graphics.drawable.GradientDrawable.OVAL
-                            setColor(r.color)
-                        }
+                        background = Shapes.cut(ctx, Shapes.SMALL, r.color)
                     }, LinearLayout.LayoutParams(dp(18), dp(18)).apply { topMargin = dp(3); marginEnd = dp(12) })
                     addView(LinearLayout(ctx).apply {
                         orientation = LinearLayout.VERTICAL
@@ -2814,12 +2807,8 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
                         maxLines = 1
                         ellipsize = android.text.TextUtils.TruncateAt.END
                         compoundDrawablePadding = (4 * d).toInt()
-                        val dot = android.graphics.drawable.GradientDrawable().apply {
-                            shape = android.graphics.drawable.GradientDrawable.OVAL
-                            setColor(r.color)
-                            setSize((9 * d).toInt(), (9 * d).toInt())
-                        }
-                        setCompoundDrawablesRelativeWithIntrinsicBounds(dot, null, null, null)
+                        val dot = Shapes.cut(ctx, Shapes.SMALL * 0.6f, r.color).apply { setBounds(0, 0, (9 * d).toInt(), (9 * d).toInt()) }
+                        setCompoundDrawablesRelative(dot, null, null, null)
                         setPadding(0, (2 * d).toInt(), 0, (2 * d).toInt())
                     }
                 }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -2962,10 +2951,7 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         panelTopRow = FrameLayout(ctx).apply {
             contentDescription = t("اسحب لتحريك اللوحة")
             addView(View(context).apply {
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    cornerRadius = 2 * d
-                    setColor(context.getColor(R.color.outline))
-                }
+                setBackgroundColor(context.getColor(R.color.outline))
             }, FrameLayout.LayoutParams((36 * d).toInt(), (4 * d).toInt(), Gravity.CENTER))
             addView(windowButtons(), FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, (30 * d).toInt(), Gravity.END or Gravity.CENTER_VERTICAL)
                 .apply { marginEnd = (14 * d).toInt() })
@@ -3109,7 +3095,15 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
             val last = QuranAudio.parse(c.getMediaItemAt(c.mediaItemCount - 1).mediaId) ?: return
             val sura = if (last.ayah < 0) last.basmalaOf - 1 else QuranData.suraOf(last.ayah)
             val rest = QuranAudio.rest(last, QuranData.suras[sura].start, QuranAudio.lastAyahOf(sura))
-            if (!rest.isEmpty()) c.addMediaItems(rest.map { QuranAudio.item(ctx, QuranAudio.ayahId(last.reciter, it)) })
+            if (rest.isEmpty()) return
+            val lastId = c.getMediaItemAt(c.mediaItemCount - 1).mediaId
+            val app = ctx.applicationContext
+            buildItems({ rest.map { QuranAudio.item(app, QuranAudio.ayahId(last.reciter, it)) } }) { p, items ->
+                // Only onto the same queue end, while continuous is still on.
+                if (!QuranAudio.continuous(app) || p.mediaItemCount == 0 ||
+                    p.getMediaItemAt(p.mediaItemCount - 1).mediaId != lastId) return@buildItems
+                p.addMediaItems(items)
+            }
         }
     }
 
@@ -3829,6 +3823,7 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         controllerFuture?.let { MediaController.releaseFuture(it) }
         controllerFuture = null
         controller = null
+        pending = null  // an action waiting for that connection is not run by the next one
     }
 
     private fun withPlayer(action: (MediaController) -> Unit) {
@@ -3864,6 +3859,21 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
     /** Bumped by every start (and on leaving): a list still being built for an older one is dropped. */
     private var playRequest = 0
     private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+
+    /**
+     * Builds media items off the main thread (each checks its file on the phone), then hands them to
+     * [apply] on the main thread with the connected player — unless a newer request came meanwhile.
+     */
+    private fun buildItems(build: () -> List<MediaItem>, apply: (MediaController, List<MediaItem>) -> Unit) {
+        val gen = ++playRequest
+        Thread {
+            val items = runCatching(build).getOrNull() ?: return@Thread
+            mainHandler.post {
+                if (gen != playRequest || !isAdded) return@post
+                controller?.let { apply(it, items) }
+            }
+        }.apply { isDaemon = true }.start()
+    }
 
     private fun start(list: List<MediaItem>, index: Int, position: Long = 0L) {
         playRequest++
@@ -3925,14 +3935,19 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         if (next == QuranAudio.REPEAT_SURAH && cur != null) {
             // Make sure the whole surah is in the list, keeping the current place.
             val sura = if (cur.ayah >= 0) QuranData.suraOf(cur.ayah) else cur.basmalaOf - 1
-            val items = QuranAudio.items(ctx, cur.reciter, QuranData.suras[sura].start, QuranAudio.lastAyahOf(sura))
-            val index = items.indexOfFirst { it.mediaId == c.currentMediaItem?.mediaId }.coerceAtLeast(0)
-            if (items.size != c.mediaItemCount) {
-                val pos = c.currentPosition
-                val playing = c.playWhenReady
-                c.setMediaItems(items, index, pos)
-                c.prepare()
-                c.playWhenReady = playing
+            val app = ctx.applicationContext
+            buildItems({ QuranAudio.items(app, cur.reciter, QuranData.suras[sura].start, QuranAudio.lastAyahOf(sura)) }) { p, items ->
+                if (QuranAudio.repeat(app) != QuranAudio.REPEAT_SURAH || p.mediaItemCount == 0) return@buildItems
+                // The queue moved to another voice meanwhile: these items no longer belong to it.
+                if (QuranAudio.parse(p.currentMediaItem?.mediaId)?.reciter != cur.reciter) return@buildItems
+                val index = items.indexOfFirst { it.mediaId == p.currentMediaItem?.mediaId }.coerceAtLeast(0)
+                if (items.size != p.mediaItemCount) {
+                    val pos = p.currentPosition
+                    val playing = p.playWhenReady
+                    p.setMediaItems(items, index, pos)
+                    p.prepare()
+                    p.playWhenReady = playing
+                }
             }
         }
         c.repeatMode = repeatModeFor(next)
@@ -3956,13 +3971,17 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         val r = QuranAudio.reciter(requireContext())
         if (cur.reciter == r) return
         val ids = (0 until c.mediaItemCount).mapNotNull { QuranAudio.parse(c.getMediaItemAt(it).mediaId) }
-        val items = ids.map {
-            QuranAudio.item(requireContext(), if (it.ayah >= 0) QuranAudio.ayahId(r, it.ayah) else QuranAudio.basmalaId(r, it.basmalaOf))
+        val app = requireContext().applicationContext
+        buildItems({
+            ids.map { QuranAudio.item(app, if (it.ayah >= 0) QuranAudio.ayahId(r, it.ayah) else QuranAudio.basmalaId(r, it.basmalaOf)) }
+        }) { p, items ->
+            // Only over the same queue, still in the old voice.
+            if (p.mediaItemCount != items.size || QuranAudio.parse(p.currentMediaItem?.mediaId)?.reciter != cur.reciter) return@buildItems
+            val playing = p.playWhenReady
+            p.setMediaItems(items, p.currentMediaItemIndex.coerceIn(0, items.size - 1), 0L)
+            p.prepare()
+            p.playWhenReady = playing
         }
-        val playing = c.playWhenReady
-        c.setMediaItems(items, c.currentMediaItemIndex, 0L)
-        c.prepare()
-        c.playWhenReady = playing
     }
 
     /** Updates the bar and the highlighted ayah from the player's state. */
@@ -4443,7 +4462,10 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         readerJob = null
         recentLayouts[geometry] = pages
         updateQuickFontSize()
-        if (recentLayouts.size > 4) recentLayouts.remove(recentLayouts.keys.first())
+        if (recentLayouts.size > 4) recentLayouts.keys.first().let { old ->
+            recentLayouts.remove(old)
+            readerFitters.remove(old)
+        }
         progress.visibility = View.GONE
         pager.visibility = View.VISIBLE
         scrubber.setPageCount(pages.size)

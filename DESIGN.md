@@ -101,7 +101,11 @@ All cuts pass through `CUT_SCALE` (0.5) in `Shapes.kt` — app, widgets and watc
   **Ornaments are exempt from this file's shape rules, not its colours** (the user, 2026-12-02):
   inside an ornament, circles, diamonds and curves are allowed, but only the identity colours
   (ivory, navy, gold, teal and their shades). Draw each one as in `ornaments-preview.html` (the
-  atlas of all eleven); the rules still apply to the cards, buttons and panels around it. Where each one goes: `../DEVELOPMENT_CONTEXT.md`.
+  atlas of all eleven); the rules still apply to the cards, buttons and panels around it.
+  **An ornament is never cut by an edge** (the user, 2026-12-02): strips and friezes end on a whole
+  star or octagon, with whole repeats centred in the space; an image of one is never shown with
+  `centerCrop`. Only the background lattice may run under the edges. An ornament never stands
+  inside a card — the card is notched round it (`StarNotchEdge`). Where each one goes: `../DEVELOPMENT_CONTEXT.md`.
 - **Floating panels:** resize grip, and «—» (tuck away, «إرجاع» brings it back) and «×» (close)
   side by side, Windows style.
 - **Settings groups:** fold/unfold, one open per tab.

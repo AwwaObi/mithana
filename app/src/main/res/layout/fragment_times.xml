@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<com.adhan.widget.TopFadeScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/timesRoot"
@@ -15,28 +15,21 @@
         android:orientation="vertical"
         android:padding="16dp">
 
+        <!-- The same title row and frieze as the other tabs (the user, 2026-12-02). -->
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="48dp"
-            android:layout_marginBottom="8dp"
+            android:layout_height="wrap_content"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
             <TextView
                 android:id="@+id/homeAppTitle"
-                android:fontFamily="?attr/headingFont"
-                app:fontFamily="?attr/headingFont"
-                android:layout_width="wrap_content"
-                android:layout_height="match_parent"
-                android:gravity="center_vertical"
-                android:text="@string/app_name"
-                android:textAppearance="?attr/textAppearanceTitleLarge"
-                android:textColor="@color/on_surface" />
-
-            <Space
+                style="@style/ScreenTitle"
+                android:textSize="33sp"
                 android:layout_width="0dp"
-                android:layout_height="1dp"
-                android:layout_weight="1" />
+                android:layout_weight="1"
+                android:layout_marginBottom="0dp"
+                android:text="@string/app_name" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnAppSettings"
@@ -47,9 +40,15 @@
                 app:icon="@drawable/ic_m_settings" />
         </LinearLayout>
 
+        <com.adhan.widget.ZelligeStripView
+            android:layout_width="match_parent"
+            android:layout_height="16dp"
+            android:layout_marginTop="6dp"
+            android:layout_marginBottom="8dp" />
+
         <!-- Hero: next prayer and its live countdown. It runs the full width of the screen (the
              negative margins undo the page padding); what is inside keeps its place. -->
-        <FrameLayout
+        <com.adhan.widget.FadeEdgesFrameLayout
             android:id="@+id/hero"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -292,7 +291,7 @@
                 android:layout_height="10dp"
                 android:layout_gravity="bottom"
                 android:importantForAccessibility="no" />
-        </FrameLayout>
+        </com.adhan.widget.FadeEdgesFrameLayout>
 
         <TextView
             android:id="@+id/tvTodayTitle"
@@ -734,13 +733,11 @@
         </LinearLayout>
         </LinearLayout>
 
-            <ImageView
+            <com.adhan.widget.ZelligeDividerView
                 android:id="@+id/zelligeStar"
-                android:layout_width="22dp"
+                android:layout_width="match_parent"
                 android:layout_height="22dp"
                 android:layout_gravity="top|center_horizontal"
-                android:importantForAccessibility="no"
-                android:src="@drawable/zellige_star"
                 android:visibility="invisible" />
         </FrameLayout>
 
@@ -841,4 +838,4 @@
             android:textAppearance="?attr/textAppearanceBodySmall"
             android:textColor="@color/on_surface_variant" />
     </LinearLayout>
-</ScrollView>
+</com.adhan.widget.TopFadeScrollView>

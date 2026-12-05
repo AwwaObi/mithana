@@ -560,27 +560,35 @@ object WidgetRenderer {
         val suits = extraLayoutSuits(style.layout, innerW, innerH)
         // An ornamented background waits until the text is placed, so the ornament can leave the
         // words clear ([WidgetOutline.maskOrnament]; a widget drawn as one picture does it first).
+        // The text outline, and a chosen font on designs with no picture of their own: a widget
+        // drawn as one picture has both already, Naqsh draws its own; live views get their
+        // text drawn into their background picture (the home screen can't use the app's fonts).
+        val fontText = suits && style.layout in FONT_PASS && FontCatalog.byKey(fontKey(ctx, style)) != null
+        val behind = forHomeScreen && (style.textOutline > 0 || fontText) && style.layout != WidgetStyle.LAYOUT_NAQSH
         BackgroundRenderer.deferOrnament.set(true)
+        // That background picture replaces the plain one: the plain one is held back, not sent too.
+        BackgroundRenderer.deferAny.set(behind)
         BackgroundRenderer.pending.set(null)
+        var background: android.graphics.Bitmap? = null
         val views = try {
             buildViews(ctx, style, innerW, innerH, imageFile, forHomeScreen).also {
                 // Not the exact size (the picture is stretched to the launcher's own): wider round the letters.
-                WidgetOutline.maskOrnament(ctx, it, style, reachDp = if (forHomeScreen && !exactSize) 12f else 6f)
+                background = WidgetOutline.maskOrnament(
+                    ctx, it, style, reachDp = if (forHomeScreen && !exactSize) 12f else 6f,
+                    apply = !(behind && it.layoutId != R.layout.widget_bitmap),
+                )
             }
         } finally {
             BackgroundRenderer.deferOrnament.set(false)
+            BackgroundRenderer.deferAny.set(false)
             BackgroundRenderer.pending.set(null)
         }
         return views.apply {
             // The general size and weight for designs whose text sizes are fixed in their builder.
             if (suits && style.layout in FIXED_TEXT) WidgetText.applySizeAndWeight(ctx, this, style, innerW, innerH)
-            // The text outline, and a chosen font on designs with no picture of their own: a widget
-            // drawn as one picture has both already, Naqsh draws its own; live views get their
-            // text drawn into their background picture (the home screen can't use the app's fonts).
-            val fontText = suits && style.layout in FONT_PASS && FontCatalog.byKey(fontKey(ctx, style)) != null
-            if (forHomeScreen && (style.textOutline > 0 || fontText) && layoutId != R.layout.widget_bitmap && style.layout != WidgetStyle.LAYOUT_NAQSH) {
+            if (behind && layoutId != R.layout.widget_bitmap) {
                 // The letters go into the stretched picture only where its size is exact.
-                WidgetOutline.addBehind(ctx, this, style, innerW, innerH, bake = exactSize)
+                WidgetOutline.addBehind(ctx, this, style, innerW, innerH, bake = exactSize, background = background)
             }
             setInt(android.R.id.background, "setLayoutDirection", L.direction)
             if (inset > 0) {
@@ -1059,13 +1067,15 @@ object WidgetRenderer {
             visible(R.id.next_label, false)
             setText(R.id.next_name, nextName, true)
             setText(R.id.next_time, time(nextMillis), true)
-            rv.setTextColor(R.id.next_name, accent)
-            rv.setTextColor(R.id.next_time, style.numbersColor())
-            rv.setInt(R.id.m_star_line, "setColorFilter", accent)
-            rv.setInt(R.id.m_star_fill, "setColorFilter", accent)
-            rv.setInt(R.id.m_star_fill, "setImageAlpha", 0x22)
             // The star is as tall as the widget allows, never more than a third of its width.
             val star = minOf(hDp - 16, (wDp * 0.34f).toInt()).coerceIn(64, 150)
+            // The filled seal of the atlas (2026-12-02) in the widget's accent, its text light or
+            // dark to read on it.
+            val onSeal = if (ColorUtils.calculateLuminance(accent) > 0.4) 0xFF08211F.toInt() else android.graphics.Color.WHITE
+            rv.setTextColor(R.id.next_name, onSeal)
+            rv.setTextColor(R.id.next_time, onSeal)
+            visible(R.id.m_star_line, false)
+            rv.setImageViewBitmap(R.id.m_star_fill, sealBitmap(ctx, star, accent, style.numbersColor()))
             if (Build.VERSION.SDK_INT >= 31) {
                 rv.setViewLayoutWidth(R.id.m_seal, star.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
                 rv.setViewLayoutHeight(R.id.m_seal, star.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
@@ -1143,90 +1153,122 @@ object WidgetRenderer {
         rv.setInt(id, "setBackgroundColor", ColorUtils.setAlphaComponent(style.textColor, 0x40))
 
     /**
-     * The ornament strip: a chain of small diamonds between two hairlines on each side of an
-     * eight-point star in the middle, [wDp] wide.
+     * The filled eight-point seal of the approved atlas (2026-12-02), [sizeDp] square: a star in
+     * [jade] edged darker, a gold petal on each point and an octagon heart. Drawn in the atlas's
+     * 128 units.
      */
-    private fun starStrip(ctx: Context, wDp: Int, color: Int): Bitmap {
-        val d = ctx.resources.displayMetrics.density
-        val w = (wDp.coerceAtLeast(40) * d).toInt()
-        val h = (7 * d).toInt().coerceAtLeast(4)
-        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    private fun sealBitmap(ctx: Context, sizeDp: Int, jade: Int, gold: Int): Bitmap {
+        // Capped: it travels in the widget's RemoteViews with the ornament's bitmaps, and a large
+        // one can make the launcher drop the update (384 px ≈ 0.6 MB; fitCenter scales it).
+        val px = (sizeDp * ctx.resources.displayMetrics.density).toInt().coerceIn(16, 384)
+        val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
-        val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            this.color = color
-            style = Paint.Style.STROKE
-            strokeWidth = 0.8f * d
+        c.scale(px / 128f, px / 128f)
+        val metal = ColorUtils.blendARGB(gold, 0xFFFFE3A3.toInt(), 0.45f)
+        val edge = ColorUtils.blendARGB(jade, 0xFF0F3F3B.toInt(), 0.3f)
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+        val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeJoin = Paint.Join.ROUND }
+        fun shape(p: android.graphics.Path, inside: Int?, rim: Int, width: Float, alpha: Int = 255) {
+            if (inside != null) { fill.color = inside; c.drawPath(p, fill) }
+            line.color = rim; line.alpha = alpha; line.strokeWidth = width; c.drawPath(p, line)
         }
-        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = ColorUtils.setAlphaComponent(color, android.graphics.Color.alpha(color) / 3) }
-        val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
-        val cx = w / 2f
-        val cy = h / 2f
-        // The star: two squares turned 45° to each other, as tall as the strip.
-        val outer = h / 2f - line.strokeWidth / 2
-        val inner = outer * 0.7654f
-        val star = android.graphics.Path()
-        for (i in 0 until 16) {
-            val r = if (i % 2 == 0) outer else inner
-            val a = i * Math.PI / 8 - Math.PI / 2
-            val x = cx + (r * Math.cos(a)).toFloat()
-            val y = cy + (r * Math.sin(a)).toFloat()
-            if (i == 0) star.moveTo(x, y) else star.lineTo(x, y)
+        shape(ZelligeArt.star(64f, 64f, 8, 62f, 46f), edge, edge, 1.2f)
+        shape(ZelligeArt.star(64f, 64f, 8, 59.8f, 44.4f), jade, metal, 1.35f)
+        val petal = ZelligeArt.svg("M64 7Q65 12 68.4 16.4Q66 17.8 64 20.6Q62 17.8 59.6 16.4Q63 12 64 7Z")
+        val vein = ZelligeArt.svg("M64 11.9v5.2")
+        val curls = ZelligeArt.svg("M46.5 22.2Q50.8 22.8 55.6 20.6M72.4 20.6Q77.2 22.8 81.5 22.2")
+        for (i in 0 until 8) {
+            c.save()
+            c.rotate(45f * i, 64f, 64f)
+            fill.color = metal
+            c.drawPath(petal, fill)
+            shape(vein, null, edge, 0.95f)
+            shape(curls, null, metal, 0.9f, 204)
+            c.restore()
         }
-        star.close()
-        c.drawPath(star, fill)
-        c.drawPath(star, line)
-        // Diamonds (a little flatter than the star) from the star out to each end.
-        val dh = h * 0.62f
-        val step = dh * 1.8f
-        val gap = outer + 2 * d
-        val count = ((cx - gap) / step).toInt()
-        val path = android.graphics.Path()
-        for (side in intArrayOf(-1, 1)) {
-            for (k in 0 until count) {
-                val x0 = cx + side * (gap + k * step)
-                val x1 = x0 + side * step
-                val xm = (x0 + x1) / 2
-                path.moveTo(x0, cy)
-                path.lineTo(xm, cy - dh / 2)
-                path.lineTo(x1, cy)
-                path.lineTo(xm, cy + dh / 2)
-                path.close()
-                c.drawCircle(xm, cy, 0.6f * d, dot)
-            }
-        }
-        c.drawPath(path, line)
+        val heart = ZelligeArt.octagon(64f, 64f, 39.8f)
+        shape(heart, jade, edge, 2f)
+        shape(heart, null, android.graphics.Color.WHITE, 0.7f, 122)
         return bmp
     }
 
-    /** A thin zellige band: a chain of small diamonds between two hairlines, [wDp] wide. */
-    private fun zelligeStrip(ctx: Context, wDp: Int, color: Int): Bitmap {
+    /** The ornament strip under a widget's title, 10 dp tall (see [waveStrip]). */
+    private fun starStrip(ctx: Context, wDp: Int, color: Int): Bitmap = waveStrip(ctx, wDp, 10, color)
+
+    /** The same strip, 9 dp tall, for «تصاميم مِئذنة». */
+    private fun zelligeStrip(ctx: Context, wDp: Int, color: Int): Bitmap = waveStrip(ctx, wDp, 9, color)
+
+    /**
+     * The widget title strip the user drew (2026-12-02, `art/widget-strip.svg`): two waves crossing
+     * each other on each side, a seed then two pearls on their humps, a leaf where they end, and an
+     * eight-point star of two rounded squares in the middle. In the drawing's units (7 tall); each
+     * side has as many whole humps as fit, so nothing is ever cut at the ends.
+     */
+    private fun waveStrip(ctx: Context, wDp: Int, hDp: Int, color: Int): Bitmap {
         val d = ctx.resources.displayMetrics.density
-        val w = (wDp * d).toInt().coerceAtLeast(1)
-        val h = (6 * d).toInt().coerceAtLeast(3)
+        val w = (wDp.coerceAtLeast(40) * d).toInt()
+        val h = (hDp * d).toInt().coerceAtLeast(4)
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
+        val s = h / 7f
+        c.scale(s, s)
+        val width = w / s
+        val cx = width / 2
+        c.translate(0f, 3.5f)
         val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             this.color = color
             style = Paint.Style.STROKE
-            strokeWidth = 0.8f * d
+            strokeJoin = Paint.Join.ROUND
+            strokeCap = Paint.Cap.ROUND
         }
-        val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
-        val half = h / 2f
-        val step = h * 1.8f
-        // Whole diamonds only, centred along the width.
-        val count = (w / step).toInt()
-        var x = (w - count * step) / 2f
-        val path = android.graphics.Path()
-        repeat(count) {
-            path.moveTo(x, half)
-            path.lineTo(x + step / 2, line.strokeWidth / 2)
-            path.lineTo(x + step, half)
-            path.lineTo(x + step / 2, h - line.strokeWidth / 2)
-            path.close()
-            c.drawCircle(x + step / 2, half, 0.7f * d, dot)
-            x += step
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
+        val hump = 7.812f
+        val leaf = 4.53f
+        // As many whole humps as fit (none on a very narrow strip, where only the star and, if
+        // they fit, the leaves show), so nothing runs past the ends.
+        val humps = ((cx - 5.1f - leaf - 1f) / hump).toInt().coerceAtLeast(0)
+        val leaves = cx >= 5.1f + leaf + 0.5f
+        val length = humps * hump
+        val leafPath = android.graphics.Path().apply {
+            moveTo(0f, 0f)
+            cubicTo(1.08f, -0.01f, 1.42f, -0.82f, 2.42f, -0.82f)
+            cubicTo(3.32f, -0.82f, 4.02f, -0.23f, 4.39f, -0.08f)
+            quadTo(4.53f, 0f, 4.39f, 0.08f)
+            cubicTo(4.02f, 0.23f, 3.32f, 0.82f, 2.42f, 0.82f)
+            cubicTo(1.42f, 0.82f, 1.08f, 0.01f, 0f, 0f)
+            close()
         }
-        c.drawPath(path, line)
+        for (side in intArrayOf(1, -1)) {
+            c.save()
+            c.translate(cx + side * 5.1f, 0f)
+            c.scale(side.toFloat(), 1f)
+            line.strokeWidth = 0.74f
+            for (first in floatArrayOf(1f, -1f)) {
+                val wave = android.graphics.Path().apply { moveTo(0f, 0f) }
+                for (i in 0 until humps) {
+                    val x = i * hump
+                    val y = if (i % 2 == 0) first else -first
+                    wave.cubicTo(x + 1.302f, 0.97f * y, x + 2.604f, 1.94f * y, x + 3.906f, 1.94f * y)
+                    wave.cubicTo(x + 5.208f, 1.94f * y, x + 6.51f, 0.97f * y, x + hump, 0f)
+                }
+                if (humps > 0) c.drawPath(wave, line)
+            }
+            for (i in 0 until humps) {
+                val x = 3.906f + i * hump
+                if (i % 3 == 0) c.drawOval(x - 0.97f, -0.57f, x + 0.97f, 0.57f, fill) else c.drawCircle(x, 0f, 0.51f, fill)
+            }
+            c.translate(length, 0f)
+            if (leaves) c.drawPath(leafPath, fill)
+            c.restore()
+        }
+        // The star: two rounded squares a quarter turn apart, a small turned square at its heart.
+        line.strokeWidth = 0.58f
+        val square = android.graphics.RectF(-2.04f, -2.04f, 2.04f, 2.04f)
+        c.translate(cx, 0f)
+        c.drawRoundRect(square, 0.34f, 0.34f, line)
+        c.rotate(45f)
+        c.drawRoundRect(square, 0.34f, 0.34f, line)
+        c.drawRoundRect(android.graphics.RectF(-0.66f, -0.66f, 0.66f, 0.66f), 0.23f, 0.23f, fill)
         return bmp
     }
 
@@ -1540,9 +1582,13 @@ object WidgetRenderer {
         root.draw(canvas)
         WidgetOutline.draw(root, canvas, style, density, refill = true)
         // Handed over at the widget's own size: a bigger canvas ([k]) would only be shrunk by the
-        // home screen, and could pass the memory it allows a widget's pictures.
-        val picture = if (k > 1f) {
-            android.graphics.Bitmap.createScaledBitmap(bmp, wPx, hPx, true).also { if (it !== bmp) bmp.recycle() }
+        // home screen, and could pass the memory it allows a widget's pictures. A very large widget
+        // is handed over smaller still ([BackgroundRenderer.pictureScale]); the home screen stretches it.
+        val fit = BackgroundRenderer.pictureScale(ctx, wPx, hPx)
+        val outW = (wPx * fit).toInt().coerceAtLeast(1)
+        val outH = (hPx * fit).toInt().coerceAtLeast(1)
+        val picture = if (outW != canvasW || outH != canvasH) {
+            android.graphics.Bitmap.createScaledBitmap(bmp, outW, outH, true).also { if (it !== bmp) bmp.recycle() }
         } else bmp
         out.setImageViewBitmap(R.id.image, picture)
         out.setContentDescription(R.id.image, spoken(root).take(400))
@@ -1808,7 +1854,7 @@ object WidgetRenderer {
         rv.setTextViewText(R.id.qibla_distance, t("{0} كم إلى مكة", convertDigits("%,d".format(Math.round(km)), style.digits)))
         rv.setTextViewText(
             R.id.qibla_next,
-            "${PrayerRepo.name(next.index, next.date)} ${PrayerRepo.formatTime(ctx, next.millis, style.showAmPm)}",
+            "${PrayerRepo.name(next.index, next.date)} ${convertDigits(PrayerRepo.formatTime(ctx, next.millis, style.showAmPm), style.digits)}",
         )
         rv.setTextColor(R.id.qibla_bearing, style.accentColor)
         rv.setTextColor(R.id.qibla_city, style.textColor)
@@ -1960,7 +2006,7 @@ object WidgetRenderer {
                 title = t("الساعة الذهبية")
                 sub = t("قبل المغرب")
                 body = t("دعاء قبل المغرب: اللهم إني أسألك من فضلك ورحمتك")
-                hint = PrayerRepo.formatTime(ctx, times[PrayerCalculator.MAGHRIB], style.showAmPm)
+                hint = convertDigits(PrayerRepo.formatTime(ctx, times[PrayerCalculator.MAGHRIB], style.showAmPm), style.digits)
             }
             fast != null -> {
                 val evening = fast.first
@@ -2041,7 +2087,7 @@ object WidgetRenderer {
             rv.setProgressBar(R.id.quran_progress, 1000, (done * 1000 / Khatma.PAGES), false)
         } else {
             rv.setTextViewText(R.id.quran_title, t("الختمة") + weatherSuffix(ctx, style))
-            rv.setTextViewText(R.id.quran_percent, "$percent٪")
+            rv.setTextViewText(R.id.quran_percent, convertDigits("$percent٪", style.digits))
             rv.setTextViewText(R.id.quran_sura, sura?.let { t("وصلت إلى {0}", it) } ?: t("لم تبدأ بعد"))
             rv.setProgressBar(R.id.quran_progress, 1000, permille, false)
         }
@@ -2203,7 +2249,8 @@ object WidgetRenderer {
         rv.setOnClickPendingIntent(
             android.R.id.background,
             PendingIntent.getActivity(
-                ctx, 7, Intent(ctx, MainActivity::class.java).putExtra(MainActivity.EXTRA_TAB, MainActivity.TAB_SUNAN),
+                // -7: no other activity PendingIntent uses it (7 is the Quran player's session activity).
+                ctx, -7, Intent(ctx, MainActivity::class.java).putExtra(MainActivity.EXTRA_TAB, MainActivity.TAB_SUNAN),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             ),
         )

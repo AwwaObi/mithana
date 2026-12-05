@@ -303,6 +303,14 @@
     </style>
 
     <!-- Page title at the top of each screen. -->
+    <!-- [ScreenTitle]'s text alone, for a toolbar title (the adhkar tab). -->
+    <style name="Text.ScreenTitle" parent="Text.HeadlineMedium">
+        <item name="android:fontFamily">?attr/headingFont</item>
+        <item name="fontFamily">?attr/headingFont</item>
+        <item name="android:letterSpacing">-0.01</item>
+        <item name="android:textColor">@color/on_surface</item>
+    </style>
+
     <style name="ScreenTitle">
         <item name="android:fontFamily">?attr/headingFont</item>
         <item name="fontFamily">?attr/headingFont</item>

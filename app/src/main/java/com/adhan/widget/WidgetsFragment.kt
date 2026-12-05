@@ -20,6 +20,10 @@ import kotlin.math.min
 
 /** Widgets tab: add a widget, and a live preview + customize button for each one placed. */
 class WidgetsFragment : Fragment(R.layout.fragment_widgets), Refreshable {
+    /** The title row and frieze stay on top while the page scrolls (see [pinHeader]). */
+    override fun onCreateView(inflater: android.view.LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
+        pinHeader(super.onCreateView(inflater, container, savedInstanceState) as android.widget.ScrollView, 2)
+
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         backOnTitle(view.findViewById(R.id.screenTitle))
@@ -121,6 +125,15 @@ class WidgetsFragment : Fragment(R.layout.fragment_widgets), Refreshable {
         // Card content width: screen minus page padding (16+16) and card padding (12+12).
         val availDp = resources.displayMetrics.widthPixels / density - 56
 
+        // Each widget's design name, worked out once (the titles count earlier ones of the same name).
+        val names = ids.map { other ->
+            val o = mgr.getAppWidgetOptions(other)
+            WidgetRenderer.designName(
+                ctx, WidgetStyle.load(ctx, other),
+                o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH).takeIf { it > 0 } ?: 330,
+                o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT).takeIf { it > 0 } ?: 150,
+            )
+        }
         ids.forEachIndexed { n, id ->
             val card = layoutInflater.inflate(R.layout.item_widget_card, list, false)
             val opts = mgr.getAppWidgetOptions(id)
@@ -141,15 +154,8 @@ class WidgetsFragment : Fragment(R.layout.fragment_widgets), Refreshable {
             preview.addView(v, FrameLayout.LayoutParams(dp(w), dp(h), Gravity.CENTER))
 
             // The design's own name, as in the gallery and the editor; then the size it has.
-            val name = WidgetRenderer.designName(ctx, style, w, h)
-            val same = ids.take(n).count { other ->
-                val o = mgr.getAppWidgetOptions(other)
-                WidgetRenderer.designName(
-                    ctx, WidgetStyle.load(ctx, other),
-                    o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH).takeIf { it > 0 } ?: 330,
-                    o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT).takeIf { it > 0 } ?: 150,
-                ) == name
-            }
+            val name = names[n]
+            val same = names.take(n).count { it == name }
             card.findViewById<TextView>(R.id.title).text = if (same > 0) "$name ${L.digits((same + 1).toString())}" else name
             val (iw, ih) = WidgetRenderer.innerSize(ctx, style, w, h)
             val timesFamily = !WidgetRenderer.fitsOnHome(ctx, style, style.layout, w, h) || style.layout == WidgetStyle.LAYOUT_AUTO

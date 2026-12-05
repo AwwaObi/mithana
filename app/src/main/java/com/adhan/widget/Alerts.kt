@@ -675,6 +675,14 @@ object AlertScheduler {
         )
         if (e == null) {
             am.cancel(pi)
+            // Only weekly or seasonal alerts on (Kahf, fasting, Suhoor…): nothing in these three
+            // days, so look again after midnight. This alarm has no «at»: it delivers nothing itself.
+            val anyOn = AlertPrefs.enabled(ctx) || AlertPrefs.remindersEnabled(ctx) || Silencer.enabled(ctx) || Nudges.anyOn(ctx)
+            if (anyOn) {
+                val zone = AppPrefs.location(ctx).zoneId
+                val midnight = java.time.LocalDate.now(zone).plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, midnight + 60_000L, pi)
+            }
             return
         }
         // Exact alarms also allow starting the adhan player from the background on Android 12+.
@@ -744,8 +752,7 @@ object Notifier {
         // notification service can't read: such a channel would stay silent. For those, and when
         // there is no sound, the app's chime; bundled adhans (android.resource://) and phone tones
         // (content://) are readable and keep their own sound.
-        val chosen = AlertPrefs.soundUriFor(ctx, index)
-        val uri = chosen?.takeIf { it.scheme != "file" } ?: AlertPrefs.chimeUri(ctx)
+        val uri = fallbackSound(ctx, index)
         val id = "adhan_fb_" + Integer.toHexString(uri.toString().hashCode())
         val nm = NotificationManagerCompat.from(ctx)
         if (Build.VERSION.SDK_INT >= 26) {
@@ -766,6 +773,10 @@ object Notifier {
         )
         return id
     }
+
+    /** The sound of [fallbackChannel] (also set on the notification itself: Android 7 has no channels). */
+    fun fallbackSound(ctx: Context, index: Int): Uri =
+        AlertPrefs.soundUriFor(ctx, index)?.takeIf { it.scheme != "file" } ?: AlertPrefs.chimeUri(ctx)
 
     fun canNotify(ctx: Context): Boolean {
         if (Build.VERSION.SDK_INT >= 33 &&
@@ -790,7 +801,8 @@ object Notifier {
 
     /** [playing] adds a stop button and keeps it on screen while the adhan sound plays. */
     @SuppressLint("LaunchActivityFromNotification")
-    fun adhan(ctx: Context, index: Int, prayerAt: Long, playing: Boolean, channel: String = CH_ADHAN): Notification {
+    /** [sound]: played by the notification itself on Android 7 (no channels), for the fallback. */
+    fun adhan(ctx: Context, index: Int, prayerAt: Long, playing: Boolean, channel: String = CH_ADHAN, sound: Uri? = null): Notification {
         ensureChannels(ctx)
         val date = PrayerRepo.today(ctx)
         var line = "${AppPrefs.location(ctx).name} · ${PrayerRepo.formatTime(ctx, prayerAt, true)}"
@@ -807,6 +819,10 @@ object Notifier {
             .setAutoCancel(true)
             // The watch vibrates its own alert: this one stays off it, so it doesn't come twice.
             .setLocalOnly(WearLink.watchAlerts(ctx))
+        if (sound != null && Build.VERSION.SDK_INT < 26) {
+            @Suppress("DEPRECATION")
+            b.setSound(sound, AudioManager.STREAM_ALARM)
+        }
         if (playing) {
             val stop = PendingIntent.getBroadcast(
                 ctx, 3, Intent(ctx, AlertReceiver::class.java).setAction(AlertScheduler.ACTION_STOP),
@@ -1098,7 +1114,9 @@ object Adhan {
             WearLink.checkReachable(ctx) { reachable ->
                 try {
                     if (reachable) note(AdhanLog.WATCH_ONLY)
-                    else runCatching { start(ctx, index, prayerAt, full, scheduleDua = false, log = true, phoneAnyway = true) }
+                    // The dua planned above (no sound) is planned again for the sound now playing
+                    // (same alarm, replaced well before its 15 s).
+                    else runCatching { start(ctx, index, prayerAt, full, scheduleDua = scheduleDua, log = true, phoneAnyway = true) }
                 } finally {
                     release?.invoke()
                 }
@@ -1146,7 +1164,10 @@ object Adhan {
             if (log) AdhanLog.add(ctx, index, prayerAt, AdhanLog.FALLBACK)
             Notifier.post(
                 ctx, Notifier.ID_ADHAN,
-                Notifier.adhan(ctx, index, prayerAt, playing = false, channel = Notifier.fallbackChannel(ctx, index)),
+                Notifier.adhan(
+                    ctx, index, prayerAt, playing = false, channel = Notifier.fallbackChannel(ctx, index),
+                    sound = Notifier.fallbackSound(ctx, index),
+                ),
             )
             return
         }

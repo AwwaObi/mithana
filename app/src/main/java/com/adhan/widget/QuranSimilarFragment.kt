@@ -688,7 +688,7 @@ open class QuranSimilarFragment : QuranThemedFragment() {
                 addView(MaterialButton(ctx, null, com.google.android.material.R.attr.materialIconButtonStyle).apply {
                     setIconResource(R.drawable.ic_nav_quran)
                     contentDescription = t("افتح في المصحف")
-                    tooltipText = t("افتح في المصحف")
+                    androidx.appcompat.widget.TooltipCompat.setTooltipText(this, t("افتح في المصحف"))
                     setOnClickListener {
                         parentFragmentManager.setFragmentResult(RESULT_JUMP, Bundle().apply { putInt(KEY_TARGET, passage.indices.first) })
                         parentFragmentManager.popBackStack()

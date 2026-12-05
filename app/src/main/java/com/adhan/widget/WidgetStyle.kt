@@ -614,6 +614,44 @@ data class WidgetStyle(
             imageFile(ctx, id).delete()
         }
 
+        /**
+         * After a backup is restored the launcher binds the widgets again under new ids: each
+         * widget's saved design and picture move from [oldIds] to the matching [newIds].
+         */
+        fun moveRestored(ctx: Context, oldIds: IntArray, newIds: IntArray) {
+            val n = minOf(oldIds.size, newIds.size)
+            if (n == 0) return
+            val p = prefs(ctx)
+            val all = p.all
+            val editor = p.edit()
+            // Every old key goes first, then the new ones: an old id may be another widget's new id.
+            for (i in 0 until n) all.keys.filter { it.startsWith("${oldIds[i]}.") }.forEach { editor.remove(it) }
+            for (i in 0 until n) {
+                val from = "${oldIds[i]}."
+                val to = "${newIds[i]}."
+                for ((key, value) in all) {
+                    if (!key.startsWith(from)) continue
+                    val k = to + key.substring(from.length)
+                    when (value) {
+                        is Int -> editor.putInt(k, value)
+                        is Long -> editor.putLong(k, value)
+                        is Float -> editor.putFloat(k, value)
+                        is Boolean -> editor.putBoolean(k, value)
+                        is String -> editor.putString(k, value)
+                        is Set<*> -> editor.putStringSet(k, value.filterIsInstance<String>().toSet())
+                    }
+                }
+            }
+            editor.apply()
+            // The pictures through a temporary name, for the same reason.
+            val moving = (0 until n).mapNotNull { i ->
+                val f = imageFile(ctx, oldIds[i])
+                val tmp = File(ctx.filesDir, "bg_${oldIds[i]}.restoring")
+                if (f.exists() && f.renameTo(tmp)) tmp to newIds[i] else null
+            }
+            moving.forEach { (tmp, id) -> tmp.renameTo(imageFile(ctx, id).also { it.delete() }) }
+        }
+
         /** The phone's own light/dark mode (not the app's theme choice). */
         fun systemNight(ctx: Context): Boolean =
             (ctx.applicationContext.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==

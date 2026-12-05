@@ -5,7 +5,6 @@ import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.graphics.drawable.GradientDrawable
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -194,10 +193,7 @@ class PrayerStatsFragment : Fragment() {
                         contentDescription = t("{0}: {1} من 5", PrayerRepo.dayName(date), n)
                         addView(label(L.digits(n.toString()), R.style.Text_BodySmall, R.color.on_surface_variant))
                         addView(View(ctx).apply {
-                            background = GradientDrawable().apply {
-                                cornerRadius = 6 * d
-                                setColor(ctx.getColor(if (n == 5) R.color.primary else R.color.outline))
-                            }
+                            background = Shapes.cut(ctx, Shapes.SMALL, ctx.getColor(if (n == 5) R.color.primary else R.color.outline))
                         }, LinearLayout.LayoutParams(dp(18), dp(8 + n * 18)).apply { topMargin = dp(4) })
                         addView(label(java.time.format.DateTimeFormatter.ofPattern("EEE", L.locale).format(date), R.style.Text_BodySmall, if (i == 6) R.color.primary else R.color.on_surface_variant).apply {
                             setPadding(0, dp(4), 0, 0)

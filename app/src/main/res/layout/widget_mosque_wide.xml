@@ -16,7 +16,7 @@
 
         <TextView android:id="@+id/mosque_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:text="@string/ui_116" android:textColor="@color/base_primary" android:textSize="15sp" android:textStyle="bold" />
 
-        <ImageView android:id="@+id/orn_strip" android:layout_width="match_parent" android:layout_height="7dp" android:layout_marginTop="3dp" android:layout_marginBottom="1dp" android:importantForAccessibility="no" android:scaleType="fitCenter" android:visibility="gone" />
+        <ImageView android:id="@+id/orn_strip" android:layout_width="match_parent" android:layout_height="10dp" android:layout_marginTop="3dp" android:layout_marginBottom="1dp" android:importantForAccessibility="no" android:scaleType="fitCenter" android:visibility="gone" />
 
         <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center_vertical" android:orientation="horizontal">
             <!-- The adhan. -->

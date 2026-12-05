@@ -83,13 +83,23 @@ object InfoHints {
         val index = parent.indexOfChild(label)
         val params = label.layoutParams
         parent.removeView(label)
-        val row = LinearLayout(label.context).apply {
+        val gap = (2 * d).toInt()
+        val row = object : LinearLayout(label.context) {
+            // A long label must leave room for the (!) beside it instead of pushing it out of the row.
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
+                    val room = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight - size - gap
+                    if (room > 0 && label.maxWidth != room) label.maxWidth = room
+                }
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            }
+        }.apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             layoutDirection = L.direction
         }
         row.addView(label, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        row.addView(info, LinearLayout.LayoutParams(size, size).apply { marginStart = (2 * d).toInt() })
+        row.addView(info, LinearLayout.LayoutParams(size, size).apply { marginStart = gap })
         // The row takes the label's place, with its margins.
         val rowParams = when (params) {
             is LinearLayout.LayoutParams -> LinearLayout.LayoutParams(params).apply { width = ViewGroup.LayoutParams.MATCH_PARENT; height = ViewGroup.LayoutParams.WRAP_CONTENT; weight = 0f }

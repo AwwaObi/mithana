@@ -2,63 +2,81 @@ package com.adhan.widget
 
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Paint
 import android.graphics.Path
 import android.util.AttributeSet
 import android.view.View
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
 
 /**
- * The thin zellige frieze under an inner screen's title: a row of eight-point stars with a small
- * diamond between each two, as tall as the view and centred across its width.
+ * The zellige frieze under an inner screen's title (the approved atlas, 2026-12-02): a strap
+ * between two hairlines, with woven stars and small octagons along it and a gold-and-teal star in
+ * the middle. Drawn in the atlas's units (26 tall), scaled to the view's height.
  */
 class ZelligeStripView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = null) : View(ctx, attrs) {
-    private val star = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ctx.getColor(R.color.zellige) }
-    private val diamond = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ctx.getColor(R.color.primary) }
-    private val stars = Path()
-    private val diamonds = Path()
+    private val teal = ctx.getColor(R.color.zellige)
+    private val gold = ctx.getColor(R.color.primary)
+    private val outline = ctx.getColor(R.color.outline)
+
+    /** The hairline under the frieze; off in the header card, whose own edge ends it. */
+    var bottomLine = true
+        set(value) { field = value; drawn = null; invalidate() }
+
+    /** The frieze drawn once for the view's size; the header redraws it on every scroll step. */
+    private var drawn: android.graphics.Bitmap? = null
 
     init {
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        stars.rewind()
-        diamonds.rewind()
-        if (w <= 0 || h <= 0) return
-        val tile = h * 1.6f
-        val outer = h / 2f
-        val inner = outer * 0.7654f  // where the star's two squares cross
-        val small = h * 0.16f
-        val count = (w / tile).toInt()
-        val start = (w - count * tile) / 2 + tile / 2
-        val cy = h / 2f
-        for (n in 0 until count) {
-            val cx = start + n * tile
-            for (i in 0 until 16) {
-                val r = if (i % 2 == 0) outer else inner
-                val a = i * PI / 8
-                val x = cx + (r * cos(a)).toFloat()
-                val y = cy + (r * sin(a)).toFloat()
-                if (i == 0) stars.moveTo(x, y) else stars.lineTo(x, y)
-            }
-            stars.close()
-            if (n < count - 1) {
-                val mx = cx + tile / 2
-                diamonds.moveTo(mx, cy - small)
-                diamonds.lineTo(mx + small, cy)
-                diamonds.lineTo(mx, cy + small)
-                diamonds.lineTo(mx - small, cy)
-                diamonds.close()
-            }
-        }
+        drawn = null
     }
 
     override fun onDraw(canvas: Canvas) {
-        canvas.drawPath(stars, star)
-        canvas.drawPath(diamonds, diamond)
+        if (width <= 0 || height <= 0) return
+        val bmp = drawn ?: android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888)
+            .also { paint(Canvas(it)); drawn = it }
+        canvas.drawBitmap(bmp, 0f, 0f, null)
+    }
+
+    private fun paint(canvas: Canvas) {
+        val w = width.toFloat()
+        val hgt = height.toFloat()
+        if (w <= 0 || hgt <= 0) return
+        val s = hgt / 26f
+        val cy = hgt / 2
+        val layer = canvas.saveLayer(0f, 0f, w, hgt, null)
+        // The frieze reaches nearly to the edges (the user, 2026-12-02): the outermost ornaments sit
+        // [EDGE] from them, the spacing (about 30 units) stretched so whole ornaments fill the width.
+        val half = w / 2 - EDGE * s
+        val mid = maxOf(1, Math.round(half / (30 * s)))
+        val step = half / mid
+        val off = w / 2 - mid * step
+        // Everything ends on a whole ornament: the lines run from the outermost one to the other,
+        // which caps them, never cut by the view's edges.
+        val start = off
+        val end = off + 2 * mid * step
+        val rim = 6.5f * s
+        ZelligeArt.line(canvas, Path().apply {
+            moveTo(start - rim, s); lineTo(end + rim, s)
+            if (bottomLine) { moveTo(start - rim, hgt - s); lineTo(end + rim, hgt - s) }
+        }, outline, s)
+        ZelligeArt.strap(canvas, Path().apply { moveTo(start, cy); lineTo(end, cy) }, teal, 3 * s, 0.75f * s)
+        for (i in 0 until 2 * mid + 1) {
+            if (i == mid) continue
+            val x = off + i * step
+            if (kotlin.math.abs(i - mid) % 2 == 1) {
+                ZelligeArt.clear(canvas, ZelligeArt.octagon(x, cy, 4.6f * s))
+                ZelligeArt.strap(canvas, ZelligeArt.octagon(x, cy, 4.2f * s), teal, 2 * s, 0.6f * s)
+                ZelligeArt.fill(canvas, ZelligeArt.octagon(x, cy, 1.4f * s), gold)
+            } else {
+                ZelligeArt.wovenStar(canvas, x, cy, 5.4f * s, teal, teal, 2 * s, 0.6f * s)
+            }
+        }
+        val mx = off + mid * step
+        ZelligeArt.clear(canvas, Path().apply { addRect(mx - 14 * s, 2 * s, mx + 14 * s, hgt - 2 * s, Path.Direction.CW) })
+        ZelligeArt.wovenStar(canvas, mx, cy, 7 * s, gold, teal, 2.3f * s, 0.65f * s)
+        ZelligeArt.fill(canvas, ZelligeArt.star8(mx, cy, 3 * s), gold)
+        canvas.restoreToCount(layer)
     }
 }
 
@@ -66,10 +84,17 @@ class ZelligeStripView @JvmOverloads constructor(ctx: Context, attrs: AttributeS
 fun zelligeStrip(ctx: Context): View = ZelligeStripView(ctx).apply {
     val d = resources.displayMetrics.density
     layoutParams = android.widget.LinearLayout.LayoutParams(
-        android.view.ViewGroup.LayoutParams.MATCH_PARENT, (7 * d).toInt(),
+        android.view.ViewGroup.LayoutParams.MATCH_PARENT, (STRIP_HEIGHT_DP * d).toInt(),
     ).apply {
+        topMargin = (6 * d).toInt()
         marginStart = (16 * d).toInt()
         marginEnd = (16 * d).toInt()
         bottomMargin = (8 * d).toInt()
     }
 }
+
+/** How far the outermost ornaments stand from the frieze's ends, in its units (26 = its height). */
+private const val EDGE = 9f
+
+/** The frieze's height: tall enough for its straps to read as two lines. */
+const val STRIP_HEIGHT_DP = 16

@@ -101,7 +101,28 @@ object BackgroundRenderer {
 
     /** While set, an ornamented background is held back as [Pending] (a clear 1×1 picture stands in). */
     internal val deferOrnament = ThreadLocal<Boolean>()
+
+    /**
+     * With [deferOrnament], every background is held back, ornamented or not: the widget's text is
+     * drawn into its background picture afterwards ([WidgetOutline.addBehind]), so a picture set
+     * now would only travel to the launcher unused beside the final one.
+     */
+    internal val deferAny = ThreadLocal<Boolean>()
     internal val pending = ThreadLocal<Pending?>()
+
+    /**
+     * How much a whole-widget picture of [w]×[h] px is shrunk (1 = not at all) so that it stays
+     * within a third of the screen's pixels: Android 12+ sends a picture per widget size, and all
+     * of them together must stay under the launcher's limit (1.5 screens of pixels). Widgets of
+     * ordinary sizes are far below it and are drawn as they are.
+     */
+    fun pictureScale(ctx: Context, w: Int, h: Int): Float {
+        val dm = ctx.resources.displayMetrics
+        val most = dm.widthPixels.toLong() * dm.heightPixels / 3
+        val pixels = w.toLong() * h
+        if (most <= 0 || pixels <= most) return 1f
+        return Math.sqrt(most.toDouble() / pixels).toFloat()
+    }
 
     fun render(
         ctx: Context,
@@ -116,7 +137,7 @@ object BackgroundRenderer {
         /** How far round each letter the ornament is cleared, in dp. */
         maskReachDp: Float = 6f,
     ): Bitmap {
-        if (!masked && deferOrnament.get() == true && drawsOrnament(style)) {
+        if (!masked && deferOrnament.get() == true && (drawsOrnament(style) || deferAny.get() == true)) {
             pending.set(Pending(style, imageFile, wDp, hDp))
             return Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
         }

@@ -1,6 +1,7 @@
 package com.adhan.widget
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.ColorFilter
 import android.graphics.Paint
@@ -9,28 +10,29 @@ import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.drawable.Drawable
 import androidx.core.graphics.ColorUtils
-import kotlin.math.PI
 import kotlin.math.ceil
-import kotlin.math.cos
-import kotlin.math.sin
 
 /**
- * A zellige lattice in thin lines, filling its bounds: eight-point stars joined by short arms, with
- * a small diamond where four tiles meet. Meant to be given a colour barely off the background.
+ * The zellige lattice behind the screens (the approved atlas, 2026-12-02): woven eight-point stars
+ * joined by straps, small woven stars where four tiles meet. Drawn once into a tile and repeated.
+ * Meant to be given a colour barely off the background.
  */
-class ZelligeLatticeDrawable(private val density: Float, color: Int) : Drawable() {
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = density
-        this.color = color
+class ZelligeLatticeDrawable(private val density: Float, private val color: Int) : Drawable() {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val matrix = android.graphics.Matrix()
+    private val tilePx = (TILE_DP * density).toInt().coerceAtLeast(8)
+    init {
+        paint.shader = android.graphics.BitmapShader(tile(), android.graphics.Shader.TileMode.REPEAT, android.graphics.Shader.TileMode.REPEAT)
     }
-    private val path = Path()
 
     companion object {
+        /** The size of one tile of the pattern. */
+        const val TILE_DP = 56
         // How far the line stands off its ground, in CIE lightness (L*): felt more than seen. A dark
-        // ground needs a wider step than a light one to show the same.
-        private const val CONTRAST_LIGHT = 2.5
-        private const val CONTRAST_DARK = 7.0
+        // ground needs a wider step than a light one to show the same. (Set by the user's eye 2026-12-02: the
+        // straps draw two lines where there was one.)
+        private const val CONTRAST_LIGHT = 3.2
+        private const val CONTRAST_DARK = 4.0
 
         /**
          * The lattice for a screen of [ctx]'s colours: the background moved towards the outline
@@ -54,48 +56,39 @@ class ZelligeLatticeDrawable(private val density: Float, color: Int) : Drawable(
     }
 
     override fun onBoundsChange(bounds: Rect) {
-        path.rewind()
-        val tile = 56 * density
-        val half = tile / 2
-        val outer = tile * 0.30f     // the star's points
-        val inner = outer * 0.7654f  // where its two squares cross
-        val diamond = tile * 0.10f
         // Whole tiles, centred, so both edges of the screen cut the pattern alike.
-        val cols = ceil(bounds.width() / tile).toInt()
-        val rows = ceil(bounds.height() / tile).toInt()
-        val startX = bounds.left + (bounds.width() - cols * tile) / 2 + half
-        for (row in 0 until rows) {
-            val cy = bounds.top + half + row * tile
-            for (col in 0 until cols) {
-                val cx = startX + col * tile
-                for (i in 0 until 16) {
-                    val r = if (i % 2 == 0) outer else inner
-                    val a = i * PI / 8
-                    val x = cx + (r * cos(a)).toFloat()
-                    val y = cy + (r * sin(a)).toFloat()
-                    if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-                }
-                path.close()
-                path.moveTo(cx + outer, cy); path.lineTo(cx + half - diamond, cy)
-                path.moveTo(cx - outer, cy); path.lineTo(cx - half + diamond, cy)
-                path.moveTo(cx, cy + outer); path.lineTo(cx, cy + half - diamond)
-                path.moveTo(cx, cy - outer); path.lineTo(cx, cy - half + diamond)
-                // The diamonds on this tile's right and bottom edges (shared with its neighbours).
-                diamond(cx + half, cy, diamond)
-                diamond(cx, cy + half, diamond)
-            }
-        }
+        val cols = ceil(bounds.width().toFloat() / tilePx).toInt()
+        matrix.setTranslate(bounds.left + (bounds.width() - cols * tilePx) / 2f, bounds.top.toFloat())
+        paint.shader.setLocalMatrix(matrix)
     }
 
-    private fun diamond(cx: Float, cy: Float, r: Float) {
-        path.moveTo(cx, cy - r)
-        path.lineTo(cx + r, cy)
-        path.lineTo(cx, cy + r)
-        path.lineTo(cx - r, cy)
-        path.close()
+    /** One tile of the atlas's lattice (56 units square), in [color] on a clear ground. */
+    private fun tile(): Bitmap {
+        val size = tilePx.toFloat()
+        val bmp = Bitmap.createBitmap(tilePx, tilePx, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val half = size / 2
+        val h = size * 0.19f
+        val w = size * 0.05f
+        val lw = w * 0.22f
+        val s2 = h * 1.4142f
+        ZelligeArt.strap(c, Path().apply {
+            moveTo(half, 0f); lineTo(half, half - s2); moveTo(half, half + s2); lineTo(half, size)
+            moveTo(0f, half); lineTo(half - s2, half); moveTo(half + s2, half); lineTo(size, half)
+        }, color, w, lw)
+        // At the corners the straps meet in a small woven star (a quarter of it in each tile).
+        ZelligeArt.strap(c, Path().apply {
+            moveTo(half, 0f); lineTo(0f, 0f); lineTo(0f, half)
+            moveTo(half, size); lineTo(0f, size); lineTo(0f, size - half)
+            moveTo(size, half); lineTo(size, 0f); lineTo(size - half, 0f)
+            moveTo(size, size - half); lineTo(size, size); lineTo(size - half, size)
+        }, color, w * 0.6f, lw, alpha = 140)
+        for ((x, y) in listOf(0f to 0f, size to 0f, 0f to size, size to size)) ZelligeArt.wovenStar(c, x, y, h * 0.55f, color, color, w * 0.8f, lw)
+        ZelligeArt.wovenStar(c, half, half, h, color, color, w, lw)
+        return bmp
     }
 
-    override fun draw(canvas: Canvas) = canvas.drawPath(path, paint)
+    override fun draw(canvas: Canvas) = canvas.drawRect(bounds, paint)
 
     override fun setAlpha(alpha: Int) {
         paint.alpha = alpha

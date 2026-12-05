@@ -20,7 +20,7 @@ object Silencer {
     const val MODE_SILENT = 1
     const val ACTION_UNSILENCE = "com.adhan.widget.UNSILENCE"
     private const val CHANNEL = "silence"
-    private const val ID = 1004
+    private const val ID = 1005 // its own: 1004 is the dua's, 1006 the nudges'
 
     private fun sp(ctx: Context) = ctx.getSharedPreferences("silence", Context.MODE_PRIVATE)
 

@@ -902,12 +902,13 @@ class MainActivity : AppCompatActivity() {
         thread {
             val name = cityName(loc)
             runOnUiThread {
+                // The name is kept even if this activity was recreated meanwhile.
+                val app = applicationContext
+                val here = AppPrefs.location(app)
+                val named = name != null && here.lat == loc.latitude && here.lng == loc.longitude
+                if (name != null && named) AppPrefs.setLocation(app, name, loc.latitude, loc.longitude, null)
                 if (isDestroyed) return@runOnUiThread
-                val here = AppPrefs.location(this)
-                if (name != null && here.lat == loc.latitude && here.lng == loc.longitude) {
-                    AppPrefs.setLocation(this, name, loc.latitude, loc.longitude, null)
-                    onSettingsChanged()
-                }
+                if (named) onSettingsChanged()
                 val shown = name ?: t("موقعي")
                 toast(if (quiet) t("تم تحديث الموقع: {0}", shown) else t("تم تحديد الموقع: {0}", shown))
             }
@@ -1010,12 +1011,12 @@ fun Fragment.backOnToolbar(toolbar: com.google.android.material.appbar.MaterialT
 }
 
 /**
- * The title gets a back arrow: on a screen opened with [MainActivity.push] it goes back, on the
- * widgets, alerts and settings tabs it goes to the home tab.
+ * The title gets a back arrow on a screen opened with [MainActivity.push]; it goes back.
  */
 fun Fragment.backOnTitle(title: android.widget.TextView) {
     val sub = arguments?.getBoolean(MainActivity.ARG_SUB) == true
-    if (!sub && activity !is MainActivity) return
+    // The tabs (widgets, alerts, settings) have no arrow (the user, 2026-12-03).
+    if (!sub) return
     val ctx = requireContext()
     title.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_arrow_back, 0, 0, 0)
     title.compoundDrawablePadding = (12 * resources.displayMetrics.density).toInt()

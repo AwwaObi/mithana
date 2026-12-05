@@ -91,11 +91,23 @@ class PageScrubber @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? 
 
     private fun inTab(e: MotionEvent) = e.x <= tabW + 8 * d && e.y <= tabH + 8 * d
 
+    private val cutPath = android.graphics.Path()
+
+    /** [r] with the app's cut corners, [cut] deep (never a rounded rectangle or a pill). */
+    private fun cutRect(c: Canvas, cut: Float, paint: Paint) {
+        val k = minOf(cut, r.width() / 2, r.height() / 2)
+        cutPath.reset()
+        cutPath.moveTo(r.left + k, r.top); cutPath.lineTo(r.right - k, r.top); cutPath.lineTo(r.right, r.top + k)
+        cutPath.lineTo(r.right, r.bottom - k); cutPath.lineTo(r.right - k, r.bottom); cutPath.lineTo(r.left + k, r.bottom)
+        cutPath.lineTo(r.left, r.bottom - k); cutPath.lineTo(r.left, r.top + k); cutPath.close()
+        c.drawPath(cutPath, paint)
+    }
+
     private fun drawTab(c: Canvas) {
         // See-through, so the text behind it still shows.
         r.set(0f, 0f, tabW, tabH)
         thumb.alpha = 90
-        c.drawRoundRect(r, 8 * d, 8 * d, thumb)
+        cutRect(c, Shapes.SMALL * d, thumb)
         thumb.alpha = 255
         arrow.color = thumb.color
         arrow.alpha = 230
@@ -137,12 +149,12 @@ class PageScrubber @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? 
     private fun drawHorizontal(c: Canvas) {
         val y = height - trackFromBottom
         r.set(pad, y - 1.5f * d, width - pad, y + 1.5f * d)
-        c.drawRoundRect(r, 2 * d, 2 * d, track)
+        c.drawRect(r, track)
         val left = thumbLeft()
         val grow = if (dragging) 2 * d else 0f
         r.set(left - grow, y - pillH / 2 - grow, left + pillW + grow, y + pillH / 2 + grow)
         // The app's small cut, not a pill.
-        val cut = minOf(4 * d, r.height() / 2)
+        val cut = minOf(Shapes.SMALL * d, r.height() / 2)
         pillPath.reset()
         pillPath.moveTo(r.left + cut, r.top); pillPath.lineTo(r.right - cut, r.top); pillPath.lineTo(r.right, r.top + cut)
         pillPath.lineTo(r.right, r.bottom - cut); pillPath.lineTo(r.right - cut, r.bottom); pillPath.lineTo(r.left + cut, r.bottom)
@@ -158,7 +170,7 @@ class PageScrubber @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? 
         val bx = (left + pillW / 2 - bw / 2).coerceIn(pad, (width - pad - bw).coerceAtLeast(pad))
         val cy = y - 40 * d
         r.set(bx, cy - 18 * d, bx + bw, cy + 18 * d)
-        c.drawRoundRect(r, 18 * d, 18 * d, bubble)
+        cutRect(c, Shapes.MEDIUM * d, bubble)
         c.drawText(s, bx + 12 * d, cy - (text.descent() + text.ascent()) / 2, text)
     }
 
@@ -169,12 +181,12 @@ class PageScrubber @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? 
         val x = 13 * d
         // The track, and the thumb on it.
         r.set(x - 1.5f * d, runTop, x + 1.5f * d, runTop + run() + thumbH)
-        c.drawRoundRect(r, 2 * d, 2 * d, track)
+        c.drawRect(r, track)
         val top = thumbTop()
         // A handle with a clear arrow up and a clear arrow down.
         val w = if (dragging) 11 * d else 10 * d
         r.set(x - w, top, x + w, top + thumbH)
-        c.drawRoundRect(r, w, w, thumb)
+        cutRect(c, Shapes.SMALL * d, thumb)
         arrow.color = text.color
         val mid = top + thumbH / 2
         fun chevron(tipY: Float, baseY: Float) {
@@ -193,7 +205,7 @@ class PageScrubber @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? 
         val bx = x + 18 * d
         val cy = (top + thumbH / 2).coerceIn(20 * d, height - 20 * d)
         r.set(bx, cy - 18 * d, bx + tw + 24 * d, cy + 18 * d)
-        c.drawRoundRect(r, 18 * d, 18 * d, bubble)
+        cutRect(c, Shapes.MEDIUM * d, bubble)
         c.drawText(s, bx + 12 * d, cy - (text.descent() + text.ascent()) / 2, text)
     }
 

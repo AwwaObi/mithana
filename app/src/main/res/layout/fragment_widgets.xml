@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<com.adhan.widget.TopFadeScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -22,7 +22,7 @@
                 style="@style/ScreenTitle"
                 android:layout_width="0dp"
                 android:layout_weight="1"
-                android:layout_marginBottom="4dp"
+                android:layout_marginBottom="0dp"
                 android:text="@string/ui_094" />
 
             <com.google.android.material.button.MaterialButton
@@ -37,17 +37,10 @@
         <!-- The zellige frieze under the title. -->
         <com.adhan.widget.ZelligeStripView
             android:layout_width="match_parent"
-            android:layout_height="7dp"
+            android:layout_height="16dp"
             android:layout_marginTop="6dp"
             android:layout_marginBottom="8dp" />
 
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="16dp"
-            android:text="@string/ui_095"
-            android:textAppearance="?attr/textAppearanceBodyMedium"
-            android:textColor="@color/on_surface_variant" />
 
         <com.google.android.material.card.MaterialCardView
             style="@style/GroupCard"
@@ -271,4 +264,4 @@
                 android:textAppearance="@style/Text.TitleSmall" />
         </com.google.android.material.button.MaterialButtonToggleGroup>
     </LinearLayout>
-</ScrollView>
+</com.adhan.widget.TopFadeScrollView>

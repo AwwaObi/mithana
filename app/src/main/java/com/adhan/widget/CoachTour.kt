@@ -42,7 +42,8 @@ object CoachTour {
     class Step(
         val title: String,
         val body: String,
-        val navigate: () -> Unit = {},
+        /** Opens the step's screen; only the first step of each section has one. */
+        val navigate: (() -> Unit)? = null,
         val target: () -> View? = { null },
     )
 
@@ -133,7 +134,12 @@ object CoachTour {
                     pulseAnimator?.cancel()
                     holeAnimator?.cancel()
                     (activity as? ComponentActivity)?.onBackPressedDispatcher?.let { back.remove() }
-                    if (active?.get() === this@Overlay) active = null
+                    if (active?.get() === this@Overlay) {
+                        active = null
+                        // Gone with a recreated activity (rotation, the Qibla step's portrait lock):
+                        // count it as seen, so it doesn't start over on the next launch.
+                        if (activity.isChangingConfigurations) GuideFragment.seen(activity)
+                    }
                 }
             })
         }
@@ -190,7 +196,7 @@ object CoachTour {
             next.apply {
                 text = t("التالي")
                 setTextAppearance(R.style.Text_LabelLarge)
-                cornerRadius = dp(10)
+                cornerRadius = (Shapes.SMALL * resources.displayMetrics.density).toInt()
                 setOnClickListener { if (index == steps.lastIndex) finish() else go(index + 1) }
             }
             row.addView(skip)
@@ -220,7 +226,8 @@ object CoachTour {
             })
         }
 
-        private fun bindStep() {
+        /** [backwards]: reached with «السابق» from a step that had opened another screen. */
+        private fun bindStep(backwards: Boolean = false) {
             if (index !in steps.indices) return
             val step = steps[index]
             stepLabel.text = t("الخطوة {0} من {1}", index + 1, steps.size)
@@ -230,7 +237,10 @@ object CoachTour {
             // Only on the first card, where one decides whether to go through it at all.
             notAgain.visibility = if (index == 0) View.VISIBLE else View.GONE
             next.text = if (index == steps.lastIndex) t("تم") else t("التالي")
-            step.navigate()
+            val navigate = step.navigate
+                // Back from the first step of a section: reopen the screen of the previous one.
+                ?: if (backwards) steps.subList(0, index + 1).lastOrNull { it.navigate != null }?.navigate else null
+            navigate?.invoke()
             val token = ++generation
             findTarget(step, token, tries = 0)
         }
@@ -336,9 +346,10 @@ object CoachTour {
 
         private fun go(nextIndex: Int) {
             if (nextIndex !in steps.indices) return
+            val leftScreen = nextIndex < index && steps[index].navigate != null
             index = nextIndex
             bubble.animate().alpha(0.35f).setDuration(90).withEndAction {
-                bindStep()
+                bindStep(backwards = leftScreen)
                 bubble.animate().alpha(1f).setDuration(140).start()
             }.start()
         }

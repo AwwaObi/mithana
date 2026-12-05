@@ -115,8 +115,22 @@ object WidgetOutline {
      * with no exact sizes): the picture is stretched to whatever size the launcher has, so the
      * letters stay live and only the outline is drawn behind them, as before.
      */
-    fun addBehind(ctx: Context, rv: RemoteViews, style: WidgetStyle, wDp: Int, hDp: Int, bake: Boolean = true) {
-        if (!bake && style.textOutline <= 0) return
+    fun addBehind(
+        ctx: Context,
+        rv: RemoteViews,
+        style: WidgetStyle,
+        wDp: Int,
+        hDp: Int,
+        bake: Boolean = true,
+        /** The widget's background, held back from [rv] ([maskOrnament] with apply = false): set here. */
+        background: Bitmap? = null,
+    ) {
+        val drawn = (bake || style.textOutline > 0) && drawBehind(ctx, rv, style, wDp, hDp, bake, background)
+        if (!drawn && background != null) rv.setImageViewBitmap(R.id.bg, background)
+    }
+
+    /** [addBehind]'s picture; false when none was set on [rv]. */
+    private fun drawBehind(ctx: Context, rv: RemoteViews, style: WidgetStyle, wDp: Int, hDp: Int, bake: Boolean, background: Bitmap?): Boolean =
         runCatching {
             val density = ctx.resources.displayMetrics.density
             val wPx = (wDp * density).toInt().coerceAtLeast(1)
@@ -124,7 +138,9 @@ object WidgetOutline {
             // Laid out as the launcher lays it out (the device's theme, the app's language), in the
             // widget's chosen font, which the launcher itself can't load.
             val root = WidgetText.layOut(ctx, rv, wDp, hDp, style)
-            val bg = root.findViewById<ImageView>(R.id.bg) ?: return
+            val bg = root.findViewById<ImageView>(R.id.bg) ?: return@runCatching false
+            // The background held back from [rv] stands in its place for this drawing.
+            if (background != null) bg.setImageBitmap(background)
             if (bg.width <= 0 || bg.height <= 0) {
                 // A hidden background (fully clear widget): it carries just the outlines, full size.
                 bg.visibility = View.VISIBLE
@@ -142,8 +158,16 @@ object WidgetOutline {
                 by += p.top
                 p = p.parent as View
             }
-            val bmp = Bitmap.createBitmap(bg.width, bg.height, Bitmap.Config.ARGB_8888)
+            // A very large widget's picture is drawn smaller ([BackgroundRenderer.pictureScale]);
+            // the launcher stretches it back to the widget (fitXY).
+            val fit = BackgroundRenderer.pictureScale(ctx, bg.width, bg.height)
+            val bmp = Bitmap.createBitmap(
+                (bg.width * fit).toInt().coerceAtLeast(1),
+                (bg.height * fit).toInt().coerceAtLeast(1),
+                Bitmap.Config.ARGB_8888,
+            )
             val canvas = Canvas(bmp)
+            if (fit < 1f) canvas.scale(bmp.width.toFloat() / bg.width, bmp.height.toFloat() / bg.height)
             if (bg.visibility == View.VISIBLE) bg.draw(canvas)
             canvas.translate(-bx, -by)
             val texts = ArrayList<Placed>()
@@ -172,8 +196,8 @@ object WidgetOutline {
             }
             rv.setViewVisibility(R.id.bg, View.VISIBLE)
             rv.setImageViewBitmap(R.id.bg, bmp)
-        }
-    }
+            true
+        }.getOrDefault(false)
 
     /**
      * Draws the ornamented background held back while [rv] was built ([BackgroundRenderer.Pending]),
@@ -181,10 +205,11 @@ object WidgetOutline {
      * margin): the widget is laid out as the home screen lays it out and every visible text, live
      * clocks included, is drawn into a mask.
      */
-    fun maskOrnament(ctx: Context, rv: RemoteViews, style: WidgetStyle, reachDp: Float = 6f) {
-        val p = BackgroundRenderer.pending.get() ?: return
+    fun maskOrnament(ctx: Context, rv: RemoteViews, style: WidgetStyle, reachDp: Float = 6f, apply: Boolean = true): Bitmap? {
+        val p = BackgroundRenderer.pending.get() ?: return null
         BackgroundRenderer.pending.set(null)
-        val ink = runCatching {
+        // A background held back only for [addBehind] has no ornament to clear under the letters.
+        val ink = if (!BackgroundRenderer.drawsOrnament(p.style)) null else runCatching {
             val root = WidgetText.layOut(ctx, rv, p.wDp, p.hDp, style)
             val bmp = Bitmap.createBitmap(root.width.coerceAtLeast(1), root.height.coerceAtLeast(1), Bitmap.Config.ALPHA_8)
             val canvas = Canvas(bmp)
@@ -195,7 +220,10 @@ object WidgetOutline {
             }
             bmp
         }.getOrNull()
-        rv.setImageViewBitmap(R.id.bg, BackgroundRenderer.render(ctx, p.style, p.imageFile, p.wDp, p.hDp, ink, masked = true, maskReachDp = reachDp))
+        val bg = BackgroundRenderer.render(ctx, p.style, p.imageFile, p.wDp, p.hDp, ink, masked = true, maskReachDp = reachDp)
+        // Not applied: handed to [addBehind], which draws it into its own picture (or sets it itself).
+        if (apply) rv.setImageViewBitmap(R.id.bg, bg)
+        return bg
     }
 
     /** Every visible text under [v], live clocks too (at [x], [y] in the root). */

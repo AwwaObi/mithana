@@ -85,7 +85,11 @@ object PrayerCheck {
         val today = PrayerRepo.today(ctx)
         val times = PrayerRepo.timesFor(ctx, today)
         val due = PrayerStats.PRAYERS.map { it to times[it] + after }.firstOrNull { it.second > now }
-        val (index, at, date) = if (due != null) Triple(due.first, due.second, today) else {
+        // Yesterday's Isha whose nudge falls after midnight comes first (as in [scheduleEnd]).
+        val yesterday = today.minusDays(1)
+        val lastIsha = PrayerRepo.timesFor(ctx, yesterday)[PrayerCalculator.ISHA] + after
+        val (index, at, date) = if (lastIsha > now) Triple(PrayerCalculator.ISHA, lastIsha, yesterday)
+        else if (due != null) Triple(due.first, due.second, today) else {
             val next = PrayerRepo.next(ctx, now)
             Triple(next.index, next.millis + after, next.date)
         }

@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <corners android:radius="18dp" />
-    <solid android:color="@color/surface_variant" />
-</shape>
+<!-- The widget editor's tab track: the cards' cut (see CutShapeDrawable). -->
+<drawable xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    class="com.adhan.widget.CutShapeDrawable"
+    app:cutSize="5dp"
+    app:cutFill="@color/surface_variant" />

@@ -213,14 +213,13 @@ object FloatControls {
     }
 
 
-    /** A light round backing, so the small controls read on any colour under them. */
-    private fun chip(ctx: Context) = android.graphics.drawable.GradientDrawable().apply {
-        shape = android.graphics.drawable.GradientDrawable.OVAL
-        setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(ctx.getColor(R.color.surface), 230))
-        setStroke((ctx.resources.displayMetrics.density).toInt().coerceAtLeast(1), ctx.getColor(R.color.outline))
-    }
+    /** A light backing with the small cut, so the small controls read on any colour under them. */
+    private fun chip(ctx: Context) = Shapes.cut(
+        ctx, Shapes.SMALL, androidx.core.graphics.ColorUtils.setAlphaComponent(ctx.getColor(R.color.surface), 230),
+        stroke = ctx.getColor(R.color.outline),
+    )
 
-    /** A small round close button. */
+    /** A small close button. */
     fun closeButton(ctx: Context, icon: Int = R.drawable.ic_close, bare: Boolean = false, onClose: () -> Unit): View = ImageView(ctx).apply {
         setImageResource(icon)
         imageTintList = ColorStateList.valueOf(ctx.getColor(R.color.on_surface_variant))

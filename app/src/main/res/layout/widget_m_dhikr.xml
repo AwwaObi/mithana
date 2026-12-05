@@ -31,9 +31,9 @@
             <ImageView
                 android:id="@+id/m_strip"
                 android:layout_width="match_parent"
-                android:layout_height="6dp"
+                android:layout_height="9dp"
                 android:importantForAccessibility="no"
-                android:scaleType="centerCrop" />
+                android:scaleType="fitCenter" />
 
             <LinearLayout
                 android:id="@+id/header"

@@ -26,6 +26,7 @@ import java.time.LocalTime
 private const val KEY_FILL_ABOVE = "fill_above"
 private const val KEY_VERSE_COLOR = "verse_color"
 private const val KEY_AUTO_RESET = "auto_reset"
+private const val KEY_SECTION = "section"
 /** The sections menu in the user's order: the sections' Arabic titles, one per line. */
 private const val KEY_SECTION_ORDER = "section_order"
 
@@ -66,6 +67,10 @@ class AdhkarFragment : Fragment(), KeyHandler {
     /** Index of «أذكار الاستيقاظ» in assets/adhkar.json. */
     private var wakeChapter = -1
     private var current = 0
+    /** A view was made before by this instance (so [current] is the user's section). */
+    private var viewMade = false
+    /** The list's scroll, kept while a pushed screen covers this one. */
+    private var listState: android.os.Parcelable? = null
     private var font: Typeface? = null
     private var dhikrTextSize: Int
         get() = options().getInt("text_size", 21).coerceIn(17, 33)
@@ -102,7 +107,11 @@ class AdhkarFragment : Fragment(), KeyHandler {
 
         val toolbar = MaterialToolbar(ctx).apply {
             title = t("الأذكار")
-            setTitleTextAppearance(ctx, R.style.Text_TitleLarge_Heading)
+            // The title, its size and the frieze under it sit as on the other tabs (the user, 2026-12-02).
+            setTitleTextAppearance(ctx, R.style.Text_ScreenTitle)
+            // No room above the title (the user, 2026-12-03); with the fixed 54dp height below, its
+            // row matches the other tabs' title rows and has room for the letters' tails.
+            setPadding(paddingLeft, 0, paddingRight, paddingBottom)
             menu.add(t("المسبحة")).apply {
                 setIcon(R.drawable.ic_nav_adhkar)
                 androidx.core.view.MenuItemCompat.setIconTintList(this, android.content.res.ColorStateList.valueOf(getColor(R.color.on_surface)))
@@ -113,7 +122,16 @@ class AdhkarFragment : Fragment(), KeyHandler {
         backOnToolbar(toolbar)
         // The wake-up reminder opens its own section.
         wakeChapter = (0 until arr.length()).indexOfFirst { arr.getJSONObject(it).getString("title") == WAKE_TITLE }
-        current = if (openWake && wakeChapter >= 0) wakeChapter else suggestedChapter()
+        // Back from a pushed screen (same instance) or recreated: the section the user had stays.
+        val kept = if (viewMade) current else savedInstanceState?.getInt(KEY_SECTION, -1) ?: -1
+        val keepSection = !(openWake && wakeChapter >= 0) && kept in chapters.indices
+        current = when {
+            openWake && wakeChapter >= 0 -> wakeChapter
+            keepSection -> kept
+            else -> suggestedChapter()
+        }
+        if (!keepSection) listState = null
+        viewMade = true
         openWake = false
         val sections = MaterialButton(ctx, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply sectionButton@{
             sectionButton = this
@@ -154,23 +172,14 @@ class AdhkarFragment : Fragment(), KeyHandler {
             setPadding(dp(12), dp(8), dp(12), dp(8))
             background = cutShape(getColor(R.color.primary_container), dp(8).toFloat())
         }
+        // The section, the count and the text size in one row (the user, 2026-12-03).
         val sectionRow = LinearLayout(ctx).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), 0, dp(16), 0)
+            setPadding(dp(16), 0, dp(8), 0)
             addView(sections, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(progress, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                marginStart = dp(12)
+                marginStart = dp(8)
             })
-        }
-        val readingTools = LinearLayout(ctx).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), 0, dp(12), 0)
-            completion = TextView(ctx).apply {
-                setTextAppearance(R.style.Text_LabelLarge)
-                setTextColor(getColor(R.color.on_surface_variant))
-                setPadding(dp(4), 0, dp(8), 0)
-            }
-            addView(completion, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             fun sizeButton(label: String, delta: Int) =
                 MaterialButton(ctx, null, com.google.android.material.R.attr.materialIconButtonStyle).apply {
                     text = label
@@ -182,21 +191,37 @@ class AdhkarFragment : Fragment(), KeyHandler {
                         list.adapter?.notifyDataSetChanged()
                     }
                 }
-            addView(sizeButton("A−", -2))
+            addView(sizeButton("A−", -2), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                marginStart = dp(4)
+            })
             addView(sizeButton("A+", 2))
         }
+        // The line shown when the section is finished; hidden until then.
+        completion = TextView(ctx).apply {
+            setTextAppearance(R.style.Text_LabelLarge)
+            setTextColor(getColor(R.color.on_surface_variant))
+            setPadding(dp(16), dp(4), dp(16), 0)
+            visibility = View.GONE
+        }
+        val readingTools = completion
         list = RecyclerView(ctx).apply {
             layoutManager = LinearLayoutManager(ctx)
             adapter = Adapter()
             clipToPadding = false
             setPadding(0, 0, 0, dp(24))
         }
+        listState?.let { list.layoutManager?.onRestoreInstanceState(it) }
+        listState = null
         val header = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             addView(sectionRow)
             addView(readingTools)
         }
         val root = readingLayout(ctx, toolbar, header, list)
+        // The frieze 54dp from the top, as under the other tabs' titles.
+        toolbar.layoutParams = toolbar.layoutParams.apply { height = dp(54) }
+        // The frieze right under the title, in the header card.
+        (root.findViewWithTag<View>(READING_STRIP)?.layoutParams as? ViewGroup.MarginLayoutParams)?.topMargin = 0
 
         updateProgress()
         if (!options().getBoolean("count_hint_seen", false)) {
@@ -396,6 +421,7 @@ class AdhkarFragment : Fragment(), KeyHandler {
         val done = items.count { it.left == 0 }
         progress.text = t("{0} من {1}", done, items.size)
         completion.text = if (done == items.size) t("أتممت {0}، تقبّل الله منك", chapters[current].title) else ""
+        completion.visibility = if (completion.text.isEmpty()) View.GONE else View.VISIBLE
     }
 
     /** The first dhikr not finished yet: what the volume buttons count. */
@@ -435,6 +461,7 @@ class AdhkarFragment : Fragment(), KeyHandler {
 
     /** One repetition of dhikr [pos] (a tap on it, or a volume button for the current one). */
     private fun count(pos: Int, tapped: Boolean = false) {
+        resetDue()
         val items = chapters[current].items
         val item = items.getOrNull(pos) ?: return
         if (item.left == 0) return
@@ -464,6 +491,7 @@ class AdhkarFragment : Fragment(), KeyHandler {
     /** Volume up or down counts the current dhikr, so it can be followed without looking. */
     override fun onKey(keyCode: Int): Boolean {
         if (keyCode == android.view.KeyEvent.KEYCODE_VOLUME_UP || keyCode == android.view.KeyEvent.KEYCODE_VOLUME_DOWN) {
+            resetDue()
             val i = currentIndex()
             if (i >= 0) count(i)
             return true
@@ -476,6 +504,7 @@ class AdhkarFragment : Fragment(), KeyHandler {
         if (!event.hasNoModifiers() || keyCode !in COUNT_KEYS) return false
         // A held key counts once, not with every repeat.
         if (event.repeatCount > 0) return true
+        resetDue()
         val i = currentIndex()
         if (i >= 0) count(i)
         return true
@@ -529,10 +558,28 @@ class AdhkarFragment : Fragment(), KeyHandler {
         e.apply()
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(KEY_SECTION, current)
+    }
+
+    override fun onDestroyView() {
+        if (::list.isInitialized) listState = list.layoutManager?.onSaveInstanceState()
+        super.onDestroyView()
+    }
+
     /** Open across a prayer: the section whose time came starts over on its own. */
     override fun onResume() {
         super.onResume()
-        if (!autoReset() || !::chapters.isInitialized) return
+        resetDue()
+    }
+
+    /**
+     * Sections whose time to start over came since they were last saved start over now — before
+     * a count is saved too, so stale counts of other sections are not stamped as current.
+     */
+    private fun resetDue() {
+        if (!autoReset() || !::chapters.isInitialized || !::list.isInitialized) return
         val p = prefs()
         var changed = false
         chapters.forEachIndexed { c, ch ->

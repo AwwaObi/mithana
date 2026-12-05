@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.view.MenuItem
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
@@ -68,18 +69,22 @@ internal fun AppBarLayout.addHeaderToggle(button: MaterialButton, manualToggle: 
 
 /** Keep the toolbar and its toggle visible while the reading tools scroll out of view. */
 internal fun readingLayout(context: Context, toolbar: MaterialToolbar, header: LinearLayout, content: View): View =
-    LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
+    android.widget.FrameLayout(context).apply {
         layoutDirection = L.direction
-        addView(toolbar, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        addView(zelligeStrip(context))
-        addView(CoordinatorLayout(context).apply {
+        val density = resources.displayMetrics.density
+        val gap = (8 * density).roundToInt()
+        // The title and frieze in the header card, as on the other tabs; the card ends at the frieze.
+        val card = headerCard(context)
+        card.addView(toolbar, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        card.addView(zelligeStrip(context).apply { tag = READING_STRIP })
+        endCardAtFrieze(card)
+        val coordinator = CoordinatorLayout(context).apply {
             addView(AppBarLayout(context).apply {
-                setBackgroundColor(context.getColor(R.color.bg))
+                // No colour of its own: the screen's lattice stays still behind it as it slides.
+                background = null
                 stateListAnimator = null
                 elevation = 0f
                 isLiftOnScroll = false
-                val density = resources.displayMetrics.density
                 header.addView(View(context).apply {
                     setBackgroundColor(context.getColor(R.color.outline))
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -98,5 +103,58 @@ internal fun readingLayout(context: Context, toolbar: MaterialToolbar, header: L
             addView(content, CoordinatorLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).apply {
                 behavior = AppBarLayout.ScrollingViewBehavior()
             })
-        }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        }
+        addView(coordinator, android.widget.FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        addView(card, android.widget.FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+            marginStart = (HEADER_SIDE_DP * density).roundToInt()
+            marginEnd = marginStart
+        })
+        // The view that scrolls: the content itself, or the list inside it (the hadith screen).
+        val scroller = firstRecycler(content) ?: content
+        val baseBottom = scroller.paddingBottom
+        // The list starts under the card and runs as far past the bottom, so it can move up with
+        // the card when the card slides away (scrolling down) and back (scrolling up). The part
+        // past the bottom is matched by as much padding at the list's end, so its last items can
+        // always be scrolled into view while the card shows.
+        card.addOnLayoutChangeListener { v, _, top, _, bottom, _, oldTop, _, oldBottom ->
+            if (bottom - top != oldBottom - oldTop) {
+                val room = v.height + gap
+                (coordinator.layoutParams as android.widget.FrameLayout.LayoutParams).apply {
+                    topMargin = room
+                    bottomMargin = -room
+                }
+                coordinator.requestLayout()
+                (scroller as? ViewGroup)?.clipToPadding = false
+                scroller.setPadding(scroller.paddingLeft, scroller.paddingTop, scroller.paddingRight, baseBottom + room)
+            }
+        }
+        var last = 0
+        val onScroll = { now: Int ->
+            val room = (card.height + gap).toFloat()
+            val t = if (now <= 0) 0f else (card.translationY - (now - last)).coerceIn(-room, 0f)
+            last = now
+            card.translationY = t
+            card.invalidate()
+            coordinator.translationY = t
+        }
+        // Listeners on the scrolling view itself (not the window's ViewTreeObserver), so they go
+        // with the screen's views and never pile up across visits.
+        if (scroller is androidx.recyclerview.widget.RecyclerView) {
+            scroller.addOnScrollListener(object : androidx.recyclerview.widget.RecyclerView.OnScrollListener() {
+                override fun onScrolled(rv: androidx.recyclerview.widget.RecyclerView, dx: Int, dy: Int) =
+                    onScroll(rv.computeVerticalScrollOffset())
+            })
+        } else {
+            scroller.setOnScrollChangeListener { _, _, y, _, _ -> onScroll(y) }
+        }
     }
+
+/** The first RecyclerView in [v] (itself included), if any. */
+private fun firstRecycler(v: View): androidx.recyclerview.widget.RecyclerView? {
+    if (v is androidx.recyclerview.widget.RecyclerView) return v
+    if (v is ViewGroup) for (i in 0 until v.childCount) firstRecycler(v.getChildAt(i))?.let { return it }
+    return null
+}
+
+/** The tag of the frieze in [readingLayout]'s header card. */
+internal const val READING_STRIP = "readingStrip"

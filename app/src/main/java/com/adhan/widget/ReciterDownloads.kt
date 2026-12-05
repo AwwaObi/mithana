@@ -184,12 +184,14 @@ object ReciterDownloads {
      */
     fun start(ctx: Context, r: QuranAudio.Reciter) {
         if (state?.running == true) return
-        publish(State(r.key, countLocal(ctx, r), 0, running = true))
+        // The kept count only: the folder (thousands of files) is counted by the service's worker.
+        val done = cachedLocal(r)?.count ?: 0
+        publish(State(r.key, done, 0, running = true))
         runCatching {
             ContextCompat.startForegroundService(
                 ctx, Intent(ctx, ReciterDownloadService::class.java).putExtra("reciter", r.key),
             )
-        }.onFailure { publish(State(r.key, countLocal(ctx, r), 0, running = false)) }
+        }.onFailure { publish(State(r.key, done, 0, running = false)) }
     }
 
     fun stop(ctx: Context) {
@@ -262,7 +264,9 @@ class DownloadQueue<T : Any> {
 
     /** Stop pressed (or no more time today): nothing waits. True when nothing runs either. */
     @Synchronized
-    fun stop(): Boolean {
+    fun stop(startId: Int = 0): Boolean {
+        // The stop's own start id counts too: only the latest start may end the service.
+        if (startId > lastStartId) lastStartId = startId
         next = null
         fetching = false
         stopped = true
@@ -310,7 +314,7 @@ class ReciterDownloadService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
             // Recorded in the queue first, then the flags: whichever way it meets [begin], it holds.
-            val idle = queue.stop()
+            val idle = queue.stop(startId)
             cancelled.set(true)
             stopWork()
             if (idle) stopSelf()
@@ -318,8 +322,11 @@ class ReciterDownloadService : Service() {
         }
         val r = QuranAudio.reciter(intent?.getStringExtra("reciter"))
         if (queue.request(r, startId) == DownloadQueue.Start.RUN) {
-            foreground(r, ReciterDownloads.countLocal(this, r))
-            begin(r)
+            // No folder count on the main thread: what the screen was told; the worker counts.
+            val done = ReciterDownloads.state?.takeIf { it.reciter == r.key }?.done
+                ?: ReciterDownloads.cachedLocal(r)?.count ?: 0
+            foreground(r, done)
+            begin(r, done)
             Thread({ work(r) }, "reciter-download").start()
             return START_NOT_STICKY
         }
@@ -328,7 +335,7 @@ class ReciterDownloadService : Service() {
         // startForeground), never the reciter of this request.
         val active = queue.current() ?: r
         foreground(active, ReciterDownloads.state?.takeIf { it.reciter == active.key }?.done
-            ?: ReciterDownloads.countLocal(this, active))
+            ?: ReciterDownloads.cachedLocal(active)?.count ?: 0)
         return START_NOT_STICKY
     }
 
@@ -340,7 +347,7 @@ class ReciterDownloadService : Service() {
     }
 
     /** A download accepted: fresh flags, and the screen told it runs before the first file. */
-    private fun begin(r: QuranAudio.Reciter) {
+    private fun begin(r: QuranAudio.Reciter, done: Int) {
         cancelled.set(false)
         stopping.set(false)
         timedOut.set(false)
@@ -352,7 +359,7 @@ class ReciterDownloadService : Service() {
             stopWork()
         }
         ReciterDownloads.setLastMessage(this, r, null)
-        ReciterDownloads.publish(ReciterDownloads.State(r.key, ReciterDownloads.countLocal(this, r), 0, running = true))
+        ReciterDownloads.publish(ReciterDownloads.State(r.key, done, 0, running = true))
     }
 
     /** Runs [first], then any download asked for meanwhile; the service ends when none is left. */
@@ -369,8 +376,9 @@ class ReciterDownloadService : Service() {
         while (true) {
             // Only the latest start may end the service, so a request arriving just now keeps it.
             val n = queue.finished { stopSelf(it) } ?: return null
-            if (runCatching { foreground(n, ReciterDownloads.countLocal(this, n)) }.isSuccess) {
-                begin(n)
+            val count = ReciterDownloads.countLocal(this, n)  // on the worker thread
+            if (runCatching { foreground(n, count) }.isSuccess) {
+                begin(n, count)
                 return n
             }
             ReciterDownloads.publish(ReciterDownloads.State(n.key, ReciterDownloads.countLocal(this, n), 0, running = false))
@@ -404,6 +412,11 @@ class ReciterDownloadService : Service() {
         if (todo.isNotEmpty() && freeBytes(dir) < todo.size * 200_000L + 50_000_000L) noSpace.set(true)
 
         val done = AtomicInteger(ReciterDownloads.TOTAL - todo.size)
+        // The real count, read here off the main thread (the start showed the kept one).
+        if (!stopping.get()) {
+            ReciterDownloads.publish(ReciterDownloads.State(r.key, done.get(), 0, running = true))
+            Notifier.post(this, ID, notification(r, done.get()))
+        }
         val failed = AtomicInteger(0)
         val failedInARow = AtomicInteger(0)
         val lastNotify = AtomicLong(0L)

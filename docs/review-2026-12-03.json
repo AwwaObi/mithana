@@ -1,0 +1,362 @@
+[
+ {
+  "file": "app/src/main/java/com/adhan/widget/QuranFragment.kt",
+  "line": 2940,
+  "severity": "important",
+  "confidence": "high",
+  "short_summary": "panelWindowButtons leaks old view trees",
+  "summary": "setupAyahBar() adds two window-button views to the fragment-level list panelWindowButtons on every onViewCreated, and the list is never cleared in onDestroyView. The fragment survives view recreation (pushed Settings/Similar screens, per the comment at line 889), so each round trip pins the previous destroyed view hierarchy (RecyclerViews, text views, bitmaps via parent links) and applyTabletop keeps toggling dead views. Fix: panelWindowButtons.clear() in onDestroyView (or make it a per-view local).",
+  "failure_scenario": "Open the Quran tab -> open Settings / the similar-wording screen and come back, repeated N times -> N old Quran view hierarchies stay reachable from the fragment; memory grows with every round trip (visible in a heap dump as multiple fragment_quran trees)."
+ },
+ {
+  "file": "app/src/main/java/com/adhan/widget/QuranFragment.kt",
+  "line": 4412,
+  "severity": "important",
+  "confidence": "medium",
+  "short_summary": "readerFitters cache grows without bound",
+  "summary": "Every finished page build stores a PageFitter in readerFitters keyed by ReaderLayout (width, height, size, marker, tajweed); the map is never trimmed, not in applyLineGap and not in onDestroyView, unlike recentLayouts (capped at 4). Each fitter keeps its QuranPagination whose 'paragraphs' map holds nearly the whole Quran as SpannableStringBuilders with an AyahMarkSpan per ayah (each with 4 Paints, a Path, a Rect) plus tajweed spans. Fix: evict fitters together with recentLayouts (same cap / remove when a layout is evicted) and clear the map in onDestroyView.",
+  "failure_scenario": "In page mode press A+/A- or pinch through several sizes, toggle tajweed, rotate / unfold -> each distinct geometry adds a fitter holding ~6236 spans and the full text; the memory is never released while the fragment lives, leading to GC pressure and possible OOM on low-RAM devices."
+ },
+ {
+  "file": "app/src/main/java/com/adhan/widget/QuranFragment.kt",
+  "line": 3184,
+  "severity": "nit",
+  "confidence": "medium",
+  "short_summary": "pageBottomSpace cache stale after view recreation",
+  "summary": "updateBottomSpace() skips work when the computed space equals the cached pageBottomSpace, but pageBottomSpace is a fragment field not reset in onDestroyView. After the view is recreated the new RecyclerView has the XML padding (16dp) while the cache still says e.g. 16+64dp, so the padding is never applied. Fix: reset pageBottomSpace = -1 in onDestroyView (or onViewCreated).",
+  "failure_scenario": "Start a recitation in scroll mode (player bar visible, padding 80dp applied) -> open Settings and return -> updateBottomSpace computes the same value and returns early -> the new list keeps 16dp bottom padding, so at the end of the mushaf the last lines stay hidden under the player panel."
+ },
+ {
+  "file": "app/src/main/java/com/adhan/widget/QuranFragment.kt",
+  "line": 3909,
+  "severity": "nit",
+  "confidence": "medium",
+  "short_summary": "Surah media list built on main thread",
+  "summary": "playAyah() deliberately builds MediaItems off the main thread because each QuranAudio.item checks the reciter's file on disk, but cycleRepeat() (QuranAudio.items for the whole surah), switchReciter() (every queued item) and setContinuous() (rest of the surah) do the same work synchronously on the UI thread. Fix: build these lists on the same background path as playAyah and apply them on the main thread with a generation check.",
+  "failure_scenario": "Play an ayah of Al-Baqarah, then tap repeat until 'تكرار السورة' or pick another reciter -> ~287 MediaItems with file lookups are built on the main thread -> visible jank / StrictMode disk-read violations on slow storage."
+ },
+ {
+  "file": "app/src/main/java/com/adhan/widget/QuranFragment.kt",
+  "line": 3803,
+  "severity": "nit",
+  "confidence": "medium",
+  "short_summary": "Stale pending player action survives onStop",
+  "summary": "withPlayer() stores an action in 'pending' while the MediaController is still connecting; onStop releases the future and nulls controller but leaves 'pending' set, so the next onStart's controller runs the old action. Fix: set pending = null in onStop.",
+  "failure_scenario": "Open the Quran and immediately tap play on an ayah, then leave the app before the controller connects -> later return to the Quran -> the old setMediaItems/play runs on connect and recitation starts unexpectedly."
+ },
+ {
+  "file": "app/src/main/java/com/adhan/widget/QuranSimilarFragment.kt",
+  "line": 691,
+  "severity": "important",
+  "confidence": "high",
+  "short_summary": "View.tooltipText (API 26) crashes on Android 7.x",
+  "summary": "verseCard() sets `tooltipText = ...` on the 'open in Mushaf' button. This calls View.setTooltipText, which only exists from API 26, but minSdk is 24 and there is no SDK guard. Elsewhere the app uses TooltipCompat for this. Fix: use androidx.appcompat.widget.TooltipCompat.setTooltipText(this, ...) as QuranFragment/MainActivity do.",
+  "failure_scenario": "On an Android 7.0/7.1 phone: Quran > «المتشابهات اللفظية» > pick a section > tap any example. render() builds verseCard(), which throws NoSuchMethodError on setTooltipText. The app crashes, so the comparison screen can never be opened on API 24-25."
+ },
+ {
+  "file": "app/src/main/java/com/adhan/widget/KhatmaPageWidget.kt",
+  "line": 215,
+  "severity": "important",
+  "confidence": "medium",
+  "short_summary": "By-prayer: empty share shown as 'wird done' + lesson",
+  "summary": "When the day's share has fewer than 5 pages, share() leaves the early shares empty (for 1 page a day only Isha's share is non-empty). show() walks k2 back to share 0. If that is also empty, `last = d.from - 1`, so firstUnread() returns null and the widget shows Show.Done («تم ورد الفجر ✓», next prayer's wird) although nothing was read. It also schedules a Sa'di 'benefit from your wird' for page d.from, which has not been read. Fix: when the current share and all earlier ones are empty, show a 'starts at <prayer>' state (like BeforeFajr) for the next non-empty share, not Done, and fetch no lesson.",
+  "failure_scenario": "Start a khatma of 1-4 pages a day (e.g. perDay=1) and pick «مقسّم على الصلوات» in the widget. After Fajr the widget shows «تم ورد الفجر ✓ · ورد الظهر يبدأ عند الأذان» with a tafsir 'فائدة من وردك' for an unread page. With 1 page/day this repeats at Dhuhr, Asr and Maghrib; the page first appears at Isha."
+ },
+ {
+  "file": "app/src/main/java/com/adhan/widget/ReciterDownloads.kt",
+  "line": 371,
+  "severity": "nit",
+  "confidence": "high",
+  "short_summary": "Service never stops itself after user taps Stop",
+  "summary": "nextRun() ends the service with stopSelf(lastStartId), but lastStartId is updated only in queue.request(). ACTION_STOP commands (from the notification button or ReciterDownloads.stop) get their own, newer startId and never record it. stopSelf(int) only stops when its id is the latest start, so after a Stop the service stays started: no notification, until the system reaps it as an idle background service. Fix: record the startId of ACTION_STOP in the queue too (e.g. a queue.noteStart(startId) under the same lock), or call stopSelf() when finished() finds nothing queued and no request came after.",
+  "failure_scenario": "Start a reciter download (startId 1). Tap «إيقاف» in the notification (startId 2). queue.stop() returns false because a download is current, so there is no stopSelf there. The worker finishes and calls stopSelf(1), which is ignored because startId 2 is newer. ReciterDownloadService keeps running with its worker state while the user is in the app."
+ },
+ {
+  "file": "app/src/main/java/com/adhan/widget/ReciterDownloads.kt",
+  "line": 321,
+  "severity": "nit",
+  "confidence": "medium",
+  "short_summary": "Up to 6236-file folder scans on the main thread",
+  "summary": "ReciterDownloads.start() (on the button click) calls countLocal(). onStartCommand then calls countLocal() again in foreground() and in begin(). That makes three listFiles() plus length() stats over up to 6236 files, all on the main thread at every start or resume, and once more on the BUSY path. Fix: publish the cached ReciterDownloads.cachedLocal() count (or 0) in start()/onStartCommand, and let the worker thread compute the real count before its first progress publish.",
+  "failure_scenario": "Resume a 90%-done download on a slow or old phone. The tap scans ~5600 files on the UI thread, then onStartCommand scans them twice more. This gives visible jank and, on slow storage, risks an ANR or the 5-second startForeground deadline."
+ },
+ {
+  "file": "app/src/main/java/com/adhan/widget/KhatmaWidgetLook.kt",
+  "line": 155,
+  "severity": "nit",
+  "confidence": "medium",
+  "short_summary": "Quran load + page rendering on main thread in config",
+  "summary": "KhatmaWidgetConfigActivity.onCreate calls QuranData.load(this) on the main thread, although its own doc says 'call off the main thread'. It parses 6236 ayahs and runs HafsText conversion. KhatmaWidgetLook.redraw() then calls samplePreview(), which draws a whole Mushaf page into a bitmap with a 9-step binary search of StaticLayouts, on every chip or toggle tap. Fix: load QuranData and render the preview on a background thread, then post the bitmap to the ImageView.",
+  "failure_scenario": "Process cold (e.g. after a reboot): long-press the khatma widget > Settings. The activity blocks for the Quran parse before its first frame. Each background or size tap then freezes the UI while the page is laid out again."
+ },
+ {
+  "file": "app/src/main/java/com/adhan/widget/Silencer.kt",
+  "line": 23,
+  "severity": "important",
+  "confidence": "high",
+  "short_summary": "Notification ID 1004 shared by silence, dua and nudges",
+  "summary": "Silencer.ID, Nudges.ID and Notifier.ID_DUA are all 1004, so these three notifications replace each other, and Silencer.off() (cancel(1004)) removes whichever one is showing. The ongoing «الجوال على الهزاز» notification with its «إرجاع الصوت الآن» button is overwritten by the dua one minute after the adhan, and adhkar nudges that fall inside the quiet period are later deleted by the sound-back. Fix: give each its own ID (e.g. Silencer 1005, Nudges 1006).",
+  "failure_scenario": "Silence on + dua on (default 1 min): at Dhuhr the silence notification is posted, and at Dhuhr+1 the dua replaces it, so the user loses the «إرجاع الصوت الآن» button. Another case with default settings: morning adhkar at Fajr+20 replaces the silence notification (silence lasts until Fajr+25+10), and at Fajr+35 Silencer.off cancels 1004, which removes the adhkar reminder before the user saw it."
+ },
+ {
+  "file": "app/src/main/java/com/adhan/widget/Alerts.kt",
+  "line": 676,
+  "severity": "important",
+  "confidence": "high",
+  "short_summary": "Weekly/seasonal nudges never fire if nothing daily is on",
+  "summary": "events() only covers yesterday through tomorrow. When the only enabled alerts are non-daily (Kahf / Friday hour, fasting nights, Suhoor/Iftar outside Ramadan, wird with no active khatma), scheduleNext finds no event, cancels the alarm and returns. No alarm, widget tick or receiver calls AlertScheduler.scheduleNext again until the app is opened. Fix: when e == null but something is enabled, set a fallback alarm (e.g. the next local midnight) that only re-runs scheduleNext.",
+  "failure_scenario": "The user turns off adhan alerts (they use a mosque clock) and turns on only «سورة الكهف». On Saturday an alarm fires, events() holds nothing ahead (Fri, Sat, Sun), so the alarm is cancelled. The app is not opened during the week, Thursday's scheduleNext never runs, and Friday's Kahf reminder never comes (the same happens to Suhoor/Iftar on the first night of Ramadan)."
+ },
+ {
+  "file": "app/src/main/java/com/adhan/widget/Alerts.kt",
+  "line": 1147,
+  "severity": "important",
+  "confidence": "medium",
+  "short_summary": "Fallback and locked-boot adhan are silent on Android 7",
+  "summary": "The fallback adhan (player couldn't start or prepare) and LockedAlerts.deliver only rely on the notification channel's sound. Notifier.adhan() and the locked builder never call setSound()/setDefaults(), and on API 24-25 (minSdk 24) channels are ignored, so these notifications make no sound. The reminder and iqama builders already call setSound for this reason ('Android 7 has no channels'). Fix: on SDK < 26, setSound(uri, AudioManager.STREAM_ALARM) on the fallback and locked builders, using the same uri as the channel.",
+  "failure_scenario": "Android 7.1 phone, adhan sound set to a phone tone the app can't read, or a file that fails to prepare. AdhanService.failed then calls notifyOnly to post on the fallback channel, and the notification shows with no sound and no vibration, so the adhan is missed. The same happens after a reboot before unlock on Android 7 with FBE: LockedAlerts posts a silent adhan."
+ },
+ {
+  "file": "app/src/main/java/com/adhan/widget/AlertPlan.kt",
+  "line": 69,
+  "severity": "nit",
+  "confidence": "medium",
+  "short_summary": "scheduleNext <1s before an event drops it for good",
+  "summary": "next() skips events less than 1 s ahead. When scheduleNext runs from outside the alarm path (MainActivity.onCreate, settings, tile, widget swap, TIME_SET) within that second, the pending adhan alarm (same PendingIntent, request code 2) is replaced by the following event. When that alarm fires, due() only looks from its own 'at', so the skipped adhan is never delivered or logged. Fix: in next() use at > now (or >= now), or schedule from min(at) and let due() cover the window.",
+  "failure_scenario": "The user watches the countdown and opens or recreates the app (rotation, theme change) at Maghrib-0.5 s. scheduleNext replaces the Maghrib alarm with the Maghrib iqama alarm, and the Maghrib adhan never sounds."
+ },
+ {
+  "file": "app/src/main/java/com/adhan/widget/Alerts.kt",
+  "line": 1094,
+  "severity": "nit",
+  "confidence": "high",
+  "short_summary": "Watch-only fallback: dua posted mid-adhan",
+  "summary": "In «على الساعة فقط» mode the dua is planned with soundPlays=false before reachability is checked. When the watch turns out unreachable, the phone then plays the adhan (the retry runs with scheduleDua=false), but duaPending was set to -1. So with «as soon as the adhan ends» the dua comes 15 s into the sounding adhan, and adhanEnded() later does nothing. Fix: plan the dua inside the checkReachable callback, with the real soundPlays value.",
+  "failure_scenario": "Mode = watch only, dua = as soon as it ends, cached 'reachable' is stale (watch battery dead). At Asr the phone posts the silent notification and plans the dua at +15 s. The watch check fails and the full adhan starts on the phone, and the dua notification appears 15 s later while the adhan is still playing."
+ },
+ {
+  "file": "app/src/main/java/com/adhan/widget/PrayerCheck.kt",
+  "line": 87,
+  "severity": "nit",
+  "confidence": "medium",
+  "short_summary": "«هل صلّيت العشاء» lost when Isha+N is past midnight",
+  "summary": "scheduleAsk only looks at today's table. After midnight, any scheduleNext (every alert alarm calls PrayerCheck.schedule) re-plans the same PendingIntent (RC_ASK) for today's Fajr+N, which overwrites yesterday's Isha ask that was still due after midnight. scheduleEnd already handles yesterday; scheduleAsk does not. Fix: include yesterday's Isha in the candidates, as scheduleEnd does.",
+  "failure_scenario": "Summer at a high latitude: Isha 23:20, ask delay 60 min, so the ask is planned for 00:20. At 00:05 the Isha iqama or silence-off alarm fires, scheduleNext then calls scheduleAsk, and the ask moves to Fajr+60. The Isha «هل صلّيت؟» never shows."
+ },
+ {
+  "file": "app/src/main/java/com/adhan/widget/UpdateScheduler.kt",
+  "line": 117,
+  "severity": "nit",
+  "confidence": "medium",
+  "short_summary": "Adhan reschedule after boot depends on widget code",
+  "summary": "On BOOT_COMPLETED / TIME_SET, AlertScheduler.scheduleNext runs only after updateAllNow(), whose finally block calls UpdateScheduler.scheduleNext (not wrapped). An exception there skips the adhan rescheduling. Because it runs inside an Executor task, it is also an uncaught exception that kills the process. Fix: call AlertScheduler.scheduleNext first (or in its own try/finally) before redrawing widgets.",
+  "failure_scenario": "After a reboot, UpdateScheduler.scheduleNext throws (for example a SecurityException from setExactAndAllowWhileIdle because exact-alarm access changed between canExact() and the call, or a bad widget-related pref). The executor thread crashes, AlertScheduler.scheduleNext never runs, and no adhan alarm exists until the app is opened."
+ },
+ {
+  "file": "app/src/main/java/com/adhan/widget/WidgetRenderer.kt",
+  "line": 2239,
+  "severity": "important",
+  "confidence": "high",
+  "short_summary": "Daily-sunnah tap PendingIntent collides with Quran player",
+  "summary": "buildDailySunnah creates PendingIntent.getActivity(ctx, 7, Intent(MainActivity).putExtra(EXTRA_TAB, TAB_SUNAN), FLAG_UPDATE_CURRENT), and QuranPlaybackService.kt:86 creates getActivity(this, 7, Intent(MainActivity).putExtra(EXTRA_TAB, TAB_QURAN)...). Intent flags and extras are ignored by filterEquals, so both are the same PendingIntent and FLAG_UPDATE_CURRENT makes whichever was created last overwrite the other's extras. Fix: give the widget (or the session activity) its own request code or a distinct action/data URI.",
+  "failure_scenario": "Place the «من هدي النبي ﷺ» widget, then start a Quran recitation (the service builds its session activity PI with code 7, tab=Quran). Tap the sunnah widget -> the app opens on the Quran tab instead of Sunan. Conversely, after the widget redraws (any refresh), tapping the media notification / session opens the Sunan tab instead of the Quran."
+ },
+ {
+  "file": "app/src/main/java/com/adhan/widget/PrayerWidgetProvider.kt",
+  "line": 271,
+  "severity": "important",
+  "confidence": "medium",
+  "short_summary": "Per-size full-res bitmaps can exceed widget bitmap limit",
+  "summary": "On Android 12+ one RemoteViews is built per reported size (up to 4) and merged with RemoteViews(Map); all their bitmaps share the root bitmap cache and are summed against AppWidgetService's limit (6 x screenW x screenH bytes). flatten() (WidgetRenderer.kt:1572/1581) and WidgetOutline.addBehind (WidgetOutline.kt:145) create bitmaps at the full widget pixel size with no cap (unlike BackgroundRenderer's MAX_SIDE=900), so large widgets with two or more sizes exceed the limit; updateAppWidget then throws IllegalArgumentException, which updateSafely only logs. Fix: cap these pictures (e.g. to MAX_SIDE, as the background is) and/or estimate the total bitmap bytes across sizes and drop/scale sizes before calling updateAppWidget.",
+  "failure_scenario": "Phone at 1080x2340 (limit ~15.2 MB), app font set (so the prayer widget is flattened) or text outline on, 5x5 widget: launcher reports portrait ~370x690dp (~1040x1940px = 8 MB) and landscape ~780x320dp (~2190x900px = 7.9 MB) -> ~16 MB plus backgrounds > limit -> updateAppWidget throws, the widget stays frozen on its old picture (wrong next prayer/countdown) at every redraw. Foldables with 4 sizes hit it sooner."
+ },
+ {
+  "file": "app/src/main/java/com/adhan/widget/WidgetOutline.kt",
+  "line": 174,
+  "severity": "important",
+  "confidence": "medium",
+  "short_summary": "R.id.bg bitmap set 2-3 times; stale bitmaps still sent",
+  "summary": "build() sets R.id.bg in the builder (BackgroundRenderer.render), again in maskOrnament (WidgetOutline.kt:198) and again in addBehind (line 174). RemoteViews.setImageViewBitmap only appends a new action; every earlier bitmap stays in the RemoteViews bitmap cache, is parceled to the launcher and counted in estimateMemoryUsage, although only the last is shown. Fix: build the final background once (e.g. keep the pending background until addBehind/maskOrnament decide) or rebuild the RemoteViews without the superseded bitmap actions.",
+  "failure_scenario": "A FONT_PASS design (e.g. Ramadan) with ornament and a chosen font on a 5x4 widget: a 900px background (~2.7 MB) from maskOrnament plus addBehind's full-size picture (~4 MB) both travel per size; with portrait+landscape sizes this doubles the wasted memory and pushes the update toward the IllegalArgumentException limit, and slows every binder transfer to the launcher."
+ },
+ {
+  "file": "app/src/main/java/com/adhan/widget/WidgetStyle.kt",
+  "line": 194,
+  "severity": "important",
+  "confidence": "medium",
+  "short_summary": "Follow-system widgets keep old light/dark until next redraw",
+  "summary": "followSystem widgets bake the light or dark preset into bitmaps at draw time (resolveAppearance). The only trigger on a light/dark switch is AdhanApp.onConfigurationChanged, which runs only while the app process is alive; no broadcast reaches the provider otherwise, and the RemoteViews carry no night-mode resources. Fix: schedule redraws at the system's dark-mode change (e.g. a JobScheduler/WorkManager trigger on uiMode or a periodic check comparing the last drawn mode), or on API 31+ ship day/night variants via night-qualified resources.",
+  "failure_scenario": "Default widget (followSystem=true) with no dhikr line, phone dark mode on a sunset schedule, app process killed: at sunset the home screen goes dark but the widget stays cream/light until the next prayer-time redraw, possibly hours later (and vice versa in the morning)."
+ },
+ {
+  "file": "app/src/main/java/com/adhan/widget/PrayerWidgetProvider.kt",
+  "line": 41,
+  "severity": "nit",
+  "confidence": "medium",
+  "short_summary": "No onRestored: per-widget designs lost after restore",
+  "summary": "widgets.xml (keys '<id>.…') and bg_<id>.jpg are included in backup, but the provider does not override onRestored(oldIds, newIds). After a restore/device transfer the launcher re-binds widgets under new ids, so WidgetStyle.load finds no '<newId>.' keys and every widget falls back to the 'last.' design; the old keys and images stay as orphans. Fix: override onRestored to move '<old>.' prefs and bg_<old>.jpg to the new ids.",
+  "failure_scenario": "User with three differently styled widgets moves to a new phone via Smart Switch/Google restore -> the launcher restores the widgets, but all three show the same last-saved design; the user's per-widget colours, layouts, tasbeeh counts and background photos are lost."
+ },
+ {
+  "file": "app/src/main/java/com/adhan/widget/WidgetRenderer.kt",
+  "line": 1845,
+  "severity": "nit",
+  "confidence": "high",
+  "short_summary": "Some widget times/numbers skip the digits setting",
+  "summary": "A few texts are not passed through convertDigits, so they ignore the widget's «123 / ١٢٣» choice while neighbouring texts follow it: qibla_next (line 1845), the season card's golden-hour hint (line 1997) and the khatma percent \"$percent٪\" (line 2078). Fix: wrap them in convertDigits(..., style.digits) like the other times.",
+  "failure_scenario": "Set a Qibla widget to Arabic-Indic digits -> distance shows ٢٬٣٤٥ كم but the next-prayer line shows 'العصر 3:15 م' in Latin digits on the same widget."
+ },
+ {
+  "file": "app/src/main/java/com/adhan/widget/Backup.kt",
+  "line": 119,
+  "severity": "important",
+  "confidence": "medium",
+  "short_summary": "Restore maps widget-id-keyed data onto foreign widgets",
+  "summary": "import() replaces the whole 'widgets' prefs file (keys '<appWidgetId>.*') and global 'hidden_widget_ids' with the backup's, but appWidgetIds are allocated per device, so on a new phone (or after widgets were re-added) the restored ids point at different widgets; the bg_<id>.jpg images are not in the backup at all. SettingsFragment then calls PrayerWidgetProvider.updateAll, so the mismatch shows immediately. Fix: exclude per-id widget keys and hidden_widget_ids from export/import (keep only 'last.*' and app-wide keys), or keep this phone's current '<id>.' keys for ids that are placed now.",
+  "failure_scenario": "New phone: user places widget id 3 (row layout, custom colours) and id 4. Restores the old phone's backup whose id 3 was a Naqsh with an image and id 4 was hidden -> widget 3 turns into Naqsh with a missing picture, widget 4 disappears from the Widgets tab list, and any placed widget whose id is not in the backup loses its customisation and falls back to the 'last' design."
+ },
+ {
+  "file": "app/src/main/java/com/adhan/widget/WidgetConfigActivity.kt",
+  "line": 2364,
+  "severity": "important",
+  "confidence": "medium",
+  "short_summary": "Image import thread races save/discard, can crash",
+  "summary": "importImage() writes editImage on a raw background thread outside runCatching; FileOutputStream creates the file at once, so save() (copyTo) or the discard button during the decode/compress window copies a truncated JPEG or leaves a stray file, and an IOException (disk full) in that thread is uncaught and kills the app. The result is also posted to the activity that started it, so a rotation during the decode leaves the recreated screen unaware of the new picture. Fix: compress to a temp file inside runCatching and rename to editImage on success; disable Save while importing; apply the result only if !isDestroyed, re-reading hasImage() on recreation.",
+  "failure_scenario": "Pick a large photo and tap «حفظ» within ~1 s -> save() copies a partly written bg_edit_<id>.jpg to bg_<id>.jpg and bg_last.jpg -> the widget shows a broken/grey background; or with storage full the compress throws -> process crash."
+ },
+ {
+  "file": "app/src/main/java/com/adhan/widget/WidgetConfigActivity.kt",
+  "line": 2059,
+  "severity": "nit",
+  "confidence": "high",
+  "short_summary": "Reset drops widgetId, always 'unsaved changes'",
+  "summary": "askRestore() sets style = WidgetStyle.default(this) without style.widgetId = widgetId. WidgetStyle is a data class whose equals includes widgetId, so hasUnsavedChanges() is true even when the default equals the saved design, and the preview loses the per-id text-tap intents. Fix: set style.widgetId = widgetId after the reset (as onCreate does for the draft).",
+  "failure_scenario": "Widget already at default look -> open editor -> «استعادة» -> back: the 'unsaved changes' dialog appears although nothing differs."
+ },
+ {
+  "file": "app/src/main/java/com/adhan/widget/ImageLoader.kt",
+  "line": 20,
+  "severity": "nit",
+  "confidence": "medium",
+  "short_summary": "Downscale keeps up to 2x maxSide, doubles on rotate",
+  "summary": "The sample loop stops while the long side is still up to 2*maxSide-1 (3199 px for 1600), and a rotated photo is copied by createBitmap without recycling the source, so peak memory is ~2x a 30 MB bitmap. On low-heap devices the OOM is swallowed by the caller's runCatching and the user only sees «تعذّر فتح الصورة»; the stored JPEG is also twice the intended size. Fix: after sampling, scale to maxSide with createScaledBitmap/inTargetDensity, and recycle bmp after the rotated copy.",
+  "failure_scenario": "Portrait 3000x2000 camera photo with EXIF rotation on a 128 MB-heap phone -> 24 MB decode + 24 MB rotated copy -> OutOfMemoryError caught -> picture cannot be used as widget background."
+ },
+ {
+  "file": "app/src/main/java/com/adhan/widget/Backup.kt",
+  "line": 18,
+  "severity": "nit",
+  "confidence": "medium",
+  "short_summary": "Export treats '*.xml.bak' as a prefs file name",
+  "summary": "files() lists every file in shared_prefs and only strips '.xml'; SharedPreferencesImpl renames a file to '<name>.xml.bak' while a write is in flight (or after a crash), so export can include an empty 'global.xml.bak' entry and import then commits a junk 'global.xml.bak.xml' file. Fix: keep only names ending in '.xml' (filter { it.name.endsWith(\".xml\") }).",
+  "failure_scenario": "AutoBackup runs on its thread while an alert apply() rewrites global.xml -> backup JSON contains prefs 'global.xml.bak' {} -> restoring it creates an extra empty prefs file on the new phone."
+ },
+ {
+  "file": "app/src/main/java/com/adhan/widget/InfoHints.kt",
+  "line": 91,
+  "severity": "nit",
+  "confidence": "medium",
+  "short_summary": "Long label squeezes the (!) button to zero width",
+  "summary": "attach() puts the label with WRAP_CONTENT first in a horizontal LinearLayout and the 32dp (!) after it; LinearLayout gives the first child the full width when its text is long, leaving 0 px for the info button. Fix: give the label weight with width 0 (or wrap it with maxWidth / layout_constrainedWidth) so the icon always keeps its 32dp.",
+  "failure_scenario": "French/Urdu title longer than one line under a hint -> the (!) disappears, so the folded explanation cannot be opened at all."
+ },
+ {
+  "file": "app/src/main/java/com/adhan/widget/WidgetsFragment.kt",
+  "line": 139,
+  "severity": "nit",
+  "confidence": "medium",
+  "short_summary": "All widget previews rebuilt on main thread each resume",
+  "summary": "refresh() runs in every onResume and builds and applies a full WidgetRenderer RemoteViews for every placed widget (plus repeated WidgetStyle.load/designName in an O(n^2) loop) synchronously on the main thread, including picture-drawn designs like Naqsh. Fix: build previews in batches as WidgetShowcaseFragment.addInBatches does, and cache designName per id.",
+  "failure_scenario": "User with 6-8 widgets (several Naqsh/picture designs) returns to the Widgets tab -> visible freeze of several hundred ms on every return."
+ },
+ {
+  "file": "app/src/main/java/com/adhan/widget/AdhkarFragment.kt",
+  "line": 537,
+  "severity": "important",
+  "confidence": "medium",
+  "short_summary": "saveCounts restamps every section, defeating auto-reset",
+  "summary": "saveCounts() writes t$c = sinceOf(c) for ALL chapters, including ones whose in-memory counts were loaded before a reset mark (Fajr/Asr/prayer) passed. The reset check only runs in onResume, so once any dhikr is tapped after a mark while the screen stayed on, the stale counts of every other section are stamped as current and never reset. Fix: run the same reset pass as onResume before counting (or in saveCounts), or only restamp a chapter whose counts were actually started after its own since().",
+  "failure_scenario": "Evening adhkar (section 0) fully counted after Asr yesterday. User opens Adhkar at 04:40, reads the wake-up adhkar, Fajr enters at 04:45 while the screen stays on, user taps one more dhikr at 04:50 -> saveCounts stamps section 0 with since=Fajr -> morning adhkar (same section 0) now show all 'تم' from yesterday evening and stay that way until Asr."
+ },
+ {
+  "file": "app/src/main/java/com/adhan/widget/AdhkarFragment.kt",
+  "line": 120,
+  "severity": "important",
+  "confidence": "high",
+  "short_summary": "Chosen adhkar section lost on return from Tasbih/recreate",
+  "summary": "onCreateView always sets current = suggestedChapter() (or the wake chapter), overwriting the instance field. Coming back from a pushed screen re-runs onCreateView on the same fragment instance, and a config change creates a new one; both drop the section the user picked (and the list scroll, since the RecyclerView is rebuilt without saved state). Fix: only compute the suggested chapter on first creation (keep `current` when already set / save it in onSaveInstanceState) and keep the list's layout-manager state.",
+  "failure_scenario": "Adhkar tab -> pick «أذكار النوم» and scroll halfway -> tap the المسبحة icon (push TasbihFragment) -> press back -> Adhkar reopens on the morning/evening (or after-prayer) section at the top instead of the sleep adhkar."
+ },
+ {
+  "file": "app/src/main/java/com/adhan/widget/MainActivity.kt",
+  "line": 96,
+  "severity": "important",
+  "confidence": "medium",
+  "short_summary": "Picker/permission callbacks lost when activity recreated",
+  "summary": "pickAudioFiles/pickTone/requestNotifications keep the caller's lambda in plain activity fields (fileCallback, toneCallback, notificationsCallback). If MainActivity is recreated while the system picker/dialog is in front (rotation or dark-mode change in the picker, process death on a low-memory phone), the launcher delivers the result to the new instance whose callback is null, so the user's selection is silently dropped. Fix: register the result handling in the requesting fragment (fragment-scoped registerForActivityResult) or persist which slot/purpose was requested in savedInstanceState and dispatch on result.",
+  "failure_scenario": "Alerts -> adhan sound -> «أصواتي» add file -> file picker opens -> user rotates the phone (or system kills the app in background) while browsing -> picks an mp3 -> returns to Mithana -> nothing is imported and no message appears."
+ },
+ {
+  "file": "app/src/main/java/com/adhan/widget/CoachTour.kt",
+  "line": 233,
+  "severity": "nit",
+  "confidence": "high",
+  "short_summary": "Tour «السابق» across sections shows step on wrong screen",
+  "summary": "Only the first step of each section has a navigate lambda; bindStep() runs step.navigate() and then looks for the target on whatever screen is open. Going back with «السابق» from the first step of a section lands on the previous section's last step, whose navigate is a no-op, so its target (e.g. a Settings card) is searched on the Quran/Widgets screen and is not found. Fix: give every step the navigate of its section (or have go() replay the nearest preceding navigate when moving backwards).",
+  "failure_scenario": "Start tour -> reach «البحث في المصحف» (Quran opened) -> tap «السابق» -> step «المساعدة» about Settings is shown centred with no spotlight while the Quran screen stays open; same from «أضف ويدجت» back to «الأقسام»/«طريقة الحساب» (home views are not on screen)."
+ },
+ {
+  "file": "app/src/main/java/com/adhan/widget/CoachTour.kt",
+  "line": 131,
+  "severity": "nit",
+  "confidence": "medium",
+  "short_summary": "Tour silently vanishes on activity recreation",
+  "summary": "The overlay lives in the activity's content view; on any recreation it is detached, active is cleared, but onDone (GuideFragment.seen + return home) never runs and MainActivity only restarts the tour when savedInstanceState == null. The tour's own Qibla step can trigger this: QiblaFragment.onResume forces portrait, recreating the activity on a phone held sideways. Fix: call onDone/seen (or save tour index and resume it) when detached due to recreation.",
+  "failure_scenario": "Phone held in landscape, run the tour to the «القبلة» step -> Qibla forces portrait -> activity recreated -> tour disappears mid-way, user is left on the Qibla screen, and since 'seen' was never stored the full tour starts again on the next cold launch."
+ },
+ {
+  "file": "app/src/main/java/com/adhan/widget/TimesFragment.kt",
+  "line": 1013,
+  "severity": "nit",
+  "confidence": "medium",
+  "short_summary": "Home date/day not refreshed at midnight",
+  "summary": "refresh() is only triggered when the countdown target is reached (or onResume/settings). After Isha's iqama the target is tomorrow's Fajr, so if the home screen stays in the foreground across midnight, the day name, Hijri/Gregorian date, hadith of the day and the `today` captured by the rawatib chip listeners stay on the previous day until Fajr. Fix: also refresh when PrayerRepo.today(ctx) differs from the day last bound (check in tick), or schedule a refresh at the next local midnight.",
+  "failure_scenario": "Phone on a stand with 'stay awake' while charging, home open at 23:50 -> at 00:30 the card still shows yesterday's day/date; tapping a «ومن السنن» chip (e.g. witr) at 01:00 logs it on yesterday's date."
+ },
+ {
+  "file": "app/src/main/java/com/adhan/widget/MainActivity.kt",
+  "line": 905,
+  "severity": "nit",
+  "confidence": "medium",
+  "short_summary": "Geocoded city name dropped if activity recreated",
+  "summary": "applyLocation saves «موقعي» at once, then looks up the place name on a thread; the result is applied only `if (!isDestroyed)` of the captured old activity. If the activity is recreated during the (network) Geocoder lookup, the name is never saved, so the location stays labelled «موقعي» everywhere (home, widgets). Fix: save the name via applicationContext regardless of the activity, and only skip the toast/onSettingsChanged when destroyed.",
+  "failure_scenario": "Settings -> «استخدم موقعي الحالي» -> fix arrives -> user rotates the phone (or toggles dark mode) within the 1-3 s geocoding -> home and widgets show «موقعي» instead of the city name permanently until the next lookup."
+ },
+ {
+  "file": "wear/src/main/java/com/adhan/widget/wear/DayTimes.kt",
+  "line": 107,
+  "severity": "important",
+  "confidence": "medium",
+  "short_summary": "Watch drops yesterday's after-midnight Isha",
+  "summary": "DayTimes.upcoming() and DayTimes.at() only look at today's and tomorrow's tables, keyed on the watch-zone date. Where Isha falls after midnight (hours > 24, e.g. Paris in June with MWL, Isha around 01:07), the phone's PrayerRepo.next() also checks yesterday's table for exactly this reason, but the watch does not. Any refresh between midnight and that Isha (opening the watch app, Sync.save, TIME_SET, reboot) reschedules the single PendingIntent to Fajr, and the tile and complication show Fajr as next. Fix: as on the phone, also compute yesterday's table in upcoming()/at() and take the nearest time after now, whatever its day.",
+  "failure_scenario": "Paris (48.86N), MWL, June, watch alert on for Isha. At 22:00 the alarm is set for Isha 01:07. At 00:30 the user opens Mithana on the watch, so MainActivity.onCreate -> refreshAll -> scheduleNext -> upcoming(now) uses today's and tomorrow's tables only, and the alarm moves to Fajr 03:26. The Isha vibration never comes, and the star/tile show Fajr as next while Isha is still due."
+ },
+ {
+  "file": "app/src/main/java/com/adhan/widget/PrayerLog.kt",
+  "line": 9,
+  "severity": "important",
+  "confidence": "high",
+  "short_summary": "70-day log pruning caps the streak at 71 days",
+  "summary": "PrayerLog.toggle() deletes every day older than KEEP_DAYS (70), while PrayerStats.summarise() counts the «أيام متتالية بالصلوات الخمس» streak up to 366 days back. Once the user's streak passes 71 days, the oldest days are pruned on the next toggle, so the streak can never show more than 71 and stays stuck there. Fix: keep a running streak counter (or the streak's start date) that survives pruning, or keep days while they belong to the current streak.",
+  "failure_scenario": "The user logs all five prayers every day for 100 days. Each day's first toggle prunes days before today-70. On day 100 «صلواتي» shows a streak of 71 instead of 100, and it stays at 71 for as long as the streak goes on."
+ },
+ {
+  "file": "app/src/main/java/com/adhan/widget/ZelligeArt.kt",
+  "line": 25,
+  "severity": "nit",
+  "confidence": "medium",
+  "short_summary": "Shared static Paints used from UI and widget threads",
+  "summary": "ZelligeArt keeps single static Paint objects (stroke, fill, clear*) and mutates color/alpha/strokeWidth before each drawPath. It is used on the UI thread (ZelligeDividerView.onDraw on every frame, ZelligeStripView, the screens' ZelligeLatticeDrawable) and also on PrayerWidgetProvider's layoutRefresher executor, through BackgroundRenderer building a ZelligeLatticeDrawable whose tile() draws with ZelligeArt.strap/wovenStar. Concurrent use races on these fields. Fix: pass Paints owned by the caller, or use ThreadLocal or per-call Paints in ZelligeArt.",
+  "failure_scenario": "A widget refresh runs on the executor (e.g. TimeAdjust.set -> PrayerWidgetProvider.updateAll) while the home screen redraws its ZelligeDividerView. Between `stroke.color = teal` on the UI thread and its drawPath, the widget thread sets the stroke to its translucent lattice colour/width. A divider star is then drawn in the wrong colour or width, or the widget's lattice tile, which is cached in a BitmapShader, gets a gold/teal strap at full alpha."
+ }
+]

@@ -18,6 +18,10 @@ import com.google.android.material.materialswitch.MaterialSwitch
  * Subclasses rebuild their groups in [refresh].
  */
 abstract class GroupedFragment : Fragment(R.layout.fragment_settings), Refreshable {
+    /** The title row and frieze stay on top while the page scrolls (see [pinHeader]). */
+    override fun onCreateView(inflater: android.view.LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
+        pinHeader(super.onCreateView(inflater, container, savedInstanceState) as android.widget.ScrollView, 2)
+
     protected lateinit var groups: LinearLayout
     private var firstGroupIndex = 0
     private val expandedGroups = mutableSetOf<String>()

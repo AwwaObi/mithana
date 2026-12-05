@@ -67,6 +67,11 @@ class DayTimes(val times: LongArray, val next: Int, val zone: ZoneId, val date: 
     companion object {
         fun at(nowMs: Long, p: Place): DayTimes {
             val today = Instant.ofEpochMilli(nowMs).atZone(p.zone).toLocalDate()
+            // Yesterday's table first, as on the phone: far north, Isha can come after midnight.
+            val yesterday = today.minusDays(1)
+            val y = compute(yesterday, p)
+            val yNext = y.indices.firstOrNull { it != PrayerCalculator.SUNRISE && y[it] > nowMs }
+            if (yNext != null) return DayTimes(y, yNext, p.zone, yesterday, nowMs)
             var date = today
             var t = compute(date, p)
             // Sunrise is not a prayer: the next one is never it (as on the phone).
@@ -103,14 +108,17 @@ class DayTimes(val times: LongArray, val next: Int, val zone: ZoneId, val date: 
             return PrayerCalculator.compute(date, p.lat, p.lng, p.zone, method, CalcMethod.hanafi(p.method, zoneId), ramadan)
         }
 
-        /** Prayer times from [nowMs] on (today's and tomorrow's) in order; sunrise only [withSunrise]. */
+        /**
+         * Prayer times from [nowMs] on (yesterday's after-midnight Isha, as on the phone, then today's
+         * and tomorrow's) in order; sunrise only [withSunrise].
+         */
         fun upcoming(nowMs: Long, p: Place, withSunrise: Boolean = false): List<Triple<Int, Long, LocalDate>> {
             val today = Instant.ofEpochMilli(nowMs).atZone(p.zone).toLocalDate()
-            return (0L..1L).flatMap { d ->
+            return (-1L..1L).flatMap { d ->
                 val date = today.plusDays(d)
                 val t = compute(date, p)
                 t.indices.filter { withSunrise || it != PrayerCalculator.SUNRISE }.map { Triple(it, t[it], date) }
-            }.filter { it.second > nowMs }
+            }.filter { it.second > nowMs }.sortedBy { it.second }
         }
     }
 }

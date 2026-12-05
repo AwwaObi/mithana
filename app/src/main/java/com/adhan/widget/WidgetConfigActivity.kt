@@ -2057,6 +2057,7 @@ class WidgetConfigActivity : AppCompatActivity() {
             .setMessage(t("يرجع الويدجت لمظهره الأصلي (يتبع الوضع الفاتح والداكن) وتظهر المعاينة. ما يتغيّر شيء حتى تضغط «حفظ»."))
             .setPositiveButton(t("استعادة")) { _, _ ->
                 style = WidgetStyle.default(this)
+                style.widgetId = widgetId
                 editImage.delete()
                 syncControls()
                 updatePreview()
@@ -2154,11 +2155,7 @@ class WidgetConfigActivity : AppCompatActivity() {
             val on = !previewIsReal && previewSize == (preset.w to preset.h)
             tile.isSelected = on
             tile.contentDescription = t("حجم {0}", preset.cells) + if (on) t("، المحدد للمعاينة") else ""
-            tile.background = GradientDrawable().apply {
-                cornerRadius = dp(16).toFloat()
-                setColor(getColor(if (on) R.color.primary_container else R.color.surface))
-                setStroke(dp(if (on) 2 else 1), getColor(if (on) R.color.primary else R.color.outline))
-            }
+            tile.background = Shapes.cut(this, Shapes.MEDIUM, getColor(if (on) R.color.primary_container else R.color.surface), getColor(if (on) R.color.primary else R.color.outline), if (on) 2f else 1f)
             tile.animate().cancel()
             tile.animate().scaleX(if (on) 1.025f else 1f).scaleY(if (on) 1.025f else 1f)
                 .setDuration(160).start()
@@ -2364,10 +2361,19 @@ class WidgetConfigActivity : AppCompatActivity() {
 
     private fun importImage(uri: Uri) {
         thread {
-            val bmp = runCatching { ImageLoader.decodeScaled(this, uri, 1600) }.getOrNull()
-            if (bmp != null) FileOutputStream(editImage).use { bmp.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+            // Written to a side file and moved into place only when whole, so a save or discard
+            // meanwhile never sees a half-written picture; a failed write (disk full) is not a crash.
+            val tmp = File(cacheDir, "bg_edit_$widgetId.tmp")
+            val ok = runCatching {
+                val bmp = ImageLoader.decodeScaled(this, uri, 1600) ?: return@runCatching false
+                val written = FileOutputStream(tmp).use { bmp.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+                bmp.recycle()
+                written && tmp.renameTo(editImage)
+            }.getOrDefault(false)
+            if (!ok) tmp.delete()
             runOnUiThread {
-                if (bmp == null) {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (!ok) {
                     toast(t("تعذّر فتح الصورة"))
                 } else {
                     style.bgType = WidgetStyle.BG_IMAGE

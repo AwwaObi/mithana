@@ -42,6 +42,10 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
         ids.forEach { WidgetStyle.delete(ctx, it); HiddenWidgets.show(ctx, it) }
     }
 
+    override fun onRestored(ctx: Context, oldWidgetIds: IntArray, newWidgetIds: IntArray) {
+        runCatching { WidgetStyle.moveRestored(ctx, oldWidgetIds, newWidgetIds) }
+    }
+
     override fun onDisabled(ctx: Context) {
         // Only this picker entry has no widgets left; others may still need the alarm.
         if (ids(ctx).isEmpty()) UpdateScheduler.cancel(ctx)
@@ -271,7 +275,14 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
                 val views = sizes.associateWith { s ->
                     WidgetRenderer.build(ctx, style, s.width.toInt(), s.height.toInt(), image)
                 }
-                mgr.updateAppWidget(id, RemoteViews(views))
+                try {
+                    mgr.updateAppWidget(id, RemoteViews(views))
+                } catch (e: IllegalArgumentException) {
+                    // The sizes' pictures together passed the launcher's memory limit: one drawing
+                    // (the first size) still keeps the widget up to date instead of frozen.
+                    if (views.size <= 1) throw e
+                    mgr.updateAppWidget(id, views.getValue(sizes[0]))
+                }
                 return
             }
             val s = sizes[0]

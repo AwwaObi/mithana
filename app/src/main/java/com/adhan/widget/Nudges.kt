@@ -36,7 +36,7 @@ object Nudges {
     const val HIFZ = 14
 
     private const val CHANNEL = "nudges"
-    private const val ID = 1004
+    private const val ID = 1006 // its own: 1004 is the dua's, 1005 the silence notice
 
     private fun sp(ctx: Context) = ctx.getSharedPreferences("global", Context.MODE_PRIVATE)
 

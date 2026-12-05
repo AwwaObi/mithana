@@ -25,4 +25,12 @@
     <attr name="palOutline" format="color" />
     <attr name="palHeroTop" format="color" />
     <attr name="palHeroBase" format="color" />
+
+    <!-- CutShapeDrawable (app screens only, never a widget): a fill and an outline with cut corners. -->
+    <declare-styleable name="CutShape">
+        <attr name="cutSize" format="dimension" />
+        <attr name="cutFill" format="color" />
+        <attr name="cutStroke" format="color" />
+        <attr name="cutStrokeWidth" format="dimension" />
+    </declare-styleable>
 </resources>
