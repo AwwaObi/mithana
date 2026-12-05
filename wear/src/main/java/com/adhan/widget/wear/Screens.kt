@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,7 +28,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -36,6 +43,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -79,7 +88,51 @@ fun StarScreen(day: DayTimes, note: Note?, onClose: () -> Unit) {
     // A note needs room at the bottom, where the star narrows to its tip: the block moves up into
     // the top tip and tightens.
     val tight = note != null
-    BoxWithConstraints(Modifier.fillMaxSize().background(WearColors.bg)) {
+    // Swipe-to-close (WO-V3) on this screen: a swipe right from the left edge on any page, and
+    // left-to-right from anywhere on the first page (where a swipe right has no page to show).
+    // The pager keeps these swipes, so they are watched here without being taken from it; the
+    // screen follows the finger like the system's dismiss. Right-to-left a swipe right turns to the
+    // next page, so there the edge is kept thin: a page swipe that starts near the rim stays one.
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val edge = if (rtl) 0.06f else 0.15f
+    val edgeOnly = remember(edge) { EdgeOnly(edge) }
+    val slide = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    val closeGesture = Modifier.pointerInput(rtl) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val fromEdge = down.position.x < size.width * edge
+            if (!fromEdge && (rtl || pager.currentPage != 0)) return@awaitEachGesture
+            var dx = 0f
+            var dy = 0f
+            var lifted = false
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                val c = event.changes.firstOrNull { it.id == down.id } ?: break
+                if (!c.pressed) {
+                    // A real lift, not a cancel (another window, a palm): only that may close.
+                    lifted = event.type == PointerEventType.Release
+                    break
+                }
+                dx = c.position.x - down.position.x
+                dy = c.position.y - down.position.y
+                val follow = if (dx > 0 && abs(dy) < dx) dx else 0f
+                scope.launch { slide.snapTo(follow) }
+            }
+            val close = lifted && dx > size.width * 0.3f && abs(dy) < dx / 2
+            scope.launch {
+                if (close) {
+                    slide.animateTo(size.width.toFloat(), tween(150))
+                    onClose()
+                } else {
+                    slide.animateTo(0f)
+                }
+            }
+        }
+    }
+    // The gesture sits outside the moving layer so the finger's position isn't moved with it.
+    Box(Modifier.fillMaxSize().then(closeGesture)) {
+    BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer { translationX = slide.value }.background(WearColors.bg)) {
         val s = minOf(maxWidth, maxHeight)
 
         // The prayer's icon, name and time; the page marks and the note sit under it.
@@ -137,33 +190,12 @@ fun StarScreen(day: DayTimes, note: Note?, onClose: () -> Unit) {
             lattice()
             drawPath(starPath(Offset(size.width / 2, size.height / 2), size.minDimension * 0.47f), WearColors.gold, style = Stroke(2.dp.toPx()))
         }
-        // Swipe-to-close (WO-V3) on this screen: a swipe right from the left edge on any page, and
-        // left-to-right from anywhere on the first page (where a swipe right has no page to show).
-        // The pager keeps these swipes, so they are watched here without being taken from it.
-        // Right-to-left, a swipe right from inside the screen turns to the next page.
-        val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-        val closeOnFirstPage = Modifier.pointerInput(rtl) {
-            awaitEachGesture {
-                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                val fromEdge = down.position.x < size.width * 0.15f
-                if (!fromEdge && (rtl || pager.currentPage != 0)) return@awaitEachGesture
-                var dx = 0f
-                var dy = 0f
-                while (true) {
-                    val c = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
-                    if (!c.pressed) break
-                    dx = c.position.x - down.position.x
-                    dy = c.position.y - down.position.y
-                }
-                if (dx > size.width * 0.3f && abs(dy) < dx / 2) onClose()
-            }
-        }
         HorizontalPager(
             state = pager,
-            modifier = Modifier.fillMaxSize().then(closeOnFirstPage),
-            // A swipe from the left edge is left to the close gesture above, not turned into a page
-            // move (the default also let go of quick swipes mid-screen).
-            gestureInclusion = EdgeOnly,
+            modifier = Modifier.fillMaxSize(),
+            // A swipe from the left edge is left to the close gesture (StarScreen's outer box), not
+            // turned into a page move (the default also let go of quick swipes mid-screen).
+            gestureInclusion = edgeOnly,
         ) { i ->
             Column(
                 Modifier.fillMaxSize().offset(y = if (tight) -s * 0.05f else 0.dp).alpha(if (day.past(i)) PAST_ALPHA else 1f),
@@ -186,6 +218,7 @@ fun StarScreen(day: DayTimes, note: Note?, onClose: () -> Unit) {
             Marks(shown = true)
             NoteText(shown = true)
         }
+    }
     }
 }
 
@@ -265,13 +298,14 @@ fun GridScreen(day: DayTimes, scroll: ScrollState) {
             BasicText(stringResource(R.string.times_title), style = style((s * 0.08f).sp(), family = WearFonts.kufi, bold = false), modifier = Modifier.width(s * 0.76f))
             Spacer(Modifier.height(s * 0.03f))
             for (row in 0 until 3) {
-                Row(horizontalArrangement = Arrangement.spacedBy(s * 0.025f)) {
+                // Both tiles of a row take the taller one's height (one time may wrap its «ص/م»).
+                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(s * 0.025f)) {
                     for (col in 0 until 2) {
                         val i = row * 2 + col
                         val now = i == day.next
                         val shape = CutCornerShape(5.dp)  // a card: the medium cut (halved 2026-11-29)
                         Column(
-                            Modifier.width(s * 0.33f).heightIn(min = s * 0.185f)
+                            Modifier.width(s * 0.33f).fillMaxHeight().heightIn(min = s * 0.185f)
                                 .alpha(if (day.past(i)) PAST_ALPHA else 1f)
                                 .background(if (now) WearColors.teal.copy(alpha = 0.18f) else WearColors.tile, shape)
                                 .then(if (now) Modifier.border(1.5.dp, WearColors.teal, shape) else Modifier)
@@ -293,7 +327,7 @@ fun GridScreen(day: DayTimes, scroll: ScrollState) {
 }
 
 /** The pager ignores a swipe only when it starts at the left edge (that one closes the app). */
-private object EdgeOnly : GestureInclusion {
+private class EdgeOnly(private val fraction: Float) : GestureInclusion {
     override fun ignoreGestureStart(offset: Offset, layoutCoordinates: LayoutCoordinates) =
-        offset.x < layoutCoordinates.size.width * 0.15f
+        offset.x < layoutCoordinates.size.width * fraction
 }

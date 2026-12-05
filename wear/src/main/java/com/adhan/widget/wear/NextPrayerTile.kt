@@ -27,6 +27,13 @@ import java.time.Instant
 class NextPrayerTile : TileService() {
     private val version = "1"
 
+    // The time's size is set from the font size when the layout is built: build it again when the
+    // font size changes.
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        runCatching { getUpdater(this).requestUpdate(NextPrayerTile::class.java) }
+    }
+
     override fun onTileRequest(requestParams: RequestBuilders.TileRequest): ListenableFuture<TileBuilders.Tile> =
         CallbackToFutureAdapter.getFuture { c ->
             c.set(tile())

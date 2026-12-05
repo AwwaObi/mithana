@@ -10,7 +10,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -112,7 +111,8 @@ fun WearApp(onAllowExact: () -> Unit, onClose: () -> Unit) {
                             val inner = when (pager.currentPage) { 1 -> listScroll; 2 -> gridScroll; else -> null }
                             if (inner != null && (if (d > 0) inner.canScrollForward else inner.canScrollBackward)) {
                                 turned = 0f
-                                scope.launch { inner.scrollBy(d) }
+                                // At once, not in a launched scrollBy: a new one would cancel the last.
+                                inner.dispatchRawDelta(d)
                             } else if (!pager.isScrollInProgress) {
                                 turned += d
                                 if (abs(turned) >= pageStep) {
