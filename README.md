@@ -1,96 +1,96 @@
-# مِئذنة (Android)
+<div dir="rtl">
 
-تطبيق مواقيت الصلاة مع ويدجت قابل للتخصيص، والمصحف كاملاً، والتلاوة والتفسير، والأذكار، والقبلة.
-تطبيق مواقيت الصلاة والأذان للنشر على Google Play باسم «مِئذنة» (`io.github.awwaobi.mithana`). الإصدار الحالي: **1.0**. دليل النشر: `docs/PLAY-STORE.md`، وسياسة الخصوصية: `docs/privacy.html`.
+# مِئذنة · Mithana
 
-## التشغيل والبناء
-1. ثبّت **Android Studio** (آخر إصدار) أو JDK 17+ مع Android SDK 36.
-2. File ← Open ← اختر هذا المجلد، وانتظر حتى ينتهي الـ Gradle Sync.
-3. للتجربة: وصّل الجوال بتفعيل «تصحيح USB» واضغط ▶ Run.
-4. لإخراج ملف APK: `gradlew assembleRelease`، والاختبارات: `gradlew testReleaseUnitTest`.
+**أوقات الصلاة والأذان، والمصحف، والأذكار، والقبلة — بويدجت مميز وعلى ساعتك أيضاً.**
+تطبيق Android مفتوح المصدر، بدون حسابات ولا إعلانات ولا تتبّع.
 
-التوقيع بمفتاح `keystore/` (يُقرأ من `keystore/keystore.properties`). المفتاح لا يُرفع ولا يُشارك،
-وكل تحديث لازم يتوقّع بنفس المفتاح حتى يتثبت فوق القديم.
+<a href="https://play.google.com/store/apps/details?id=io.github.awwaobi.mithana">حمّله من Google Play</a> ·
+<a href="https://awwaobi.github.io/mithana/">صفحة التطبيق</a> ·
+<a href="https://github.com/AwwaObi/mithana-android/releases">الإصدارات</a>
+
+</div>
+
+<p align="center">
+  <img src="docs/screenshots/ar-01-home.png" width="200" alt="الرئيسية">
+  <img src="docs/screenshots/ar-02-quran.png" width="200" alt="المصحف">
+  <img src="docs/screenshots/ar-05-widgets.png" width="200" alt="الويدجت">
+  <img src="docs/screenshots/ar-04-alerts.png" width="200" alt="التنبيهات">
+</p>
+
+<div dir="rtl">
 
 ## المزايا
-- **الأوقات:** تُحسب على الجوال بدون إنترنت بطريقة **تقويم أم القرى فقط** (الفجر 18.5°، العشاء بعد المغرب
-  بـ90 دقيقة و120 في رمضان، العصر على قول الجمهور). لا توجد طرق حساب أخرى.
-- **الإقامة:** مدد افتراضية بعد الأذان (الفجر 25، الظهر والعصر والعشاء 20، المغرب 10 دقائق) تُعدَّل لكل
-  صلاة من «التنبيهات». ليست قاعدة رسمية موحدة لكل المساجد. صلاة الجمعة بلا إقامة محسوبة.
-- **المدن:** المدن الرئيسية و151 محافظة سعودية بإحداثياتها (Wikidata وOpenStreetMap)، أو موقع الجوال.
-- **الويدجت:** عشرة مقاسات جاهزة (2×1، 4×1، 5×1، 2×2، 3×3، 4×2، 5×2، 4×3، 2×4، 4×4)، وخمسة تخطيطات أساسية وسبعة وعشرون تخطيطاً إضافياً تشمل تقويمًا هجريًا مصغرًا، وموجزًا يجمع التقويم ومواقيت الصلاة، وتخطيط «الشروق والغروب»، و**«رمضان»**، و**«الجمعة»**، و**«القبلة المصغرة»**، و**«آية اليوم»**، و**«الجدول الأسبوعي»**، و**«تقدم اليوم»**، و**«بطاقة الموسم»**، و**«دعاء الوالدين»**، و**«تقدم المصحف»**، و**«عدّاد الأذكار»**، و**«سجل الصلوات»**، و**«إحصاء الأسبوع»**، و**«الساعة العالمية»**، و**«مدينتان»**، و**«الطقس»**، و**«المسجد»**، و**«الخط الزمني الأفقي»**، و**«نقش»**، مع خيار «سطر إضافي» لملء المساحة الفارغة (تاريخ هجري أو الصلاة القادمة أو ذكر أو الطقس)، وتخصيص الألوان والخطوط وأحجام نصوص العناصر الظاهرة فقط ومعاينة حيّة.
-- **الطقس الاختياري:** ويدجت «الطقس» يستخدم Open-Meteo (بيانات CC BY 4.0) لجلب الحرارة والحالة كل نصف ساعة عند وجود إنترنت؛ مواقيت الصلاة تبقى تعمل بدونه. ومفتاح «الطقس: حرارة + إيموجي الحالة» يضيف ☀️/🌤️/🌧️/⛈️ ودرجة الحرارة إلى أي ويدجت، أو اختر «الطقس» من السطر الإضافي.
-- **الخطوط:** **36 خطاً عربياً** للتطبيق والويدجت، منها الإسكندرية وروبيك ونوتو سانس والقاهرة بلاي، مع معاينة كل خط قبل اختياره.
-- **ألوان الصفحة الرئيسية** أصبحت أكثر تناسقاً: خلفية وبطاقات بلون ورقي دافئ واحد في كل الأوقات، ويتغيّر الأكسنت فقط بهدوء مع الفجر/الصباح/الظهر/العصر/المغرب/الليل، مع احترام الوضع الداكن.
-  أذكار وأدعية تتغير كل 3 دقائق (سطر قصير في الويدجتات الصغيرة، وأكثر في الكبيرة، ولا شيء في ويدجت
-  بارتفاع صف واحد)، وشريط بين الأذان والإقامة (خيار في «التخطيط»).
-  التحديث كل 3 دقائق أو كل دقيقة لا يُجدول إلا إذا كان ويدجت فعلاً يعرض الذكر أو الشريط بحجمه الحالي. الضغط على سطر الذكر/الدعاء يبدّله فوراً.
-- **توافق اللانشرات:** خيار داخل إعدادات التطبيق يحوّل الويدجت إلى واجهة واحدة ومقاس تقليدي تقديري عند وجود مشاكل مع اللانشرات القديمة.
-- **تأثير الضغط:** صفوف القوائم تستخدم تظليلاً مستديراً موحّداً، وشريط التنقل والتبويبات بلا فقاعات لمس منفصلة.
-- **الواجهة:** بطاقات 24dp وأزرار 16dp موحدة، عناوين أقسام أوضح، وتخصيص ويدجت يخفي الخيارات غير المناسبة للتخطيط والمقاس، والمقاسات مخفية عند الدخول وتظهر بضغطة «عرض المقاسات» ثم تختفي بعد الاختيار.
-- **معرض التصاميم:** صفحة استعراض للمستخدمين الجدد تعرض كل التصاميم المتوفرة بمعاينة حيّة في أقسام «أساسية / إضافية»، من صفحة الويدجت أو دليل التطبيق.
-- **ألوان الويدجت حسب الوقت:** خيار مستقل في «التخطيط» يبدّل ألوان الويدجت مع الفجر/الصباح/الظهر/العصر/المغرب/الليل، ويعطي كل صلاة أكسنتها، والجمعة ذهبية.
-- **التنبيهات:** الأذان بأصوات مضمّنة، وتذكير قبل الأذان لكل صلاة بإعداداته، وتنبيه الإقامة.
-  الضغط على إشعار الأذان يوقف الصوت.
-- **القرآن:** نص المصحف بالرسم العثماني، فواصل محفوظة، تمرير أو صفحات باتجاه تقليب مختار.
-- **التلاوة:** ثمانية قرّاء، آية بآية، تعمل في الخلفية، مع تحميل قارئ كامل للاستماع بدون إنترنت.
-  تكرار الآية تديره خدمة التلاوة نفسها (يتوقف المشغّل عند نهاية الآية ويعود لبدايتها).
-- **التفسير:** خمسة تفاسير من واجهة Quran.com: الميسر وابن كثير والسعدي والطبري والقرطبي، تُحفظ على الجوال بعد أول فتح.
-- **الأذكار** من حصن المسلم، وقسم «أدعية جامعة» (157 دعاءً من كتاب «من يدعوني؟»)، و**القبلة** ببوصلة.
-- **دليل التطبيق** (صفحة شرح داخلية تُعاد بعد كل تحديث) و**سجل التحديثات** لكل الإصدارات، في الإعدادات.
-- **أوقات تقريبية:** فوق خط عرض 48.5° قد تُؤخذ أوقات أقرب خط عرض، وحيث لا تنزل الشمس 18.5° (مثل لندن صيفاً)
-  يُحسب الفجر من جزء من الليل؛ والشاشة الرئيسية تنبّه في الحالتين. عبارة «الوقت الرسمي المعتمد في المملكة»
-  لا تظهر إلا داخل السعودية.
+- المواقيت تُحسب على الجوال بدون إنترنت: أم القرى في السعودية، وطريقة بلدك في بقية الدول، مع تعديل كل وقت بالدقائق.
+- الأذان في وقته، وتذكير قبل الأذان، وتنبيه للإقامة، وتذكير «قبل خروج وقت الصلاة»، وصوت لكل صلاة.
+- أكثر من 30 تصميم ويدجت من 2×1 إلى 5×5، قابلة للتخصيص بالكامل.
+- المصحف بالرسم العثماني وخط حفص من مجمع الملك فهد، مع التلاوة والتفسير وألوان التجويد وخطة الختمة.
+- أذكار حصن المسلم، وصحيحا البخاري ومسلم، و«من هدي النبي ﷺ»، و«صلواتي»، والقبلة.
+- ساعة Wear OS: أوقات اليوم، والصلاة القادمة في الـTile والـComplication، وتنبيه بالاهتزاز.
+- الأجهزة القابلة للطي واللوحية: عمودان، ومصحف بصفحتين متقابلتين.
+- سبع لغات: العربية، الإنجليزية، الأردية، الإندونيسية، التركية، الفرنسية، الملايوية.
 
-## مصادر البيانات
-| البيانات | المصدر |
+</div>
+
+---
+
+## English
+
+**Prayer times and adhan, the Quran, adhkar and Qibla — with distinctive home-screen widgets and a Wear OS watch app.**
+Open source, no accounts, no ads, no tracking.
+
+- Prayer times computed on the device, offline (Umm al-Qura in Saudi Arabia, the local method elsewhere).
+- Adhan, pre-adhan reminder, iqama alert, a reminder before a prayer's time ends, a sound per prayer.
+- 30+ fully customizable widgets, 2×1 up to 5×5.
+- The Mushaf in Uthmani script (King Fahd Complex Hafs font) with recitation, tafsir, tajweed colours and a khatma plan.
+- Hisn al-Muslim adhkar, Sahih al-Bukhari and Muslim, a prayer log, Qibla compass.
+- Wear OS: today's times, a next-prayer Tile and complication, vibrating adhan alert.
+- Foldables and tablets: two-column layout and a two-page Mushaf.
+
+<p align="center">
+  <img src="docs/screenshots/en-01-home.png" width="200" alt="Home">
+  <img src="docs/screenshots/en-02-quran.png" width="200" alt="Quran">
+  <img src="docs/screenshots/en-05-widgets.png" width="200" alt="Widgets">
+  <img src="docs/screenshots/en-04-alerts.png" width="200" alt="Alerts">
+</p>
+
+## Building
+
+Requirements: Android Studio (or JDK 17+ and Android SDK 36).
+
+```sh
+./gradlew :app:assembleDebug          # phone app
+./gradlew :wear:assembleDebug         # Wear OS app
+./gradlew :app:testReleaseUnitTest    # unit tests
+```
+
+Modules: `app` (phone), `wear` (Wear OS), `core` (the shared prayer-time calculator).
+
+**Thmanyah font:** its license allows it inside the built app only, so its files are not in this repository.
+Download the family from [thmanyah.com](https://thmanyah.com) and run
+`python art/make_thmanyah.py <path to Thmanyah-Font-Family.zip>` before building.
+
+Release builds are signed with a key that is not part of the repository (`keystore/keystore.properties`).
+
+## Data sources and licenses
+
+| Data | Source |
 |---|---|
-| نص القرآن | مشروع تنزيل (tanzil.net)، الرسم العثماني، كما هو بلا تعديل |
-| خط المصحف | خط حفص العثماني 3.0 من مجمع الملك فهد (`res/font/kfgqpc_hafs.ttf`، بلا تعديل، رخصته في `assets/licenses/KFGQPC-Hafs-license.txt`). النص يُعرض بعلامات المجمع (السكون، التنوين المتتابع، الإقلاب) في الذاكرة فقط — `HafsText.kt` |
-| التلاوات | EveryAyah (everyayah.com)، ملف لكل آية |
-| التفاسير | واجهة Quran.com العامة (api.quran.com/api/v4) |
-| التفاسير | واجهة Quran.com العامة (api.quran.com/api/v4): الميسر 16، ابن كثير 14، السعدي 91، الطبري 15، القرطبي 90 |
-| مطابقة نص القرآن | نص موقع جامعة الملك سعود، `art/check_quran_ksu.py` (نفس الكلمات في الآيات الـ6236) |
-| الأذكار | حصن المسلم (hisnmuslim.com) |
-| أدعية جامعة | كتاب «من يدعوني؟ أدعية شاملة جامعة» للدكتور تركي الميمان، `art/make_yadooni.py` — تحقّق من الإذن قبل النشر |
-| أذكار الويدجت | حصن المسلم، وكتاب «من يدعوني؟»، وأدعية من القرآن (نص جامعة الملك سعود)، `art/make_widget_adhkar.py` |
-| المحافظات | Wikidata وOpenStreetMap Nominatim |
-| أيقونات الطقس | مجموعة أيقونات الطقس من Google (`res/drawable-nodpi/weather_*`، محوّلة من SVG إلى PNG) |
-| ويدجت «نقش» | تصميم التطبيق نفسه: الساعة بخط Lalezar، واسم اليوم بخطوط عربية مفتوحة (ومنها Layla Thuluth لمحمد عصام، SIL OFL 1.1، `assets/licenses/LaylaThuluth-OFL.txt`) |
-| خطوط فواصل الآيات | خط «aboyassin – quran tshkel» من صاحب التطبيق (جميع الحقوق محفوظة لمصمّمه) |
-| خط ثمانية | thmanyah.com، برخصة ثمانية: مسموح تضمينه داخل التطبيق المبني فقط، وممنوع نشر ملفاته |
+| Quran text | [Tanzil](https://tanzil.net), Uthmani, unmodified |
+| Quran font | KFGQPC Hafs 3.0, King Fahd Complex — unmodified, its own license (`app/src/main/assets/licenses/`) |
+| Recitations | [EveryAyah](https://everyayah.com) |
+| Tafsir | [Quran.com API](https://api.quran.com) |
+| Adhkar | Hisn al-Muslim |
+| Hadith | Sahih al-Bukhari and Sahih Muslim (hadith-api, Unlicense) |
+| Places | Wikidata, OpenStreetMap (ODbL) |
+| Weather | [Open-Meteo](https://open-meteo.com) (CC BY 4.0) |
+| Haram photos | Wikimedia Commons (CC BY-SA 4.0 / CC0), see `assets/licenses/haram-photos.txt` |
+| Arabic fonts | Open fonts under the SIL OFL, see `art/FONT-LICENSE-OFL.txt` |
 
-التلاوة والتفسير يحتاجان الإنترنت، إلا القارئ المحمّل على الجوال والتفاسير المفتوحة سابقاً.
+Developer notes (Arabic): [`docs/DEVELOPER-NOTES.md`](docs/DEVELOPER-NOTES.md) · Design system: [`DESIGN.md`](DESIGN.md)
 
-## قبل أي نشر عام
-- **تسجيلات الأذان** المضمّنة (`res/raw/adhan_*`) للاستخدام الشخصي فقط: لازم إذن أصحابها أو استبدالها قبل النشر.
-  ولم يُتحقق هل تسجيل أذان الفجر فيه «الصلاة خير من النوم»؛ الفجر يستخدم نفس صوت باقي الصلوات افتراضياً،
-  وطول الأذان الافتراضي «قصير».
-- **أدعية «من يدعوني؟»** والأذانات المضمّنة وخط الفواصل: احتفظ بإثبات الإذن.
-- **خط فواصل الآيات:** جميع الحقوق محفوظة لمصمّمه.
-- **خط ثمانية:** ملفاته ليست في ملف السورس لأن رخصته تمنع نشرها. قبل البناء حمّله من thmanyah.com
-  وشغّل `python art/make_thmanyah.py <مسار Thmanyah-Font-Family.zip>`.
-- **التنبيهات الدقيقة:** التطبيق يطلب `USE_EXACT_ALARM`، وGoogle Play يقصره على تطبيقات المنبّه والمؤقت
-  والتقويم. للنشر في المتجر يلزم التحويل إلى `SCHEDULE_EXACT_ALARM` مع طلب الإذن وبديل غير دقيق.
+## License
 
-## الملفات المهمة
-| الملف | الوظيفة |
-|---|---|
-| `PrayerCalculator.kt` | حساب الأوقات فلكياً (أم القرى) |
-| `PrayerRepo.kt` | الصلاة القادمة، الإقامة، التاريخ الهجري |
-| `Alerts.kt`, `AlertPlan.kt` | جدولة الأذان والتذكير والإقامة وإشعاراتها |
-| `TimesFragment.kt`, `HeroSkyView.kt`, `SunTrackView.kt` | الشاشة الرئيسية وألوانها وقوس الشمس |
-| `TimePalette.kt`, `HomeTheme.kt` | ألوان الصفحة الرئيسية حسب وقت اليوم |
-| `QuranFragment.kt`, `QuranTextView.kt` | المصحف والفواصل والاختيار |
-| `QuranAudio.kt`, `QuranPlaybackService.kt` | التلاوة (Media3) |
-| `ReciterDownloads.kt` | تحميل القارئ كاملاً والتحقق من الملفات |
-| `Tafsir.kt`, `TafsirSheet.kt` | التفاسير |
-| `WidgetRenderer.kt`, `WidgetConfigActivity.kt` | الويدجت وشاشة تخصيصه |
-| `WidgetDhikr.kt`, `UpdateScheduler.kt` | أذكار الويدجت ومواعيد تحديثه |
-| `SaudiArea.kt` | هل الموقع داخل السعودية (لعبارة الوقت الرسمي) |
-| `GuideFragment.kt`, `ChangelogFragment.kt` | دليل التطبيق وسجل التحديثات |
-| `app/src/test/` | اختبارات الوحدة |
-| `art/` | سكربتات توليد الأيقونة والبيانات |
-
-النسخة القديمة 1.8 كانت داخل هذا المجلد، ونُقلت إلى مجلد مستقل بجانبه (`AdhanWidget-1.8-legacy`)،
-وليست جزءاً من المشروع ولا من ملف السورس.
+The source code is licensed under the **GNU General Public License v3.0** — see [`LICENSE`](LICENSE).
+Bundled third-party assets (fonts, the Quran text, adhan recordings, photos, the adhkar and dua texts)
+keep their own licenses and are not covered by the GPL; the KFGQPC Hafs font may not be modified.

@@ -7,3 +7,8 @@
 /keystore/
 /core/build/
 /wear/build/
+
+# Thmanyah font: its license forbids publishing the files (see README)
+/app/src/main/res/font/thmanyah*.otf
+# Stray copy
+/app/res/
