@@ -12,4 +12,13 @@ class WeatherRepoTest {
         assertEquals("-6.2", WeatherRepo.coord(-6.2088))
         assertEquals("0.0", WeatherRepo.coord(0.04))
     }
+
+    @Test
+    fun requestCarriesOnlyOneDecimalCoordinates() {
+        val url = WeatherRepo.url(LocationInfo("Makkah", 21.4225, 39.8262, java.time.ZoneId.of("Asia/Riyadh")))
+        val lat = Regex("[?&]latitude=([^&]*)").find(url)!!.groupValues[1]
+        val lng = Regex("[?&]longitude=([^&]*)").find(url)!!.groupValues[1]
+        assertEquals("21.4", lat)
+        assertEquals("39.8", lng)
+    }
 }

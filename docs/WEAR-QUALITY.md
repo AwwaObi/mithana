@@ -11,7 +11,7 @@ Source: https://developer.android.com/docs/quality-guidelines/wear-app-quality (
 | WO-V14 / V1 | Text in real sp (follows the watch's font size), at least 12sp (10sp for «ص/م»); long titles and names wrap. |
 | WO-V8 | List and grid scroll when the text is too big, with a `ScrollIndicator` only then. |
 | WO-V15 | `core-splashscreen`: the round launcher icon on black (also on Wear OS 3). |
-| WO-V3 | Window swipe off; list/grid close through `BasicSwipeToDismissBox` (swipe right anywhere). Star screen closes itself on a swipe right (≥30% of the width, or a flick ≥900dp/s over ≥15%): from anywhere on the page with nothing to show that way (first page LTR, last page RTL), and from the left edge on any page — within 6.5% of the round rim along the radius, left side only (±50° of 9 o'clock). Only a real lift closes (not a cancel). Crown: scrolls a long list/grid, then turns the page. |
+| WO-V3 | Window swipe off; list/grid close through `BasicSwipeToDismissBox` (swipe right anywhere). Star screen closes itself on a swipe right (≥30% of the width, or a flick ≥900dp/s over ≥15%): from anywhere on the page with nothing to show that way (first page LTR, last page RTL), and from the left edge on any page — within 15% (left-to-right) or 6.5% (right-to-left) of the round rim along the radius, left side only (±50° of 9 o'clock). Only a real lift closes (not a cancel). Crown: scrolls a long list/grid, then turns the page. |
 | WO-V16 | Nothing cut by the round edge; the pre-sync note fits inside the star. |
 | WO-G5 | Store screenshots (454×454, app only): `play-store/wear-screenshots/{ar,en}/`. |
 

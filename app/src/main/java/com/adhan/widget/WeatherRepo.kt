@@ -27,8 +27,11 @@ object WeatherRepo {
         val loc = AppPrefs.location(ctx)
         val lat = p.getString("lat", null)?.toDoubleOrNull() ?: return null
         val lng = p.getString("lng", null)?.toDoubleOrNull() ?: return null
-        // Same one-decimal cell as asked for, so any other place asks for its own weather at once.
-        if (coord(lat) != coord(loc.lat) || coord(lng) != coord(loc.lng)) return null
+        // Same one-decimal cell as asked for, so another place asks for its own weather at once; or a
+        // few hundred metres off (a position wobbling across a cell's edge keeps its weather).
+        val sameCell = coord(lat) == coord(loc.lat) && coord(lng) == coord(loc.lng)
+        val near = Math.abs(lat - loc.lat) <= 0.02 && Math.abs(lng - loc.lng) <= 0.02
+        if (!sameCell && !near) return null
         return Report(
             p.getInt("temp", 0), p.getInt("code", 0), p.getString("label", null) ?: "—",
             lat, lng, at,
@@ -81,15 +84,15 @@ object WeatherRepo {
         }.apply { isDaemon = true }.start()
     }
 
+    /** The request for [loc]'s weather: only [coord]-rounded coordinates go in it (WeatherRepoTest). */
+    internal fun url(loc: LocationInfo): String =
+        "https://api.open-meteo.com/v1/forecast?latitude=${coord(loc.lat)}&longitude=${coord(loc.lng)}" +
+            "&current=temperature_2m,weather_code&timezone=auto"
+
     private fun fetch(loc: LocationInfo): Report? = runCatching {
-        // One decimal (about 11 km) is all the weather needs, and keeps what leaves the phone an
+        // One decimal (about 11 km, see [url]) is all the weather needs, and keeps what leaves the phone an
         // approximate location (coarser than Google Play's 3 km² line); the exact spot stays here.
-        val lat = coord(loc.lat)
-        val lng = coord(loc.lng)
-        val url = URL(
-            "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lng" +
-                "&current=temperature_2m,weather_code&timezone=auto",
-        )
+        val url = URL(url(loc))
         val c = (url.openConnection() as HttpURLConnection).apply {
             connectTimeout = 8_000
             readTimeout = 8_000
