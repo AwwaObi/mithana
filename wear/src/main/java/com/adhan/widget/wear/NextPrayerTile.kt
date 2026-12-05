@@ -27,13 +27,6 @@ import java.time.Instant
 class NextPrayerTile : TileService() {
     private val version = "1"
 
-    // The time's size is set from the font size when the layout is built: build it again when the
-    // font size changes.
-    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
-        super.onConfigurationChanged(newConfig)
-        runCatching { getUpdater(this).requestUpdate(NextPrayerTile::class.java) }
-    }
-
     override fun onTileRequest(requestParams: RequestBuilders.TileRequest): ListenableFuture<TileBuilders.Tile> =
         CallbackToFutureAdapter.getFuture { c ->
             c.set(tile())
@@ -109,14 +102,12 @@ class NextPrayerTile : TileService() {
         val (number, suffix) = WearText.time(this, at, zone)
         // A tile's row isn't mirrored for right-to-left languages: put «ص/م» on the left there by hand.
         val rtl = resources.configuration.layoutDirection == android.view.View.LAYOUT_DIRECTION_RTL
-        // The time is already the largest text: it keeps its size at a large font size, so the row
-        // never reaches the round edge (the other lines follow the font size).
-        val fs = resources.configuration.fontScale.coerceAtLeast(1f)
         val parts = buildList {
-            add(text(number, 38f / fs, IVORY))
+            // 34/20sp: still inside the round edge at the largest font size (sp grows with it).
+            add(text(number, 34f, IVORY))
             if (suffix != null) {
                 add(LayoutElementBuilders.Spacer.Builder().setWidth(dp(5f)).build())
-                add(text(suffix, 22f / fs, IVORY))
+                add(text(suffix, 20f, IVORY))
             }
         }.let { if (rtl) it.reversed() else it }
         val time = LayoutElementBuilders.Row.Builder()

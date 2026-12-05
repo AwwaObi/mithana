@@ -51,7 +51,19 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= 33 && !WearAlerts.canNotify(this)) {
             askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
-        setContent { WearApp(::openExactAlarmSettings, onClose = ::finish) }
+        setContent { WearApp(::openExactAlarmSettings, onClose = ::closeAfterSwipe) }
+    }
+
+    /** After a swipe-to-close the screen has already slid away: no second (window) exit animation. */
+    private fun closeAfterSwipe() {
+        if (Build.VERSION.SDK_INT >= 34) {
+            overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0)
+            finish()
+        } else {
+            finish()
+            @Suppress("DEPRECATION")
+            overridePendingTransition(0, 0)
+        }
     }
 
     private fun openExactAlarmSettings() {

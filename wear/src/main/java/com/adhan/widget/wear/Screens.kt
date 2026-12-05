@@ -31,7 +31,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
@@ -44,6 +47,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.platform.LocalConfiguration
+import android.view.MotionEvent
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.input.pointer.pointerInput
@@ -93,16 +99,26 @@ fun StarScreen(day: DayTimes, note: Note?, onClose: () -> Unit) {
     // The pager keeps these swipes, so they are watched here without being taken from it; the
     // screen follows the finger like the system's dismiss. Right-to-left a swipe right turns to the
     // next page, so there the edge is kept thin: a page swipe that starts near the rim stays one.
+    // The edge is measured from the screen's own rim at the touch's height (round watches), and the
+    // page "with nothing to show" on a swipe right is the first one left-to-right, the last one
+    // right-to-left.
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val edge = if (rtl) 0.06f else 0.15f
-    val edgeOnly = remember(edge) { EdgeOnly(edge) }
+    val round = LocalConfiguration.current.isScreenRound
+    val edge = if (rtl) 0.1f else 0.15f
+    val edgeOnly = remember(edge, round) { EdgeOnly(edge, round) }
     val slide = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
-    val closeGesture = Modifier.pointerInput(rtl) {
+    var closing by remember { mutableStateOf(false) }
+    val flingClose = with(LocalDensity.current) { 500.dp.toPx() }
+    val closeGesture = Modifier.pointerInput(rtl, round) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-            val fromEdge = down.position.x < size.width * edge
-            if (!fromEdge && (rtl || pager.currentPage != 0)) return@awaitEachGesture
+            if (closing) return@awaitEachGesture
+            val fromEdge = fromLeftRim(down.position, size.width.toFloat(), size.height.toFloat(), round) < size.width * edge
+            val lastPage = if (rtl) pager.pageCount - 1 else 0
+            if (!fromEdge && pager.currentPage != lastPage) return@awaitEachGesture
+            val velocity = VelocityTracker()
+            velocity.addPosition(down.uptimeMillis, down.position)
             var dx = 0f
             var dy = 0f
             var lifted = false
@@ -111,19 +127,27 @@ fun StarScreen(day: DayTimes, note: Note?, onClose: () -> Unit) {
                 val c = event.changes.firstOrNull { it.id == down.id } ?: break
                 if (!c.pressed) {
                     // A real lift, not a cancel (another window, a palm): only that may close.
-                    lifted = event.type == PointerEventType.Release
+                    // Compose turns a cancel into a "release" too, but without ACTION_UP.
+                    lifted = event.type == PointerEventType.Release &&
+                        event.motionEvent?.actionMasked.let { it == MotionEvent.ACTION_UP || it == MotionEvent.ACTION_POINTER_UP }
                     break
                 }
+                velocity.addPosition(c.uptimeMillis, c.position)
                 dx = c.position.x - down.position.x
                 dy = c.position.y - down.position.y
                 val follow = if (dx > 0 && abs(dy) < dx) dx else 0f
                 scope.launch { slide.snapTo(follow) }
             }
-            val close = lifted && dx > size.width * 0.3f && abs(dy) < dx / 2
+            val sideways = dx > 0 && abs(dy) < dx / 2
+            // Far enough, or a quick flick (as the system's dismiss).
+            val far = dx > size.width * 0.3f
+            val flick = dx > size.width * 0.1f && velocity.calculateVelocity().x > flingClose
+            val close = lifted && sideways && (far || flick)
+            if (close) closing = true
             scope.launch {
                 if (close) {
-                    slide.animateTo(size.width.toFloat(), tween(150))
-                    onClose()
+                    // Closes even if this slide is cut short.
+                    try { slide.animateTo(size.width.toFloat(), tween(150)) } finally { onClose() }
                 } else {
                     slide.animateTo(0f)
                 }
@@ -327,7 +351,18 @@ fun GridScreen(day: DayTimes, scroll: ScrollState) {
 }
 
 /** The pager ignores a swipe only when it starts at the left edge (that one closes the app). */
-private class EdgeOnly(private val fraction: Float) : GestureInclusion {
-    override fun ignoreGestureStart(offset: Offset, layoutCoordinates: LayoutCoordinates) =
-        offset.x < layoutCoordinates.size.width * fraction
+private class EdgeOnly(private val fraction: Float, private val round: Boolean) : GestureInclusion {
+    override fun ignoreGestureStart(offset: Offset, layoutCoordinates: LayoutCoordinates): Boolean {
+        val w = layoutCoordinates.size.width.toFloat()
+        return fromLeftRim(offset, w, layoutCoordinates.size.height.toFloat(), round) < w * fraction
+    }
+}
+
+/** How far [p] is from the screen's left rim at its own height: on a round screen the rim curves in. */
+private fun fromLeftRim(p: Offset, w: Float, h: Float, round: Boolean): Float {
+    if (!round) return p.x
+    val r = minOf(w, h) / 2
+    val dy = (p.y - h / 2).coerceIn(-r, r)
+    val rimX = w / 2 - kotlin.math.sqrt(r * r - dy * dy)
+    return p.x - rimX
 }
