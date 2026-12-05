@@ -36,7 +36,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlin.coroutines.cancellation.CancellationException
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -86,7 +88,7 @@ private fun BoxScope.ScrollBar(state: ScrollState) {
 
 /** One prayer at a time inside the eight-point star; swipe sideways for the others. */
 @Composable
-fun StarScreen(day: DayTimes, note: Note?, onClose: () -> Unit) {
+fun StarScreen(day: DayTimes, note: Note?, onSwipeClose: () -> Unit) {
     val ctx = LocalContext.current
     val pager = rememberPagerState(initialPage = day.next, pageCount = { 6 })
     // Bigger text leaves less room: the icon gives way so nothing reaches the round edge.
@@ -104,12 +106,12 @@ fun StarScreen(day: DayTimes, note: Note?, onClose: () -> Unit) {
     // right-to-left.
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val round = LocalConfiguration.current.isScreenRound
-    val edge = if (rtl) 0.1f else 0.15f
+    val edge = if (rtl) 0.065f else 0.15f
     val edgeOnly = remember(edge, round) { EdgeOnly(edge, round) }
     val slide = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     var closing by remember { mutableStateOf(false) }
-    val flingClose = with(LocalDensity.current) { 500.dp.toPx() }
+    val flingClose = with(LocalDensity.current) { 900.dp.toPx() }
     val closeGesture = Modifier.pointerInput(rtl, round) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
@@ -129,6 +131,7 @@ fun StarScreen(day: DayTimes, note: Note?, onClose: () -> Unit) {
                     // A real lift, not a cancel (another window, a palm): only that may close.
                     // Compose turns a cancel into a "release" too, but without ACTION_UP.
                     lifted = event.type == PointerEventType.Release &&
+                        // (Its cancel comes with no MotionEvent at all, so null is not a lift.)
                         event.motionEvent?.actionMasked.let { it == MotionEvent.ACTION_UP || it == MotionEvent.ACTION_POINTER_UP }
                     break
                 }
@@ -141,13 +144,15 @@ fun StarScreen(day: DayTimes, note: Note?, onClose: () -> Unit) {
             val sideways = dx > 0 && abs(dy) < dx / 2
             // Far enough, or a quick flick (as the system's dismiss).
             val far = dx > size.width * 0.3f
-            val flick = dx > size.width * 0.1f && velocity.calculateVelocity().x > flingClose
+            val flick = dx > size.width * 0.15f && velocity.calculateVelocity().x > flingClose
             val close = lifted && sideways && (far || flick)
             if (close) closing = true
             scope.launch {
                 if (close) {
-                    // Closes even if this slide is cut short.
-                    try { slide.animateTo(size.width.toFloat(), tween(150)) } finally { onClose() }
+                    // Closes even if this slide is cut short, but not when the screen itself goes away
+                    // (the activity being recreated): then the scope is no longer active.
+                    try { slide.animateTo(size.width.toFloat(), tween(150)) } catch (e: CancellationException) { if (!isActive) throw e }
+                    onSwipeClose()
                 } else {
                     slide.animateTo(0f)
                 }
@@ -358,11 +363,16 @@ private class EdgeOnly(private val fraction: Float, private val round: Boolean) 
     }
 }
 
-/** How far [p] is from the screen's left rim at its own height: on a round screen the rim curves in. */
+/**
+ * How far [p] is from the screen's left rim. On a round screen: the distance to the rim along the
+ * radius, and only on the left side (within about 50° of 9 o'clock); near the top and bottom the rim
+ * isn't the left edge, so a touch there never counts.
+ */
 private fun fromLeftRim(p: Offset, w: Float, h: Float, round: Boolean): Float {
     if (!round) return p.x
     val r = minOf(w, h) / 2
-    val dy = (p.y - h / 2).coerceIn(-r, r)
-    val rimX = w / 2 - kotlin.math.sqrt(r * r - dy * dy)
-    return p.x - rimX
+    val dx = p.x - w / 2
+    val dy = p.y - h / 2
+    if (dx >= 0 || abs(dy) > -dx * 1.19f) return Float.MAX_VALUE // tan 50° ≈ 1.19
+    return r - kotlin.math.sqrt(dx * dx + dy * dy)
 }

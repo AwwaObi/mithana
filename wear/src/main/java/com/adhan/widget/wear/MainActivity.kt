@@ -51,7 +51,7 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= 33 && !WearAlerts.canNotify(this)) {
             askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
-        setContent { WearApp(::openExactAlarmSettings, onClose = ::closeAfterSwipe) }
+        setContent { WearApp(::openExactAlarmSettings, onSwipeClose = ::closeAfterSwipe) }
     }
 
     /** After a swipe-to-close the screen has already slid away: no second (window) exit animation. */
@@ -76,7 +76,7 @@ class MainActivity : ComponentActivity() {
 
 /** Three views of today's times, one under the other (swipe up or turn the crown). */
 @Composable
-fun WearApp(onAllowExact: () -> Unit, onClose: () -> Unit) {
+fun WearApp(onAllowExact: () -> Unit, onSwipeClose: () -> Unit) {
     val ctx = LocalContext.current
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     // Settings synced while the app is open, or permission given in Settings: read them again.
@@ -103,7 +103,7 @@ fun WearApp(onAllowExact: () -> Unit, onClose: () -> Unit) {
     // the box is off there, as it took quick swipes meant to turn its pages.
     AppScaffold(timeText = {}) {
         val pager = rememberPagerState(pageCount = { 3 })
-        BasicSwipeToDismissBox(onDismissed = onClose, userSwipeEnabled = pager.currentPage != 0) { isBackground ->
+        BasicSwipeToDismissBox(onDismissed = onSwipeClose, userSwipeEnabled = pager.currentPage != 0) { isBackground ->
             if (!isBackground) {
                 val listScroll = rememberScrollState()
                 val gridScroll = rememberScrollState()
@@ -140,7 +140,7 @@ fun WearApp(onAllowExact: () -> Unit, onClose: () -> Unit) {
                     rotaryScrollableBehavior = null,
                 ) { page ->
                     when (page) {
-                        0 -> StarScreen(day, note, onClose)
+                        0 -> StarScreen(day, note, onSwipeClose)
                         1 -> ListScreen(day, listScroll)
                         else -> GridScreen(day, gridScroll)
                     }
