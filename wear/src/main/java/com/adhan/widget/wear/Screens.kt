@@ -5,6 +5,8 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -20,7 +22,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
@@ -33,14 +35,23 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.wear.compose.foundation.GestureInclusion
 import androidx.wear.compose.foundation.pager.HorizontalPager
 import androidx.wear.compose.foundation.pager.rememberPagerState
 import androidx.wear.compose.material3.ScrollIndicator
+import kotlin.math.abs
 
 /** Earlier prayers of the day fade, as on the phone. */
 private const val PAST_ALPHA = 0.45f
@@ -54,12 +65,13 @@ private fun Dp.sp(min: Float = 12f): TextUnit = maxOf(value, min).sp
 /** The scroll bar, only while there is more to scroll (WO-V8). */
 @Composable
 private fun BoxScope.ScrollBar(state: ScrollState) {
-    if (state.maxValue > 0) ScrollIndicator(state, Modifier.align(Alignment.CenterEnd))
+    // canScroll…, not maxValue: maxValue is Int.MAX_VALUE until the first layout.
+    if (state.canScrollForward || state.canScrollBackward) ScrollIndicator(state, Modifier.align(Alignment.CenterEnd))
 }
 
 /** One prayer at a time inside the eight-point star; swipe sideways for the others. */
 @Composable
-fun StarScreen(day: DayTimes, note: Note?) {
+fun StarScreen(day: DayTimes, note: Note?, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val pager = rememberPagerState(initialPage = day.next, pageCount = { 6 })
     // Bigger text leaves less room: the icon gives way so nothing reaches the round edge.
@@ -75,11 +87,12 @@ fun StarScreen(day: DayTimes, note: Note?) {
         fun Block(i: Int, shown: Boolean) {
             val now = i == day.next
             val color = if (now) WearColors.teal else WearColors.text
-            Column(Modifier.alpha(if (shown) 1f else 0f), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.alpha(if (shown) 1f else 0f).then(if (shown) Modifier else Modifier.clearAndSetSemantics {}), horizontalAlignment = Alignment.CenterHorizontally) {
                 PrayerIcon(i, Modifier.size(s * (if (tight) 0.13f else 0.17f) / fontScale))
                 Spacer(Modifier.height(s * 0.04f / fontScale))
-                BasicText(WearText.name(ctx, i, day.date), style = style((s * 0.1f).sp(), color))
-                TimeText(day.times[i], day.zone, (s * 0.15f).sp(), (s * 0.1f).sp(10f), color)
+                // Held inside the star: a long name (fr, in, ms) wraps instead of reaching the edge.
+                BasicText(WearText.name(ctx, i, day.date), style = style((s * 0.1f).sp(), color), modifier = Modifier.widthIn(max = s * 0.72f))
+                TimeText(day.times[i], day.zone, (s * 0.15f).sp(), (s * 0.1f).sp(), color)
             }
         }
 
@@ -87,7 +100,8 @@ fun StarScreen(day: DayTimes, note: Note?) {
         fun Marks(shown: Boolean) {
             // Page marks: small cut-corner squares; the shown one gold, the next prayer teal.
             Row(
-                Modifier.padding(top = s * (if (tight) 0.035f else 0.05f)).alpha(if (shown) 1f else 0f),
+                Modifier.padding(top = s * (if (tight) 0.035f else 0.05f)).alpha(if (shown) 1f else 0f)
+                    .then(if (shown) Modifier else Modifier.clearAndSetSemantics {}),
                 horizontalArrangement = Arrangement.spacedBy(s * 0.025f),
             ) {
                 for (i in 0 until 6) {
@@ -110,7 +124,11 @@ fun StarScreen(day: DayTimes, note: Note?) {
                 note.text,
                 // Gold only when it is something to tap (the design system keeps gold for actions).
                 style = style((s * 0.045f).sp(), if (note.onTap != null) WearColors.gold else WearColors.text.copy(alpha = 0.7f), bold = false),
+                // At most two lines: below that the star narrows to its tip (the texts are kept short).
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = s * 0.015f).width(s * 0.62f).alpha(if (shown) 1f else 0f)
+                    .then(if (shown) Modifier else Modifier.clearAndSetSemantics {})
                     .then(if (shown && note.onTap != null) Modifier.clickable { note.onTap.invoke() } else Modifier),
             )
         }
@@ -119,7 +137,34 @@ fun StarScreen(day: DayTimes, note: Note?) {
             lattice()
             drawPath(starPath(Offset(size.width / 2, size.height / 2), size.minDimension * 0.47f), WearColors.gold, style = Stroke(2.dp.toPx()))
         }
-        HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { i ->
+        // Swipe-to-close (WO-V3) on this screen: a swipe right from the left edge on any page, and
+        // left-to-right from anywhere on the first page (where a swipe right has no page to show).
+        // The pager keeps these swipes, so they are watched here without being taken from it.
+        // Right-to-left, a swipe right from inside the screen turns to the next page.
+        val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+        val closeOnFirstPage = Modifier.pointerInput(rtl) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                val fromEdge = down.position.x < size.width * 0.15f
+                if (!fromEdge && (rtl || pager.currentPage != 0)) return@awaitEachGesture
+                var dx = 0f
+                var dy = 0f
+                while (true) {
+                    val c = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+                    if (!c.pressed) break
+                    dx = c.position.x - down.position.x
+                    dy = c.position.y - down.position.y
+                }
+                if (dx > size.width * 0.3f && abs(dy) < dx / 2) onClose()
+            }
+        }
+        HorizontalPager(
+            state = pager,
+            modifier = Modifier.fillMaxSize().then(closeOnFirstPage),
+            // A swipe from the left edge is left to the close gesture above, not turned into a page
+            // move (the default also let go of quick swipes mid-screen).
+            gestureInclusion = EdgeOnly,
+        ) { i ->
             Column(
                 Modifier.fillMaxSize().offset(y = if (tight) -s * 0.05f else 0.dp).alpha(if (day.past(i)) PAST_ALPHA else 1f),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -146,8 +191,7 @@ fun StarScreen(day: DayTimes, note: Note?) {
 
 /** Today's six times as a list under an arch. */
 @Composable
-fun ListScreen(day: DayTimes) {
-    val scroll = rememberScrollState()
+fun ListScreen(day: DayTimes, scroll: ScrollState) {
     BoxWithConstraints(Modifier.fillMaxSize().background(WearColors.bg)) {
         val s = minOf(maxWidth, maxHeight)
         val screenH = maxHeight
@@ -195,7 +239,7 @@ fun ListScreen(day: DayTimes) {
                         ) {
                             BasicText(WearText.name(ctx, i, day.date), style = style((s * 0.064f).sp(), color), modifier = Modifier.weight(1f, fill = false))
                             Spacer(Modifier.width(4.dp))
-                            TimeText(day.times[i], day.zone, (s * 0.068f).sp(), (s * 0.05f).sp(10f), color, gap = 4.dp)
+                            TimeText(day.times[i], day.zone, (s * 0.068f).sp(), (s * 0.05f).sp(), color, gap = 4.dp)
                         }
                         if (i < 5) Box(Modifier.width(s * 0.64f).height(1.dp).background(WearColors.gold.copy(alpha = 0.7f)))
                     }
@@ -208,8 +252,7 @@ fun ListScreen(day: DayTimes) {
 
 /** Six equal cut-corner tiles, two per row (Fajr and Sunrise first, at the reading start). */
 @Composable
-fun GridScreen(day: DayTimes) {
-    val scroll = rememberScrollState()
+fun GridScreen(day: DayTimes, scroll: ScrollState) {
     BoxWithConstraints(Modifier.fillMaxSize().background(WearColors.bg)) {
         val s = minOf(maxWidth, maxHeight)
         Canvas(Modifier.fillMaxSize()) { lattice() }
@@ -238,7 +281,7 @@ fun GridScreen(day: DayTimes) {
                         ) {
                             val color = if (now) WearColors.teal else WearColors.text
                             BasicText(WearText.name(LocalContext.current, i, day.date), style = style((s * 0.055f).sp(), color, bold = false))
-                            TimeText(day.times[i], day.zone, (s * 0.07f).sp(), (s * 0.048f).sp(10f), color, gap = 3.dp)
+                            TimeText(day.times[i], day.zone, (s * 0.07f).sp(), (s * 0.048f).sp(), color, gap = 3.dp, wrap = true)
                         }
                     }
                 }
@@ -247,4 +290,10 @@ fun GridScreen(day: DayTimes) {
         }
         ScrollBar(scroll)
     }
+}
+
+/** The pager ignores a swipe only when it starts at the left edge (that one closes the app). */
+private object EdgeOnly : GestureInclusion {
+    override fun ignoreGestureStart(offset: Offset, layoutCoordinates: LayoutCoordinates) =
+        offset.x < layoutCoordinates.size.width * 0.15f
 }

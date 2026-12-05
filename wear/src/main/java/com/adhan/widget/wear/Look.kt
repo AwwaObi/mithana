@@ -1,6 +1,9 @@
 package com.adhan.widget.wear
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
@@ -48,10 +51,20 @@ fun style(size: TextUnit, color: Color = WearColors.text, bold: Boolean = true, 
     TextStyle(color = color, fontSize = size, fontFamily = family, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal, textAlign = TextAlign.Center)
 
 /** «4:54» and its «ص/م» (AM/PM in other languages; nothing in 24-hour mode). */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun TimeText(ms: Long, zone: ZoneId, size: TextUnit, suffixSize: TextUnit, color: Color, gap: Dp = 6.dp) {
+fun TimeText(ms: Long, zone: ZoneId, size: TextUnit, suffixSize: TextUnit, color: Color, gap: Dp = 6.dp, wrap: Boolean = false) {
     LocalConfiguration.current // recompose when the language changes
     val (number, suffix) = WearText.time(LocalContext.current, ms, zone)
+    // [wrap]: in a narrow box (the grid's tiles at a large font size) «ص/م» goes under the number
+    // instead of being cut.
+    if (wrap && suffix != null) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(gap, Alignment.CenterHorizontally), itemVerticalAlignment = Alignment.CenterVertically) {
+            BasicText(number, style = style(size, color))
+            BasicText(suffix, style = style(suffixSize, color))
+        }
+        return
+    }
     // In a right-to-left language the number is first (on the right) and «ص» after it, on its left.
     Row(verticalAlignment = Alignment.CenterVertically) {
         BasicText(number, style = style(size, color))

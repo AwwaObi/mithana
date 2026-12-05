@@ -16,6 +16,6 @@
     <string name="sunrise_title">It’s sunrise</string>
     <string name="channel_adhan">Adhan</string>
     <string name="channel_adhan_desc">Prayer time alert</string>
-    <string name="open_phone">Open Mithana on your phone to set your city</string>
+    <string name="open_phone">Open Mithana on your phone</string>
     <string name="allow_exact">Tap to allow on-time alerts</string>
 </resources>

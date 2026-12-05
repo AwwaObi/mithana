@@ -9,14 +9,28 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.rotary.onRotaryScrollEvent
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import kotlin.math.abs
+import kotlin.math.sign
+import kotlinx.coroutines.launch
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -73,17 +87,50 @@ fun WearApp(onAllowExact: () -> Unit, onClose: () -> Unit) {
             else -> null
         }
     }
-    // Swipe right to close from every screen (WO-V3). The star screen's pager passes the swipe on
-    // here on its first page and from the left edge on any page; the system can't see it there.
+    // Swipe right to close from every screen (WO-V3); the window's own swipe is off in the theme.
+    // The list and grid close through this box. The star screen closes by itself (StarScreen):
+    // the box is off there, as it took quick swipes meant to turn its pages.
     AppScaffold(timeText = {}) {
-        BasicSwipeToDismissBox(onDismissed = onClose) { isBackground ->
+        val pager = rememberPagerState(pageCount = { 3 })
+        BasicSwipeToDismissBox(onDismissed = onClose, userSwipeEnabled = pager.currentPage != 0) { isBackground ->
             if (!isBackground) {
-                val pager = rememberPagerState(pageCount = { 3 })
-                VerticalPager(state = pager) { page ->
+                val listScroll = rememberScrollState()
+                val gridScroll = rememberScrollState()
+                val focus = remember { FocusRequester() }
+                val scope = rememberCoroutineScope()
+                val pageStep = with(LocalDensity.current) { 60.dp.toPx() }
+                var turned by remember { mutableFloatStateOf(0f) }
+                // Taken again on every page change: the pager moves focus to the page it shows.
+                LaunchedEffect(pager.currentPage) { runCatching { focus.requestFocus() } }
+                VerticalPager(
+                    state = pager,
+                    // The crown scrolls a list or grid made long by a large font first, then
+                    // moves to the next or previous screen.
+                    modifier = Modifier
+                        .onRotaryScrollEvent { e ->
+                            val d = e.verticalScrollPixels
+                            val inner = when (pager.currentPage) { 1 -> listScroll; 2 -> gridScroll; else -> null }
+                            if (inner != null && (if (d > 0) inner.canScrollForward else inner.canScrollBackward)) {
+                                turned = 0f
+                                scope.launch { inner.scrollBy(d) }
+                            } else if (!pager.isScrollInProgress) {
+                                turned += d
+                                if (abs(turned) >= pageStep) {
+                                    val to = (pager.currentPage + sign(turned).toInt()).coerceIn(0, 2)
+                                    turned = 0f
+                                    scope.launch { pager.animateScrollToPage(to) }
+                                }
+                            }
+                            true
+                        }
+                        .focusRequester(focus)
+                        .focusable(),
+                    rotaryScrollableBehavior = null,
+                ) { page ->
                     when (page) {
-                        0 -> StarScreen(day, note)
-                        1 -> ListScreen(day)
-                        else -> GridScreen(day)
+                        0 -> StarScreen(day, note, onClose)
+                        1 -> ListScreen(day, listScroll)
+                        else -> GridScreen(day, gridScroll)
                     }
                 }
             }

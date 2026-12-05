@@ -9,5 +9,7 @@
 
     <style name="Theme.Mithana" parent="@android:style/Theme.DeviceDefault">
         <item name="android:windowBackground">@android:color/black</item>
+        <!-- The app closes through its own swipe-to-dismiss box (MainActivity), not the window's. -->
+        <item name="android:windowSwipeToDismiss">false</item>
     </style>
 </resources>

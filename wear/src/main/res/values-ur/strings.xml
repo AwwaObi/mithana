@@ -16,6 +16,6 @@
     <string name="sunrise_title">سورج طلوع ہو گیا</string>
     <string name="channel_adhan">اذان</string>
     <string name="channel_adhan_desc">نماز کے وقت کی اطلاع</string>
-    <string name="open_phone">اپنا شہر مقرر کرنے کے لیے فون پر مئذنہ کھولیں</string>
-    <string name="allow_exact">بروقت اطلاع کی اجازت کے لیے دبائیں</string>
+    <string name="open_phone">فون پر مئذنہ کھولیں</string>
+    <string name="allow_exact">بروقت اطلاع کی اجازت دیں</string>
 </resources>

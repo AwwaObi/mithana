@@ -16,6 +16,6 @@
     <string name="sunrise_title">حان وقت الشروق</string>
     <string name="channel_adhan">الأذان</string>
     <string name="channel_adhan_desc">تنبيه دخول وقت الصلاة</string>
-    <string name="open_phone">افتح مِئذنة على جوالك لضبط مدينتك</string>
+    <string name="open_phone">افتح مِئذنة على جوالك</string>
     <string name="allow_exact">اضغط للسماح بالتنبيه في وقته</string>
 </resources>

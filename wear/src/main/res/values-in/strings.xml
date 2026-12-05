@@ -16,6 +16,6 @@
     <string name="sunrise_title">Matahari telah terbit</string>
     <string name="channel_adhan">Azan</string>
     <string name="channel_adhan_desc">Pengingat waktu salat</string>
-    <string name="open_phone">Buka Mithana di ponsel untuk mengatur kota Anda</string>
-    <string name="allow_exact">Ketuk untuk mengizinkan pengingat tepat waktu</string>
+    <string name="open_phone">Buka Mithana di ponsel</string>
+    <string name="allow_exact">Izinkan pengingat tepat</string>
 </resources>

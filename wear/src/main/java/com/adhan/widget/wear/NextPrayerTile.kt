@@ -102,11 +102,14 @@ class NextPrayerTile : TileService() {
         val (number, suffix) = WearText.time(this, at, zone)
         // A tile's row isn't mirrored for right-to-left languages: put «ص/م» on the left there by hand.
         val rtl = resources.configuration.layoutDirection == android.view.View.LAYOUT_DIRECTION_RTL
+        // The time is already the largest text: it keeps its size at a large font size, so the row
+        // never reaches the round edge (the other lines follow the font size).
+        val fs = resources.configuration.fontScale.coerceAtLeast(1f)
         val parts = buildList {
-            add(text(number, 38f, IVORY))
+            add(text(number, 38f / fs, IVORY))
             if (suffix != null) {
                 add(LayoutElementBuilders.Spacer.Builder().setWidth(dp(5f)).build())
-                add(text(suffix, 22f, IVORY))
+                add(text(suffix, 22f / fs, IVORY))
             }
         }.let { if (rtl) it.reversed() else it }
         val time = LayoutElementBuilders.Row.Builder()

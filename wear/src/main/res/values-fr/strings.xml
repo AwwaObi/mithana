@@ -16,6 +16,6 @@
     <string name="sunrise_title">Le soleil s’est levé</string>
     <string name="channel_adhan">Adhan</string>
     <string name="channel_adhan_desc">Alerte de l’heure de prière</string>
-    <string name="open_phone">Ouvrez Mithana sur votre téléphone pour choisir votre ville</string>
-    <string name="allow_exact">Touchez pour autoriser les alertes à l’heure</string>
+    <string name="open_phone">Ouvrez Mithana sur le téléphone</string>
+    <string name="allow_exact">Autoriser les alertes à l’heure</string>
 </resources>

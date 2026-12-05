@@ -16,6 +16,6 @@
     <string name="sunrise_title">Güneş doğdu</string>
     <string name="channel_adhan">Ezan</string>
     <string name="channel_adhan_desc">Namaz vakti uyarısı</string>
-    <string name="open_phone">Şehrinizi ayarlamak için telefonda Mithana’yı açın</string>
+    <string name="open_phone">Telefonda Mithana’yı açın</string>
     <string name="allow_exact">Zamanında uyarı için dokunun</string>
 </resources>
