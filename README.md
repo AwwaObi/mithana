@@ -7,7 +7,7 @@
 
 <a href="https://play.google.com/store/apps/details?id=io.github.awwaobi.mithana">حمّله من Google Play</a> ·
 <a href="https://awwaobi.github.io/mithana/">صفحة التطبيق</a> ·
-<a href="https://github.com/AwwaObi/mithana-android/releases">الإصدارات</a>
+<a href="https://github.com/AwwaObi/mithana/releases">الإصدارات</a>
 
 </div>
 
