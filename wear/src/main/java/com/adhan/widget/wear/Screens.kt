@@ -106,7 +106,9 @@ fun StarScreen(day: DayTimes, note: Note?, onSwipeClose: () -> Unit) {
     // right-to-left.
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val round = LocalConfiguration.current.isScreenRound
-    val edge = if (rtl) 0.065f else 0.15f
+    // Thin in both directions: a swipe right near the rim is also a page turn (back in LTR,
+    // forward in RTL); the page with nothing to show closes from anywhere.
+    val edge = 0.065f
     val edgeOnly = remember(edge, round) { EdgeOnly(edge, round) }
     val slide = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()

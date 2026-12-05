@@ -27,16 +27,16 @@ object WeatherRepo {
         val loc = AppPrefs.location(ctx)
         val lat = p.getString("lat", null)?.toDoubleOrNull() ?: return null
         val lng = p.getString("lng", null)?.toDoubleOrNull() ?: return null
-        if (Math.abs(lat - loc.lat) > 0.02 || Math.abs(lng - loc.lng) > 0.02) return null
+        if (Math.abs(lat - loc.lat) > 0.1 || Math.abs(lng - loc.lng) > 0.1) return null
         return Report(
             p.getInt("temp", 0), p.getInt("code", 0), p.getString("label", null) ?: "—",
             lat, lng, at,
         )
     }
 
-    /** The place as the weather asks for it (two decimals, about 1 km). */
+    /** The place as the weather asks for it (one decimal, about 11 km: approximate location only). */
     private fun placeKey(loc: LocationInfo) =
-        "%.2f,%.2f".format(java.util.Locale.ROOT, loc.lat, loc.lng)
+        "%.1f,%.1f".format(java.util.Locale.ROOT, loc.lat, loc.lng)
 
     /**
      * Starts one background request if the card is placed and its cache is stale. The wait
@@ -75,9 +75,10 @@ object WeatherRepo {
     }
 
     private fun fetch(loc: LocationInfo): Report? = runCatching {
-        // Two decimals (about 1 km) is all the weather needs; the exact spot never leaves the phone.
-        val lat = "%.2f".format(java.util.Locale.ROOT, loc.lat)
-        val lng = "%.2f".format(java.util.Locale.ROOT, loc.lng)
+        // One decimal (about 11 km) is all the weather needs, and keeps what leaves the phone an
+        // approximate location (coarser than Google Play's 3 km² line); the exact spot stays here.
+        val lat = "%.1f".format(java.util.Locale.ROOT, loc.lat)
+        val lng = "%.1f".format(java.util.Locale.ROOT, loc.lng)
         val url = URL(
             "https://api.open-meteo.com/v1/forecast?latitude=$lat&longitude=$lng" +
                 "&current=temperature_2m,weather_code&timezone=auto",
