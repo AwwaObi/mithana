@@ -1,23 +1,24 @@
-# Wear OS app quality — to fix later
+# Wear OS app quality
 
 Google Play rejected the watch app for not meeting the Wear OS quality requirements (user, 2026-12-03).
 Source: https://developer.android.com/docs/quality-guidelines/wear-app-quality (read 2026-12-03).
-Fixing is postponed — nothing below is built or approved yet.
 
-## Likely gaps in `:wear` (from a quick code read 2026-12-03, not tested)
-| ID | Requirement | What the code does now |
-|---|---|---|
-| WO-V13 | Black background for apps **and tiles** | `WearColors.bg = 0xFF0E1E3A` (navy) — **confirmed mismatch**. Tile background to check. |
-| WO-V10 | Tile preview for the tile manager | `androidx.wear.tiles.PREVIEW` points to `@mipmap/ic_launcher`, not a picture of the tile — **confirmed mismatch**. |
-| WO-V14 | Text ≥ 12sp essential, ≥ 10sp other | Sizes are a share of the screen (`s * 0.045f` …). On a 192dp screen the note line is ~8.6sp, list names ~12sp — **likely fails** on small watches. |
-| WO-V1 | Follow the user's font size, no overlap/cut | `Dp.sp()` converts dp→sp so text ignores the font-size setting — **likely fails**. |
-| WO-V8 | Scroll bar while scrolling | No `ScrollIndicator` / `PositionIndicator` found — to check on the list screen. |
-| WO-V15 | Splash: 48dp launcher icon on black | Theme `Theme.DeviceDefault`, no SplashScreen API — to check. |
-| WO-V3 | Swipe-to-close from almost every screen | `AppScaffold` + `HorizontalPager`; the pager may swallow the swipe — to check. |
-| WO-V16 | Fits a 192dp circle, nothing cut by the edge | To check on the small round emulator (192dp) and large (227dp). |
-| WO-G5 | ≥1 watch screenshot, 1:1, app UI only, no frame/text; Tile screenshot recommended | To prepare. |
-| WO-G2 | Listing names the Tile and complication; localized | To check the listing. |
+## Fixed 2026-12-05 (checked on the 192dp and 227dp round emulators, ar/en/fr, font size 1.0 and 1.24)
+| ID | Fix |
+|---|---|
+| WO-V13 | App and tile background black (`WearColors.bg`, tile `BLACK`). |
+| WO-V10 | Tile preview = a picture of the tile: `drawable-nodpi/tile_preview.png` (en), `drawable-ar-nodpi/` (ar). |
+| WO-V14 / V1 | Text in real sp (follows the watch's font size), at least 12sp (10sp for «ص/م»); long titles and names wrap. |
+| WO-V8 | List and grid scroll when the text is too big, with a `ScrollIndicator` only then. |
+| WO-V15 | `core-splashscreen`: the round launcher icon on black (also on Wear OS 3). |
+| WO-V3 | `BasicSwipeToDismissBox` at the root: list/grid close with a swipe; the star pager closes with a swipe from the left edge on any page (Wear pager pattern). |
+| WO-V16 | Nothing cut by the round edge; the pre-sync note fits inside the star. |
+| WO-G5 | Store screenshots (454×454, app only): `play-store/wear-screenshots/{ar,en}/`. |
 
+Left for the user in Play Console: WO-G2 (listing names the Tile and complication, localized) and
+uploading the screenshots. Not testable on the emulator: the complication (needs a real watch).
+
+## Notes from the first read (2026-12-03)
 Already fine (from code): same package + key as phone (WO-G7), targetSdk 36 ≥ 34 (WO-P1),
 no login on the watch (WO-P6), pure Kotlin so 64-bit is fine.
 

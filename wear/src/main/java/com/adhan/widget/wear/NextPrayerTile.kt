@@ -142,7 +142,7 @@ class NextPrayerTile : TileService() {
             .setModifiers(
                 ModifiersBuilders.Modifiers.Builder()
                     .setClickable(open)
-                    .setBackground(ModifiersBuilders.Background.Builder().setColor(argb(NAVY)).build())
+                    .setBackground(ModifiersBuilders.Background.Builder().setColor(argb(BLACK)).build())
                     .build(),
             )
             .addContent(column)
@@ -150,7 +150,7 @@ class NextPrayerTile : TileService() {
     }
 
     private companion object {
-        const val NAVY = 0xFF0E1E3A.toInt()
+        const val BLACK = 0xFF000000.toInt()
         const val IVORY = 0xFFF4EFE4.toInt()
         const val IVORY_DIM = 0xB3F4EFE4.toInt()
         const val TEAL = 0xFF6FC2B8.toInt()

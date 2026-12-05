@@ -29,7 +29,7 @@ import kotlin.math.sin
 
 /** The phone app's colours on the watch's dark round screen. */
 object WearColors {
-    val bg = Color(0xFF0E1E3A)       // deep navy (the rail's navy, darker for OLED)
+    val bg = Color.Black             // Wear OS quality rule WO-V13: black behind apps and tiles
     val tile = Color(0xFF17305A)     // a card on the navy
     val gold = Color(0xFFE0B84F)     // ornament lines and the shown page
     val teal = Color(0xFF6FC2B8)     // «now»: the next prayer only

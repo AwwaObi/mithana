@@ -17,8 +17,10 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.wear.compose.foundation.BasicSwipeToDismissBox
 import androidx.wear.compose.foundation.pager.VerticalPager
 import androidx.wear.compose.foundation.pager.rememberPagerState
 import androidx.wear.compose.material3.AppScaffold
@@ -28,6 +30,7 @@ class MainActivity : ComponentActivity() {
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { WearAlerts.reportReady(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         super.onCreate(savedInstanceState)
         Sync.pull(this)
         WearAlerts.refreshAll(this)
@@ -35,7 +38,7 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= 33 && !WearAlerts.canNotify(this)) {
             askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
-        setContent { WearApp(::openExactAlarmSettings) }
+        setContent { WearApp(::openExactAlarmSettings, onClose = ::finish) }
     }
 
     private fun openExactAlarmSettings() {
@@ -48,7 +51,7 @@ class MainActivity : ComponentActivity() {
 
 /** Three views of today's times, one under the other (swipe up or turn the crown). */
 @Composable
-fun WearApp(onAllowExact: () -> Unit) {
+fun WearApp(onAllowExact: () -> Unit, onClose: () -> Unit) {
     val ctx = LocalContext.current
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     // Settings synced while the app is open, or permission given in Settings: read them again.
@@ -70,13 +73,19 @@ fun WearApp(onAllowExact: () -> Unit) {
             else -> null
         }
     }
+    // Swipe right to close from every screen (WO-V3). The star screen's pager passes the swipe on
+    // here on its first page and from the left edge on any page; the system can't see it there.
     AppScaffold(timeText = {}) {
-        val pager = rememberPagerState(pageCount = { 3 })
-        VerticalPager(state = pager) { page ->
-            when (page) {
-                0 -> StarScreen(day, note)
-                1 -> ListScreen(day)
-                else -> GridScreen(day)
+        BasicSwipeToDismissBox(onDismissed = onClose) { isBackground ->
+            if (!isBackground) {
+                val pager = rememberPagerState(pageCount = { 3 })
+                VerticalPager(state = pager) { page ->
+                    when (page) {
+                        0 -> StarScreen(day, note)
+                        1 -> ListScreen(day)
+                        else -> GridScreen(day)
+                    }
+                }
             }
         }
     }

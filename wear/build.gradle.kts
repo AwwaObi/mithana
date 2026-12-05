@@ -77,6 +77,8 @@ dependencies {
     implementation("androidx.wear.compose:compose-foundation:1.7.2")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.10.0")
     implementation("androidx.core:core-ktx:1.19.1")
+    // Splash: the launcher icon on black, also on Wear OS 3 (WO-V15).
+    implementation("androidx.core:core-splashscreen:1.2.0")
     // Play services bring an old Fragment; the permission request needs 1.3+.
     implementation("androidx.fragment:fragment:1.9.1")
     // Tile (ProtoLayout) and watch-face complication.

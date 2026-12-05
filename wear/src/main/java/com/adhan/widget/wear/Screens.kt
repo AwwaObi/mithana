@@ -1,23 +1,29 @@
 package com.adhan.widget.wear
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,64 +37,109 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.wear.compose.foundation.pager.HorizontalPager
 import androidx.wear.compose.foundation.pager.rememberPagerState
+import androidx.wear.compose.material3.ScrollIndicator
 
 /** Earlier prayers of the day fade, as on the phone. */
 private const val PAST_ALPHA = 0.45f
 
+/**
+ * A share of the screen as a real sp size, so text grows with the watch's font size (WO-V1),
+ * never under [min]: 12sp for what the user reads, 10sp for the rest (WO-V14).
+ */
+private fun Dp.sp(min: Float = 12f): TextUnit = maxOf(value, min).sp
+
+/** The scroll bar, only while there is more to scroll (WO-V8). */
 @Composable
-private fun Dp.sp(): TextUnit = with(LocalDensity.current) { this@sp.toSp() }
+private fun BoxScope.ScrollBar(state: ScrollState) {
+    if (state.maxValue > 0) ScrollIndicator(state, Modifier.align(Alignment.CenterEnd))
+}
 
 /** One prayer at a time inside the eight-point star; swipe sideways for the others. */
 @Composable
 fun StarScreen(day: DayTimes, note: Note?) {
     val ctx = LocalContext.current
     val pager = rememberPagerState(initialPage = day.next, pageCount = { 6 })
+    // Bigger text leaves less room: the icon gives way so nothing reaches the round edge.
+    val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+    // A note needs room at the bottom, where the star narrows to its tip: the block moves up into
+    // the top tip and tightens.
+    val tight = note != null
     BoxWithConstraints(Modifier.fillMaxSize().background(WearColors.bg)) {
         val s = minOf(maxWidth, maxHeight)
+
+        // The prayer's icon, name and time; the page marks and the note sit under it.
+        @Composable
+        fun Block(i: Int, shown: Boolean) {
+            val now = i == day.next
+            val color = if (now) WearColors.teal else WearColors.text
+            Column(Modifier.alpha(if (shown) 1f else 0f), horizontalAlignment = Alignment.CenterHorizontally) {
+                PrayerIcon(i, Modifier.size(s * (if (tight) 0.13f else 0.17f) / fontScale))
+                Spacer(Modifier.height(s * 0.04f / fontScale))
+                BasicText(WearText.name(ctx, i, day.date), style = style((s * 0.1f).sp(), color))
+                TimeText(day.times[i], day.zone, (s * 0.15f).sp(), (s * 0.1f).sp(10f), color)
+            }
+        }
+
+        @Composable
+        fun Marks(shown: Boolean) {
+            // Page marks: small cut-corner squares; the shown one gold, the next prayer teal.
+            Row(
+                Modifier.padding(top = s * (if (tight) 0.035f else 0.05f)).alpha(if (shown) 1f else 0f),
+                horizontalArrangement = Arrangement.spacedBy(s * 0.025f),
+            ) {
+                for (i in 0 until 6) {
+                    val current = i == pager.currentPage
+                    val color = if (i == day.next && !current) WearColors.teal else WearColors.gold
+                    val shape = CutCornerShape(1.dp)
+                    Box(
+                        Modifier.size(s * 0.04f)
+                            .then(if (current || i == day.next) Modifier.background(color, shape) else Modifier)
+                            .border(1.dp, if (current && i == day.next) WearColors.teal else color, shape),
+                    )
+                }
+            }
+        }
+
+        @Composable
+        fun NoteText(shown: Boolean) {
+            if (note == null) return
+            BasicText(
+                note.text,
+                // Gold only when it is something to tap (the design system keeps gold for actions).
+                style = style((s * 0.045f).sp(), if (note.onTap != null) WearColors.gold else WearColors.text.copy(alpha = 0.7f), bold = false),
+                modifier = Modifier.padding(top = s * 0.015f).width(s * 0.62f).alpha(if (shown) 1f else 0f)
+                    .then(if (shown && note.onTap != null) Modifier.clickable { note.onTap.invoke() } else Modifier),
+            )
+        }
+
         Canvas(Modifier.fillMaxSize()) {
             lattice()
             drawPath(starPath(Offset(size.width / 2, size.height / 2), size.minDimension * 0.47f), WearColors.gold, style = Stroke(2.dp.toPx()))
         }
         HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { i ->
-            val now = i == day.next
             Column(
-                Modifier.fillMaxSize().alpha(if (day.past(i)) PAST_ALPHA else 1f),
+                Modifier.fillMaxSize().offset(y = if (tight) -s * 0.05f else 0.dp).alpha(if (day.past(i)) PAST_ALPHA else 1f),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                PrayerIcon(i, Modifier.size(s * 0.17f))
-                Spacer(Modifier.height(s * 0.04f))
-                BasicText(WearText.name(ctx, i, day.date), style = style((s * 0.1f).sp(), if (now) WearColors.teal else WearColors.text))
-                TimeText(day.times[i], day.zone, (s * 0.15f).sp(), (s * 0.1f).sp(), if (now) WearColors.teal else WearColors.text)
-                Spacer(Modifier.height(s * 0.1f))
+                Block(i, shown = true)
+                Marks(shown = false)
+                NoteText(shown = false)
             }
         }
-        // Page marks: small cut-corner squares; the shown one gold, the next prayer teal.
-        Row(
-            Modifier.align(Alignment.Center).offset(y = s * 0.24f),
-            horizontalArrangement = Arrangement.spacedBy(s * 0.025f),
+        // The same column with only the marks and the note shown, so they always sit right under
+        // the text whatever its size, and stay still while the pages move.
+        Column(
+            Modifier.fillMaxSize().offset(y = if (tight) -s * 0.05f else 0.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
         ) {
-            for (i in 0 until 6) {
-                val shown = i == pager.currentPage
-                val color = if (i == day.next && !shown) WearColors.teal else WearColors.gold
-                val shape = CutCornerShape(1.dp)
-                Box(
-                    Modifier.size(s * 0.04f)
-                        .then(if (shown || i == day.next) Modifier.background(color, shape) else Modifier)
-                        .border(1.dp, if (shown && i == day.next) WearColors.teal else color, shape),
-                )
-            }
-        }
-        if (note != null) {
-            BasicText(
-                note.text,
-                // Gold only when it is something to tap (the design system keeps gold for actions).
-                style = style((s * 0.045f).sp(), if (note.onTap != null) WearColors.gold else WearColors.text.copy(alpha = 0.7f), bold = false),
-                modifier = Modifier.align(Alignment.Center).offset(y = s * 0.33f).width(s * 0.5f)
-                    .then(if (note.onTap != null) Modifier.clickable { note.onTap.invoke() } else Modifier),
-            )
+            Block(pager.currentPage, shown = false)
+            Marks(shown = true)
+            NoteText(shown = true)
         }
     }
 }
@@ -96,66 +147,79 @@ fun StarScreen(day: DayTimes, note: Note?) {
 /** Today's six times as a list under an arch. */
 @Composable
 fun ListScreen(day: DayTimes) {
+    val scroll = rememberScrollState()
     BoxWithConstraints(Modifier.fillMaxSize().background(WearColors.bg)) {
         val s = minOf(maxWidth, maxHeight)
-        Canvas(Modifier.fillMaxSize()) {
-            lattice()
-            val w = size.width
-            val h = size.height
-            val gold = WearColors.gold
-            val line = Stroke(2.dp.toPx())
-            val top = Offset(w / 2, h * 0.095f)
-            val starR = w * 0.045f
-            // The arch: straight sides from the bottom edge, a small shoulder, then up to the star.
-            val arch = Path().apply {
-                for (side in listOf(-1f, 1f)) {
-                    val x0 = w / 2 + side * w * 0.415f
-                    val x1 = w / 2 + side * w * 0.385f
-                    moveTo(x0, h)
-                    lineTo(x0, h * 0.44f)
-                    quadraticTo(x0, h * 0.40f, x1, h * 0.39f)
-                    cubicTo(x1, h * 0.22f, w / 2 + side * w * 0.2f, h * 0.12f, top.x + side * starR * 0.9f, top.y + starR * 0.5f)
+        val screenH = maxHeight
+        Canvas(Modifier.fillMaxSize()) { lattice() }
+        // Scrolls only when a large font size makes the list taller than the screen.
+        Box(Modifier.fillMaxSize().verticalScroll(scroll)) {
+            Box(Modifier.fillMaxWidth().heightIn(min = screenH)) {
+                Canvas(Modifier.matchParentSize()) {
+                    val w = size.width
+                    val h = size.height
+                    val top = Offset(w / 2, screenH.toPx() * 0.095f)
+                    val gold = WearColors.gold
+                    val line = Stroke(2.dp.toPx())
+                    val starR = w * 0.045f
+                    val sh = screenH.toPx()
+                    // The arch: straight sides from the bottom edge, a small shoulder, then up to the star.
+                    val arch = Path().apply {
+                        for (side in listOf(-1f, 1f)) {
+                            val x0 = w / 2 + side * w * 0.415f
+                            val x1 = w / 2 + side * w * 0.385f
+                            moveTo(x0, h)
+                            lineTo(x0, sh * 0.44f)
+                            quadraticTo(x0, sh * 0.40f, x1, sh * 0.39f)
+                            cubicTo(x1, sh * 0.22f, w / 2 + side * w * 0.2f, sh * 0.12f, top.x + side * starR * 0.9f, top.y + starR * 0.5f)
+                        }
+                    }
+                    drawPath(arch, gold, style = line)
+                    drawPath(starPath(top, starR), WearColors.bg)
+                    drawPath(starPath(top, starR), gold, style = line)
                 }
-            }
-            drawPath(arch, gold, style = line)
-            drawPath(starPath(top, starR), WearColors.bg)
-            drawPath(starPath(top, starR), gold, style = line)
-        }
-        Column(
-            Modifier.fillMaxSize().padding(top = s * 0.155f),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            val ctx = LocalContext.current
-            BasicText(stringResource(R.string.times_short), style = style((s * 0.085f).sp(), family = WearFonts.kufi, bold = false))
-            Spacer(Modifier.height(s * 0.01f))
-            for (i in 0 until 6) {
-                val now = i == day.next
-                val color = if (now) WearColors.teal else WearColors.text
-                Row(
-                    Modifier.width(s * 0.62f).height(s * 0.088f).alpha(if (day.past(i)) PAST_ALPHA else 1f),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                Column(
+                    Modifier.fillMaxWidth().padding(top = s * 0.155f, bottom = s * 0.12f),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    BasicText(WearText.name(ctx, i, day.date), style = style((s * 0.064f).sp(), color))
-                    TimeText(day.times[i], day.zone, (s * 0.068f).sp(), (s * 0.05f).sp(), color, gap = 4.dp)
+                    val ctx = LocalContext.current
+                    BasicText(stringResource(R.string.times_short), style = style((s * 0.085f).sp(), family = WearFonts.kufi, bold = false), modifier = Modifier.width(s * 0.56f))
+                    Spacer(Modifier.height(s * 0.01f))
+                    for (i in 0 until 6) {
+                        val now = i == day.next
+                        val color = if (now) WearColors.teal else WearColors.text
+                        Row(
+                            Modifier.width(s * 0.64f).heightIn(min = s * 0.088f).alpha(if (day.past(i)) PAST_ALPHA else 1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            BasicText(WearText.name(ctx, i, day.date), style = style((s * 0.064f).sp(), color), modifier = Modifier.weight(1f, fill = false))
+                            Spacer(Modifier.width(4.dp))
+                            TimeText(day.times[i], day.zone, (s * 0.068f).sp(), (s * 0.05f).sp(10f), color, gap = 4.dp)
+                        }
+                        if (i < 5) Box(Modifier.width(s * 0.64f).height(1.dp).background(WearColors.gold.copy(alpha = 0.7f)))
+                    }
                 }
-                if (i < 5) Box(Modifier.width(s * 0.64f).height(1.dp).background(WearColors.gold.copy(alpha = 0.7f)))
             }
         }
+        ScrollBar(scroll)
     }
 }
 
 /** Six equal cut-corner tiles, two per row (Fajr and Sunrise first, at the reading start). */
 @Composable
 fun GridScreen(day: DayTimes) {
+    val scroll = rememberScrollState()
     BoxWithConstraints(Modifier.fillMaxSize().background(WearColors.bg)) {
         val s = minOf(maxWidth, maxHeight)
         Canvas(Modifier.fillMaxSize()) { lattice() }
+        // Scrolls only when a large font size makes the tiles taller than the screen.
         Column(
-            Modifier.fillMaxSize().padding(top = s * 0.1f),
+            Modifier.fillMaxSize().verticalScroll(scroll).padding(top = s * 0.1f, bottom = s * 0.1f),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            BasicText(stringResource(R.string.times_title), style = style((s * 0.08f).sp(), family = WearFonts.kufi, bold = false))
+            // Kept inside the round edge: a long title wraps instead of running off it.
+            BasicText(stringResource(R.string.times_title), style = style((s * 0.08f).sp(), family = WearFonts.kufi, bold = false), modifier = Modifier.width(s * 0.76f))
             Spacer(Modifier.height(s * 0.03f))
             for (row in 0 until 3) {
                 Row(horizontalArrangement = Arrangement.spacedBy(s * 0.025f)) {
@@ -164,21 +228,23 @@ fun GridScreen(day: DayTimes) {
                         val now = i == day.next
                         val shape = CutCornerShape(5.dp)  // a card: the medium cut (halved 2026-11-29)
                         Column(
-                            Modifier.width(s * 0.33f).height(s * 0.185f)
+                            Modifier.width(s * 0.33f).heightIn(min = s * 0.185f)
                                 .alpha(if (day.past(i)) PAST_ALPHA else 1f)
                                 .background(if (now) WearColors.teal.copy(alpha = 0.18f) else WearColors.tile, shape)
-                                .then(if (now) Modifier.border(1.5.dp, WearColors.teal, shape) else Modifier),
+                                .then(if (now) Modifier.border(1.5.dp, WearColors.teal, shape) else Modifier)
+                                .padding(vertical = 2.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
                         ) {
                             val color = if (now) WearColors.teal else WearColors.text
                             BasicText(WearText.name(LocalContext.current, i, day.date), style = style((s * 0.055f).sp(), color, bold = false))
-                            TimeText(day.times[i], day.zone, (s * 0.07f).sp(), (s * 0.048f).sp(), color, gap = 3.dp)
+                            TimeText(day.times[i], day.zone, (s * 0.07f).sp(), (s * 0.048f).sp(10f), color, gap = 3.dp)
                         }
                     }
                 }
                 if (row < 2) Spacer(Modifier.height(s * 0.025f))
             }
         }
+        ScrollBar(scroll)
     }
 }
