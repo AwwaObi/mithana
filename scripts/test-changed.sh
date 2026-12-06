@@ -22,7 +22,7 @@ base=HEAD
 list_only=0
 for a in "$@"; do
   case "$a" in
-    --all) exec ./gradlew :app:testDebugUnitTest --console=plain ;;
+    --all) exec ./gradlew :app:testReleaseUnitTest --console=plain ;;
     --list) list_only=1 ;;
     *) base="$a" ;;
   esac
@@ -60,4 +60,4 @@ echo "Tests for the changes since $base:"; printf '  %s\n' $tests
 [ "$list_only" = 1 ] && exit 0
 
 args=(); for t in $tests; do args+=(--tests "$PKG.$t"); done
-./gradlew :app:testDebugUnitTest "${args[@]}" --console=plain
+./gradlew :app:testReleaseUnitTest "${args[@]}" --console=plain
