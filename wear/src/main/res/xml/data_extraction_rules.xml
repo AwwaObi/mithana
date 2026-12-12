@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Wear OS 4+ cloud backup and device transfer: everything the watch keeps comes from the phone,
+     the place too, so none of it leaves the watch; the phone sends it again. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="wear.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="wear.xml" />
+    </device-transfer>
+</data-extraction-rules>

@@ -246,6 +246,7 @@ object TimeAdjust {
 
     private fun changed(ctx: Context) {
         PrayerWidgetProvider.updateAll(ctx)
+        KhatmaPageWidget.refresh(ctx)  // its share per prayer follows the times
         AlertScheduler.scheduleNext(ctx)
         WearLink.push(ctx)
     }

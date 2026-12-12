@@ -20,11 +20,42 @@ object Backup {
             .filter { !it.startsWith("androidx") && !it.startsWith("com.google") && !it.startsWith("WebView") && it != "updates" }
             .sorted()
 
-    /** The files that are only about where the user is (weather and mosques near them). */
-    private val PLACE_FILES = setOf("weather", "mosques")
+    /**
+     * The files that hold where the user is: weather and mosques near them, and the user's own
+     * minutes per time ([TimeAdjust]), kept with the place they were set in. A copy without the
+     * place leaves them out whole: the minutes without their place would count as this phone's.
+     */
+    private val PLACE_FILES = setOf("weather", "mosques", "time_adjust")
 
     /** The saved places in the "global" file: the city and the travel city. */
     val PLACE_KEYS = setOf("city", "lat", "lng", "zone", "travel_city", "travel_lat", "travel_lng", "travel_zone")
+
+    /**
+     * What belongs to this phone and the moment, not to the settings: a quiet time going on, alerts
+     * already given, the alarm set now, what the watch link last sent (the place in it too) and
+     * knows. Never in a backup; restoring keeps this phone's own.
+     */
+    val DEVICE_STATE = mapOf(
+        "silence" to setOf("prev", "set", "until", "index"),
+        "alerts" to setOf("delivered", "dua_pending", "dua_pending_at", "alarm_at", "check_shown", "end_shown"),
+        "wear" to setOf("last_sent", "has_watch", "watch_ready", "watch_reachable"),
+    )
+
+    /** The most a backup file may be: far above a real one, so a wrong file is refused before it fills the memory. */
+    const val MAX_BYTES = 20 * 1024 * 1024
+
+    /** [input] as text, or null when it is longer than [max] bytes (read no further than that). */
+    fun readLimited(input: java.io.InputStream, max: Int = MAX_BYTES): String? {
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(64 * 1024)
+        while (true) {
+            val n = input.read(buf)
+            if (n < 0) break
+            if (out.size() + n > max) return null
+            out.write(buf, 0, n)
+        }
+        return out.toString(Charsets.UTF_8.name())
+    }
 
     /**
      * [withPlace] false (the weekly copy in Download): no location, no weather or mosques; the
@@ -39,6 +70,7 @@ object Backup {
             val entries = JSONObject()
             for ((k, v) in ctx.getSharedPreferences(name, Context.MODE_PRIVATE).all) {
                 if (!withPlace && name == "global" && k in PLACE_KEYS) continue
+                if (DEVICE_STATE[name]?.contains(k) == true) continue
                 val e = when (v) {
                     is Boolean -> JSONObject().put("t", "b").put("v", v)
                     is Int -> JSONObject().put("t", "i").put("v", v)
@@ -123,7 +155,40 @@ object Backup {
             .filterValues { it != null }.mapValues { it.value!! }
         val hiddenHere = ctx.getSharedPreferences("global", Context.MODE_PRIVATE).all[HIDDEN_KEY]
         data = keepWidgets(data, widgetsHere, hiddenHere)
+        // This phone's own state (a quiet time going on, the watch link…) stays as it is.
+        data = keepDevice(data) { name -> ctx.getSharedPreferences(name, Context.MODE_PRIVATE).all }
+        // A value of another type than this phone keeps under the same name would break every
+        // read of it (and the app with it): such a file is refused, nothing written.
+        if (!typesAgree(data) { name -> ctx.getSharedPreferences(name, Context.MODE_PRIVATE).all }) return Result.INVALID
         return write(data, { name -> PrefsStore(ctx.getSharedPreferences(name, Context.MODE_PRIVATE)) })
+    }
+
+    /** [data] without the backup's [DEVICE_STATE] keys, with this phone's own ([here]) in their place. */
+    fun keepDevice(data: Map<String, Map<String, Any>>, here: (String) -> Map<String, Any?>): Map<String, Map<String, Any>> {
+        var out = data
+        for ((name, keys) in DEVICE_STATE) {
+            val values = data[name] ?: continue
+            val mine = here(name).filterKeys { it in keys }.filterValues { it != null }.mapValues { it.value!! }
+            out = out + (name to (values.filterKeys { it !in keys } + mine))
+        }
+        return out
+    }
+
+    /** Whether every value of [data] has the type this phone keeps under its name ([here]), where it keeps one. */
+    fun typesAgree(data: Map<String, Map<String, Any>>, here: (String) -> Map<String, Any?>): Boolean =
+        data.all { (name, values) ->
+            val mine = here(name)
+            values.all { (k, v) -> mine[k]?.let { kind(it) == kind(v) } ?: true }
+        }
+
+    private fun kind(v: Any): String = when (v) {
+        is Boolean -> "b"
+        is Int -> "i"
+        is Long -> "l"
+        is Float -> "f"
+        is String -> "s"
+        is Set<*> -> "ss"
+        else -> v.javaClass.name
     }
 
     /** False for a copy made without the place ([export] withPlace = false). */

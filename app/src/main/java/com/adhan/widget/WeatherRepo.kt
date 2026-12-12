@@ -20,10 +20,22 @@ object WeatherRepo {
 
     private fun sp(ctx: Context) = ctx.getSharedPreferences("weather", Context.MODE_PRIVATE)
 
+    /** Older than this, a report is no longer shown as the weather now (e.g. no internet for hours). */
+    internal const val MAX_AGE = 3 * 60 * 60_000L
+
+    /**
+     * Whether a report made at [at] may still be shown at [now]: not older than [MAX_AGE], and not
+     * from the future (made while the clock was ahead, then set back: it would never be renewed).
+     */
+    internal fun showable(at: Long, now: Long) = at > 0 && at <= now + 5 * 60_000L && now - at <= MAX_AGE
+
+    /** Set by the home screen while it shows: told (off the main thread) when new weather is saved. */
+    @Volatile var onUpdate: (() -> Unit)? = null
+
     fun cached(ctx: Context): Report? {
         val p = sp(ctx)
         val at = p.getLong("at", 0)
-        if (at <= 0) return null
+        if (!showable(at, System.currentTimeMillis())) return null
         val loc = AppPrefs.location(ctx)
         val lat = p.getString("lat", null)?.toDoubleOrNull() ?: return null
         val lng = p.getString("lng", null)?.toDoubleOrNull() ?: return null
@@ -75,6 +87,7 @@ object WeatherRepo {
                         .putLong("at", report.at)
                         .apply()
                     PrayerWidgetProvider.updateAll(app)
+                    runCatching { onUpdate?.invoke() }
                 }
             } finally {
                 inFlight.set(false)

@@ -134,6 +134,25 @@ object AlertPlan {
         return Due(deliver, late, open)
     }
 
+    /**
+     * Where an alarm planned again must start: [pendingAt], the time of the alarm still set, when
+     * that time has come and it still has something to settle (Android held it back, or the phone
+     * restarted). Replaced by the next one, it would be lost for good. Null: plan as usual.
+     */
+    fun overdueFrom(events: List<AlertScheduler.Event>, pendingAt: Long, now: Long, done: Set<String>): Long? {
+        if (pendingAt <= 0 || pendingAt > now) return null
+        return pendingAt.takeIf { due(events, pendingAt, now, done).handled.isNotEmpty() }
+    }
+
+    /**
+     * When the quiet time the app set should end, by the plan as it is now: the latest end among
+     * the planned periods that cover [now] (two can overlap). Null: none does any more (that prayer
+     * was taken off, its period shortened to a time gone, the place changed), so the sound comes back.
+     */
+    fun silenceUntil(events: List<AlertScheduler.Event>, now: Long): Long? =
+        events.filter { it.silence == AlertScheduler.SILENCE_ON && it.at <= now && now < it.prayerAt }
+            .maxOfOrNull { it.prayerAt }
+
     /** [done] without keys older than two days, plus [handled]. */
     fun markDone(done: Set<String>, handled: List<AlertScheduler.Event>, now: Long): Set<String> =
         done.filterTo(HashSet()) { keyAt(it) > now - 2 * 86_400_000L } + handled.map(::key)

@@ -971,8 +971,9 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         // With two pages showing, the reading reaches the end of the left one.
         val lastShown = if (spread) (displayPage + 1).coerceAtMost(readerPages.lastIndex) else displayPage
         val lastVisibleAyah = if (pageMode) readerPages.getOrNull(lastShown)?.lastAyah ?: a else a
-        Khatma.onPages(requireContext(), QuranData.pageOf(a).coerceAtMost(QuranData.pageOf(lastVisibleAyah)), QuranData.pageOf(lastVisibleAyah))
-        ReadingLog.onPage(requireContext(), QuranData.pageOf(lastVisibleAyah), PrayerRepo.today(requireContext()))
+        val firstShownPage = QuranData.pageOf(a).coerceAtMost(QuranData.pageOf(lastVisibleAyah))
+        Khatma.onPages(requireContext(), firstShownPage, QuranData.pageOf(lastVisibleAyah))
+        ReadingLog.onPage(requireContext(), firstShownPage, QuranData.pageOf(lastVisibleAyah), PrayerRepo.today(requireContext()))
         updateWird()
         if (tabs.selectedTabPosition != sura) {
             syncingTabs = true
@@ -1391,17 +1392,32 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
                 val suraStart = QuranData.suras[sura].start
                 val r = QuranAudio.reciter(ctx)
                 val opens = from.value == 1 && QuranAudio.needsBasmala(sura + 1)
-                val ids = Hifz.repeatIds(
-                    { QuranAudio.ayahId(r, it) }, suraStart + from.value - 1, suraStart + to.value - 1,
-                    rounds.value, each.value, if (opens) QuranAudio.basmalaId(r, sura + 1) else null,
-                )
+                val first = suraStart + from.value - 1
+                val last = suraStart + to.value - 1
+                val roundsN = rounds.value
+                val eachN = each.value
                 // The player's own repeat would loop one item and never move on.
                 if (QuranAudio.repeat(ctx) != QuranAudio.REPEAT_OFF) {
                     QuranAudio.setRepeat(ctx, QuranAudio.REPEAT_OFF)
                     updateRepeatButton()
                 }
-                goToAyah(suraStart + from.value - 1, flash = false)
-                start(ids.map { QuranAudio.item(ctx, it) }, 0)
+                goToAyah(first, flash = false)
+                // Up to hundreds of thousands of items: built off the main thread, each ayah's item
+                // (its file checked on the phone) made once and used for all its repeats. Only the
+                // latest request plays, and none after the player was closed or the screen left.
+                val gen = ++playRequest
+                val app = ctx.applicationContext
+                Thread {
+                    val items = runCatching {
+                        val ids = Hifz.repeatIds(
+                            { QuranAudio.ayahId(r, it) }, first, last, roundsN, eachN,
+                            if (opens) QuranAudio.basmalaId(r, sura + 1) else null,
+                        )
+                        val made = HashMap<String, MediaItem>()
+                        ids.map { id -> made.getOrPut(id) { QuranAudio.item(app, id) } }
+                    }.getOrNull() ?: return@Thread
+                    mainHandler.post { if (gen == playRequest && isAdded) start(items, 0) }
+                }.apply { isDaemon = true }.start()
                 toast(t("بدأ التكرار: {0}", summary.text))
             }
             .setNegativeButton(t("إلغاء"), null)
@@ -1527,6 +1543,8 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
                     Hifz.setSuras(ctx, set, today)
                     toast(t("محفوظك: {0} سورة", QuranData.arabicDigits(set.size)))
                 }
+                // The review reminder is planned only while something is memorised.
+                AlertScheduler.scheduleNext(ctx)
             }
             .setNegativeButton(t("إلغاء"), null)
             .show()
@@ -1730,7 +1748,7 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         ).apply { contentDescription = "$text · $ends" })
         val log = ReadingLog.summary(ctx, today)
         box.addView(text(
-            t("صفحات قرأتها اليوم في المصحف: {0} · أيام متتالية: {1}", digits(log.today), digits(log.streak)),
+            t("صفحات قرأتها اليوم في المصحف: {0} · أيام متتالية: {1}", digits(log.today), digits(log.streak) + ReadingLog.more(log.streak)),
             R.style.Text_BodySmall, dim, 4,
         ))
 
@@ -2362,6 +2380,8 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
             })
 
             fun remaining() = Khatma.PAGES - Khatma.from(ctx)
+            // At least a page a day: more days than pages left would repeat the last page.
+            fun dayRange() = 1..Khatma.maxDays(Khatma.from(ctx))
             var byPages = per > 0
             val result = hint("").apply {
                 gravity = Gravity.CENTER
@@ -2379,10 +2399,10 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
             step = Stepper(
                 ctx,
                 if (byPages) per else if (custom) Khatma.days(ctx) else 20,
-                if (byPages) 1..Khatma.PAGES else 1..365,
+                if (byPages) 1..Khatma.PAGES else dayRange(),
             ) { describe() }
             fun showRange() {
-                step.range = if (byPages) 1..Khatma.PAGES else 1..365
+                step.range = if (byPages) 1..Khatma.PAGES else dayRange()
             }
             customBox.addView(toggles(listOf(t("عدد الأيام"), t("صفحات كل يوم")), if (byPages) 1 else 0) { i ->
                 byPages = i == 1
@@ -2496,24 +2516,24 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         section(t("قراءتك")) {
             val s = ReadingLog.summary(ctx, today)
             addView(LinearLayout(ctx).apply {
-                fun stat(value: Int, caption: String) = LinearLayout(ctx).apply {
+                fun stat(value: Int, caption: String, more: String = "") = LinearLayout(ctx).apply {
                     orientation = LinearLayout.VERTICAL
                     gravity = Gravity.CENTER_HORIZONTAL
-                    contentDescription = "$caption: $value"
+                    contentDescription = "$caption: $value$more"
                     addView(TextView(ctx).apply {
-                        text = QuranData.arabicDigits(value)
+                        text = QuranData.arabicDigits(value) + more
                         setTextAppearance(R.style.Text_TitleLarge)
                         setTextColor(ctx.getColor(R.color.primary))
                         gravity = Gravity.CENTER
                     })
                     addView(hint(caption).apply { gravity = Gravity.CENTER })
                 }
-                for ((v, c) in listOf(
-                    s.today to t("صفحة اليوم"),
-                    s.week to t("صفحة هالأسبوع"),
-                    s.streak to t("يوم متتالي"),
-                    s.khatmas to t("ختمة"),
-                )) addView(stat(v, c), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                for ((v, c, more) in listOf(
+                    Triple(s.today, t("صفحة اليوم"), ""),
+                    Triple(s.week, t("صفحة هالأسبوع"), ""),
+                    Triple(s.streak, t("يوم متتالي"), ReadingLog.more(s.streak)),
+                    Triple(s.khatmas, t("ختمة"), ""),
+                )) addView(stat(v, c, more), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             })
         }
 
@@ -3044,7 +3064,7 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
     private fun updateReciterViews() {
         val ctx = context ?: return
         val r = QuranAudio.reciter(ctx)
-        val local = ReciterDownloads.isComplete(ctx, r)
+        val local = completeCounted(listOf(r)) { updateReciterViews() }.first()
         ayahReciter.text = r.name + if (local) t(" · على الجوال") else ""
         syncingContinuous = true
         ayahContinuous.isChecked = QuranAudio.continuous(ctx)
@@ -3056,12 +3076,39 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         }
     }
 
+    /** Reciters whose files are being counted off the main thread (each once while this screen lives). */
+    private val reciterCounts = HashSet<String>()
+
+    /**
+     * Whether each of [reciters] is wholly on the phone, from what is already counted — the folder
+     * (thousands of files) is never read on the main thread. Those not counted yet read as not on
+     * the phone for now; they are counted in the background, then [recount] runs on the main thread.
+     */
+    private fun completeCounted(reciters: List<QuranAudio.Reciter>, recount: () -> Unit): List<Boolean> {
+        val ctx = context ?: return reciters.map { false }
+        val known = reciters.map { ReciterDownloads.isCompleteCached(ctx, it) }
+        val toCount = reciters.filterIndexed { i, r -> known[i] == null && reciterCounts.add(r.key) }
+        if (toCount.isNotEmpty()) {
+            val app = ctx.applicationContext
+            Thread {
+                toCount.forEach { runCatching { ReciterDownloads.local(app, it) } }
+                mainHandler.post { if (isAdded && view != null) recount() }
+            }.apply { isDaemon = true }.start()
+        }
+        return known.map { it == true }
+    }
+
     /** Choose the reciter (from the selected ayah or the player); a playing ayah switches voice. */
     private fun chooseReciter() {
         val ctx = requireContext()
+        // A reciter not counted yet: counted first (off the main thread), then the list opens.
+        if (QuranAudio.RECITERS.any { ReciterDownloads.isCompleteCached(ctx, it) == null && it.key !in reciterCounts }) {
+            completeCounted(QuranAudio.RECITERS) { chooseReciter() }
+            return
+        }
         val current = QuranAudio.reciter(ctx)
         val names = QuranAudio.RECITERS.map { r ->
-            r.name + if (ReciterDownloads.isComplete(ctx, r)) t("  ✓ على الجوال") else ""
+            r.name + if (ReciterDownloads.isCompleteCached(ctx, r) == true) t("  ✓ على الجوال") else ""
         }
         MaterialAlertDialogBuilder(ctx)
             .setTitle(t("القارئ"))
@@ -3636,6 +3683,9 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         view.findViewById<View>(R.id.playerNext).setOnClickListener { stepPlaying(1) }
         view.findViewById<View>(R.id.playerPrev).setOnClickListener { stepPlaying(-1) }
         view.findViewById<View>(R.id.playerClose).setOnClickListener {
+            // A list still being built (or an action waiting for the player) doesn't start it again.
+            playRequest++
+            pending = null
             controller?.run {
                 stop()
                 clearMediaItems()
@@ -4031,6 +4081,9 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
 
     private inner class SurahHeader(ctx: Context) : LinearLayout(ctx) {
         private fun dp(value: Int) = (value * d).toInt()
+        // A plain TextView on purpose: it draws the surah name's glyphs itself, and the surah
+        // frame is never changed (AppCompat's text handling could move it).
+        @android.annotation.SuppressLint("AppCompatCustomView")
         val title = object : TextView(ctx) {
             private val glyphBounds = android.graphics.Rect()
 
@@ -4366,6 +4419,7 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         return QuranReadingParagraph(sura.start, text, starts)
     }
 
+    @android.annotation.SuppressLint("WrongConstant")  // Layout's constant equals LineBreaker's (API 29)
     private fun newReaderText(ctx: Context) = (createView(ctx, 1) as QuranTextView).apply {
         setLineSpacing(0f, readerLineSpacing)
         // A page uses the screen's width: narrower margins than the scrolling view.

@@ -37,11 +37,12 @@ object WearAlerts {
     }
 
     /**
-     * Tells the phone whether this watch can alert on time (notifications and exact alarms
-     * allowed). Until it can, the phone keeps sending its own adhan notification here.
+     * Tells the phone whether this watch can alert on time: it has the phone's settings,
+     * notifications are allowed and not turned off (nor the adhan's channel), exact alarms allowed.
+     * Until it can, the phone keeps sending its own adhan notification here.
      */
     fun reportReady(ctx: Context) {
-        val ready = canNotify(ctx) && canExact(ctx)
+        val ready = canNotify(ctx) && canExact(ctx) && WearSettings.synced(ctx) && channelOn(ctx)
         val sp = WearSettings.sp(ctx)
         if (sp.contains("ready_sent") && sp.getBoolean("ready_sent", false) == ready) return
         runCatching {
@@ -52,6 +53,13 @@ object WearAlerts {
         }
     }
 
+    /** Notifications not turned off for the app, nor the adhan's channel (not made yet: it starts on). */
+    private fun channelOn(ctx: Context): Boolean {
+        val nm = ctx.getSystemService(NotificationManager::class.java)
+        if (!nm.areNotificationsEnabled()) return false
+        return (nm.getNotificationChannel(CHANNEL)?.importance ?: NotificationManager.IMPORTANCE_HIGH) != NotificationManager.IMPORTANCE_NONE
+    }
+
     fun canExact(ctx: Context): Boolean =
         Build.VERSION.SDK_INT < 31 || (ctx.getSystemService(AlarmManager::class.java)).canScheduleExactAlarms()
 
@@ -59,9 +67,14 @@ object WearAlerts {
         val am = ctx.getSystemService(AlarmManager::class.java)
         // Sunrise has an alarm only when its alert is on (it is never «next» on the tile).
         val withSunrise = WearSettings.alertOn(ctx, PrayerCalculator.SUNRISE)
-        val next = DayTimes.upcoming(System.currentTimeMillis(), WearSettings.place(ctx), withSunrise).firstOrNull()
+        val upcoming = DayTimes.upcoming(System.currentTimeMillis(), WearSettings.place(ctx), withSunrise)
+        val next = upcoming.firstOrNull()
         val intent = Intent(ctx, PrayerAlarmReceiver::class.java).setAction(ACTION)
-        if (next != null) intent.putExtra("index", next.first).putExtra("at", next.second).putExtra("date", next.third.toEpochDay())
+        if (next != null) {
+            intent.putExtra("index", next.first).putExtra("at", next.second).putExtra("date", next.third.toEpochDay())
+                // Far north two times can round to the same minute (Dhuhr and Asr): all of them.
+                .putExtra("indices", sameMoment(upcoming))
+        }
         val pi = PendingIntent.getBroadcast(ctx, 1, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         if (next == null) return am.cancel(pi)
         // Exact only when an alert depends on it; the tile and complication have their own timelines.
@@ -70,6 +83,12 @@ object WearAlerts {
         } else {
             am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.second, pi)
         }
+    }
+
+    /** The prayers due at the first moment of [upcoming] (in time order), each once. */
+    internal fun sameMoment(upcoming: List<Triple<Int, Long, java.time.LocalDate>>): IntArray {
+        val at = upcoming.firstOrNull()?.second ?: return IntArray(0)
+        return upcoming.takeWhile { it.second == at }.map { it.first }.distinct().toIntArray()
     }
 
     fun ensureChannel(ctx: Context) {
@@ -111,14 +130,17 @@ object WearAlerts {
 
 class PrayerAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
-        val index = intent.getIntExtra("index", -1)
         val at = intent.getLongExtra("at", 0L)
+        // Every prayer due at this minute (an alarm set by an older version: its one prayer); the
+        // first whose alert is on gives the alert, so one switched off never hides another.
+        val due = intent.getIntArrayExtra("indices")?.takeIf { it.isNotEmpty() } ?: intArrayOf(intent.getIntExtra("index", -1))
+        val index = due.firstOrNull { it >= 0 && WearSettings.alertOn(ctx, it) } ?: -1
         // An inexact alarm in doze can come minutes late: still alert, unless it is over half an
         // hour late (watch off, clock changed), when the alert would only confuse.
         val fresh = at > 0 && System.currentTimeMillis() - at < 30 * 60_000L
         // Only once the watch can alert on time (as it told the phone): until then the phone's
         // own notification still comes to the watch, and a second one here would double it.
-        if (index >= 0 && fresh && WearSettings.alertOn(ctx, index) && WearAlerts.canExact(ctx)) {
+        if (index >= 0 && fresh && WearAlerts.canExact(ctx)) {
             WearAlerts.notify(ctx, index, at, java.time.LocalDate.ofEpochDay(intent.getLongExtra("date", 0L)))
         }
         WearAlerts.refreshAll(ctx)

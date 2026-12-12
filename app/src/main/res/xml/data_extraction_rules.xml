@@ -1,14 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 12+ cloud backup and device transfer: the saved location stays on this phone. -->
+<!-- Android 12+ cloud backup and device transfer: the saved location stays on this phone, with the
+     files that hold it too (the minutes per time, kept with their place; the watch link, whose last
+     message carries the place). -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="global.xml" />
         <exclude domain="sharedpref" path="weather.xml" />
         <exclude domain="sharedpref" path="mosques.xml" />
+        <exclude domain="sharedpref" path="time_adjust.xml" />
+        <exclude domain="sharedpref" path="wear.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="global.xml" />
         <exclude domain="sharedpref" path="weather.xml" />
         <exclude domain="sharedpref" path="mosques.xml" />
+        <exclude domain="sharedpref" path="time_adjust.xml" />
+        <exclude domain="sharedpref" path="wear.xml" />
     </device-transfer>
 </data-extraction-rules>

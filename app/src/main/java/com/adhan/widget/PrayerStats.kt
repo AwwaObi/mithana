@@ -31,13 +31,19 @@ object PrayerStats {
         val total: Int,
     )
 
+    /** The longest streak counted (the log keeps that many days of it, see [PrayerLog]). */
+    const val MAX_STREAK = 366
+
+    /** «+» after a streak at [MAX_STREAK]: it may be longer than is counted. */
+    fun more(streak: Int) = if (streak >= MAX_STREAK) "+" else ""
+
     fun summarise(today: LocalDate, days: Int = 30, logged: (LocalDate, Int) -> Boolean): Summary {
         fun count(d: LocalDate) = PRAYERS.count { logged(d, it) }
         val week = (6 downTo 0).map { count(today.minusDays(it.toLong())) }
         val perPrayer = PRAYERS.map { p -> (0 until days).count { logged(today.minusDays(it.toLong()), p) } }
         var day = if (count(today) == 5) today else today.minusDays(1)
         var streak = 0
-        while (streak < 366 && count(day) == 5) {
+        while (streak < MAX_STREAK && count(day) == 5) {
             streak++
             day = day.minusDays(1)
         }
@@ -119,7 +125,11 @@ class PrayerStatsFragment : Fragment() {
                         insetBottom = 0
                         contentDescription = PrayerRepo.name(p, today) + if (on) t("، مسجّلة") else ""
                         setOnClickListener {
+                            // Left open past midnight: the buttons are another day's now, so they're
+                            // drawn again for today first, and this tap does nothing.
+                            if (PrayerRepo.today(ctx) != today) return@setOnClickListener bind()
                             PrayerLog.toggle(ctx, today, p)
+                            if (PrayerLog.isChecked(ctx, today, p)) PrayerCheck.dismiss(ctx, today, p)
                             PrayerWidgetProvider.updateAll(ctx)
                             bind()
                         }
@@ -146,6 +156,7 @@ class PrayerStatsFragment : Fragment() {
                         text = (if (on) "✓ " else "") + name
                         contentDescription = name + if (on) t("، مسجّل") else ""
                         setOnClickListener {
+                            if (PrayerRepo.today(ctx) != today) return@setOnClickListener bind()
                             FastLog.toggle(ctx, day)
                             bind()
                         }
@@ -173,7 +184,7 @@ class PrayerStatsFragment : Fragment() {
                     })
                     addView(label(caption, R.style.Text_BodySmall, R.color.on_surface_variant).apply { gravity = Gravity.CENTER })
                 }
-                addView(stat(L.digits(s.streak.toString()), t("أيام متتالية بالصلوات الخمس")), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(stat(L.digits(s.streak.toString()) + PrayerStats.more(s.streak), t("أيام متتالية بالصلوات الخمس")), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 addView(stat(L.digits("${s.total}/${s.days * 5}"), t("صلاة مسجّلة في آخر {0} يوماً", s.days)), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             })
         })

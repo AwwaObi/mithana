@@ -206,10 +206,11 @@ object ReciterDownloads {
         setLastMessage(ctx, r, null)
         // A count read while the files go is never kept: before and after, the change is noted.
         forget(r.key)
-        QuranAudio.localDir(ctx, r).deleteRecursively()
+        val gone = QuranAudio.localDir(ctx, r).deleteRecursively()
         synchronized(cache) {
             forget(r.key)
-            cache[r.key] = Local(0, 0L)
+            // Some files stayed (couldn't be removed): counted again from the folder, never shown as none.
+            if (gone) cache[r.key] = Local(0, 0L)
         }
     }
 

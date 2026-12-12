@@ -608,6 +608,9 @@ class AdhkarFragment : Fragment(), KeyHandler {
     }
 
     private fun reset() {
+        // Open across a prayer: other sections whose time came start over first, so saving here
+        // doesn't stamp their old counts as current.
+        resetDue()
         chapters[current].items.forEach { it.left = it.repeat }
         saveCounts()
         list.adapter?.notifyDataSetChanged()

@@ -30,9 +30,15 @@ object Khatma {
     fun daysFor(perDay: Int, from: Int): Int =
         ceil((PAGES - from.coerceIn(0, PAGES - 1)) / perDay.coerceIn(1, PAGES).toDouble()).toInt().coerceAtLeast(1)
 
-    /** Starts a plan of [days] days today, from page [from] (0-based). */
+    /** The most days a plan from page [from] may take: a page a day at least (and a year at most). */
+    fun maxDays(from: Int): Int = minOf(365, PAGES - from.coerceIn(0, PAGES - 1))
+
+    /**
+     * Starts a plan of [days] days today, from page [from] (0-based). More days than pages left
+     * (a late start page, or one moved later) would repeat the last page: the plan takes fewer.
+     */
     fun start(ctx: Context, days: Int, today: LocalDate, from: Int = from(ctx)) {
-        begin(ctx, days, 0, today, from)
+        begin(ctx, days.coerceIn(1, PAGES - from.coerceIn(0, PAGES - 1)), 0, today, from)
     }
 
     /** Starts a plan of [perDay] pages a day today, from page [from]. */

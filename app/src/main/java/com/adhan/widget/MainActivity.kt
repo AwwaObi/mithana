@@ -339,6 +339,11 @@ class MainActivity : AppCompatActivity() {
     /** A lookup started by «تحديث الموقع تلقائيًا»: no messages, and only a real move changes the place. */
     private var quietLocation = false
 
+    /** Bumped when the user chooses a city: a location found for an older lookup is then dropped. */
+    private var locationGen = 0
+    /** [locationGen] when the current lookup began. */
+    private var fetchGen = 0
+
     private fun hasAnyLocation() = hasFineLocation() ||
         ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
@@ -778,10 +783,16 @@ class MainActivity : AppCompatActivity() {
     fun onSettingsChanged() {
         (supportFragmentManager.findFragmentById(R.id.content) as? Refreshable)?.refresh()
         PrayerWidgetProvider.updateAll(this)
+        KhatmaPageWidget.refresh(this)  // its share per prayer follows the times too
         AlertScheduler.scheduleNext(this)  // new city → new times
     }
 
     fun setCity(city: City) {
+        // A location still being found (e.g. the quiet check on opening) must not replace the
+        // city just chosen: its request ends here, and a name looked up for it is dropped.
+        stopLocationRequest()
+        quietLocation = false
+        locationGen++
         AppPrefs.setLocation(this, city.name, city.lat, city.lng, city.zone)
         onSettingsChanged()
     }
@@ -828,6 +839,7 @@ class MainActivity : AppCompatActivity() {
      */
     @SuppressLint("MissingPermission")
     private fun fetchLocation() {
+        fetchGen = locationGen
         val lm = getSystemService(LocationManager::class.java)
         val fine = hasFineLocation()
         val known = buildList {
@@ -895,7 +907,10 @@ class MainActivity : AppCompatActivity() {
     private fun applyLocation(loc: Location) {
         val quiet = quietLocation
         quietLocation = false
+        // A city was chosen by hand since this lookup began: it stays.
+        if (fetchGen != locationGen) return
         if (quiet && !AutoLocation.moved(AppPrefs.location(this), loc.latitude, loc.longitude)) return
+        val gen = locationGen
         // The times follow the new place at once; the place's name (looked up online) comes after.
         AppPrefs.setLocation(this, t("موقعي"), loc.latitude, loc.longitude, null)
         onSettingsChanged()
@@ -907,7 +922,7 @@ class MainActivity : AppCompatActivity() {
                 val here = AppPrefs.location(app)
                 val named = name != null && here.lat == loc.latitude && here.lng == loc.longitude
                 if (name != null && named) AppPrefs.setLocation(app, name, loc.latitude, loc.longitude, null)
-                if (isDestroyed) return@runOnUiThread
+                if (isDestroyed || gen != locationGen) return@runOnUiThread
                 if (named) onSettingsChanged()
                 val shown = name ?: t("موقعي")
                 toast(if (quiet) t("تم تحديث الموقع: {0}", shown) else t("تم تحديد الموقع: {0}", shown))

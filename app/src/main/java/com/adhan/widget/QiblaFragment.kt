@@ -33,7 +33,7 @@ import kotlin.math.sqrt
  * Compass pointing to the Kaaba from the chosen location. A main tab: upright on a phone; on a
  * large screen any way round, the heading following the screen's turn.
  */
-class QiblaFragment : Fragment(R.layout.activity_qibla), SensorEventListener {
+class QiblaFragment : Fragment(R.layout.activity_qibla), SensorEventListener, Refreshable {
     private lateinit var compass: QiblaCompassView
     private lateinit var lblStatus: TextView
     private lateinit var lblHint: TextView
@@ -73,14 +73,7 @@ class QiblaFragment : Fragment(R.layout.activity_qibla), SensorEventListener {
         lblAccuracy = view.findViewById(R.id.lblAccuracy)
         showAccuracy(-1)
 
-        val loc = AppPrefs.location(requireContext())
-        bearing = bearingTo(loc.lat, loc.lng, KAABA_LAT, KAABA_LNG)
-        declination = GeomagneticField(loc.lat.toFloat(), loc.lng.toFloat(), 0f, System.currentTimeMillis()).declination
-        compass.qibla = bearing
-        val km = distanceKm(loc.lat, loc.lng, KAABA_LAT, KAABA_LNG)
-        view.findViewById<TextView>(R.id.lblBearing).text = degrees(bearing.roundToInt())
-        view.findViewById<TextView>(R.id.lblCity).text = t("المسافة من {0}", loc.name)
-        view.findViewById<TextView>(R.id.lblDistance).text = t("{0} كم", "%,d".format(km.roundToInt()))
+        showPlace(view)
         // The mosques around, above the calibration hint.
         (view as? android.widget.LinearLayout)?.let { root ->
             val d = resources.displayMetrics.density
@@ -100,9 +93,30 @@ class QiblaFragment : Fragment(R.layout.activity_qibla), SensorEventListener {
         sensors = requireContext().getSystemService(Context.SENSOR_SERVICE) as SensorManager
     }
 
+    /**
+     * The direction, the compass's correction for magnetic north, the place's name and the
+     * distance, all from the app's place now: also when it changes while this screen is open
+     * (a location found after the screen opened, another city chosen).
+     */
+    private fun showPlace(view: View) {
+        val loc = AppPrefs.location(requireContext())
+        bearing = bearingTo(loc.lat, loc.lng, KAABA_LAT, KAABA_LNG)
+        declination = GeomagneticField(loc.lat.toFloat(), loc.lng.toFloat(), 0f, System.currentTimeMillis()).declination
+        compass.qibla = bearing
+        val km = distanceKm(loc.lat, loc.lng, KAABA_LAT, KAABA_LNG)
+        view.findViewById<TextView>(R.id.lblBearing).text = degrees(bearing.roundToInt())
+        view.findViewById<TextView>(R.id.lblCity).text = t("المسافة من {0}", loc.name)
+        view.findViewById<TextView>(R.id.lblDistance).text = t("{0} كم", "%,d".format(km.roundToInt()))
+    }
+
+    override fun refresh() {
+        view?.let(::showPlace)
+    }
+
     @SuppressLint("SourceLockedOrientationActivity")
     override fun onResume() {
         super.onResume()
+        view?.let(::showPlace)  // the place may have changed while another screen was in front
         // On a phone the screen stays upright: held flat, it would otherwise turn by itself. A large
         // screen (an open fold, a tablet) keeps whatever way it is held — Android 16 ignores the
         // lock there anyway — and the compass follows the screen's turn (see [onSensorChanged]).

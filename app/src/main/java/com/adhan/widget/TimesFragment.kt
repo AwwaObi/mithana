@@ -266,14 +266,19 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
         tvNextTime.setOnClickListener(editIqama)
     }
 
+    /** New weather fetched while this screen shows: drawn at once (the request runs off the main thread). */
+    private val weatherArrived: () -> Unit = { handler.post { if (view != null && isResumed) bindWeather(retry = false) } }
+
     override fun onResume() {
         super.onResume()
+        WeatherRepo.onUpdate = weatherArrived
         refresh()
         handler.post(tick)
     }
 
     override fun onPause() {
         super.onPause()
+        if (WeatherRepo.onUpdate === weatherArrived) WeatherRepo.onUpdate = null
         handler.removeCallbacks(tick)
     }
 
@@ -417,7 +422,10 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
         }
 
         windows.clear()
-        val nextFajr = PrayerRepo.timesFor(ctx, today.plusDays(1))[PrayerCalculator.FAJR]
+        // Where each prayer's time ends, from the calculated times as its reminder has it
+        // (PrayerCheck.realEnd): the user's own minutes move a mosque's adhan, not the sun.
+        val realTimes = PrayerRepo.rawTimesFor(ctx, today)
+        val realNextFajr = PrayerRepo.rawTimesFor(ctx, today.plusDays(1))[PrayerCalculator.FAJR]
         prayers.removeAllViews()
         iqamaWindow = window
         iqamaBar = null
@@ -505,7 +513,7 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
                     trackColor = androidx.core.graphics.ColorUtils.setAlphaComponent(shade.text, 40)
                 }
             }
-            val windowEnd = PrayerWindow.end(i, times, nextFajr)
+            val windowEnd = PrayerWindow.end(i, realTimes, realNextFajr)
             if (windowEnd > 0 && !inIqama && !tomorrowNext) {
                 windows += Window(row.findViewById(R.id.windowLine), row.findViewById(R.id.windowBar), t, windowEnd)
             }

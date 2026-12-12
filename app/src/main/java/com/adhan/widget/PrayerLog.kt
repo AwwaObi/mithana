@@ -11,11 +11,28 @@ object PrayerLog {
     fun isChecked(ctx: Context, date: LocalDate, index: Int): Boolean =
         mask(ctx, date) and (1 shl index) != 0
 
+    /** One change at a time: the app, a widget and a notification's button may log at once (two threads). */
+    private val LOCK = Any()
+
     fun toggle(ctx: Context, date: LocalDate, index: Int) {
         if (index !in 0..5) return
+        synchronized(LOCK) { save(ctx, date, mask(ctx, date) xor (1 shl index)) }
+    }
+
+    /** Marks prayer [index] of [date] as prayed, never unmarks it («صلّيت ✓»); false if it already was. */
+    fun check(ctx: Context, date: LocalDate, index: Int): Boolean {
+        if (index !in 0..5) return false
+        synchronized(LOCK) {
+            val m = mask(ctx, date)
+            if (m and (1 shl index) != 0) return false
+            save(ctx, date, m or (1 shl index))
+            return true
+        }
+    }
+
+    private fun save(ctx: Context, date: LocalDate, next: Int) {
         val p = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
         val key = key(date)
-        val next = mask(ctx, date) xor (1 shl index)
         val edit = p.edit().putInt(key, next)
         if (p.getInt("pruned", 0) != date.toEpochDay().toInt()) {
             // Days of the running five-prayer streak stay (PrayerStats counts it up to 366 days).

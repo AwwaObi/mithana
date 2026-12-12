@@ -162,14 +162,27 @@ object ReadingLog {
     private const val KEEP_DAYS = 60
     private fun sp(ctx: Context) = ctx.getSharedPreferences("reading_log", Context.MODE_PRIVATE)
 
-    /** The page the reader was last on, in this run of the app. */
+    /** The pages the reader last showed ([lastFirst]..[lastPage]), in this run of the app. */
+    private var lastFirst = -1
     private var lastPage = -1
 
-    /** Called as the reader moves: moving from one page to the next counts the one left behind. */
-    fun onPage(ctx: Context, page: Int, today: LocalDate) {
-        val from = lastPage
-        lastPage = page
-        if (from >= 0 && page == from + 1) add(ctx, today, from)
+    /**
+     * Called as the reader moves, with the pages on screen ([first]..[last]; two side by side on a
+     * wide screen): moving on to the next page counts the one left behind, and turning two pages
+     * together counts both. A jump (search, a surah from the list) counts nothing.
+     */
+    fun onPage(ctx: Context, first: Int, last: Int, today: LocalDate) {
+        pagesRead(lastFirst, lastPage, first, last).forEach { add(ctx, today, it) }
+        lastFirst = first
+        lastPage = last
+    }
+
+    /** Pure: the pages counted when the screen goes from [prevFirst]..[prevLast] to [first]..[last]. */
+    internal fun pagesRead(prevFirst: Int, prevLast: Int, first: Int, last: Int): IntRange = when {
+        prevLast < 0 -> IntRange.EMPTY
+        first == prevLast + 1 -> prevFirst.coerceIn(0, prevLast)..prevLast  // the next pages, none shared
+        last == prevLast + 1 -> prevLast..prevLast  // a page that went on to the next one
+        else -> IntRange.EMPTY
     }
 
     private fun key(day: LocalDate) = "d" + day.toEpochDay()
@@ -186,6 +199,9 @@ object ReadingLog {
         sp(ctx).all.keys.filter { it.startsWith("d") && (it.drop(1).toLongOrNull() ?: Long.MAX_VALUE) < oldest }.forEach { e.remove(it) }
         e.apply()
     }
+
+    /** «+» after a streak that reached the days kept: it may be longer than can be counted. */
+    fun more(streak: Int) = if (streak >= KEEP_DAYS) "+" else ""
 
     /** Days in a row with some reading, ending today (or yesterday while today has none yet). */
     fun streak(today: LocalDate, read: (LocalDate) -> Boolean): Int {

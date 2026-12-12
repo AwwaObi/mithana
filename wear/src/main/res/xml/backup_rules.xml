@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Wear OS 3 (Android 11) backup: everything the watch keeps comes from the phone, the place too,
+     so none of it is backed up; the phone sends it again. -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="wear.xml" />
+</full-backup-content>

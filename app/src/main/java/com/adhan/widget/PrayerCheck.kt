@@ -167,7 +167,7 @@ object PrayerCheck {
             .setAutoCancel(true)
             .addAction(0, t("صلّيت ✓"), pending(ctx, RC_DONE, ACTION_DONE, index, date))
             .build()
-        runCatching { nm.notify(ID, n) }
+        runCatching { nm.notify(ID, n) }.onSuccess { sp(ctx).edit().putString(SHOWN_ASK, tag(date, index)).apply() }
     }
 
     /** From the alarm: [index]'s time is ending; said unless it is logged already, then the next planned. */
@@ -200,17 +200,38 @@ object PrayerCheck {
             .setTimeoutAfter((end - System.currentTimeMillis()).coerceAtLeast(60_000L))
             .addAction(0, t("صلّيت ✓"), pending(ctx, RC_END_DONE, ACTION_DONE, index, date))
             .build()
-        runCatching { nm.notify(ID_END, n) }
+        runCatching { nm.notify(ID_END, n) }.onSuccess { sp(ctx).edit().putString(SHOWN_END, tag(date, index)).apply() }
     }
 
-    /** «صلّيت»: logged, widgets refreshed, the nudges gone. */
+    /** «صلّيت»: logged, widgets refreshed, this prayer's nudges gone. */
     fun done(ctx: Context, index: Int, day: Long) {
         val date = LocalDate.ofEpochDay(day)
-        if (index >= 0 && !PrayerLog.isChecked(ctx, date, index)) PrayerLog.toggle(ctx, date, index)
-        NotificationManagerCompat.from(ctx).apply {
-            cancel(ID)
-            cancel(ID_END)
-        }
+        PrayerLog.check(ctx, date, index)
+        dismiss(ctx, date, index)
         PrayerWidgetProvider.updateAllNow(ctx)  // the receiver's background work (goAsync)
+    }
+
+    /** Which prayer each nudge on screen is about ("day:index"), so logging one leaves another's. */
+    private const val SHOWN_ASK = "check_shown"
+    private const val SHOWN_END = "end_shown"
+    private fun tag(date: LocalDate, index: Int) = "${date.toEpochDay()}:$index"
+
+    /**
+     * Prayer [index] of [date] is logged (here, in «صلواتي» or a widget): its own nudges go; one
+     * about another prayer stays. One shown before this was kept (no prayer saved) goes as before.
+     */
+    fun dismiss(ctx: Context, date: LocalDate, index: Int) {
+        val p = sp(ctx)
+        val mine = tag(date, index)
+        val nm = NotificationManagerCompat.from(ctx)
+        val e = p.edit()
+        for ((key, id) in listOf(SHOWN_ASK to ID, SHOWN_END to ID_END)) {
+            val shown = p.getString(key, null)
+            if (shown == null || shown == mine) {
+                nm.cancel(id)
+                e.remove(key)
+            }
+        }
+        e.apply()
     }
 }

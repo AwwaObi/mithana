@@ -2359,18 +2359,29 @@ class WidgetConfigActivity : AppCompatActivity() {
         pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
     }
 
+    /** The latest picture asked for: one picked before it and finishing later is dropped. */
+    private var importGen = 0
+    private val importLock = Any()
+
     private fun importImage(uri: Uri) {
+        val gen = synchronized(importLock) { ++importGen }
         thread {
-            // Written to a side file and moved into place only when whole, so a save or discard
-            // meanwhile never sees a half-written picture; a failed write (disk full) is not a crash.
-            val tmp = File(cacheDir, "bg_edit_$widgetId.tmp")
+            // Written to a side file of its own and moved into place only when whole (and still the
+            // latest pick), so a save or discard meanwhile never sees a half-written picture, two
+            // quick picks never write one file, and a failed write (disk full) is not a crash.
+            val tmp = File(cacheDir, "bg_edit_${widgetId}_$gen.tmp")
+            var latest = true
             val ok = runCatching {
                 val bmp = ImageLoader.decodeScaled(this, uri, 1600) ?: return@runCatching false
                 val written = FileOutputStream(tmp).use { bmp.compress(Bitmap.CompressFormat.JPEG, 90, it) }
                 bmp.recycle()
-                written && tmp.renameTo(editImage)
+                written && synchronized(importLock) {
+                    latest = gen == importGen
+                    latest && tmp.renameTo(editImage)
+                }
             }.getOrDefault(false)
             if (!ok) tmp.delete()
+            if (!latest) return@thread
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 if (!ok) {
@@ -2389,7 +2400,15 @@ class WidgetConfigActivity : AppCompatActivity() {
     private fun save() {
         val finalImage = WidgetStyle.imageFile(this, widgetId)
         if (editImage.exists()) {
-            editImage.copyTo(finalImage, overwrite = true)
+            // Copied beside the saved picture, then moved over it whole: should the copy fail
+            // (storage full), the old picture stays and the editor stays open to try again.
+            val part = File(finalImage.parentFile, finalImage.name + ".part")
+            val placed = runCatching { editImage.copyTo(part, overwrite = true); part.renameTo(finalImage) }.getOrDefault(false)
+            if (!placed) {
+                part.delete()
+                toast(t("تعذّر حفظ الملف"))
+                return
+            }
             editImage.delete()
         }
         if (style.bgType == WidgetStyle.BG_IMAGE && !finalImage.exists()) style.bgType = WidgetStyle.BG_SOLID
@@ -2402,7 +2421,8 @@ class WidgetConfigActivity : AppCompatActivity() {
             style.textDay = now.textDay
         }
         style.save(this, widgetId)
-        if (style.bgType == WidgetStyle.BG_IMAGE) finalImage.copyTo(WidgetStyle.lastImageFile(this), overwrite = true)
+        // The picture offered to new widgets: not having it never undoes this save.
+        if (style.bgType == WidgetStyle.BG_IMAGE) runCatching { finalImage.copyTo(WidgetStyle.lastImageFile(this), overwrite = true) }
 
         PrayerWidgetProvider.updateOne(this, widgetId)
         UpdateScheduler.scheduleNext(this)

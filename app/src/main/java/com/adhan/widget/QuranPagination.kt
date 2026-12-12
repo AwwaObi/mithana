@@ -213,6 +213,7 @@ internal class QuranPagination(
         return layout(paragraph.text, start, end)
     }
 
+    @android.annotation.SuppressLint("WrongConstant")  // Layout's constant equals LineBreaker's (API 29)
     private fun layout(text: CharSequence, start: Int, end: Int, paint: TextPaint = this.paint): StaticLayout =
         StaticLayout.Builder.obtain(text, start, end, paint, width)
             .setAlignment(Layout.Alignment.ALIGN_CENTER)

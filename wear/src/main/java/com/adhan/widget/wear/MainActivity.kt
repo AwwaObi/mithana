@@ -26,6 +26,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.rotary.onRotaryScrollEvent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlin.math.sign
@@ -52,6 +53,12 @@ class MainActivity : ComponentActivity() {
             askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
         setContent { WearApp(::openExactAlarmSettings, onSwipeClose = ::closeAfterSwipe) }
+    }
+
+    /** Back from the watch's settings (exact alarms, notifications): the phone hears what changed. */
+    override fun onResume() {
+        super.onResume()
+        WearAlerts.reportReady(this)
     }
 
     /** After a swipe-to-close the screen has already slid away: no second (window) exit animation. */
@@ -91,10 +98,14 @@ fun WearApp(onAllowExact: () -> Unit, onSwipeClose: () -> Unit) {
         }
     }
     val day = remember(now / 60_000, version) { DayTimes.at(now, WearSettings.place(ctx)) }
-    val note = remember(version) {
+    // Read as Compose resources: they follow a language change from the phone at once
+    // (a context's getString inside remember would keep the old language).
+    val openPhone = stringResource(R.string.open_phone)
+    val allowExact = stringResource(R.string.allow_exact)
+    val note = remember(version, openPhone, allowExact) {
         when {
-            !WearSettings.synced(ctx) -> Note(ctx.getString(R.string.open_phone), null)
-            WearSettings.anyAlert(ctx) && !WearAlerts.canExact(ctx) -> Note(ctx.getString(R.string.allow_exact), onAllowExact)
+            !WearSettings.synced(ctx) -> Note(openPhone, null)
+            WearSettings.anyAlert(ctx) && !WearAlerts.canExact(ctx) -> Note(allowExact, onAllowExact)
             else -> null
         }
     }

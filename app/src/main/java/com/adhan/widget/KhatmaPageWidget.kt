@@ -222,12 +222,14 @@ class KhatmaPageWidget : AppWidgetProvider() {
                 if (j != null) return Show.Upcoming(PrayerRepo.name(ORDER[j], today))
             }
             val last = if (mine.isEmpty()) d.from - 1 else mine.last
-            val name = PrayerRepo.name(ORDER[k], today)
+            // Named after the prayer whose share it is ([k2]: this prayer's may be empty, the pages
+            // being an earlier prayer's), and its benefit kept under that share, so it isn't made twice.
+            val name = PrayerRepo.name(ORDER[k2], today)
             val next = Khatma.firstUnread(read, d.from, last)
             if (next != null) return Show.Page(next, d.from, last, t("ورد {0}", name), Khatma.unread(read, d.from, last))
-            val nextName = if (k < 4) PrayerRepo.name(ORDER[k + 1], today) else null
+            val nextName = (k + 1..4).firstOrNull { !share(d.from, d.to, it).isEmpty() }?.let { PrayerRepo.name(ORDER[it], today) }
             val shareRead = if (mine.isEmpty()) d.from..d.from else mine
-            return Show.Done(t("تم ورد {0}", name), nextName, "$dayKey:$k:${shareRead.first}-${shareRead.last}", shareRead)
+            return Show.Done(t("تم ورد {0}", name), nextName, "$dayKey:$k2:${shareRead.first}-${shareRead.last}", shareRead)
         }
 
         private fun render(ctx: Context, ids: IntArray) {

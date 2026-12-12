@@ -51,6 +51,7 @@ class QuranTextView(ctx: Context) : AppCompatTextView(ctx) {
      * between words (Android 8 and later; the last line of the text stays as it is).
      */
     var justified = false
+        @android.annotation.SuppressLint("WrongConstant")  // Layout's constants equal LineBreaker's (API 29)
         set(v) {
             field = v
             if (android.os.Build.VERSION.SDK_INT >= 26) {

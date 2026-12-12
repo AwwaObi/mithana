@@ -74,32 +74,76 @@ object Silencer {
     /** Quiets the phone until [until] (ms), unless it is already quiet. */
     fun on(ctx: Context, index: Int, until: Long) {
         val audio = ctx.getSystemService(AudioManager::class.java) ?: return
+        val p = sp(ctx)
+        // Still quiet from the app's own period for another prayer (the two overlap): one quiet
+        // time, to the later end, so the first one's end doesn't give the sound back midway.
+        if (isOwnQuiet(ctx, audio.ringerMode)) {
+            if (until > p.getLong("until", 0L)) {
+                p.edit().putLong("until", until).putInt("index", index).apply()
+                notify(ctx, index, until)
+            }
+            return
+        }
         val target = if (mode(ctx) == MODE_SILENT && canSilence(ctx)) AudioManager.RINGER_MODE_SILENT
             else AudioManager.RINGER_MODE_VIBRATE
-        // Already quiet (the user's own choice, or still quiet from the app): nothing to do.
+        // Already quiet (the user's own choice): nothing to do.
         if (audio.ringerMode != AudioManager.RINGER_MODE_NORMAL) return
         runCatching { setRinger(audio, target) }.onFailure { return }
-        sp(ctx).edit().putInt("prev", AudioManager.RINGER_MODE_NORMAL).putInt("set", target).putLong("until", until).apply()
+        p.edit().putInt("prev", AudioManager.RINGER_MODE_NORMAL).putInt("set", target).putLong("until", until)
+            .putInt("index", index).apply()
         notify(ctx, index, until)
     }
 
-    /** The sound back as it was, if the phone is still as the app left it. */
+    /**
+     * The sound back as it was, if the phone is still as the app left it. When it can't be given
+     * back (Do Not Disturb access taken away meanwhile…), everything stays: the notification's button
+     * and the next planning try again. A ringer the user changed meanwhile is theirs: left alone.
+     */
     fun off(ctx: Context) {
         val p = sp(ctx)
         if (!isActive(ctx)) return
         val audio = ctx.getSystemService(AudioManager::class.java)
-        if (audio != null && audio.ringerMode == p.getInt("set", -1)) {
-            runCatching { setRinger(audio, p.getInt("prev", AudioManager.RINGER_MODE_NORMAL)) }
+        val settled = settled(audio?.ringerMode, p.getInt("set", -1)) {
+            runCatching { setRinger(audio!!, p.getInt("prev", AudioManager.RINGER_MODE_NORMAL)) }.isSuccess
         }
-        p.edit().remove("prev").remove("set").remove("until").apply()
+        if (!settled) return
+        p.edit().remove("prev").remove("set").remove("until").remove("index").apply()
         NotificationManagerCompat.from(ctx).cancel(ID)
+    }
+
+    /**
+     * Whether a quiet time is over once [off] has run: the ringer is no longer the one the app set
+     * ([ringer] != [set]: the user's own change, left alone), or [restore] gave it back. False when
+     * the phone can't be read (null) or giving it back failed.
+     */
+    internal fun settled(ringer: Int?, set: Int, restore: () -> Boolean): Boolean = when {
+        ringer == null -> false
+        ringer != set -> true
+        else -> restore()
     }
 
     fun isActive(ctx: Context) = sp(ctx).contains("set")
 
+    /** The phone is quiet only because the app made it so (its quiet time, ringer still as it set it). */
+    fun isOwnQuiet(ctx: Context, ringer: Int) = isActive(ctx) && ringer == sp(ctx).getInt("set", -1)
+
     /** After a reboot, a clock change or a missed alarm: give the sound back if its time passed. */
     fun restoreIfDue(ctx: Context, now: Long = System.currentTimeMillis()) {
         if (isActive(ctx) && now >= sp(ctx).getLong("until", 0)) off(ctx)
+    }
+
+    /**
+     * Keeps the quiet time in step with the plan ([AlertPlan.silenceUntil]): its end moves with the
+     * settings, and with no planned period covering now ([until] null) the sound comes back now.
+     */
+    fun follow(ctx: Context, until: Long?) {
+        if (!isActive(ctx)) return
+        if (until == null) return off(ctx)
+        val p = sp(ctx)
+        if (until == p.getLong("until", 0L)) return
+        p.edit().putLong("until", until).apply()
+        // A quiet time from an older version has no prayer saved: its notification stays as it is.
+        p.getInt("index", -1).takeIf { it >= 0 }?.let { notify(ctx, it, until) }
     }
 
     private fun notify(ctx: Context, index: Int, until: Long) {

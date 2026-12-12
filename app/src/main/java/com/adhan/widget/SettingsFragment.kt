@@ -131,7 +131,8 @@ class SettingsFragment : GroupedFragment() {
         val app = ctx.applicationContext
         // Reading, checking and writing happen off the main thread; the app reopens only on success.
         Thread {
-            val text = runCatching { app.contentResolver.openInputStream(uri)!!.bufferedReader().use { it.readText() } }.getOrNull()
+            // A file far bigger than any backup (picked by mistake) is refused while it is read.
+            val text = runCatching { app.contentResolver.openInputStream(uri)!!.use { Backup.readLimited(it) } }.getOrNull()
             val result = if (text == null) Backup.Result.INVALID else Backup.import(app, text)
             // Sounds that stayed on the old phone: back to the app's adhan, and the user is told.
             if (result == Backup.Result.OK) AlertPrefs.repairSoundsAfterRestore(app)

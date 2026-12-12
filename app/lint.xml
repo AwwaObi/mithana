@@ -54,4 +54,16 @@
     <issue id="TooManyViews" severity="ignore" />
     <issue id="TooDeepLayout" severity="ignore" />
     <issue id="UselessParent" severity="ignore" />
+    <!--
+      These three are one check of the androidx.fragment library (UnsafeFragmentLifecycleObserver-
+      Detector). It follows every call a fragment makes on itself, path by path, remembering only
+      the current path, so its time grows exponentially with how much the calls interlink: on
+      QuranFragment it ran past 15 minutes (measured 2026-12-12: every thread sample in it, with
+      both Kotlin analysis engines). With all three off it is not run at all.
+      What it guards is checked by hand instead: no LiveData and no MenuProvider in the app; the
+      fragments' OnBackPressedCallbacks use viewLifecycleOwner (QuranFragment, QuranSimilarFragment).
+    -->
+    <issue id="FragmentLiveDataObserve" severity="ignore" />
+    <issue id="FragmentBackPressedCallback" severity="ignore" />
+    <issue id="FragmentAddMenuProvider" severity="ignore" />
 </lint>

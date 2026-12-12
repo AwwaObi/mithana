@@ -1,7 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 6–11 backup: settings are kept, but not the saved location (city, latitude, longitude). -->
+<!-- Android 6–11 backup: settings are kept, but not the saved location (city, latitude, longitude),
+     nor files that hold it too: the minutes per time (kept with their place) and the watch link
+     (what it last sent carries the place). -->
 <full-backup-content>
     <exclude domain="sharedpref" path="global.xml" />
     <exclude domain="sharedpref" path="weather.xml" />
     <exclude domain="sharedpref" path="mosques.xml" />
+    <exclude domain="sharedpref" path="time_adjust.xml" />
+    <exclude domain="sharedpref" path="wear.xml" />
 </full-backup-content>
