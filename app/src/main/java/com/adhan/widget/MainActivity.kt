@@ -45,9 +45,28 @@ interface Refreshable {
 class MainActivity : AppCompatActivity() {
 
     /** Google Play updates inside the app; its bar sits above the bottom bar (not over the side rail). */
-    val inAppUpdate = InAppUpdate(this) {
-        // Not while full-screen reading hides the bar: a hidden anchor would misplace the bar.
+    val inAppUpdate = InAppUpdate(this) { barAnchor() }
+
+    /** What a bar sits above: the bottom bar (not the side rail), unless full-screen reading hides it. */
+    private fun barAnchor(): View? =
         if (::nav.isInitialized && nav !is NavigationRailView) navHolder().takeIf { it.visibility == View.VISIBLE } else null
+
+    /** A bar on the unified system (navy panel, cut corners, gold action), above the bottom bar. */
+    fun showBar(text: String, action: String, duration: Int, onAction: () -> Unit) {
+        val root = findViewById<View>(R.id.content) ?: return
+        val s = com.google.android.material.snackbar.Snackbar.make(root, text, duration)
+            .setAction(action) { onAction() }
+            .setTextColor(android.graphics.Color.WHITE)
+            .setActionTextColor(ContextCompat.getColor(this, R.color.hero_gold))
+        s.view.backgroundTintList = null
+        s.view.background = Shapes.cut(this, Shapes.MEDIUM, ContextCompat.getColor(this, R.color.rail_navy))
+        barAnchor()?.let { s.anchorView = it }
+        s.show()
+    }
+
+    /** The screen on show reads its settings again. */
+    fun refreshShown() {
+        (supportFragmentManager.findFragmentById(R.id.content) as? Refreshable)?.refresh()
     }
 
     override fun onStart() {
@@ -268,7 +287,12 @@ class MainActivity : AppCompatActivity() {
         // Prayer times is always the first screen; the Quran player's notification opens the Quran.
         if (savedInstanceState == null) {
             show(TimesFragment())
-            if (intent?.getStringExtra(EXTRA_TAB) in setOf(TAB_QURAN, TAB_ADHKAR, TAB_WAKE, TAB_KAHF, TAB_WIRD, TAB_PLAN, TAB_HIFZ, TAB_SUNAN, TAB_QIBLA, TAB_TASBIH)) {
+            val command = intent?.getStringExtra(EXTRA_COMMAND)
+            if (command != null) {
+                // A command from the user's assistant ([CommandActivity]) comes before the tour.
+                intent.removeExtra(EXTRA_COMMAND)
+                content.post { CommandRunner.handle(this, command) }
+            } else if (intent?.getStringExtra(EXTRA_TAB) in setOf(TAB_QURAN, TAB_ADHKAR, TAB_WAKE, TAB_KAHF, TAB_WIRD, TAB_PLAN, TAB_HIFZ, TAB_SUNAN, TAB_QIBLA, TAB_TASBIH)) {
                 openFrom(intent)
             } else if (GuideFragment.shouldShow(this)) {
                 // A real spotlight tour over the controls, not a slide deck.
@@ -276,6 +300,8 @@ class MainActivity : AppCompatActivity() {
             }
         }
         AlertScheduler.scheduleNext(this)
+        // A look just applied from a command made the screen again: its undo shows now.
+        content.post { CommandRunner.offerUndo(this) }
         if (savedInstanceState == null) {
             val whatsNew = AppUpdates.showWhatsNew(this)
             showSoundLostNotice()
@@ -354,6 +380,11 @@ class MainActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)  // onResume reads the travel notification's request
+        intent.getStringExtra(EXTRA_COMMAND)?.let { command ->
+            intent.removeExtra(EXTRA_COMMAND)
+            CommandRunner.handle(this, command)
+            return
+        }
         val tab = intent.getStringExtra(EXTRA_TAB)
         val shown = supportFragmentManager.findFragmentById(R.id.content)
         if (tab == TAB_WAKE && shown is AdhkarFragment) shown.showWakeChapter()
@@ -367,6 +398,12 @@ class MainActivity : AppCompatActivity() {
             openFrom(intent)
         }
     }
+
+    /** One of the TAB_… places, as a notification or a command asks. */
+    fun openFrom(tab: String) = openFrom(Intent().putExtra(EXTRA_TAB, tab))
+
+    /** The Quran tab at surah [index] (0 = al-Fatiha). */
+    fun openSura(index: Int) = openQuranDestination(Bundle().apply { putInt(QuranFragment.ARG_SURA, index) })
 
     /** The Quran, the adhkar, or Surat al-Kahf, as a notification asks. */
     private fun openFrom(intent: Intent) = when (intent.getStringExtra(EXTRA_TAB)) {
@@ -999,6 +1036,8 @@ class MainActivity : AppCompatActivity() {
             now - time in 0..30 * 60_000L && (accuracy == null || accuracy <= 2_000f)
 
         const val EXTRA_TAB = "tab"
+        /** A [Commands] link's part after `#`, passed on by [CommandActivity]. */
+        const val EXTRA_COMMAND = "command"
         /** With [TAB_SUNAN]: the group to open the sunan page at (the Friday widget's «سنن الجمعة»). */
         const val EXTRA_SUNAN_GROUP = "sunan_group"
         const val TAB_QURAN = "quran"

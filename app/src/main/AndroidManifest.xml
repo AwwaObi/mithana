@@ -86,6 +86,25 @@
                 android:resource="@xml/shortcuts" />
         </activity>
 
+        <!-- «أوامر مِئذنة»: links an assistant writes; the command is after the #, so it never
+             reaches a server (docs/assistant.html). Verified through the site's assetlinks.json. -->
+        <activity
+            android:name=".CommandActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="awwaobi.github.io" />
+                <data android:path="/mithana/do" />
+                <data android:path="/mithana/do/" />
+            </intent-filter>
+        </activity>
+
 
         <activity
             android:name=".WidgetConfigActivity"

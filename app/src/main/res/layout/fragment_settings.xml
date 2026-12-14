@@ -26,6 +26,15 @@
                 android:layout_marginBottom="0dp" />
 
             <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnAssistant"
+                style="@style/Widget.Adhan.Press.Icon"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:contentDescription="@string/ask_assistant"
+                android:visibility="gone"
+                app:icon="@drawable/ic_m_assistant" />
+
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnAppSettings"
                 style="@style/Widget.Adhan.Press.Icon"
                 android:layout_width="48dp"

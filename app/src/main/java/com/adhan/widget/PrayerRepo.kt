@@ -284,13 +284,14 @@ object Hijri {
         WearLink.push(ctx)  // the watch reads the offset too (Ramadan's Isha)
     }
 
-    private fun noonMillis(date: LocalDate, zone: ZoneId) =
-        date.plusDays(offset.toLong()).atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
+    private fun noonMillis(date: LocalDate, zone: ZoneId, days: Int = offset) =
+        date.plusDays(days.toLong()).atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
 
-    fun isRamadan(date: LocalDate, zone: ZoneId): Boolean {
+    /** [days]: the offset to read it with (the saved one, unless a change is being previewed). */
+    fun isRamadan(date: LocalDate, zone: ZoneId, days: Int = offset): Boolean {
         val cal = Calendar.getInstance(locale)
         cal.timeZone = TimeZone.getTimeZone(zone.id)
-        cal.timeInMillis = noonMillis(date, zone)
+        cal.timeInMillis = noonMillis(date, zone, days)
         return cal.get(Calendar.MONTH) == 8
     }
 

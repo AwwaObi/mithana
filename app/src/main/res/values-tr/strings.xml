@@ -38,6 +38,7 @@
     <string name="nav_widgets">Widget\'lar</string>
     <string name="nav_alerts">Uyarılar</string>
     <string name="nav_settings">Ayarlar</string>
+    <string name="ask_assistant">Asistanınıza sorun</string>
     <string name="ui_001">Kıble yönü</string>
     <string name="ui_002">Pusula okunuyor…</string>
     <string name="ui_003">Pusulanın kalibre edilmesi gerekiyor: telefonu 8 şeklinde hareket ettirin</string>

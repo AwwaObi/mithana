@@ -232,6 +232,7 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
             }
         }
         view.findViewById<View>(R.id.btnAppSettings).setOnClickListener { (activity as? MainActivity)?.openSettings() }
+        view.findViewById<View>(R.id.btnAssistant).setOnClickListener { (activity as? MainActivity)?.let(AskAssistant::show) }
         view.findViewById<View>(R.id.quranPill).setOnClickListener { (activity as? MainActivity)?.openQuran() }
         view.findViewById<View>(R.id.adhkarPill).setOnClickListener { (activity as? MainActivity)?.openAdhkar() }
         view.findViewById<View>(R.id.qiblaPill).setOnClickListener { (activity as? MainActivity)?.push(QiblaFragment()) }

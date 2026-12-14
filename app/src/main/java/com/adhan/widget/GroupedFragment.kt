@@ -72,6 +72,13 @@ abstract class GroupedFragment : Fragment(R.layout.fragment_settings), Refreshab
                 setOnClickListener { main.openSettings() }
             }
         }
+        // «اطلب من مساعدك» beside the cog: on the alerts tab and in the settings themselves.
+        if (this is AlertsFragment || this is SettingsFragment) {
+            view.findViewById<View>(R.id.btnAssistant).apply {
+                visibility = View.VISIBLE
+                setOnClickListener { AskAssistant.show(main) }
+            }
+        }
         groups = view.findViewById(R.id.groups)
         firstGroupIndex = groups.childCount
     }

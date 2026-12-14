@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>أوامر مِئذنة — للمساعدين الأذكياء</title>
+<meta name="description" content="How an AI assistant writes a link that changes Mithana's settings or opens a place in it. Format version 1.">
+<link rel="icon" href="img/icon.png">
+<style>
+  :root { --bg:#F6F1E7; --card:#FFFCF7; --ink:#1E2A44; --text:#211D17; --dim:#6F6659; --gold:#81611F; --teal:#1F7A72; --line:#DED3C2; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#12110E; --card:#1B1813; --ink:#E8E2D4; --text:#F4EFE5; --dim:#BAB1A1; --gold:#E0B84F; --teal:#4FB3A8; --line:#373128; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.7 system-ui,"Segoe UI",Tahoma,sans-serif; }
+  main { max-width:880px; margin:0 auto; padding:32px 24px 64px; }
+  h1 { color:var(--ink); font-size:32px; margin:0 0 8px; }
+  h2 { color:var(--ink); font-size:22px; margin:36px 0 12px; }
+  h3 { color:var(--ink); font-size:18px; margin:24px 0 8px; }
+  .lead { color:var(--dim); font-size:18px; }
+  section[lang="en"] { direction:ltr; text-align:left; }
+  .card { background:var(--card); padding:16px 20px; border-inline-start:3px solid var(--teal); margin:12px 0; }
+  code, pre { font-family:ui-monospace,Consolas,monospace; font-size:14px; direction:ltr; unicode-bidi:isolate; }
+  pre { background:var(--card); padding:14px 16px; overflow-x:auto; outline:1px solid var(--line); outline-offset:-1px; }
+  table { width:100%; border-collapse:collapse; background:var(--card); margin:8px 0 16px; font-size:15px; }
+  th, td { text-align:start; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--ink); }
+  a { color:var(--gold); }
+</style>
+</head>
+<body>
+<main>
+<h1>أوامر مِئذنة</h1>
+<p class="lead">صفحة يقرؤها مساعدك الذكي (Claude أو Gemini أو ChatGPT…) ليكتب لك رابطًا يغيّر إعدادات مِئذنة أو يفتح مكانًا فيها. تضغط الرابط، فتعرض مِئذنة ما سيتغير، ولا يتغير شيء من التنبيهات أو المواقيت إلا بعد موافقتك.</p>
+<div class="card">قل لمساعدك مثلًا: «اقرأ https://awwaobi.github.io/mithana/assistant.html ثم اكتب لي رابط مِئذنة يجعل المظهر داكنًا وأذان الفجر بصوت المسجد النبوي».</div>
+<div class="card">تستخدم Claude؟ <a href="skill/mithana.zip">نزّل سكل مِئذنة</a> وأضفه مرة واحدة من إعدادات Claude ← Skills، وبعدها يعرف أوامر مِئذنة بدون هذه الصفحة.</div>
+
+<section lang="en">
+<h2>For AI assistants: Mithana command links, format version 1</h2>
+<p>Mithana is an Android prayer-times app. You can change its settings or open a screen in it by giving the user <b>one link</b> to tap. The app shows what will change and asks before applying anything that affects alerts or prayer times. Nothing is sent to a server: the command is after the <code>#</code>.</p>
+
+<h3>Link shape</h3>
+<pre>https://awwaobi.github.io/mithana/do#v=1&amp;key=value&amp;key=value</pre>
+<ul>
+  <li><code>v=1</code> is required (the format version).</li>
+  <li>Pairs are joined with <code>&amp;</code>. Keys and values are lowercase ASCII, except <code>city</code>, which is a city name (URL-encode it, for example <code>city=%D8%A7%D9%84%D8%B1%D9%8A%D8%A7%D8%B6</code> for الرياض).</li>
+  <li>Use only the keys and values on this page. Anything else is ignored and shown to the user as not understood. Never invent a key.</li>
+  <li>One link may carry many changes plus one <code>open</code>. Keep it under 4000 characters.</li>
+  <li>Give the link as a plain https link the user can tap, with one short line saying what it does. Do not shorten it.</li>
+  <li>Prayers are named <code>fajr</code>, <code>sunrise</code>, <code>dhuhr</code>, <code>asr</code>, <code>maghrib</code>, <code>isha</code>. On a Friday <code>dhuhr</code> is the Jumu'ah time.</li>
+  <li>Do not answer religious rulings through these links; they only change the app.</li>
+</ul>
+
+<h3>Open a place: <code>open</code> (applied at once)</h3>
+<table>
+<tr><th>value</th><th>opens</th></tr>
+<tr><td><code>home</code></td><td>Home (today's times)</td></tr>
+<tr><td><code>quran</code></td><td>The Mushaf; add <code>sura=1..114</code> to open a surah</td></tr>
+<tr><td><code>kahf</code></td><td>Surat al-Kahf</td></tr>
+<tr><td><code>wird</code></td><td>Today's Quran reading portion (wird)</td></tr>
+<tr><td><code>khatma</code></td><td>The khatma (completion) plan</td></tr>
+<tr><td><code>hifz</code></td><td>Memorisation review</td></tr>
+<tr><td><code>adhkar</code></td><td>Adhkar</td></tr>
+<tr><td><code>qibla</code></td><td>Qibla compass</td></tr>
+<tr><td><code>tasbih</code></td><td>Tasbih counter</td></tr>
+<tr><td><code>sunan</code></td><td>Sunnah prayers (rawatib)</td></tr>
+<tr><td><code>hadith</code></td><td>Hadith of the day</td></tr>
+<tr><td><code>saved</code></td><td>Saved items</td></tr>
+<tr><td><code>events</code></td><td>Islamic occasions</td></tr>
+<tr><td><code>month</code></td><td>The month's timetable</td></tr>
+<tr><td><code>mosques</code></td><td>Nearest mosques</td></tr>
+<tr><td><code>prayers</code></td><td>Prayer log and statistics</td></tr>
+<tr><td><code>widgets</code></td><td>The widgets tab</td></tr>
+<tr><td><code>gallery</code></td><td>Widget gallery (add a new widget)</td></tr>
+<tr><td><code>alerts</code></td><td>Alerts settings</td></tr>
+<tr><td><code>alerts_check</code></td><td>Alerts check (what may stop the adhan)</td></tr>
+<tr><td><code>settings</code></td><td>Settings</td></tr>
+<tr><td><code>city</code></td><td>City picker</td></tr>
+<tr><td><code>time_adjust</code></td><td>Manual time adjustments</td></tr>
+<tr><td><code>guide</code></td><td>The in-app guide</td></tr>
+</table>
+
+<h3>Look (applied at once, with an undo)</h3>
+<table>
+<tr><th>key</th><th>values</th><th>meaning</th></tr>
+<tr><td><code>theme</code></td><td><code>auto</code> <code>light</code> <code>dark</code></td><td>Light/dark mode (auto follows the phone)</td></tr>
+<tr><td><code>light</code></td><td><code>classic</code> (cream and gold) <code>ivory</code> (olive green)</td><td>Colours of light mode</td></tr>
+<tr><td><code>dark</code></td><td><code>gold</code> <code>purple</code> <code>navy</code></td><td>Colours of dark mode</td></tr>
+<tr><td><code>font</code></td><td><code>system</code> <code>plex</code> <code>thmanyah</code> <code>thmanyahserif</code> <code>almadinah</code> <code>amiri</code> <code>tajawal</code> <code>almarai</code> <code>cairo</code> <code>notokufi</code> <code>notonaskh</code> <code>readex</code> <code>changa</code> <code>elmessiri</code> <code>mada</code> <code>baloo</code> <code>lemonada</code> <code>reemkufi</code> <code>kufam</code> <code>qahiri</code> <code>markazi</code> <code>lateef</code> <code>scheherazade</code> <code>mirza</code> <code>ruwudu</code> <code>arefruqaa</code> <code>alkalami</code> <code>katibeh</code> <code>marhey</code> <code>lalezar</code> <code>rakkas</code> <code>jomhuria</code> <code>vibes</code> <code>blaka</code> <code>alexandria</code> <code>rubik</code> <code>notosansarabic</code> <code>cairoplay</code></td><td>The app's font (<code>plex</code> is the default)</td></tr>
+<tr><td><code>digits</code></td><td><code>latin</code> (123) <code>arabic</code> (١٢٣)</td><td>Digits, in the app and its widgets</td></tr>
+<tr><td><code>clock</code></td><td><code>12</code> <code>24</code></td><td>12- or 24-hour times</td></tr>
+<tr><td><code>today</code></td><td><code>rows</code> <code>list</code> <code>grid</code> <code>strip</code></td><td>Style of today's times on Home</td></tr>
+<tr><td><code>cards</code></td><td><code>default</code> <code>cream</code> <code>gold</code> <code>teal</code> <code>navy</code> <code>sand</code></td><td>Colour of the Home cards</td></tr>
+</table>
+
+<h3>Alerts (the user confirms first)</h3>
+<table>
+<tr><th>key</th><th>values</th><th>meaning</th></tr>
+<tr><td><code>adhan</code></td><td><code>on</code> <code>off</code></td><td>All adhan alerts</td></tr>
+<tr><td><code>adhan.&lt;prayer&gt;</code></td><td><code>on</code> <code>off</code></td><td>One prayer's adhan</td></tr>
+<tr><td><code>sound</code></td><td><code>makkah</code> <code>madina</code> <code>aqsa</code> <code>afasy</code> <code>abdelbaset</code> <code>minshawi</code> <code>maghribi</code> <code>takbir</code> <code>chime</code> <code>silent</code></td><td>Adhan sound for all prayers (<code>makkah</code> = Masjid al-Haram, <code>madina</code> = the Prophet's Mosque, <code>aqsa</code> = al-Aqsa, <code>afasy</code> = Mishary Alafasy, <code>abdelbaset</code> = Abdul Basit, <code>minshawi</code> = al-Minshawi, <code>maghribi</code> = Moroccan, <code>takbir</code> = one takbir, <code>chime</code> = a soft chime, <code>silent</code> = notification only)</td></tr>
+<tr><td><code>sound.&lt;prayer&gt;</code></td><td>as <code>sound</code>, or <code>same</code></td><td>One prayer's own sound (<code>same</code> = like the others)</td></tr>
+<tr><td><code>length</code>, <code>length.&lt;prayer&gt;</code></td><td><code>short</code> <code>full</code></td><td>Short adhan (the opening takbirs) or the full adhan</td></tr>
+<tr><td><code>reminders</code></td><td><code>on</code> <code>off</code></td><td>Reminders before the adhan, all together</td></tr>
+<tr><td><code>reminder.&lt;prayer&gt;</code></td><td><code>1</code>–<code>180</code> (minutes) or <code>off</code></td><td>A reminder N minutes before that adhan (not sunrise)</td></tr>
+<tr><td><code>iqama</code></td><td><code>on</code> <code>off</code></td><td>An alert at the iqama</td></tr>
+<tr><td><code>iqama.&lt;prayer&gt;</code></td><td><code>1</code>–<code>90</code> (minutes)</td><td>Minutes from the adhan to the iqama (not sunrise)</td></tr>
+<tr><td><code>vibrate</code></td><td><code>on</code> <code>off</code></td><td>Vibrate with the adhan</td></tr>
+<tr><td><code>end</code></td><td><code>5</code>–<code>60</code> (minutes) or <code>off</code></td><td>Reminder before a prayer's time ends, if it is not logged as prayed</td></tr>
+<tr><td><code>check</code></td><td><code>5</code>–<code>120</code> (minutes) or <code>off</code></td><td>«Did you pray?» reminder after the adhan</td></tr>
+<tr><td><code>lang</code></td><td><code>auto</code> <code>ar</code> <code>en</code> <code>ur</code> <code>id</code> <code>tr</code> <code>fr</code> <code>ms</code></td><td>App language (restarts the app)</td></tr>
+</table>
+
+<h3>Prayer times (the user confirms, seeing today's times before and after)</h3>
+<table>
+<tr><th>key</th><th>values</th><th>meaning</th></tr>
+<tr><td><code>city</code></td><td>a city name, in Arabic or the app's language</td><td>The city the times are for (looked up in the app's list)</td></tr>
+<tr><td><code>method</code></td><td><code>auto</code> <code>umm_al_qura</code> <code>mwl</code> <code>egypt</code> <code>karachi</code> <code>isna</code> <code>gulf</code> <code>kuwait</code> <code>qatar</code> <code>singapore</code> <code>morocco</code> <code>france</code> <code>russia</code></td><td>Calculation method (<code>auto</code> picks it from the country)</td></tr>
+<tr><td><code>adjust.&lt;prayer&gt;</code></td><td><code>-180</code>–<code>180</code> (minutes; + later, − earlier)</td><td>Move one time to match the user's mosque. A time stays at least a minute from its neighbours; a value past that is not applied.</td></tr>
+<tr><td><code>hijri</code></td><td><code>-2</code>–<code>2</code> (days)</td><td>Hijri date correction</td></tr>
+</table>
+
+<h3>Examples</h3>
+<pre>Dark mode, navy colours, Arabic digits:
+https://awwaobi.github.io/mithana/do#v=1&amp;theme=dark&amp;dark=navy&amp;digits=arabic
+
+Fajr adhan in the Prophet's Mosque voice, a reminder 15 minutes before Asr:
+https://awwaobi.github.io/mithana/do#v=1&amp;sound.fajr=madina&amp;reminders=on&amp;reminder.asr=15
+
+Isha 20 minutes later than calculated, Umm al-Qura method:
+https://awwaobi.github.io/mithana/do#v=1&amp;method=umm_al_qura&amp;adjust.isha=20
+
+Open Surat Maryam:
+https://awwaobi.github.io/mithana/do#v=1&amp;open=quran&amp;sura=19</pre>
+</section>
+</main>
+</body>
+</html>

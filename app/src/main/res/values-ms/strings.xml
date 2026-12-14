@@ -38,6 +38,7 @@
     <string name="nav_widgets">Widget</string>
     <string name="nav_alerts">Peringatan</string>
     <string name="nav_settings">Tetapan</string>
+    <string name="ask_assistant">Tanya pembantu anda</string>
     <string name="ui_001">Arah kiblat</string>
     <string name="ui_002">Membaca kompas…</string>
     <string name="ui_003">Kompas perlu ditentukur: gerakkan telefon membentuk angka 8</string>

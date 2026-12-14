@@ -28,6 +28,7 @@ class WidgetsFragment : Fragment(R.layout.fragment_widgets), Refreshable {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         backOnTitle(view.findViewById(R.id.screenTitle))
         view.findViewById<View>(R.id.btnAppSettings).setOnClickListener { (activity as? MainActivity)?.openSettings() }
+        view.findViewById<View>(R.id.btnAssistant).setOnClickListener { (activity as? MainActivity)?.let(AskAssistant::show) }
         // Adding starts with the design (in the gallery), then its sizes.
         view.findViewById<MaterialButton>(R.id.btnAdd).setOnClickListener { (activity as? MainActivity)?.openGallery(pick = true) }
         view.findViewById<MaterialButton>(R.id.btnGallery).setOnClickListener {
