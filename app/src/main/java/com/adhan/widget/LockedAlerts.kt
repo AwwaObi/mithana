@@ -42,6 +42,23 @@ object LockedAlerts {
     fun unlocked(ctx: Context) = UserManagerCompat.isUserUnlocked(ctx)
 
     /**
+     * When each adhan already given here before unlock was due (ms). Once unlocked, the normal
+     * alarms count them as given ([AlertPlan.withLocked]): an adhan is never sounded twice.
+     */
+    fun given(ctx: Context): Set<Long> = runCatching {
+        store(ctx).getStringSet(GIVEN, null)?.mapNotNull { it.toLongOrNull() }?.toSet()
+    }.getOrNull().orEmpty()
+
+    @android.annotation.SuppressLint("ApplySharedPref")  // on disk at once: this process may end right after
+    private fun markGiven(ctx: Context, at: Long, now: Long) {
+        // Kept two days, as the normal alarms keep theirs ([AlertPlan.markDone]).
+        val keep = given(ctx).filter { it > now - 2 * 86_400_000L } + at
+        store(ctx).edit().putStringSet(GIVEN, keep.map { it.toString() }.toSet()).commit()
+    }
+
+    private const val GIVEN = "given"
+
+    /**
      * Copies the coming adhans for a reboot before unlock; called whenever the alerts are planned.
      * Also drops the before-unlock alarm, now that the normal one is set.
      */
@@ -156,6 +173,7 @@ object LockedAlerts {
             b.setSound(Uri.parse(item.sound), AudioManager.STREAM_ALARM)
         }
         Notifier.post(ctx, Notifier.ID_ADHAN, b.build())
+        markGiven(ctx, item.at, now)
     }
 }
 

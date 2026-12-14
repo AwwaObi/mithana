@@ -782,8 +782,7 @@ class MainActivity : AppCompatActivity() {
     /** Saves the change everywhere: current screen and every widget. */
     fun onSettingsChanged() {
         (supportFragmentManager.findFragmentById(R.id.content) as? Refreshable)?.refresh()
-        PrayerWidgetProvider.updateAll(this)
-        KhatmaPageWidget.refresh(this)  // its share per prayer follows the times too
+        PrayerWidgetProvider.timesChanged(this)
         AlertScheduler.scheduleNext(this)  // new city → new times
     }
 

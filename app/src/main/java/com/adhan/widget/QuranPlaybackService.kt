@@ -65,6 +65,11 @@ class QuranPlaybackService : MediaSessionService() {
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_ENDED) again(player)  // the last item has no "next" to pause before
             }
+            // A memorisation repeat is queued a batch at a time ([HifzQueue]).
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = topUp(player)
+            override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
+                if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) topUp(player)
+            }
             // Under way while asked to play (sounding, or loading the next ayah); a pause is
             // remembered for a while ([PAUSE_KEPT_MS]), so a recitation paused a moment ago counts
             // too, but one stopped at a surah's end and left there doesn't hold a change back.
@@ -100,10 +105,16 @@ class QuranPlaybackService : MediaSessionService() {
                     mediaItems: MutableList<MediaItem>,
                 ): ListenableFuture<MutableList<MediaItem>> = io.submit<MutableList<MediaItem>> {
                     QuranData.load(applicationContext)
-                    // Invalid ids (out of range or malformed) are dropped, never played.
+                    // Invalid ids (out of range or malformed) are dropped, never played. A repeat's
+                    // items keep their place in it (request metadata), and each ayah is made once.
+                    val made = HashMap<String, MediaItem?>()
                     mediaItems.mapNotNull { m ->
-                        if (QuranAudio.parse(m.mediaId) == null) null
-                        else runCatching { QuranAudio.item(applicationContext, m.mediaId) }.getOrNull()
+                        val base = made.getOrPut(m.mediaId) {
+                            if (QuranAudio.parse(m.mediaId) == null) null
+                            else runCatching { QuranAudio.item(applicationContext, m.mediaId) }.getOrNull()
+                        } ?: return@mapNotNull null
+                        if (m.requestMetadata.extras == null) base
+                        else base.buildUpon().setRequestMetadata(m.requestMetadata).build()
                     }.toMutableList()
                 }
             })
@@ -133,6 +144,43 @@ class QuranPlaybackService : MediaSessionService() {
         val basmala = QuranAudio.parse(p.currentMediaItem?.mediaId)?.ayah == -1
         if (basmala && p.hasNextMediaItem()) p.seekToNextMediaItem() else p.seekTo(p.currentMediaItemIndex, 0)
         p.play()
+    }
+
+    /** A batch of the repeat is being made (off the main thread). */
+    private var toppingUp = false
+
+    /**
+     * A memorisation repeat in the queue: what was heard long ago leaves it, and the next batch is
+     * added as it runs low — onto the same queue end only (not one replaced, moved to another
+     * voice, or followed by something else meanwhile).
+     */
+    private fun topUp(p: ExoPlayer) {
+        HifzQueue.trimBefore(p).takeIf { it > 0 }?.let { p.removeMediaItems(0, it) }
+        if (toppingUp) return
+        val from = HifzQueue.topUpFrom(p) ?: return
+        val tail = p.getMediaItemAt(p.mediaItemCount - 1)
+        val plan = Hifz.Plan.decode(HifzQueue.planOf(tail)) ?: return
+        val reciter = QuranAudio.parse(tail.mediaId)?.reciter ?: return
+        val app = applicationContext
+        val batch = runCatching {
+            io.submit<List<MediaItem>> {
+                QuranData.load(app)
+                HifzQueue.items(app, plan, reciter, from)
+            }
+        }.getOrNull() ?: return  // the service is ending
+        toppingUp = true
+        batch.addListener({
+            toppingUp = false
+            val items = runCatching { batch.get() }.getOrNull() ?: return@addListener
+            val now = player ?: return@addListener
+            if (now.mediaItemCount == 0) return@addListener
+            val end = now.getMediaItemAt(now.mediaItemCount - 1)
+            if (end.mediaId != tail.mediaId || HifzQueue.indexOf(end) != from - 1 || HifzQueue.planOf(end) != HifzQueue.planOf(tail)) {
+                topUp(now)  // the queue changed meanwhile: look again from what it is now
+                return@addListener
+            }
+            now.addMediaItems(items)
+        }, androidx.core.content.ContextCompat.getMainExecutor(this))
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session

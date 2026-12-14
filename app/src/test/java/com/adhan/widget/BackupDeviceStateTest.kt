@@ -53,6 +53,40 @@ class BackupDeviceStateTest {
         assertTrue(Backup.typesAgree(data) { mapOf("enabled" to true) })
     }
 
+    // ---- M03: a fingerprint, so a changed file is refused on a fresh install too ----
+
+    private val pkg = "io.github.awwaobi.mithana"
+    private val data = mapOf(
+        "alerts" to mapOf<String, Any>("enabled" to true, "volume" to 80, "at" to 1_800_000_000_000L, "scale" to 1.2f, "days" to setOf("b", "a")),
+        "global" to mapOf<String, Any>("lang" to "ar"),
+    )
+    private fun file(sum: String?) = """{"app":"$pkg","version":1,${sum?.let { "\"sum\":\"$it\"," } ?: ""}"prefs":{
+        "alerts":{"enabled":{"t":"b","v":true},"volume":{"t":"i","v":80},"at":{"t":"l","v":1800000000000},
+                  "scale":{"t":"f","v":${1.2f.toDouble()}},"days":{"t":"ss","v":["a","b"]}},
+        "global":{"lang":{"t":"s","v":"ar"}}}}"""
+
+    @Test fun fileMatchingItsFingerprintIsRead() {
+        assertEquals(data, Backup.parse(file(Backup.checksum(data)), pkg))
+    }
+
+    @Test fun fileChangedAfterItWasMadeIsRefused() {
+        val sum = Backup.checksum(data)
+        assertNull(Backup.parse(file(sum).replace("\"v\":80", "\"v\":81"), pkg))
+        assertNull(Backup.parse(file(sum).replace("{\"t\":\"b\",\"v\":true}", "{\"t\":\"s\",\"v\":\"oops\"}"), pkg))
+        assertNull(Backup.parse(file("0".repeat(64)), pkg))
+    }
+
+    @Test fun olderFileWithoutAFingerprintIsReadAsBefore() {
+        assertEquals(data, Backup.parse(file(null), pkg))
+    }
+
+    @Test fun fingerprintIgnoresOrderButNotTypes() {
+        val reordered = mapOf("global" to data.getValue("global"), "alerts" to data.getValue("alerts").entries.reversed().associate { it.toPair() })
+        assertEquals(Backup.checksum(data), Backup.checksum(reordered))
+        val asLong = data + ("global" to mapOf<String, Any>("lang" to "ar")) + ("alerts" to (data.getValue("alerts") + ("volume" to 80L)))
+        assertTrue(Backup.checksum(data) != Backup.checksum(asLong))
+    }
+
     @Test fun fileOverTheLimitIsRefusedWhileRead() {
         assertNull(Backup.readLimited("0123456789".byteInputStream(), max = 5))
         assertEquals("0123456789", Backup.readLimited("0123456789".byteInputStream(), max = 10))

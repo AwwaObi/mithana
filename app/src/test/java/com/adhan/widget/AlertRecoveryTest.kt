@@ -113,4 +113,21 @@ class AlertRecoveryTest {
     @Test fun unreadablePhoneKeepsTheQuietTime() {
         assertFalse(Silencer.settled(ringer = null, set = 1) { true })
     }
+
+    // ---- R1: an adhan given before unlock is never sounded again ----
+
+    @Test fun adhanGivenBeforeUnlockCountsAsDelivered() {
+        val all = AlertPlan.events(days, adhan = { true }, iqama = true, reminderMinutes = { 5 })
+        val done = AlertPlan.withLocked(emptySet(), all, setOf(dhuhr))
+        assertNull(AlertPlan.overdueFrom(all.filter { it.at <= dhuhr }, dhuhr, dhuhr + min, done))
+        // Only the adhan itself: an iqama or reminder at that time is not «given» by it.
+        val given = all.filter { AlertPlan.key(it) in done }
+        assertEquals(1, given.size)
+        assertTrue(given.single().let { !it.reminder && !it.iqama && it.at == dhuhr })
+    }
+
+    @Test fun nothingGivenBeforeUnlockChangesNothing() {
+        val done = setOf("x")
+        assertEquals(done, AlertPlan.withLocked(done, adhans(), emptySet()))
+    }
 }

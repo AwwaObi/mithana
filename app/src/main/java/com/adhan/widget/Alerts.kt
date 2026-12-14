@@ -675,7 +675,8 @@ object AlertScheduler {
         // goes off at once instead, from its own time; [AlertPlan.due] then settles it as usual.
         val pendingAt = AlertPrefs.alarmAt(ctx)
         val overdue = if (pendingAt in 1..now) {
-            AlertPlan.overdueFrom(events(ctx, since = pendingAt), pendingAt, now, AlertPrefs.delivered(ctx))
+            val since = events(ctx, since = pendingAt)
+            AlertPlan.overdueFrom(since, pendingAt, now, AlertPlan.withLocked(AlertPrefs.delivered(ctx), since, LockedAlerts.given(ctx)))
         } else null
         if (overdue != null) {
             intent.putExtra("at", overdue)
@@ -1097,8 +1098,10 @@ class AlertReceiver : BroadcastReceiver() {
      * again): e.g. a 04:55 reminder reaching the phone at 05:02 gives the 05:00 adhan, not the reminder.
      */
     private fun deliverDue(ctx: Context, at: Long, now: Long, hold: () -> (() -> Unit)) {
-        val done = AlertPrefs.delivered(ctx)
-        val due = AlertPlan.due(AlertScheduler.events(ctx, since = at), at, now, done)
+        val events = AlertScheduler.events(ctx, since = at)
+        // An adhan already given before unlock (after a reboot) counts as delivered.
+        val done = AlertPlan.withLocked(AlertPrefs.delivered(ctx), events, LockedAlerts.given(ctx))
+        val due = AlertPlan.due(events, at, now, done)
         if (due.handled.isEmpty()) return
         AlertPrefs.setDelivered(ctx, AlertPlan.markDone(done, due.handled, now))
         for (e in due.late) AdhanLog.add(ctx, e.index, e.prayerAt, AdhanLog.TOO_LATE)

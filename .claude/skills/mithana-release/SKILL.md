@@ -36,6 +36,10 @@ grep -q "BUILD SUCCESSFUL" build/release.log && echo OK || grep -E "^e: |error:|
 ```bash
 cp app/build/outputs/bundle/release/app-release.aab ../play-store/mithana-X.Y.aab
 ```
+Then remove older AABs (keeps the newest two of each group, the rest go to the Recycle Bin):
+```bash
+powershell -NoProfile -ExecutionPolicy Bypass -File "C:/Users/Awab/.claude/scripts/cleanup-old.ps1" -Mode Release
+```
 
 ## 5. Report
 Version / code, test result, AAB path, and the Play release notes (from the changelog items, per language).

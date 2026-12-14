@@ -140,7 +140,7 @@ class SettingsFragment : GroupedFragment() {
                 when (result) {
                     Backup.Result.OK -> {
                         AlertScheduler.scheduleNext(app)
-                        PrayerWidgetProvider.updateAll(app)
+                        PrayerWidgetProvider.timesChanged(app)  // the restored place, plan and times
                         (activity as? MainActivity)?.restartApp()
                     }
                     Backup.Result.INVALID -> (activity as? MainActivity)?.toast(t("هذا الملف ليس نسخة احتياطية من مِئذنة"))

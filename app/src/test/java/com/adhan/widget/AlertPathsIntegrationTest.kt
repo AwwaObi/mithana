@@ -1,0 +1,217 @@
+package com.adhan.widget
+
+import android.Manifest
+import android.app.AlarmManager
+import android.app.Application
+import android.appwidget.AppWidgetManager
+import android.content.Context
+import android.content.Intent
+import android.media.AudioManager
+import android.os.Looper
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import java.time.Instant
+import java.time.ZoneOffset
+
+/**
+ * The real paths, end to end on Robolectric (Android's alarms, ringer, preferences and widgets):
+ * scheduleNext and the alarm receiver (M06, R1), the quiet time (M08), the backup (M01, M03) and
+ * the khatma widget's refresh (M32). The place is chosen so that Dhuhr fell three minutes ago.
+ */
+@RunWith(RobolectricTestRunner::class)
+class AlertPathsIntegrationTest {
+    private lateinit var app: Application
+    private var dhuhrAt = 0L
+    private val min = 60_000L
+
+    @Before fun setUp() {
+        app = RuntimeEnvironment.getApplication()
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        dhuhrAt = placeDhuhrAt(System.currentTimeMillis() - 3 * min)
+        AlertPrefs.setEnabled(app, true)
+        AlertPrefs.setRemindersEnabled(app, false)
+    }
+
+    /** Moves the app's place along the equator (UTC) until that day's Dhuhr falls at [target]; returns Dhuhr. */
+    private fun placeDhuhrAt(target: Long): Long {
+        var lng = 0.0
+        val day = Instant.ofEpochMilli(target).atZone(ZoneOffset.UTC).toLocalDate()
+        repeat(5) {
+            AppPrefs.setLocation(app, "T", 0.0, lng, "UTC")
+            val dhuhr = PrayerRepo.timesFor(app, day)[PrayerCalculator.DHUHR]
+            lng = (lng + (dhuhr - target) / 3_600_000.0 * 15).coerceIn(-179.9, 179.9)
+        }
+        AppPrefs.setLocation(app, "T", 0.0, lng, "UTC")
+        return PrayerRepo.timesFor(app, day)[PrayerCalculator.DHUHR]
+    }
+
+    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+
+    /** The alert alarm now set: when it goes off, and the «at» it carries. */
+    private fun alertAlarm(): Pair<Long, Long> {
+        val am = app.getSystemService(AlarmManager::class.java)
+        val alarm = shadowOf(am).scheduledAlarms.last { a ->
+            shadowOf(a.operation).savedIntent.action == AlertScheduler.ACTION_ALERT
+        }
+        return alarm.triggerAtTime to shadowOf(alarm.operation).savedIntent.getLongExtra("at", 0L)
+    }
+
+    private fun sendAlarm(at: Long) {
+        app.sendBroadcast(Intent(app, AlertReceiver::class.java).setAction(AlertScheduler.ACTION_ALERT).putExtra("at", at))
+        idle()
+    }
+
+    private fun adhanServiceStarts(): Int {
+        var n = 0
+        while (true) {
+            val i = shadowOf(app).nextStartedService ?: return n
+            if (i.component?.className == AdhanService::class.java.name) n++
+        }
+    }
+
+    private fun dhuhrKey() = AlertPlan.key(AlertScheduler.events(app, since = dhuhrAt).first {
+        it.at == dhuhrAt && it.index == PrayerCalculator.DHUHR && !it.reminder && !it.iqama && it.silence == 0
+    })
+
+    // ---- M06 / X2 ----
+
+    @Test fun planningAgainKeepsAnAdhanWhoseAlarmHasntArrived() {
+        assertTrue("Dhuhr placed in the last minutes", System.currentTimeMillis() - dhuhrAt in 0..10 * min)
+        AlertPrefs.setAlarmAt(app, dhuhrAt)  // the 12:00 alarm is still set, held back by Android
+        AlertScheduler.scheduleNext(app)     // e.g. the app opened at 12:03
+        val (trigger, at) = alertAlarm()
+        assertEquals(dhuhrAt, at)
+        assertTrue("goes off at once", trigger <= System.currentTimeMillis())
+    }
+
+    @Test fun theReceiverSoundsItOnceAndMovesOn() {
+        AlertPrefs.setAlarmAt(app, dhuhrAt)
+        AlertScheduler.scheduleNext(app)
+        sendAlarm(dhuhrAt)
+        assertEquals(1, adhanServiceStarts())
+        assertTrue(dhuhrKey() in AlertPrefs.delivered(app))
+        val (trigger, _) = alertAlarm()
+        assertTrue("the next alert, ahead", trigger > System.currentTimeMillis())
+        // The same alarm again (delivered twice by Android, or planned again): no second adhan.
+        sendAlarm(dhuhrAt)
+        AlertScheduler.scheduleNext(app)
+        assertEquals(0, adhanServiceStarts())
+        assertTrue(alertAlarm().first > System.currentTimeMillis())
+    }
+
+    // ---- R1: given before unlock, never again after it ----
+
+    @Test fun adhanGivenBeforeUnlockIsNotSoundedAgain() {
+        app.createDeviceProtectedStorageContext().getSharedPreferences("locked_alerts", Context.MODE_PRIVATE)
+            .edit().putStringSet("given", setOf(dhuhrAt.toString())).commit()
+        AlertPrefs.setAlarmAt(app, dhuhrAt)  // the alarm set before the reboot
+        AlertScheduler.scheduleNext(app)     // BOOT_COMPLETED after unlock
+        assertTrue("not planned again", alertAlarm().first > System.currentTimeMillis())
+        sendAlarm(dhuhrAt)  // and should the old alarm still arrive
+        assertEquals(0, adhanServiceStarts())
+    }
+
+    // ---- M08: the quiet time follows the plan ----
+
+    @Test fun quietTimeFollowsThePlanAndEndsWhenItsPrayerIsTakenOff() {
+        val audio = app.getSystemService(AudioManager::class.java)
+        audio.ringerMode = AudioManager.RINGER_MODE_NORMAL
+        Silencer.setEnabled(app, true)
+        (0..5).forEach { Silencer.setPrayerOn(app, it, it == PrayerCalculator.DHUHR) }
+        Silencer.on(app, PrayerCalculator.DHUHR, dhuhrAt + 5 * min)  // an end the plan doesn't have
+        assertEquals(AudioManager.RINGER_MODE_VIBRATE, audio.ringerMode)
+
+        AlertScheduler.scheduleNext(app)
+        val end = AlertPlan.silenceUntil(AlertScheduler.events(app), System.currentTimeMillis())
+        assertNotNull(end)
+        assertEquals(end, app.getSharedPreferences("silence", Context.MODE_PRIVATE).getLong("until", 0L))
+        assertEquals(AudioManager.RINGER_MODE_VIBRATE, audio.ringerMode)
+
+        Silencer.setPrayerOn(app, PrayerCalculator.DHUHR, false)  // taken off midway
+        AlertScheduler.scheduleNext(app)
+        assertEquals(AudioManager.RINGER_MODE_NORMAL, audio.ringerMode)
+        assertFalse(Silencer.isActive(app))
+    }
+
+    @Test fun ringerTheUserChangedIsLeftAlone() {
+        val audio = app.getSystemService(AudioManager::class.java)
+        audio.ringerMode = AudioManager.RINGER_MODE_NORMAL
+        Silencer.setEnabled(app, true)
+        Silencer.on(app, PrayerCalculator.DHUHR, dhuhrAt + 5 * min)
+        audio.ringerMode = AudioManager.RINGER_MODE_SILENT  // the user's own choice meanwhile
+        Silencer.off(app)
+        assertEquals(AudioManager.RINGER_MODE_SILENT, audio.ringerMode)
+        assertFalse(Silencer.isActive(app))
+    }
+
+    // ---- M01 / M03: the backup ----
+
+    @Test fun copyWithoutThePlaceHoldsNoCoordinates() {
+        TimeAdjust.set(app, PrayerCalculator.ASR, 7)
+        app.getSharedPreferences("wear", Context.MODE_PRIVATE).edit().putString("last_sent", "lat=12.3456").putInt("mode", 1).commit()
+        idle()
+        val full = Backup.export(app, withPlace = true)
+        assertTrue("positive control: the minutes are in a full copy", full.contains("\"time_adjust\""))
+        val weekly = Backup.export(app, withPlace = false)
+        assertFalse(weekly.contains("\"time_adjust\""))
+        assertFalse(weekly.contains("12.3456"))
+        assertTrue(weekly.contains("\"mode\""))  // the watch setting itself stays
+    }
+
+    @Test fun ownCopyRestoresOnAFreshInstallAndAChangedOneIsRefused() {
+        val copy = Backup.export(app, withPlace = true)
+        // A fresh install: none of these settings yet.
+        app.getSharedPreferences("alerts", Context.MODE_PRIVATE).edit().clear().commit()
+        assertFalse(AlertPrefs.enabled(app))
+
+        val changed = copy.replace("\"enabled\":{\"t\":\"b\",\"v\":true}", "\"enabled\":{\"t\":\"s\",\"v\":\"oops\"}")
+        assertTrue("the test really changed the file", changed != copy)
+        assertEquals(Backup.Result.INVALID, Backup.import(app, changed))
+        assertFalse("nothing written", AlertPrefs.enabled(app))
+
+        assertEquals(Backup.Result.OK, Backup.import(app, copy))
+        assertTrue(AlertPrefs.enabled(app))
+    }
+
+    // ---- M32: the khatma widget follows every change of place or times ----
+
+    private fun khatmaRefreshes(): Int = shadowOf(app).broadcastIntents.count {
+        it.action == KhatmaPageWidget.ACTION_REFRESH && it.component?.className == KhatmaPageWidget::class.java.name
+    }
+
+    @Test fun khatmaWidgetFollowsPlaceAndTimeChanges() {
+        val widgets = shadowOf(AppWidgetManager.getInstance(app))
+        widgets.createWidget(KhatmaPageWidget::class.java, R.layout.widget_khatma_page)
+        // A prayer widget bound as the system does it (its provider known to getAppWidgetInfo).
+        val prayerWidget = 4242
+        widgets.addBoundWidget(prayerWidget, android.appwidget.AppWidgetProviderInfo().apply {
+            provider = android.content.ComponentName(app, PrayerWidgetProvider::class.java)
+        })
+        shadowOf(app).clearBroadcastIntents()
+
+        TimeAdjust.set(app, PrayerCalculator.FAJR, 3)  // the user's minutes
+        assertEquals(1, khatmaRefreshes())
+
+        // The travel city swapped in from a prayer widget's tap (its work runs off the main thread).
+        val home = AppPrefs.location(app)
+        AppPrefs.setTravel(app, City("B", 21.4, 39.8, "Asia/Riyadh"))
+        app.sendBroadcast(
+            Intent(app, PrayerWidgetProvider::class.java).setAction(PrayerWidgetProvider.ACTION_SWAP_TRAVEL)
+                .putExtra(PrayerWidgetProvider.EXTRA_ID, prayerWidget),
+        )
+        val until = System.currentTimeMillis() + 10_000
+        while (khatmaRefreshes() < 2 && System.currentTimeMillis() < until) { idle(); Thread.sleep(50) }
+        assertEquals("the travel city is the place now", "B", AppPrefs.location(app).name)
+        assertTrue("home kept as the travel city", AppPrefs.travel(app)?.name == home.name)
+        assertEquals(2, khatmaRefreshes())
+    }
+}

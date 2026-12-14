@@ -123,7 +123,7 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
                 val home = AppPrefs.location(ctx)
                 AppPrefs.setLocation(ctx, away.name, away.lat, away.lng, away.zoneId.id)
                 AppPrefs.setTravel(ctx, City(home.name, home.lat, home.lng, home.zoneId.id))
-                updateAllNow(ctx)
+                timesChanged(ctx, now = true)
                 AlertScheduler.scheduleNext(ctx)
             }
         }
@@ -210,6 +210,17 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
         fun updateOne(ctx: Context, id: Int) {
             val app = ctx.applicationContext
             layoutRefresher.execute { updateWidget(app, AppWidgetManager.getInstance(app), id) }
+        }
+
+        /**
+         * The place or the times changed (a city, the travel city, the method, the user's minutes, a
+         * restore, a clock or language change): every widget that follows the times, the khatma's
+         * share per prayer too. Not for the regular redraws ([ACTION_REFRESH]): the khatma widget
+         * keeps its own alarm at each prayer. [now]: on the caller's thread (a receiver's background work).
+         */
+        fun timesChanged(ctx: Context, now: Boolean = false) {
+            if (now) updateAllNow(ctx) else updateAll(ctx)
+            KhatmaPageWidget.refresh(ctx)
         }
 
         /** [updateAll] on the caller's thread: a receiver's background work, or just before the process ends. */

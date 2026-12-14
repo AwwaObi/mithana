@@ -27,18 +27,32 @@ class SyncService : WearableListenerService() {
 }
 
 object Sync {
-    /** On opening the app: picks up settings that arrived while nothing was listening. */
+    /** Settings saved in this run of the app ([save]): a pull begun before one of them is stale. */
+    private val saves = java.util.concurrent.atomic.AtomicInteger()
+
+    /**
+     * On opening the app: picks up settings that arrived while nothing was listening — unless newer
+     * ones arrived ([SyncService]) while it was asking: its answer is then older, and dropped. (No
+     * clock compared: the phone's may be set back; nothing kept across installs or phones.)
+     */
     fun pull(ctx: Context) {
+        val seen = saves.get()
         Wearable.getDataClient(ctx).dataItems.addOnSuccessListener { items ->
-            items.firstOrNull { it.uri.path == SyncService.PATH }?.let { save(ctx, DataMapItem.fromDataItem(it).dataMap) }
+            synchronized(this) {
+                if (saves.get() == seen) {
+                    items.firstOrNull { it.uri.path == SyncService.PATH }?.let { save(ctx, DataMapItem.fromDataItem(it).dataMap) }
+                }
+            }
             items.release()
         }
     }
 
+    @Synchronized
     fun save(ctx: Context, m: DataMap) {
         val stamp = m.getLong("stamp")
         val sp = WearSettings.sp(ctx)
         if (stamp != 0L && stamp == sp.getLong("stamp", -1L)) return  // already have this one
+        saves.incrementAndGet()
         sp.edit()
             .putLong("stamp", stamp)
             .putString("lat_s", m.getDouble("lat").toString())

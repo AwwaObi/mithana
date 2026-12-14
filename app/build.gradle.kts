@@ -64,6 +64,11 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
         isCoreLibraryDesugaringEnabled = true
     }
+
+    // Robolectric tests run the real paths (alarms, ringer, settings) with the app's assets and resources.
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
 }
 
 // AGP 9 compiles Kotlin itself; its options sit here (kotlinOptions inside android {} is gone).
@@ -98,4 +103,7 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     // Real org.json for unit tests (Android's copy is a stub on the JVM).
     testImplementation("org.json:json:20240303")
+    // Tests only (never in the app): Android's alarms, audio and preferences on the JVM, so the
+    // alert, quiet-time, backup and widget paths are tested end to end, not just their helpers.
+    testImplementation("org.robolectric:robolectric:4.16.1")
 }

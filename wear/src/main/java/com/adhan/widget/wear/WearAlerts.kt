@@ -149,5 +149,17 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
 
 /** After a restart, an update, or a change of clock or time zone. */
 class RescheduleReceiver : BroadcastReceiver() {
-    override fun onReceive(ctx: Context, intent: Intent) = WearAlerts.refreshAll(ctx)
+    override fun onReceive(ctx: Context, intent: Intent) {
+        // Only the system's own events (the receiver is exported for them): nothing another app sends.
+        if (intent.action !in ACTIONS) return
+        WearAlerts.refreshAll(ctx)
+    }
+
+    private companion object {
+        val ACTIONS = setOf(
+            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED, Intent.ACTION_TIME_CHANGED,
+            // As written in the manifest (AlarmManager's constant is API 31; the watch app starts at 30).
+            Intent.ACTION_TIMEZONE_CHANGED, "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED",
+        )
+    }
 }

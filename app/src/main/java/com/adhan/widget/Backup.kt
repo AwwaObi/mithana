@@ -65,9 +65,11 @@ object Backup {
         val out = JSONObject().put("app", ctx.packageName).put("version", VERSION).put("created", System.currentTimeMillis())
         if (!withPlace) out.put("place", false)
         val all = JSONObject()
+        val typed = LinkedHashMap<String, Map<String, Any>>()
         for (name in files(ctx)) {
             if (!withPlace && name in PLACE_FILES) continue
             val entries = JSONObject()
+            val values = LinkedHashMap<String, Any>()
             for ((k, v) in ctx.getSharedPreferences(name, Context.MODE_PRIVATE).all) {
                 if (!withPlace && name == "global" && k in PLACE_KEYS) continue
                 if (DEVICE_STATE[name]?.contains(k) == true) continue
@@ -81,10 +83,40 @@ object Backup {
                     else -> null
                 } ?: continue
                 entries.put(k, e)
+                values[k] = v ?: continue
             }
             all.put(name, entries)
+            typed[name] = values
         }
-        return out.put("prefs", all).toString()
+        // A file changed by hand or damaged after it was made is refused on restore ([parse]).
+        return out.put("prefs", all).put("sum", checksum(typed)).toString()
+    }
+
+    /**
+     * A fingerprint of [data] (SHA-256 over every file, key, type and value in a fixed order), so a
+     * backup changed after it was made — a wrong type included, which would break the app on every
+     * read — is refused, on a new install too. The same whatever the JSON's own formatting.
+     */
+    fun checksum(data: Map<String, Map<String, Any>>): String {
+        val md = java.security.MessageDigest.getInstance("SHA-256")
+        fun add(s: String) { md.update(s.toByteArray(Charsets.UTF_8)); md.update(0) }
+        for (name in data.keys.sorted()) {
+            add(name)
+            val values = data.getValue(name)
+            for (k in values.keys.sorted()) {
+                add(k)
+                when (val v = values.getValue(k)) {
+                    is Boolean -> { add("b"); add(v.toString()) }
+                    is Int -> { add("i"); add(v.toString()) }
+                    is Long -> { add("l"); add(v.toString()) }
+                    is Float -> { add("f"); add(java.lang.Float.floatToIntBits(v).toString()) }
+                    is String -> { add("s"); add(v) }
+                    is Set<*> -> { add("ss"); v.map { it.toString() }.sorted().forEach(::add) }
+                    else -> { add("?"); add(v.toString()) }
+                }
+            }
+        }
+        return md.digest().joinToString("") { "%02x".format(it) }
     }
 
     /**
@@ -116,6 +148,9 @@ object Backup {
             }
             out[name] = values
         }
+        // A file that carries a fingerprint must still match it (older files have none: read as before).
+        val sum = json.opt("sum")
+        if (sum != null && (sum !is String || sum != checksum(out))) return null
         out
     }.getOrNull()
 

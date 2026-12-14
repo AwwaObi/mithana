@@ -1402,20 +1402,14 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
                     updateRepeatButton()
                 }
                 goToAyah(first, flash = false)
-                // Up to hundreds of thousands of items: built off the main thread, each ayah's item
-                // (its file checked on the phone) made once and used for all its repeats. Only the
+                // Up to 286,001 items: the player gets the first batch, and the playback service
+                // adds the rest as it goes ([HifzQueue]). Built off the main thread; only the
                 // latest request plays, and none after the player was closed or the screen left.
+                val plan = Hifz.Plan.of(first, last, roundsN, eachN, if (opens) sura + 1 else 0)
                 val gen = ++playRequest
                 val app = ctx.applicationContext
                 Thread {
-                    val items = runCatching {
-                        val ids = Hifz.repeatIds(
-                            { QuranAudio.ayahId(r, it) }, first, last, roundsN, eachN,
-                            if (opens) QuranAudio.basmalaId(r, sura + 1) else null,
-                        )
-                        val made = HashMap<String, MediaItem>()
-                        ids.map { id -> made.getOrPut(id) { QuranAudio.item(app, id) } }
-                    }.getOrNull() ?: return@Thread
+                    val items = runCatching { HifzQueue.items(app, plan, r, 0) }.getOrNull() ?: return@Thread
                     mainHandler.post { if (gen == playRequest && isAdded) start(items, 0) }
                 }.apply { isDaemon = true }.start()
                 toast(t("بدأ التكرار: {0}", summary.text))
@@ -3134,6 +3128,8 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         toast(if (on) t("تشغيل متواصل") else t("يتوقف بعد الآية الحالية"))
         val c = controller ?: return
         if (c.mediaItemCount == 0 || QuranAudio.repeat(ctx) == QuranAudio.REPEAT_SURAH) return
+        // A memorisation repeat is its own queue: «continuous» neither cuts it short nor adds to it.
+        if (HifzQueue.planOf(c.currentMediaItem) != null) return
         val i = c.currentMediaItemIndex
         if (!on) {
             if (i + 1 < c.mediaItemCount) c.removeMediaItems(i + 1, c.mediaItemCount)
@@ -4020,10 +4016,18 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         val cur = QuranAudio.parse(c.currentMediaItem?.mediaId) ?: return
         val r = QuranAudio.reciter(requireContext())
         if (cur.reciter == r) return
-        val ids = (0 until c.mediaItemCount).mapNotNull { QuranAudio.parse(c.getMediaItemAt(it).mediaId) }
+        // A memorisation repeat's items keep their place in it, so the service goes on adding its
+        // batches in the new voice (the queue holds a few hundred items, never the whole repeat).
+        val queued = (0 until c.mediaItemCount).mapNotNull { i ->
+            val item = c.getMediaItemAt(i)
+            QuranAudio.parse(item.mediaId)?.let { it to item.requestMetadata }
+        }
         val app = requireContext().applicationContext
         buildItems({
-            ids.map { QuranAudio.item(app, if (it.ayah >= 0) QuranAudio.ayahId(r, it.ayah) else QuranAudio.basmalaId(r, it.basmalaOf)) }
+            queued.map { (it, meta) ->
+                val item = QuranAudio.item(app, if (it.ayah >= 0) QuranAudio.ayahId(r, it.ayah) else QuranAudio.basmalaId(r, it.basmalaOf))
+                if (meta.extras == null) item else item.buildUpon().setRequestMetadata(meta).build()
+            }
         }) { p, items ->
             // Only over the same queue, still in the old voice.
             if (p.mediaItemCount != items.size || QuranAudio.parse(p.currentMediaItem?.mediaId)?.reciter != cur.reciter) return@buildItems

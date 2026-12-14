@@ -153,6 +153,16 @@ object AlertPlan {
         events.filter { it.silence == AlertScheduler.SILENCE_ON && it.at <= now && now < it.prayerAt }
             .maxOfOrNull { it.prayerAt }
 
+    /**
+     * [done] plus the adhans of [events] already given before the phone was unlocked after a
+     * reboot ([LockedAlerts]; [lockedAts]: their times): those are never sounded again.
+     */
+    fun withLocked(done: Set<String>, events: List<AlertScheduler.Event>, lockedAts: Set<Long>): Set<String> =
+        if (lockedAts.isEmpty()) done
+        else done + events.filter {
+            it.at in lockedAts && !it.reminder && !it.iqama && it.silence == 0 && it.nudge == 0
+        }.map(::key)
+
     /** [done] without keys older than two days, plus [handled]. */
     fun markDone(done: Set<String>, handled: List<AlertScheduler.Event>, now: Long): Set<String> =
         done.filterTo(HashSet()) { keyAt(it) > now - 2 * 86_400_000L } + handled.map(::key)

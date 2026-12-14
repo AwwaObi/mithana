@@ -94,6 +94,39 @@ object Hifz {
     const val MAX_ROUNDS = 50
     const val MAX_EACH = 20
 
+    /**
+     * A repeat ([repeatIds]) as a plan read item by item: it can reach 286,001 items, so the player
+     * is given them in batches ([HifzQueue]) and never holds them all. Same order as [repeatIds].
+     */
+    data class Plan(val first: Int, val last: Int, val rounds: Int, val each: Int, val basmalaSura: Int) {
+        private val ayahs get() = last - first + 1
+        private val opening get() = if (basmalaSura > 0) 1 else 0
+        val size: Int get() = opening + rounds * each * ayahs
+
+        /** Item [i]'s ayah (an id in the Quran's numbering), or -1 for the opening basmala. */
+        fun ayahAt(i: Int): Int {
+            if (i < opening) return -1
+            val k = (i - opening) % (each * ayahs)
+            return first + k / each
+        }
+
+        fun encode() = "$first:$last:$rounds:$each:$basmalaSura"
+
+        companion object {
+            fun of(first: Int, last: Int, rounds: Int, each: Int, basmalaSura: Int) =
+                Plan(first, last, rounds.coerceIn(1, MAX_ROUNDS), each.coerceIn(1, MAX_EACH), basmalaSura)
+
+            /** A plan written by [encode], or null if it isn't one (never played then). */
+            fun decode(s: String?): Plan? {
+                val n = s?.split(':')?.map { it.toIntOrNull() ?: return null } ?: return null
+                if (n.size != 5) return null
+                val (first, last, rounds, each) = n
+                if (first !in 0..6235 || last !in first..6235 || rounds !in 1..MAX_ROUNDS || each !in 1..MAX_EACH || n[4] !in 0..114) return null
+                return Plan(first, last, rounds, each, n[4])
+            }
+        }
+    }
+
     fun rounds(ctx: Context) = sp(ctx).getInt("rounds", 3)
     fun each(ctx: Context) = sp(ctx).getInt("each", 3)
     fun setRepeat(ctx: Context, rounds: Int, each: Int) =

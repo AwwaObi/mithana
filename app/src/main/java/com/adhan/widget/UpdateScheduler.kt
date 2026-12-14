@@ -115,7 +115,7 @@ class SystemEventsReceiver : BroadcastReceiver() {
         if (intent.action == Intent.ACTION_TIMEZONE_CHANGED) AutoLocation.onZoneChanged(ctx)
         PrayerWidgetProvider.runInBackground(this) {
             // A widget failing must never leave the adhan unplanned (nor end the process).
-            runCatching { PrayerWidgetProvider.updateAllNow(ctx) }
+            runCatching { PrayerWidgetProvider.timesChanged(ctx, now = true) }
                 .onFailure { android.util.Log.w("SystemEvents", "widget update failed", it) }
             AlertScheduler.scheduleNext(ctx)  // alarms are cleared on reboot
         }
