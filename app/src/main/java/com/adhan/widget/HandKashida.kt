@@ -7,59 +7,45 @@ import android.graphics.Bitmap
  * grow into straight kashidas of the stroke's own thickness, shared evenly between up to three
  * joins; the letters keep their drawn shape, and each mark and dot moves with its letter.
  *
- * A join is a run of columns whose lowest stroke is thin, with clear space just above it and a
- * letter going on at the same height on both sides. The kashida goes where the stroke runs level
- * (the bottom of its curve), so it meets the letters without a kink.
+ * The kashida goes where the join's stroke runs level (the bottom of its curve), so it meets the
+ * letters without a kink.
+ *
+ * The pictures carry the pen's touch (edges that dip in or are cut here and there,
+ * art/make_hand_pen.py); a long kashida gets the same, so the whole word reads as one hand.
  */
 object HandKashida {
     private const val INK = 110
     private const val SOFT = 20
 
     /**
-     * Strokes that look like joins but are not, by picture (column ranges as drawn): in
-     * «الأربعاء» the ra's tail running under the ba, and the base of the lam-alef.
+     * The joins widened in each picture: the level column of each, left to right. Set by hand, as
+     * the pictures are fixed; art/make_hand_pen.py keeps the pen's dips clear of the same columns.
      */
-    private val notJoins = mapOf(R.drawable.naqsh_day_hand_3 to listOf(1080..1135, 1290..1325))
+    private val joins = mapOf(
+        R.drawable.naqsh_day_hand_0 to listOf(368),
+        R.drawable.naqsh_day_hand_1 to listOf(111, 1023),
+        R.drawable.naqsh_day_hand_2 to listOf(370, 1116, 1403),
+        R.drawable.naqsh_day_hand_3 to listOf(391),
+        R.drawable.naqsh_day_hand_4 to listOf(117, 368, 608),
+        R.drawable.naqsh_day_hand_5 to listOf(70, 329, 1081),
+        R.drawable.naqsh_day_hand_6 to listOf(135, 636, 1077),
+    )
 
+    /** A picture's pixels, and the lowest stroke of each column. */
     private class Shape(val w: Int, val h: Int, val px: IntArray) {
-        fun ink(x: Int, y: Int) = (px[y * w + x] ushr 24) > INK
+        private fun ink(x: Int, y: Int) = (px[y * w + x] ushr 24) > INK
         val top = IntArray(w) { -1 }
         val bottom = IntArray(w) { -1 }
-        val join = BooleanArray(w)
-        val empty = BooleanArray(w) { true }
-        var inkHeight = 0
 
         init {
-            var t = h
-            var b = -1
-            for (y in 0 until h) {
-                var any = false
-                var x = 0
-                while (x < w) { if (ink(x, y)) { any = true; break }; x += 3 }
-                if (any) { if (y < t) t = y; b = y }
-            }
-            inkHeight = (b - t + 1).coerceAtLeast(1)
-            val thin = (inkHeight * 0.16f).toInt().coerceAtLeast(3)
-            val gap = (inkHeight * 0.08f).toInt().coerceAtLeast(3)
-            if (b >= t) for (x in 0 until w) {
-                var y = b
-                while (y >= t && !ink(x, y)) y--
-                if (y < t) continue
-                empty[x] = false
+            for (x in 0 until w) {
+                var y = h - 1
+                while (y >= 0 && !ink(x, y)) y--
+                if (y < 0) continue
                 bottom[x] = y
-                while (y >= t && ink(x, y)) y--
+                while (y >= 0 && ink(x, y)) y--
                 top[x] = y + 1
-                var clear = true
-                for (yy in (top[x] - gap).coerceAtLeast(t) until top[x]) if (ink(x, yy)) { clear = false; break }
-                join[x] = bottom[x] - top[x] + 1 <= thin && clear
             }
-        }
-
-        /** The stroke at [edge] goes on into column [col] at its own height. */
-        fun meets(col: Int, edge: Int): Boolean {
-            if (col < 0 || col >= w || empty[col]) return false
-            for (y in (top[edge] - 2).coerceAtLeast(0)..(bottom[edge] + 2).coerceAtMost(h - 1)) if (ink(col, y)) return true
-            return false
         }
     }
 
@@ -100,37 +86,6 @@ object HandKashida {
         return label to middle
     }
 
-    /** Where kashidas can go in [s]: the level column of each join, longest join first. */
-    private fun cuts(s: Shape, label: IntArray, skip: List<IntRange>): List<Int> {
-        val w = s.w
-        val minRun = (s.inkHeight * 0.06f).toInt().coerceAtLeast(4)
-        val found = ArrayList<Pair<Int, Int>>()
-        var x = 0
-        while (x < w) {
-            if (!s.join[x]) { x++; continue }
-            val start = x
-            while (x < w && s.join[x]) x++
-            val end = x - 1
-            if (end - start + 1 < minRun || !s.meets(start - 1, start) || !s.meets(end + 1, end)) continue
-            if (skip.any { it.first <= end && it.last >= start }) continue
-            // The level point: both edges of the stroke run flat there.
-            var best = -1
-            var bestScore = Int.MAX_VALUE
-            for (c in start + 3..end - 3) {
-                val score = Math.abs(s.top[c + 3] - s.top[c - 3]) + Math.abs(s.bottom[c + 3] - s.bottom[c - 3])
-                if (score < bestScore) { bestScore = score; best = c }
-            }
-            if (best < 0 || bestScore > 2) continue
-            // The letter must not go on above its stroke in this column (a dal's arm, a ligature).
-            val own = HashSet<Int>()
-            for (y in s.top[best]..s.bottom[best]) label[y * w + best].takeIf { it != 0 }?.let(own::add)
-            var clean = true
-            for (y in 0 until s.top[best] - 1) if (label[y * w + best] in own) { clean = false; break }
-            if (clean) found += (end - start + 1) to best
-        }
-        return found.sortedByDescending { it.first }.map { it.second }
-    }
-
     private val cache = HashMap<Pair<Int, Int>, Bitmap>()
 
     private class Reading(val id: Int, val shape: Shape, val label: IntArray, val middle: FloatArray, val cuts: List<Int>)
@@ -138,7 +93,49 @@ object HandKashida {
     private var reading: Reading? = null
 
     /** How thin a kashida's straight middle is, of the stroke it leaves. */
-    private const val KASHIDA_THIN = 0.78f
+    private const val KASHIDA_THIN = 0.84f
+
+    // The pen's dips along a kashida, in its own thickness: how deep, how long, how far apart.
+    private const val DIP_DEPTH = 0.14f
+    private const val DIP_LENGTH = 2.2f
+    private const val DIP_EVERY = 5.2f
+
+    /**
+     * How far the upper (first) and lower edge of a kashida [n] long and [thick] thick dip in at
+     * each of its columns. One edge at a time, unevenly spaced, clear of the letters at its ends;
+     * a short kashida has none. Two in four are the nib's sharp cut: straight in, then out at
+     * once. [seed] keeps the joins of a word from looking alike.
+     */
+    internal fun dips(n: Int, thick: Float, seed: Int): Pair<FloatArray, FloatArray> {
+        val edges = FloatArray(n) to FloatArray(n)
+        val half = thick * DIP_LENGTH / 2
+        var at = thick * (2.6f + 0.5f * (seed % 3))
+        var i = seed
+        while (at + half + thick < n) {
+            val edge = if (i % 2 == 0) edges.first else edges.second
+            for (k in (at - half).toInt().coerceAtLeast(0)..(at + half).toInt().coerceAtMost(n - 1)) {
+                val u = ((k - at) / half).coerceIn(-1f, 1f)
+                val c = Math.cos(Math.PI / 2 * u).toFloat()
+                edge[k] = thick * DIP_DEPTH * if (i / 2 % 2 == 0) minOf((u + 1f) / 1.86f, (1f - u) / 0.14f) else c * c
+            }
+            at += thick * DIP_EVERY * (0.8f + 0.2f * (i * 2 % 3))
+            i++
+        }
+        return edges
+    }
+
+    /** The reading of a picture is the same for every width: done once per picture. */
+    private fun read(bmp: Bitmap, id: Int): Reading {
+        val w = bmp.width
+        val h = bmp.height
+        synchronized(cache) { reading?.takeIf { it.id == id && it.shape.w == w && it.shape.h == h } }?.let { return it }
+        val px = IntArray(w * h)
+        bmp.getPixels(px, 0, w, 0, 0, w, h)
+        val shape = Shape(w, h, px)
+        val (label, middle) = pieces(shape)
+        return Reading(id, shape, label, middle, joins[id].orEmpty())
+            .also { synchronized(cache) { reading = it } }
+    }
 
     /** Two ARGB colours blended by [f] (0 = [a]). */
     private fun mix(a: Int, b: Int, f: Float): Int {
@@ -153,15 +150,7 @@ object HandKashida {
         val w = bmp.width
         val h = bmp.height
         val extra = (w * (factor - 1f)).toInt()
-        // The reading of the picture is the same for every width: done once per picture.
-        val read = synchronized(cache) { reading?.takeIf { it.id == id && it.shape.w == w && it.shape.h == h } } ?: run {
-            val px = IntArray(w * h)
-            bmp.getPixels(px, 0, w, 0, 0, w, h)
-            val shape = Shape(w, h, px)
-            val (label, middle) = pieces(shape)
-            Reading(id, shape, label, middle, cuts(shape, label, notJoins[id].orEmpty()).take(3).sorted())
-                .also { synchronized(cache) { reading = it } }
-        }
+        val read = read(bmp, id)
         val shape = read.shape
         val px = shape.px
         val label = read.label
@@ -191,8 +180,8 @@ object HandKashida {
                 o[y * ow + x + dx] = px[y * w + x]
             }
             // The kashidas, from the stroke's own column: it thins smoothly as it leaves a letter,
-            // runs straight and even, and thickens again into the next one. Its lower edge stays
-            // on the line.
+            // runs straight, and thickens again into the next one. Its lower edge stays on the
+            // line, but for the pen's dips.
             val ramp = h * 0.4f
             at.forEachIndexed { i, c ->
                 val from = c + shift(c.toFloat()) - adds[i]
@@ -207,13 +196,17 @@ object HandKashida {
                 b0 = (b0 + 1).coerceAtMost(h - 1)
                 val n = adds[i]
                 val r = minOf(0.5f, ramp / n.coerceAtLeast(1))
+                val thick = (b0 - t0).toFloat()
+                val (upper, lower) = dips(n, thick, i)
                 for (k in 0 until n) {
                     val t = (k + 0.5f) / n
                     var u = minOf(t, 1f - t) / r
                     u = if (u >= 1f) 1f else u * u * (3f - 2f * u)
                     val f = 1f - (1f - KASHIDA_THIN) * u
-                    for (y in (b0 - (b0 - t0) * f).toInt()..b0) {
-                        val sy = b0 - (b0 - y) / f
+                    val low = b0 - lower[k]
+                    val high = b0 - thick * f + upper[k]
+                    for (y in high.toInt()..b0) {
+                        val sy = b0 - (low - y) * thick / (low - high)
                         val y1 = sy.toInt()
                         if (y1 < 0 || y1 + 1 >= h) continue
                         o[y * ow + from + k] = mix(px[y1 * w + c], px[(y1 + 1) * w + c], sy - y1)
