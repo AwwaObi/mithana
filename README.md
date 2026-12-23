@@ -87,8 +87,6 @@ Release builds are signed with a key that is not part of the repository (`keysto
 | Haram photos | Wikimedia Commons (CC BY-SA 4.0 / CC0), see `assets/licenses/haram-photos.txt` |
 | Arabic fonts | Open fonts under the SIL OFL, see `art/FONT-LICENSE-OFL.txt` |
 
-Developer notes (Arabic): [`docs/DEVELOPER-NOTES.md`](docs/DEVELOPER-NOTES.md) · Design system: [`DESIGN.md`](DESIGN.md)
-
 ## License
 
 The source code is licensed under the **GNU General Public License v3.0** — see [`LICENSE`](LICENSE).

@@ -12,3 +12,11 @@
 /app/src/main/res/font/thmanyah*.otf
 # Stray copy
 /app/res/
+
+# Working notes and procedures: kept on this machine only
+/.claude/
+/DESIGN.md
+/design-preview.html
+/ornaments-preview.html
+/docs/*.md
+/docs/review-*.json
