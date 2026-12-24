@@ -638,7 +638,7 @@ class MainActivity : AppCompatActivity() {
         fun cardTitled(title: String): View? = cardOf(screen()?.findText(title))
         fun first(type: Class<out View>): View? = screen()?.findFirst(type)
         fun listItem(list: View?, i: Int): View? = (list as? ViewGroup)?.getChildAt(i)
-        return listOf(
+        return listOfNotNull(
             // ---- Home ----
             CoachTour.Step(
                 t("أهلاً بك في مِئذنة"),
@@ -715,7 +715,7 @@ class MainActivity : AppCompatActivity() {
             CoachTour.Step(
                 t("إذا ظهر الويدجت غلط"),
                 t("في بعض اللانشرات القديمة يظهر الويدجت مقصوصاً أو بمقاس غلط: فعّل هذا الخيار ليُرسم بمقاس واحد يناسب أغلب الشاشات."),
-            ) { cardOf(current(R.id.swLegacy)) },
+            ) { cardOf(current(R.id.swLegacy)) }.takeIf { WidgetRenderer.supportsExactWidgetSizes(false, Build.VERSION.SDK_INT) },
             // ---- Alerts ----
             CoachTour.Step(
                 t("حالة التنبيهات"),

@@ -182,8 +182,10 @@ class KhatmaPageWidget : AppWidgetProvider() {
             PrayerCalculator.MAGHRIB, PrayerCalculator.ISHA,
         )
 
-        fun ids(ctx: Context): IntArray =
-            HiddenWidgets.filter(ctx, AppWidgetManager.getInstance(ctx).getAppWidgetIds(ComponentName(ctx, KhatmaPageWidget::class.java)))
+        fun ids(ctx: Context): IntArray {
+            val manager = PrayerWidgetProvider.manager(ctx) ?: return IntArray(0)
+            return HiddenWidgets.filter(ctx, manager.getAppWidgetIds(ComponentName(ctx, KhatmaPageWidget::class.java)))
+        }
 
         /** After reading in the app or changing the plan. */
         fun refresh(ctx: Context) {
@@ -242,7 +244,7 @@ class KhatmaPageWidget : AppWidgetProvider() {
             val today = PrayerRepo.today(ctx)
             val now = System.currentTimeMillis()
             val show = show(ctx, today, now)
-            val manager = AppWidgetManager.getInstance(ctx)
+            val manager = PrayerWidgetProvider.manager(ctx) ?: return
             for (id in ids) {
                 WidgetFit.send(ctx, manager, id) { fullW, fullH, _ ->
                     val rv = RemoteViews(ctx.packageName, R.layout.widget_khatma_page)

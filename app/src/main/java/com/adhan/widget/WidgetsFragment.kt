@@ -40,7 +40,12 @@ class WidgetsFragment : Fragment(R.layout.fragment_widgets), Refreshable, WidePa
         view.findViewById<ColumnsLayout>(R.id.list).grid = true
         // Adding starts with the design (in the gallery), then its sizes.
         view.findViewById<MaterialButton>(R.id.btnAdd).setOnClickListener { (activity as? MainActivity)?.openGallery(pick = true) }
-        // Also in the settings; kept here too, where widget trouble is noticed.
+        // Also in the settings; kept here too, where widget trouble is noticed. Before Android 12 it
+        // changes nothing (one size is always used), so it isn't shown.
+        if (!WidgetRenderer.supportsExactWidgetSizes(false, android.os.Build.VERSION.SDK_INT)) {
+            view.findViewById<View>(R.id.legacyTitle).visibility = View.GONE
+            view.findViewById<View>(R.id.legacyCard).visibility = View.GONE
+        }
         view.findViewById<TextView>(R.id.lblLegacyHint)?.let { InfoHints.fold(it) }
         view.findViewById<com.google.android.material.materialswitch.MaterialSwitch>(R.id.swLegacy)
             .setOnCheckedChangeListener { _, enabled ->
@@ -149,7 +154,7 @@ class WidgetsFragment : Fragment(R.layout.fragment_widgets), Refreshable, WidePa
         root.findViewById<View>(R.id.clockLate).visibility = if (!UpdateScheduler.canExact(ctx) &&
             (PrayerWidgetProvider.anyShows(ctx, WidgetRenderer::showsNaqshClock) || PrayerWidgetProvider.anyShows(ctx, WidgetRenderer::showsWorldClock))
         ) View.VISIBLE else View.GONE
-        val mgr = AppWidgetManager.getInstance(ctx)
+        val mgr = PrayerWidgetProvider.manager(ctx) ?: return  // no widgets on this device: the list is empty
         val density = resources.displayMetrics.density
         // Card content width: the column minus the card's padding (12+12).
         val availDp = WideScreen.columnDp(ctx, pageDp) - 24

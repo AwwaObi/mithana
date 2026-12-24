@@ -166,7 +166,7 @@ class WidgetConfigActivity : AppCompatActivity() {
         WidgetStyle.deleteDraft(this, widgetId)
         session.onPicture = ::pictureRead
 
-        val launcherSizes = PrayerWidgetProvider.sizesOf(this, AppWidgetManager.getInstance(this), widgetId).first
+        val launcherSizes = PrayerWidgetProvider.manager(this)?.let { PrayerWidgetProvider.sizesOf(this, it, widgetId).first }.orEmpty()
         ownSize = WidgetRenderer.previewSizeFor(
             launcherSizes.map { it.width.toInt() to it.height.toInt() },
             resources.configuration.screenWidthDp, resources.configuration.screenHeightDp,
@@ -1146,7 +1146,7 @@ class WidgetConfigActivity : AppCompatActivity() {
             addView(iconButton(R.drawable.ic_arrow_back, t("رجوع")) { requestClose() }, LinearLayout.LayoutParams(dp(48), dp(48)))
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(TextView(context).apply {
+                addView(androidx.appcompat.widget.AppCompatTextView(context).apply {
                     setText(R.string.ui_005)
                     setTextAppearance(R.style.Text_TitleLarge)
                     maxLines = 1

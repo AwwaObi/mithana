@@ -437,7 +437,8 @@ class SettingsFragment : GroupedFragment() {
             }
         }
 
-        group(t("الويدجت")) {
+        // Before Android 12 the switch changes nothing: one size is always used.
+        if (WidgetRenderer.supportsExactWidgetSizes(false, android.os.Build.VERSION.SDK_INT)) group(t("الويدجت")) {
             switchRow(
                 R.drawable.ic_nav_widgets,
                 t("التوافق مع اللانشرات القديمة"),

@@ -1,7 +1,6 @@
 package com.adhan.widget
 
 import android.app.PendingIntent
-import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -66,7 +65,7 @@ object WidgetPin {
 
     /** Whether the launcher lets the app add a widget itself (Android 8+). */
     fun supported(ctx: Context): Boolean =
-        android.os.Build.VERSION.SDK_INT >= 26 && AppWidgetManager.getInstance(ctx).isRequestPinAppWidgetSupported
+        android.os.Build.VERSION.SDK_INT >= 26 && PrayerWidgetProvider.manager(ctx)?.isRequestPinAppWidgetSupported == true
 
     /** The sizes design [layout] suits, then the launcher's own «add» prompt for the one chosen. */
     fun chooseSize(activity: MainActivity, layout: Int, designName: String) {
@@ -137,6 +136,6 @@ object WidgetPin {
             // Mutable: the launcher adds the new widget's id to it.
             PendingIntent.FLAG_UPDATE_CURRENT or (if (android.os.Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0),
         )
-        AppWidgetManager.getInstance(ctx).requestPinAppWidget(ComponentName(ctx, size.provider), null, callback)
+        PrayerWidgetProvider.manager(ctx)?.requestPinAppWidget(ComponentName(ctx, size.provider), null, callback)
     }
 }

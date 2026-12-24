@@ -68,7 +68,7 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
                 intent.getIntExtra(EXTRA_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
             else -> return
         }
-        val mgr = AppWidgetManager.getInstance(ctx)
+        val mgr = manager(ctx) ?: return
         val provider = mgr.getAppWidgetInfo(id)?.provider ?: return
         if (provider.packageName != ctx.packageName || PROVIDERS.none { it.name == provider.className }) return
         // The change and its redraw together, in order, off the main thread.
@@ -156,9 +156,12 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
             PrayerWidgetFull::class.java,
         )
 
+        /** Null on a device without home-screen widgets (Google lists Chromebooks so): none is placed there, and none can be. */
+        fun manager(ctx: Context): AppWidgetManager? = AppWidgetManager.getInstance(ctx)
+
         /** Every placed widget, from all picker entries. */
         fun ids(ctx: Context): IntArray {
-            val mgr = AppWidgetManager.getInstance(ctx)
+            val mgr = manager(ctx) ?: return IntArray(0)
             return HiddenWidgets.filter(ctx, PROVIDERS.flatMap { mgr.getAppWidgetIds(ComponentName(ctx, it)).toList() }.toIntArray())
         }
 
@@ -177,7 +180,7 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
         /** [refreshLayout] on the caller's thread (a receiver's own background work, under goAsync). */
         fun refreshLayoutNow(ctx: Context, layout: Int) {
             runCatching {
-                val mgr = AppWidgetManager.getInstance(ctx)
+                val mgr = manager(ctx) ?: return
                 ids(ctx).filter { WidgetStyle.load(ctx, it).layout == layout }.forEach { updateWidget(ctx, mgr, it) }
             }
         }
@@ -206,7 +209,7 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
         /** Redraws one widget, in the background. */
         fun updateOne(ctx: Context, id: Int) {
             val app = ctx.applicationContext
-            layoutRefresher.execute { updateSafely(app, AppWidgetManager.getInstance(app), id) }
+            layoutRefresher.execute { updateSafely(app, manager(app) ?: return@execute, id) }
         }
 
         /** Runs [work] once the redraws already asked for are done. */
@@ -226,7 +229,7 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
         /** [updateAll] on the caller's thread: a receiver's background work, or just before the process ends. */
         fun updateAllNow(ctx: Context) {
             try {
-                val mgr = AppWidgetManager.getInstance(ctx)
+                val mgr = manager(ctx) ?: return
                 ids(ctx).forEach { updateSafely(ctx, mgr, it) }
             } finally {
                 // Always, so the widgets keep moving on even after one failed to draw.
@@ -285,7 +288,7 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
 
         /** Whether any placed widget shows what [shows] asks about, at any size it is shown at. */
         fun anyShows(ctx: Context, shows: (WidgetStyle, Int, Int) -> Boolean): Boolean {
-            val mgr = AppWidgetManager.getInstance(ctx)
+            val mgr = manager(ctx) ?: return false
             return ids(ctx).any { id ->
                 val style = WidgetStyle.load(ctx, id)
                 // At the room the widget has inside its home-screen margin, as it is drawn.

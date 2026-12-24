@@ -87,6 +87,9 @@ class WidgetShowcaseFragment : Fragment(R.layout.fragment_widget_showcase), Wide
                 return
             }
         }
+        // Only what fits a size on this phone: another would open an empty list of sizes.
+        val fitting = sizes.flatMap(::designsFor).toSet()
+        val designs = designs.filter { it in fitting }
         title.text =
             if (pick) t("اختر تصميم الويدجت، وبعدها المقاس ({0} تصميماً)", designs.size) else t("التصاميم المتوفرة ({0})", designs.size)
         // The most useful designs first; the other ideas open with a button below them.
@@ -476,8 +479,8 @@ class WidgetShowcaseFragment : Fragment(R.layout.fragment_widget_showcase), Wide
     /** The khatma widget is a widget of its own (not a layout of the prayer widget). */
     private fun pinKhatma() {
         val ctx = requireContext()
-        val manager = android.appwidget.AppWidgetManager.getInstance(ctx)
-        if (android.os.Build.VERSION.SDK_INT >= 26 && manager.isRequestPinAppWidgetSupported) {
+        val manager = PrayerWidgetProvider.manager(ctx)
+        if (android.os.Build.VERSION.SDK_INT >= 26 && manager?.isRequestPinAppWidgetSupported == true) {
             manager.requestPinAppWidget(android.content.ComponentName(ctx, KhatmaPageWidget::class.java), null, null)
         } else {
             MaterialAlertDialogBuilder(ctx)

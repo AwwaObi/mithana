@@ -17,7 +17,8 @@ class WidgetDataJob : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         val app = applicationContext
         thread(name = "WidgetData") {
-            runCatching { WeatherRepo.fetchIfNeeded(app) }
+            // The job may have been asked for by the imams alone.
+            runCatching { if (PrayerWidgetProvider.anyShows(app, WidgetRenderer::showsWeather)) WeatherRepo.fetchIfNeeded(app) }
             runCatching { Imams.fetchIfNeeded(app) }
             // Whatever failed is asked for again by a later redraw, after its own wait.
             // Only after the redraws they asked for: with the job over, the phone may freeze the app.

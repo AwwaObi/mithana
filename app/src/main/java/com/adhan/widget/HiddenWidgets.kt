@@ -29,7 +29,7 @@ object HiddenWidgets {
      * launcher did not report may keep the size it last had.
      */
     fun onScreen(ctx: Context, id: Int): Boolean {
-        val o = runCatching { android.appwidget.AppWidgetManager.getInstance(ctx).getAppWidgetOptions(id) }.getOrNull()
+        val o = runCatching { PrayerWidgetProvider.manager(ctx)?.getAppWidgetOptions(id) }.getOrNull()
             ?: return false
         val w = o.getInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
         val h = o.getInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
