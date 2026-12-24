@@ -44,8 +44,9 @@ object ColorPicker {
         var alpha = if (withAlpha) Color.alpha(current) else 255
         var updating = false
 
-        val wheel = ColorWheelView(activity)
+        val wheel = ColorWheelView(activity).apply { contentDescription = t("عجلة الألوان") }
         val brightness = Slider(activity).apply {
+            contentDescription = t("السطوع")
             valueFrom = 0f
             valueTo = 100f
             stepSize = 1f
@@ -53,6 +54,7 @@ object ColorPicker {
             isTickVisible = false
         }
         val opacity = Slider(activity).apply {
+            contentDescription = t("الوضوح (الشفافية)")
             valueFrom = 0f
             valueTo = 100f
             stepSize = 1f
@@ -117,6 +119,7 @@ object ColorPicker {
         val recentRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
         recent(activity).forEach { c ->
             recentRow.addView(swatch(activity, c, dp(30)).apply {
+                contentDescription = EditorKit.colourName(c)
                 setOnClickListener {
                     it.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
                     Color.colorToHSV(c, hsv)

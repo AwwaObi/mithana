@@ -62,20 +62,6 @@ object Hifz {
         QuranData.juz,
     )
 
-    /** The surahs that lie wholly inside juz [juz] (0-based): «juz 30» marks an-Naba' to an-Nas. */
-    fun surasOfJuz(juz: Int, suraStarts: IntArray, suraAyas: IntArray, juzStarts: IntArray, total: Int = 6236): List<Int> {
-        val from = juzStarts[juz]
-        val to = (juzStarts.getOrNull(juz + 1) ?: total) - 1
-        return suraStarts.indices.filter { s -> suraStarts[s] >= from && suraStarts[s] + suraAyas[s] - 1 <= to }
-    }
-
-    fun surasOfJuz(juz: Int): List<Int> = surasOfJuz(
-        juz,
-        IntArray(QuranData.suras.size) { QuranData.suras[it].start },
-        IntArray(QuranData.suras.size) { QuranData.suras[it].ayas },
-        QuranData.juz,
-    )
-
     // ---- repeating a range ----
 
     /**
@@ -134,11 +120,7 @@ object Hifz {
 
     // ---- testing oneself ----
 
-    /** The ayahs a test can start from: every ayah of the memorised surahs that has one after it. */
-    fun testPool(suras: Set<Int>, suraStarts: IntArray, suraAyas: IntArray): List<Int> =
-        suras.sorted().flatMap { s -> if (suraAyas[s] < 2) emptyList() else (suraStarts[s] until suraStarts[s] + suraAyas[s] - 1).toList() }
-
-    /** Every memorised ayah whose next one (in the same surah) is memorised too. */
+    /** The ayahs a test can start from: every memorised one whose next (in the same surah) is memorised too. */
     fun testPool(ctx: Context): List<Int> = ranges(ctx).flatMap { (it.first until it.last).toList() }
 
     fun right(ctx: Context) = sp(ctx).getInt("test_right", 0)
@@ -153,10 +135,7 @@ object Hifz {
     fun setReviewPerDay(ctx: Context, pages: Int, today: LocalDate) =
         sp(ctx).edit().putInt("review_pages", pages).putLong("review_start", today.toEpochDay()).apply()
 
-    /** The mushaf pages (0-based, in order) that hold the memorised surahs. */
-    fun pages(suras: Set<Int>, pageOf: (Int) -> Int, suraStarts: IntArray, suraAyas: IntArray): List<Int> =
-        suras.flatMap { s -> (pageOf(suraStarts[s])..pageOf(suraStarts[s] + suraAyas[s] - 1)).toList() }.distinct().sorted()
-
+    /** The mushaf pages (0-based, in order) that hold the memorised ayahs. */
     fun pages(ctx: Context): List<Int> =
         ranges(ctx).flatMap { (QuranData.pageOf(it.first)..QuranData.pageOf(it.last)).toList() }.distinct().sorted()
 
@@ -211,11 +190,15 @@ object ReadingLog {
     }
 
     /** Pure: the pages counted when the screen goes from [prevFirst]..[prevLast] to [first]..[last]. */
-    internal fun pagesRead(prevFirst: Int, prevLast: Int, first: Int, last: Int): IntRange = when {
-        prevLast < 0 -> IntRange.EMPTY
-        first == prevLast + 1 -> prevFirst.coerceIn(0, prevLast)..prevLast  // the next pages, none shared
-        last == prevLast + 1 -> prevLast..prevLast  // a page that went on to the next one
-        else -> IntRange.EMPTY
+    internal fun pagesRead(prevFirst: Int, prevLast: Int, first: Int, last: Int): IntRange {
+        val left = when {
+            prevLast < 0 -> IntRange.EMPTY
+            first == prevLast + 1 -> prevFirst.coerceIn(0, prevLast)..prevLast  // the next pages, none shared
+            last == prevLast + 1 -> prevLast..prevLast  // a page that went on to the next one
+            else -> IntRange.EMPTY
+        }
+        // Nothing follows the last page: read on to, it counts at once, as in the khatma.
+        return if (!left.isEmpty() && last == Khatma.PAGES - 1) left.first..last else left
     }
 
     private fun key(day: LocalDate) = "d" + day.toEpochDay()

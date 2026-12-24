@@ -96,7 +96,7 @@ object Imams {
     }
 
     /** The mosque whose schedule is to be read again now, or null. */
-    private fun due(ctx: Context): Haram? {
+    internal fun due(ctx: Context): Haram? {
         val h = haramOf(AppPrefs.mosqueName(ctx)) ?: return null
         val p = sp(ctx)
         val now = System.currentTimeMillis()
@@ -107,8 +107,8 @@ object Imams {
         }.getOrDefault(false)
         val nearPrayer = runCatching { PrayerRepo.next(ctx).millis - now in 0..NEAR }.getOrDefault(false)
         val fresh = if (nearPrayer) TTL_NEAR else TTL
-        if (hasToday && now - p.getLong("at", 0) in 0 until fresh) return null
-        if (now - p.getLong("tried", 0) in 0 until minOf(RETRY, fresh)) return null
+        if (hasToday && now - p.getLong("at_${h.key}", 0) in 0 until fresh) return null
+        if (now - p.getLong("tried_${h.key}", 0) in 0 until minOf(RETRY, fresh)) return null
         return h
     }
 
@@ -117,20 +117,32 @@ object Imams {
         val h = due(app) ?: return
         if (!inFlight.compareAndSet(false, true)) return
         try {
-            sp(app).edit().putLong("tried", System.currentTimeMillis()).apply()
+            sp(app).edit().putLong("tried_${h.key}", System.currentTimeMillis()).apply()
             val today = LocalDate.now(RIYADH)
-            val days = listOfNotNull(fetchDay(h, today), fetchDay(h, today.plusDays(1)))
+            val tomorrow = today.plusDays(1)
+            val days = listOfNotNull(fetchDay(h, today), fetchDay(h, tomorrow)).filter { it.length() > 0 }
             if (days.isNotEmpty()) {
-                val byDate = JSONObject()
-                days.forEach { d -> d.keys().forEach { k -> byDate.put(k, d.getJSONObject(k)) } }
                 val all = runCatching { JSONObject(sp(app).getString("json", null) ?: "{}") }.getOrDefault(JSONObject())
-                all.put(h.key, byDate)
-                sp(app).edit().putString("json", all.toString()).putLong("at", System.currentTimeMillis()).apply()
+                all.put(h.key, merge(all.optJSONObject(h.key), days, listOf(today, tomorrow)))
+                val editor = sp(app).edit().putString("json", all.toString())
+                // Fresh only with today's names read now, not those kept from before.
+                if (days.any { it.has(today.toString()) }) editor.putLong("at_${h.key}", System.currentTimeMillis())
+                editor.apply()
                 PrayerWidgetProvider.updateAll(app)
             }
         } finally {
             inFlight.set(false)
         }
+        // The mosque changed while this request ran (it was held back by it): ask for the new one now.
+        if (haramOf(AppPrefs.mosqueName(app)) != h) fetchIfNeeded(app)
+    }
+
+    /** The [kept] schedule's days of [dates], with the [fetched] ones over them (pure, tested). */
+    internal fun merge(kept: JSONObject?, fetched: List<JSONObject>, dates: List<LocalDate>): JSONObject {
+        val out = JSONObject()
+        dates.forEach { d -> kept?.optJSONObject(d.toString())?.let { out.put(d.toString(), it) } }
+        fetched.forEach { d -> d.keys().forEach { k -> out.put(k, d.getJSONObject(k)) } }
+        return out
     }
 
     /** One Hijri day of the Presidency's schedule, as {date: {prayer: imam}}; null if unreachable. */

@@ -46,8 +46,6 @@
     <string name="ui_003">The compass needs calibrating: move the phone in a figure 8</string>
     <string name="ui_004">Hold the phone flat, away from metal and magnets, and turn until the Kaaba is under the pointer at the top.</string>
     <string name="ui_005">Customise widget</string>
-    <string name="ui_009">Live preview</string>
-    <string name="ui_037">Naqsh — clock and day settings</string>
     <string name="ui_056">Search for a city or country</string>
     <string name="ui_057">App guide</string>
     <string name="ui_058">Back</string>
@@ -97,7 +95,6 @@
     <string name="ui_106">Full</string>
     <string name="ui_107">Play to try</string>
     <string name="ui_108">Customise</string>
-    <string name="ui_109">Adhan</string>
     <string name="ui_110">Ayah of the day</string>
     <string name="ui_111">سبحان الله</string>
     <string name="ui_112">+ Tasbih</string>
@@ -134,7 +131,7 @@
     <string name="ui_143">Log your prayers from the log widget</string>
     <string name="ui_144">World clock</string>
     <string name="ui_145">Makkah</string>
-    <string name="ui_146">City</string>
+    <string name="ui_146">Madinah</string>
     <string name="ui_147">Your city</string>
     <string name="ui_next_dhikr">Next dhikr</string>
     <string name="ui_fullscreen">Full screen</string>
@@ -152,7 +149,6 @@
     <string name="ui_tap_opens">Tapping the widget opens</string>
     <string name="hide_upper_controls">Hide upper controls</string>
     <string name="show_upper_controls">Show upper controls</string>
-    <string name="dark_accent">Dark mode color</string>
     <string name="dark_accent_purple">Purple</string>
     <string name="dark_accent_gold">Gold</string>
 </resources>

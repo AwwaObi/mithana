@@ -51,7 +51,8 @@ class WidgetsFragment : Fragment(R.layout.fragment_widgets), Refreshable, WidePa
                 // refresh() sets the stored value: nothing to change then.
                 if (enabled == AppPrefs.legacyWidgetCompatibility(requireContext())) return@setOnCheckedChangeListener
                 AppPrefs.setLegacyWidgetCompatibility(requireContext(), enabled)
-                PrayerWidgetProvider.updateAll(requireContext())
+                // The khatma widget is sent by the same rule.
+                PrayerWidgetProvider.timesChanged(requireContext())
                 refresh()
             }
 
@@ -159,6 +160,7 @@ class WidgetsFragment : Fragment(R.layout.fragment_widgets), Refreshable, WidePa
             val w = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH).takeIf { it > 0 } ?: 330
             val h = opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT).takeIf { it > 0 } ?: 150
             val style = WidgetStyle.load(ctx, id)
+            if (style.showTimeColors) style.applyTimeColors(ctx)
 
             // Render the real widget at its real size, then scale it to fit the card.
             val scale = min(1f, min((availDp - 24) / w, 220f / h))
@@ -185,7 +187,7 @@ class WidgetsFragment : Fragment(R.layout.fragment_widgets), Refreshable, WidePa
                 contentDescription = "$text · ${card.findViewById<TextView>(R.id.title).text} · ${card.findViewById<TextView>(R.id.subtitle).text}"
                 setOnClickListener { openConfig(id) }
             }
-            bindRemove(card, id) { WidgetStyle.delete(ctx, id) }
+            bindRemove(card, id)
             list.addView(card)
         }
 
@@ -208,7 +210,7 @@ class WidgetsFragment : Fragment(R.layout.fragment_widgets), Refreshable, WidePa
             card.findViewById<View>(R.id.btnCustomize).setOnClickListener {
                 startActivity(Intent(ctx, KhatmaWidgetConfigActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
             }
-            bindRemove(card, id) {}
+            bindRemove(card, id)
             list.addView(card)
         }
     }
@@ -217,15 +219,15 @@ class WidgetsFragment : Fragment(R.layout.fragment_widgets), Refreshable, WidePa
      * «حذف من القائمة»: an app cannot take a widget off the home screen. The app looks for the
      * widget first: not on the screen → it leaves the list at once; still there → the user is told
      * to remove it from the home screen, with a small way out in case it cannot be found there.
+     * Its design is kept until the launcher says it is deleted: it may be on the screen after all.
      */
-    private fun bindRemove(card: View, id: Int, forget: () -> Unit) {
+    private fun bindRemove(card: View, id: Int) {
         card.findViewById<MaterialButton>(R.id.btnRemove).apply {
             text = t("حذف من القائمة")
             setOnClickListener {
                 val ctx = requireContext()
                 val remove = {
                     HiddenWidgets.hide(ctx, id)
-                    forget()
                     refresh()
                 }
                 if (!HiddenWidgets.onScreen(ctx, id)) {

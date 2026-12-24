@@ -35,7 +35,7 @@ object Midhana2 {
 
     class Texture(val width: Int, val height: Int, val flecks: List<Pair<Int, String>>)
 
-    class Catalog(val height: Float, val inkColor: Int, val days: Map<String, Day>, val texture: Texture)
+    class Catalog(val height: Float, val days: Map<String, Day>, val texture: Texture)
 
     // ---- pure: the joins' rule and the drag, as in reference/midhana-2.mjs ----
 
@@ -95,7 +95,7 @@ object Midhana2 {
             t.getInt("width"), t.getInt("height"),
             (0 until flecks.length()).map { flecks.getJSONObject(it) }.map { shade(it.getString("shade")) to it.getString("d") },
         )
-        return Catalog(o.getDouble("height").toFloat(), parseColor(o.optString("inkColor", "#291c17")), map, texture)
+        return Catalog(o.getDouble("height").toFloat(), map, texture)
     }
 
     private fun part(a: JSONArray): Part {
@@ -111,12 +111,6 @@ object Midhana2 {
 
     /** «#bcbcbc» → its grey level (0–255): how much ink passes there. */
     private fun shade(hex: String): Int = Integer.parseInt(hex.removePrefix("#").take(2), 16)
-
-    private fun parseColor(hex: String): Int {
-        val h = hex.removePrefix("#")
-        val full = if (h.length == 3) h.map { "$it$it" }.joinToString("") else h
-        return (0xFF000000 or java.lang.Long.parseLong(full, 16)).toInt()
-    }
 
     // ---- drawing ----
 
@@ -176,7 +170,9 @@ object Midhana2 {
             return
         }
         val bounds = RectF().also { shape.computeBounds(it, true) }
-        bounds.inset(-2f, -2f)
+        // The stroke of an extra weight reaches past the path.
+        val out = 2f + paint.strokeWidth / 2f
+        bounds.inset(-out, -out)
         val layer = canvas.saveLayer(bounds, null)
         canvas.drawPath(shape, paint)
         // The grain in the word's own scale (k), never stretched with its width.

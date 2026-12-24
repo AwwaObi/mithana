@@ -30,8 +30,73 @@ class EditorRulesTest {
         assertEquals(NONE, EditorRules.background(s))
         assertTrue(EditorRules.hasOrnament(s))
         EditorRules.setBackground(s, WidgetStyle.BG_SOLID)
-        assertEquals(WidgetStyle.ORNAMENT_WITH_BG, s.ornament)
+        assertEquals(WidgetStyle.ORNAMENT_WITH_BG, s.ornamentMode())
         assertEquals(WidgetStyle.BG_SOLID, EditorRules.background(s))
+    }
+
+    /** Whatever was tried before, an ornament never turned on or off is over a colour and not over a photo. */
+    @Test fun tryingBackgroundsNeitherLosesNorForcesTheOrnament() {
+        val tries = listOf<(WidgetStyle) -> Unit>(
+            { EditorRules.setBackground(it, WidgetStyle.BG_IMAGE) },
+            { EditorRules.setBackground(it, WidgetStyle.BG_GRADIENT) },
+            { EditorRules.setBackground(it, NONE) },
+            { it.bgType = WidgetStyle.BG_IMAGE; EditorRules.setBackground(it, NONE) },
+            { s -> Presets.all.forEach { EditorRules.applyLook(s, it.second) } },
+            { EditorRules.follow(it, Source.PHONE) },
+            { EditorRules.follow(it, Source.DAY) },
+        )
+        for ((i, first) in tries.withIndex()) for ((j, second) in tries.withIndex()) {
+            val s = WidgetStyle(opacity = 90)
+            first(s)
+            second(s)
+            EditorRules.setBackground(s, WidgetStyle.BG_IMAGE)
+            assertFalse("$i $j", EditorRules.hasOrnament(s))
+            EditorRules.setBackground(s, WidgetStyle.BG_SOLID)
+            assertTrue("$i $j", EditorRules.hasOrnament(s))
+        }
+        val off = WidgetStyle(opacity = 90, ornament = WidgetStyle.ORNAMENT_NONE)
+        tries.forEach { it(off) }
+        EditorRules.setBackground(off, WidgetStyle.BG_SOLID)
+        assertFalse(EditorRules.hasOrnament(off))
+    }
+
+    @Test fun followingThePhoneOrTheDayBringsABackground() {
+        for (source in listOf(Source.PHONE, Source.DAY)) {
+            val s = WidgetStyle(opacity = 90)
+            EditorRules.setBackground(s, NONE)
+            EditorRules.follow(s, source)
+            assertEquals(source, EditorRules.source(s))
+            assertEquals(WidgetStyle.ORNAMENT_WITH_BG, s.ornamentMode())
+        }
+    }
+
+    @Test fun theUsersOwnColoursComeBack() {
+        val photo = WidgetStyle(bgType = WidgetStyle.BG_IMAGE, textColor = 7, accentColor = 8, opacity = 60)
+        val gradient = WidgetStyle(bgType = WidgetStyle.BG_GRADIENT, color1 = 1, color2 = 2, borderDp = 3)
+        val clear = WidgetStyle(opacity = 90, textColor = 9).also { EditorRules.setBackground(it, NONE) }
+        for (own in listOf(photo, gradient, clear)) {
+            val s = own.copy()
+            EditorRules.follow(s, Source.PHONE)
+            s.applyVisual(Presets.MITHANA_DARK)
+            s.radiusDp = 21
+            EditorRules.follow(s, Source.DAY)
+            EditorRules.giveBack(s, own)
+            assertEquals(Source.OWN, EditorRules.source(s))
+            assertEquals(own.copy(radiusDp = 21), s)
+        }
+    }
+
+    @Test fun restoringKeepsTheDesignAndWhatItShows() {
+        val s = WidgetStyle(
+            layout = WidgetStyle.LAYOUT_WORLD, showCity = false, showFast = false, footer = WidgetStyle.FOOTER_HIJRI, worldCity1 = "x",
+            widgetId = 4, dhikrCount = 12, textColor = 7, sizeDhikr = 60, fontKey = "amiri", showTimeColors = true,
+        )
+        val fresh = Presets.MITHANA_LIGHT.copy(followSystem = true)
+        val back = EditorRules.restored(s, fresh)
+        assertEquals(
+            fresh.copy(layout = WidgetStyle.LAYOUT_WORLD, showCity = false, showFast = false, footer = WidgetStyle.FOOTER_HIJRI, worldCity1 = "x", widgetId = 4, dhikrCount = 12),
+            back,
+        )
     }
 
     @Test fun theOrnamentsSwitchNeverChangesTheBackground() {

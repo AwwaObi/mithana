@@ -44,8 +44,6 @@
     <string name="ui_003">Kompas perlu ditentukur: gerakkan telefon membentuk angka 8</string>
     <string name="ui_004">Pegang telefon rata, jauh daripada logam dan magnet, dan pusingkan hingga Kaabah berada di bawah penunjuk di atas.</string>
     <string name="ui_005">Sesuaikan widget</string>
-    <string name="ui_009">Pratonton langsung</string>
-    <string name="ui_037">Naqsh — tetapan jam dan hari</string>
     <string name="ui_056">Cari bandar atau negara</string>
     <string name="ui_057">Panduan aplikasi</string>
     <string name="ui_058">Kembali</string>
@@ -95,7 +93,6 @@
     <string name="ui_106">Penuh</string>
     <string name="ui_107">Main untuk mencuba</string>
     <string name="ui_108">Sesuaikan</string>
-    <string name="ui_109">Azan</string>
     <string name="ui_110">Ayat hari ini</string>
     <string name="ui_111">سبحان الله</string>
     <string name="ui_112">+ Tasbih</string>
@@ -132,7 +129,7 @@
     <string name="ui_143">Rekod solat anda daripada widget rekod</string>
     <string name="ui_144">Jam dunia</string>
     <string name="ui_145">Makkah</string>
-    <string name="ui_146">Bandar</string>
+    <string name="ui_146">Madinah</string>
     <string name="ui_147">Bandar anda</string>
     <string name="ui_next_dhikr">Zikir seterusnya</string>
     <string name="ui_fullscreen">Skrin penuh</string>
@@ -150,7 +147,6 @@
     <string name="ui_tap_opens">Mengetik widget membuka</string>
     <string name="hide_upper_controls">Sembunyikan kawalan atas</string>
     <string name="show_upper_controls">Tunjukkan kawalan atas</string>
-    <string name="dark_accent">Warna mod gelap</string>
     <string name="dark_accent_purple">Ungu</string>
     <string name="dark_accent_gold">Emas</string>
 </resources>

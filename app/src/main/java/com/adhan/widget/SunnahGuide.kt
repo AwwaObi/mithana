@@ -228,6 +228,7 @@ class DailySunanFragment : Fragment(), WidePage {
                 bottomMargin = dp(4)
             })
             addView(scroll.apply { addView(box) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            scroll.id = R.id.page_scroll  // so a turned phone keeps its place
             scrollView = scroll
             headers = sectionHeaders
             // Opened for one group (the Friday widget's «سنن الجمعة»): straight to its section,

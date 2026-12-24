@@ -35,12 +35,11 @@ class KhatmaLessonJob : JobService() {
             val builder = JobInfo.Builder(ID, ComponentName(ctx, KhatmaLessonJob::class.java))
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
             if (Build.VERSION.SDK_INT >= 31) builder.setExpedited(true)
-            runCatching { js.schedule(builder.build()) }.onFailure {
-                // Expedited quota used up: an ordinary job still runs soon.
-                if (Build.VERSION.SDK_INT >= 31) runCatching {
-                    js.schedule(JobInfo.Builder(ID, ComponentName(ctx, KhatmaLessonJob::class.java))
-                        .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).build())
-                }
+            val scheduled = runCatching { js.schedule(builder.build()) == JobScheduler.RESULT_SUCCESS }.getOrDefault(false)
+            // Expedited quota used up (refused by its result, not an exception): an ordinary job still runs soon.
+            if (!scheduled && Build.VERSION.SDK_INT >= 31) runCatching {
+                js.schedule(JobInfo.Builder(ID, ComponentName(ctx, KhatmaLessonJob::class.java))
+                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).build())
             }
         }
     }

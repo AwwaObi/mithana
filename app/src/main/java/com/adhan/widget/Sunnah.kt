@@ -69,7 +69,10 @@ object Sunnah {
     }
 
     /** «٦ من ١٢ ركعة» (words, so it reads the same way in both directions). */
-    fun progressText(ctx: Context, date: LocalDate) = t("{0} من {1} ركعة", doneRakaat(ctx, date), total(date))
+    fun progressText(ctx: Context, date: LocalDate): String {
+        val all = total(date)
+        return if (countsFew(all)) t("{0} من {1} ركعات", doneRakaat(ctx, date), all) else t("{0} من {1} ركعة", doneRakaat(ctx, date), all)
+    }
 
     fun rakaatText(n: Int): String = if (n == 2) t("ركعتان") else t("{0} ركعات", n)
 
@@ -176,3 +179,6 @@ object Sunnah {
     fun setShown(ctx: Context, v: Boolean) =
         ctx.getSharedPreferences("global", Context.MODE_PRIVATE).edit().putBoolean("sunnah_card", v).apply()
 }
+
+/** Counted things take the plural in Arabic: «10 ركعات», «103 أحاديث», but «12 ركعة». */
+internal fun countsFew(n: Int) = n % 100 in 3..10

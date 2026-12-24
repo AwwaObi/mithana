@@ -35,7 +35,7 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
     override fun onAppWidgetOptionsChanged(ctx: Context, mgr: AppWidgetManager, id: Int, newOptions: Bundle) {
         HiddenWidgets.show(ctx, id)
         runInBackground(this) {
-            updateWidget(ctx, mgr, id)
+            updateSafely(ctx, mgr, id)
             // The new size may show a dhikr or the iqama bar, or stop showing it: redraw times change.
             UpdateScheduler.scheduleNext(ctx)
         }
@@ -80,13 +80,13 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
             val style = WidgetStyle.load(ctx, id)
             style.dhikrCount = (style.dhikrCount + 1).coerceAtMost(9999)
             style.write(ctx, "$id.")
-            updateWidget(ctx, mgr, id)
+            updateSafely(ctx, mgr, id)
         }
         if (intent.action == ACTION_NEXT_DHIKR) {
             val style = WidgetStyle.load(ctx, id)
             style.dhikrIndex += 1
             style.write(ctx, "$id.")
-            updateWidget(ctx, mgr, id)
+            updateSafely(ctx, mgr, id)
         }
         if (intent.action == ACTION_NEXT_TEXT) {
             // The next ayah / hadith / dua; it stays for the rest of the day, then the day's own one returns.
@@ -94,7 +94,7 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
             style.textIndex = WidgetRenderer.textOffset(ctx, style) + 1
             style.textDay = WidgetRenderer.textToday(ctx)
             style.write(ctx, "$id.")
-            updateWidget(ctx, mgr, id)
+            updateSafely(ctx, mgr, id)
         }
         if (intent.action == ACTION_TOGGLE_PRAYER) {
             val prayer = intent.getIntExtra(EXTRA_PRAYER, -1)
@@ -115,8 +115,8 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
         // A widget just added from the app: it takes the design chosen there.
         if (intent.action == WidgetPin.ACTION_PINNED) {
             val layout = intent.getIntExtra(WidgetPin.EXTRA_LAYOUT, WidgetStyle.LAYOUT_AUTO)
-            WidgetStyle.load(ctx, id).apply { this.layout = layout }.save(ctx, id)
-            updateWidget(ctx, mgr, id)
+            WidgetStyle.load(ctx, id).startAs(layout).save(ctx, id)
+            updateSafely(ctx, mgr, id)
             // The design decides what it shows (dhikr, iqama bar, clock…), so its redraw times too.
             UpdateScheduler.scheduleNext(ctx)
         }
@@ -212,8 +212,11 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
         /** Redraws one widget, in the background. */
         fun updateOne(ctx: Context, id: Int) {
             val app = ctx.applicationContext
-            layoutRefresher.execute { updateWidget(app, AppWidgetManager.getInstance(app), id) }
+            layoutRefresher.execute { updateSafely(app, AppWidgetManager.getInstance(app), id) }
         }
+
+        /** Runs [work] once the redraws already asked for are done. */
+        fun afterRedraws(work: () -> Unit) = layoutRefresher.execute(work)
 
         /**
          * The place or the times changed (a city, the travel city, the method, the user's minutes, a

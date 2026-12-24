@@ -42,6 +42,25 @@ class WidgetRestoreTest {
         assertFalse(WidgetStyle.imageFile(app, 10).exists())
     }
 
+    @Test fun theWorldClocksCitiesGoWithTheirWidget() {
+        val city = City("طوكيو", 35.6762, 139.6503, "Asia/Tokyo")
+        WidgetStyle(followSystem = false, worldCity2 = WidgetStyle.keptCity(city), showFast = false).save(app, 10)
+        WidgetStyle.moveRestored(app, intArrayOf(10), intArrayOf(12))
+        val moved = WidgetStyle.load(app, 12)
+        assertFalse(moved.showFast)
+        assertEquals("", moved.worldCity1)
+        assertEquals("Asia/Tokyo", WidgetStyle.cityOf(moved.worldCity2)?.second?.id)
+        assertEquals(null, WidgetStyle.cityOf(""))
+        assertEquals(null, WidgetStyle.cityOf("1|2|nowhere|x"))
+    }
+
+    /** The fast's note went with the Hijri date before it had a switch. */
+    @Test fun theFastsNoteStaysOffWhereTheHijriDateWasOff() {
+        WidgetStyle(followSystem = false, showHijri = false).save(app, 10)
+        app.getSharedPreferences("widgets", Context.MODE_PRIVATE).edit().remove("10.showFast").commit()
+        assertFalse(WidgetStyle.load(app, 10).showFast)
+    }
+
     @Test fun twoWidgetsOfOneEntryMaySwapIds() {
         place(10, 1)
         place(12, 2)

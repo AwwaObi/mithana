@@ -47,6 +47,10 @@ class HadithFragment : Fragment(), WidePage {
     private val kitab = IntArray(3)
     private lateinit var tabs: TabLayout
     private lateinit var bookButton: MaterialButton
+    /** A view was made before by this instance (so the fields above are the user's). */
+    private var viewMade = false
+    /** The first row on screen and its offset, to come back to once the rows are there. */
+    private var place: Pair<Int, Int>? = null
     /** Each search in a whole book; an older one still running is dropped. */
     private var searchRun = 0
 
@@ -58,6 +62,12 @@ class HadithFragment : Fragment(), WidePage {
         fun dp(v: Int) = (v * d).toInt()
         font = runCatching { ResourcesCompat.getFont(ctx, R.font.amiri) }.getOrNull()
         topics = Hadiths.all(ctx).map { it.topic }.distinct()
+        // Made again (a turned phone, a screen come back to): the controls show what was open.
+        if (!viewMade) {
+            if (savedInstanceState != null) restore(savedInstanceState)
+            else if (arguments?.getBoolean(ARG_SAVED) == true) tab = topics.size + 1
+        }
+        viewMade = true
 
         val toolbar = MaterialToolbar(ctx).apply {
             title = t("الأحاديث")
@@ -69,11 +79,13 @@ class HadithFragment : Fragment(), WidePage {
             setStartIconDrawable(R.drawable.ic_search)
             addView(TextInputEditText(context).apply {
                 maxLines = 1
+                setText(query)
                 addTextChangedListener(object : TextWatcher {
                     override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
                     override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
                     override fun afterTextChanged(s: Editable?) {
                         query = s?.toString().orEmpty()
+                        place = null
                         reload()
                     }
                 })
@@ -89,30 +101,34 @@ class HadithFragment : Fragment(), WidePage {
                     tag = i
                 }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             }
-            check(getChildAt(0).id)
+            check(getChildAt(mode).id)
             addOnButtonCheckedListener { g, id, checked ->
                 if (!checked) return@addOnButtonCheckedListener
                 mode = g.findViewById<View>(id).tag as Int
                 tabs.visibility = if (mode == 0) View.VISIBLE else View.GONE
                 bookButton.visibility = if (mode == 0) View.GONE else View.VISIBLE
+                place = null
                 reload()
                 list.scrollToPosition(0)
             }
         }
         bookButton = MaterialButton(ctx, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-            visibility = View.GONE
+            visibility = if (mode == 0) View.GONE else View.VISIBLE
             setIconResource(R.drawable.ic_list_check)
             setOnClickListener { chooseKitab() }
         }
         tabs = TabLayout(ctx).apply {
+            visibility = if (mode == 0) View.VISIBLE else View.GONE
             tabMode = TabLayout.MODE_SCROLLABLE
             setBackgroundColor(color(R.color.bg))
             addTab(newTab().setText(t("الكل")))
             topics.forEach { addTab(newTab().setText(t(it))) }
             addTab(newTab().setText(t("محفوظاتي")))
+            getTabAt(this@HadithFragment.tab)?.select()
             addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
                 override fun onTabSelected(tab: TabLayout.Tab) {
                     this@HadithFragment.tab = tab.position
+                    place = null
                     reload()
                     list.scrollToPosition(0)
                 }
@@ -155,9 +171,50 @@ class HadithFragment : Fragment(), WidePage {
             addView(empty)
             addView(list, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         })
-        if (arguments?.getBoolean(ARG_SAVED) == true) tabs.post { tabs.getTabAt(tabs.tabCount - 1)?.select() }
+        // Brought into view once the tabs have their widths.
+        tabs.post { tabs.setScrollPosition(tab, 0f, true) }
         reload()
         return root
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt("mode", mode)
+        outState.putInt("tab", tab)
+        outState.putIntArray("kitab", kitab)
+        outState.putString("query", query)
+        (if (view != null) shownPlace() else place)?.let { outState.putIntArray("place", intArrayOf(it.first, it.second)) }
+    }
+
+    override fun onDestroyView() {
+        place = shownPlace()
+        super.onDestroyView()
+    }
+
+    private fun restore(saved: Bundle) {
+        mode = saved.getInt("mode").coerceIn(0, 2)
+        tab = saved.getInt("tab").coerceIn(0, topics.size + 1)
+        saved.getIntArray("kitab")?.copyInto(kitab)
+        query = saved.getString("query").orEmpty()
+        place = saved.getIntArray("place")?.let { it[0] to it[1] }
+    }
+
+    private fun shownPlace(): Pair<Int, Int>? {
+        val first = list.getChildAt(0) ?: return place
+        val at = list.getChildAdapterPosition(first)
+        return if (at < 0) place else at to first.top - list.paddingTop
+    }
+
+    private fun showRows(found: List<Row>) {
+        rows = found
+        list.adapter?.notifyDataSetChanged()
+        val (at, offset) = place ?: return
+        place = null
+        if (at >= list.adapter!!.itemCount) return
+        when (val lm = list.layoutManager) {
+            is LinearLayoutManager -> lm.scrollToPositionWithOffset(at, offset)
+            is androidx.recyclerview.widget.StaggeredGridLayoutManager -> lm.scrollToPositionWithOffset(at, offset)
+        }
     }
 
     private val savedTab get() = mode == 0 && tab == topics.size + 1
@@ -173,6 +230,7 @@ class HadithFragment : Fragment(), WidePage {
             .setTitle(Sahih.name(collection))
             .setSingleChoiceItems(labels, kitab[mode]) { dlg, i ->
                 kitab[mode] = i
+                place = null
                 dlg.dismiss()
                 reload()
                 list.scrollToPosition(0)
@@ -205,8 +263,7 @@ class HadithFragment : Fragment(), WidePage {
         val q = Cities.normalize(stripMarks(query.trim()))
         fun row(it: Sahih.Item) = Row(Sahih.key(c, it), null, it.text, Sahih.reference(c, book, it))
         if (q.isEmpty()) {
-            rows = book.items.filter { it.kitab == kitab[mode] }.map(::row)
-            list.adapter?.notifyDataSetChanged()
+            showRows(book.items.filter { it.kitab == kitab[mode] }.map(::row))
             empty.visibility = View.GONE
             return
         }
@@ -225,12 +282,15 @@ class HadithFragment : Fragment(), WidePage {
             }
             activity?.runOnUiThread {
                 if (!isAdded || run != searchRun) return@runOnUiThread
-                rows = found.map(::row)
-                list.adapter?.notifyDataSetChanged()
+                showRows(found.map(::row))
                 empty.visibility = View.VISIBLE
                 empty.text = when {
                     total == 0 -> t("لا نتائج")
+                    total == 1 -> t("حديث واحد")
+                    total == 2 -> t("حديثان")
+                    total > found.size && countsFew(total) -> t("{0} أحاديث، هذه أول {1}", total, found.size)
                     total > found.size -> t("{0} حديثاً، هذه أول {1}", total, found.size)
+                    countsFew(total) -> t("{0} أحاديث", total)
                     else -> t("{0} حديثاً", total)
                 }
             }
@@ -246,14 +306,13 @@ class HadithFragment : Fragment(), WidePage {
             return
         }
         val q = Cities.normalize(stripMarks(query))
-        rows = if (savedTab) {
+        showRows(if (savedTab) {
             Saved.all(ctx).map { Row(it.key, null, it.text, it.ref) }
         } else {
             Hadiths.all(ctx).filter { tab == 0 || it.topic == topics[tab - 1] }.map {
                 Row(it.key, Hadiths.narratorLine(it), it.text, Hadiths.reference(it))
             }
-        }.filter { q.isEmpty() || Cities.normalize(stripMarks(it.text)).contains(q) || Cities.normalize(it.narrator.orEmpty()).contains(q) }
-        list.adapter?.notifyDataSetChanged()
+        }.filter { q.isEmpty() || Cities.normalize(stripMarks(it.text)).contains(q) || Cities.normalize(it.narrator.orEmpty()).contains(q) })
         empty.visibility = if (rows.isEmpty()) View.VISIBLE else View.GONE
         empty.text = when {
             savedTab && query.isEmpty() -> t("ما حفظت شيئاً بعد.\nاضغط النجمة عند أي حديث أو ذكر ليظهر هنا.")

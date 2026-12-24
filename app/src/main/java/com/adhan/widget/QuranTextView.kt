@@ -4,7 +4,13 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
+import android.os.Bundle
+import android.view.MotionEvent
+import android.view.accessibility.AccessibilityEvent
 import androidx.appcompat.widget.AppCompatTextView
+import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
+import androidx.customview.widget.ExploreByTouchHelper
 import kotlin.math.max
 import kotlin.math.min
 
@@ -118,6 +124,119 @@ class QuranTextView(ctx: Context) : AppCompatTextView(ctx) {
         var before = 0
         while (before < s.spaces.size && s.spaces[before] - s.extra * (before + 0.5f) > x) before++
         return lay.getOffsetForHorizontal(line, x + s.extra * before)
+    }
+
+    /**
+     * The ayahs in the text: the first one's number, where each begins, which is selected, what is
+     * read out for one (null: its words as shown), and what a tap and a hold on one do.
+     */
+    class Ayahs(
+        val first: Int, val starts: IntArray, val selected: Int,
+        val spoken: (Int) -> String?, val onTap: (Int) -> Unit, val onHold: (Int) -> Unit,
+    )
+
+    var ayahs: Ayahs? = null
+        set(v) {
+            field = v
+            val n = nodes ?: AyahNodes().also {
+                nodes = it
+                ViewCompat.setAccessibilityDelegate(this, it)
+            }
+            n.invalidateRoot()
+        }
+
+    /** The ayah at a touch ([x], [y] in this view), or -1. */
+    fun ayahAt(x: Float, y: Float): Int {
+        val a = ayahs ?: return -1
+        val lay = layout ?: return -1
+        val offset = offsetAt(lay.getLineForVertical((y - totalPaddingTop).toInt()), x - totalPaddingLeft)
+        var i = java.util.Arrays.binarySearch(a.starts, offset)
+        if (i < 0) i = -i - 2
+        return a.first + i.coerceIn(0, a.starts.lastIndex)
+    }
+
+    private var nodes: AyahNodes? = null
+
+    /** Puts the screen reader on [ayah] (the text drawn again after a tap leaves it nowhere). */
+    fun focusAyah(ayah: Int) {
+        nodes?.getAccessibilityNodeProvider(this)?.performAction(ayah, AccessibilityNodeInfoCompat.ACTION_ACCESSIBILITY_FOCUS, null)
+    }
+
+    override fun dispatchHoverEvent(event: MotionEvent): Boolean =
+        nodes?.dispatchHoverEvent(event) == true || super.dispatchHoverEvent(event)
+
+    /**
+     * Each ayah is an item of its own for a screen reader: its double tap has no place on the
+     * screen, so on one long text it could not tell which ayah is meant.
+     */
+    private inner class AyahNodes : ExploreByTouchHelper(this@QuranTextView) {
+        override fun getVirtualViewAt(x: Float, y: Float): Int = ayahAt(x, y).let { if (it < 0) INVALID_ID else it }
+
+        override fun getVisibleVirtualViews(ids: MutableList<Int>) {
+            val a = ayahs ?: return
+            for (i in a.starts.indices) ids.add(a.first + i)
+        }
+
+        override fun onPopulateNodeForHost(node: AccessibilityNodeInfoCompat) {
+            node.text = ""
+            node.isClickable = false
+            node.isLongClickable = false
+            node.isFocusable = false
+            node.removeAction(AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_CLICK)
+            node.removeAction(AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_LONG_CLICK)
+            node.removeAction(AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_FOCUS)
+        }
+
+        @Suppress("DEPRECATION")  // the helper works out the place on screen from this one
+        override fun onPopulateNodeForVirtualView(id: Int, node: AccessibilityNodeInfoCompat) {
+            val a = ayahs
+            val lay = layout
+            val i = id - (a?.first ?: 0)
+            if (a == null || lay == null || i !in a.starts.indices) {
+                // Asked for just as the text changed.
+                node.contentDescription = ""
+                node.setBoundsInParent(android.graphics.Rect(0, 0, 1, 1))
+                return
+            }
+            val shown = lay.text
+            val from = a.starts[i].coerceAtMost(shown.length)
+            val to = (a.starts.getOrNull(i + 1) ?: shown.length).coerceIn(from, shown.length)
+            node.text = a.spoken(id) ?: shown.subSequence(from, to).toString().trim()
+            val l1 = lay.getLineForOffset(from)
+            val l2 = lay.getLineForOffset(max(from, to - 1))
+            var left = totalPaddingLeft.toFloat()
+            var right = (width - totalPaddingRight).toFloat()
+            if (l1 == l2) {
+                val x1 = drawnX(lay, l1, lay.getPrimaryHorizontal(from))
+                val x2 = drawnX(lay, l1, lay.getPrimaryHorizontal(max(from, to - 1)))
+                right = left + max(x1, x2)
+                left += min(x1, x2)
+            }
+            node.setBoundsInParent(android.graphics.Rect(
+                left.toInt(), totalPaddingTop + lay.getLineTop(l1), max(right, left + 1).toInt(), totalPaddingTop + lay.getLineBottom(l2),
+            ))
+            // Ayahs share lines, so their places alone don't give the order.
+            if (i > 0) node.setTraversalAfter(this@QuranTextView, id - 1)
+            node.isSelected = id == a.selected
+            node.isClickable = true
+            node.isLongClickable = true
+            node.addAction(AccessibilityNodeInfoCompat.ACTION_CLICK)
+            node.addAction(AccessibilityNodeInfoCompat.ACTION_LONG_CLICK)
+        }
+
+        override fun onPerformActionForVirtualView(id: Int, action: Int, arguments: Bundle?): Boolean {
+            val a = ayahs ?: return false
+            if (id - a.first !in a.starts.indices) return false
+            when (action) {
+                AccessibilityNodeInfoCompat.ACTION_CLICK -> {
+                    sendEventForVirtualView(id, AccessibilityEvent.TYPE_VIEW_CLICKED)
+                    a.onTap(id)
+                }
+                AccessibilityNodeInfoCompat.ACTION_LONG_CLICK -> a.onHold(id)
+                else -> return false
+            }
+            return true
+        }
     }
 
     override fun onDraw(canvas: Canvas) {

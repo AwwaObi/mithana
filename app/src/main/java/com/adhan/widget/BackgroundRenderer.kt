@@ -14,6 +14,7 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.os.Build
 import java.io.File
+import java.lang.ref.SoftReference
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -270,6 +271,7 @@ object BackgroundRenderer {
         val src = runCatching { ctx.assets.open(asset).use { BitmapFactory.decodeStream(it) } }.getOrNull()
             ?: return render(ctx, style, File(""), wDp, hDp)
         val content = crop(src, w, h, 45)
+        src.recycle()
         val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val r = radiusPx(ctx, style) * scale
         Canvas(out).drawPath(
@@ -282,9 +284,15 @@ object BackgroundRenderer {
     /** Center-crops the image to the widget size and darkens it so text stays readable. */
     private fun imageContent(file: File, w: Int, h: Int, dim: Int): Bitmap? {
         if (!file.exists()) return null
-        val src = BitmapFactory.decodeFile(file.path) ?: return null
+        val key = "${file.path} ${file.lastModified()} ${file.length()}"
+        val src = lastPicture?.takeIf { it.first == key }?.second?.get()
+            ?: BitmapFactory.decodeFile(file.path)?.also { lastPicture = key to SoftReference(it) }
+            ?: return null
         return crop(src, w, h, dim)
     }
+
+    /** The last picture read, for a slider's many redraws of it; let go when memory runs short. */
+    @Volatile private var lastPicture: Pair<String, SoftReference<Bitmap>>? = null
 
     private fun crop(src: Bitmap, w: Int, h: Int, dim: Int): Bitmap {
         val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
@@ -296,7 +304,6 @@ object BackgroundRenderer {
         }
         canvas.drawBitmap(src, m, Paint(Paint.FILTER_BITMAP_FLAG))
         if (dim > 0) canvas.drawColor(Color.argb(dim * 255 / 100, 0, 0, 0))
-        src.recycle()
         return out
     }
 }

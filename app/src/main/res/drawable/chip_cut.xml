@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A small neutral label with the small cut, for app screens (widgets keep chip_bg). -->
+<!-- A small neutral label with the small cut. -->
 <drawable xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     class="com.adhan.widget.CutShapeDrawable"

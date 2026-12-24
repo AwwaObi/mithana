@@ -60,6 +60,7 @@ open class QuranSimilarFragment : QuranThemedFragment() {
     private lateinit var previous: MaterialButton
     private lateinit var next: MaterialButton
     private lateinit var scroll: NestedScrollView
+    private lateinit var cards: CardsOnScroll
     private var font: Typeface? = null
     private var selected = 0
     private var selectedExample = -1
@@ -68,6 +69,8 @@ open class QuranSimilarFragment : QuranThemedFragment() {
     private var position = 0
     private var requestId = 0
     private var ready = false
+    /** Its place was read from the arguments or the saved state once. */
+    private var opened = false
     private var section: QuranSimilarData.Section? = null
     private var sectionOffset = 0
     private var query = ""
@@ -164,6 +167,7 @@ open class QuranSimilarFragment : QuranThemedFragment() {
             isFillViewport = true
             addView(content)
         }
+        cards = CardsOnScroll(scroll)
         root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         return root
     }
@@ -176,10 +180,14 @@ open class QuranSimilarFragment : QuranThemedFragment() {
             return
         }
         showLoading()
-        selected = saved?.getInt(ARG_AYAH, -1) ?: arguments?.getInt(ARG_AYAH, -1) ?: -1
-        selectedExample = saved?.getInt(STATE_EXAMPLE, -1) ?: -1
-        section = QuranSimilarData.Section.entries.getOrNull(saved?.getInt(STATE_SECTION, -1) ?: -1)
-        sectionOffset = saved?.getInt(STATE_SECTION_SCROLL, 0) ?: 0
+        // Only the view made again (the side rail shown or hidden): the fragment still knows its place.
+        if (saved != null || !opened) {
+            selected = saved?.getInt(ARG_AYAH, -1) ?: arguments?.getInt(ARG_AYAH, -1) ?: -1
+            selectedExample = saved?.getInt(STATE_EXAMPLE, -1) ?: -1
+            section = QuranSimilarData.Section.entries.getOrNull(saved?.getInt(STATE_SECTION, -1) ?: -1)
+            sectionOffset = saved?.getInt(STATE_SECTION_SCROLL, 0) ?: 0
+        }
+        opened = true
         val ctx = requireContext().applicationContext
         thread(name = "QuranSimilarLoad", isDaemon = true) {
             QuranData.load(ctx)
@@ -302,6 +310,7 @@ open class QuranSimilarFragment : QuranThemedFragment() {
         back.contentDescription = if (current == null) t("الرجوع إلى المصحف") else t("الرجوع إلى الأقسام")
         requestId++
         comparisonControls.visibility = View.GONE
+        cards.clear()
         content.removeAllViews()
         if (QuranSimilarData.examples.isEmpty()) {
             content.addView(message(t("لا توجد متشابهات")))
@@ -386,12 +395,12 @@ open class QuranSimilarFragment : QuranThemedFragment() {
         content.addView(small(count(all.size)).apply { setPadding(dp(4), 0, dp(4), dp(8)) })
         val list = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         val empty = message(t("ما فيه أمثلة تطابق البحث."))
-        fun fill() {
+        fun fill(whole: Boolean = false) {
             list.removeAllViews()
             val q = plain(query.trim())
             val shown = all.filter { (_, e) -> q.isEmpty() || searchText(e).contains(q) }
             empty.visibility = if (shown.isEmpty()) View.VISIBLE else View.GONE
-            shown.forEach { (index, example) ->
+            cards.fill(list, shown, if (whole) shown.size else CardsOnScroll.STEP) { (index, example) ->
                 val number = all.indexOfFirst { it.index == index } + 1
                 list.addView(card {
                     addView(LinearLayout(context).apply {
@@ -417,6 +426,8 @@ open class QuranSimilarFragment : QuranThemedFragment() {
                 }, spaced(8))
             }
         }
+        // While typing, only once it pauses.
+        val typed = Runnable { if (list.isAttachedToWindow) fill() }
         content.addView(TextInputLayout(ctx, null, com.google.android.material.R.attr.textInputOutlinedStyle).apply {
             hint = t("ابحث بسورة أو كلمة")
             setStartIconDrawable(R.drawable.ic_search)
@@ -428,13 +439,15 @@ open class QuranSimilarFragment : QuranThemedFragment() {
                 imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
                 doAfterTextChanged {
                     query = it?.toString().orEmpty()
-                    fill()
+                    list.removeCallbacks(typed)
+                    list.postDelayed(typed, 220)
                 }
             })
         })
         content.addView(empty)
         content.addView(list)
-        fill()
+        // Coming back to a place down the list: it must be there to go to.
+        fill(whole = sectionOffset > 0)
     }
 
     private val searchCache = HashMap<QuranSimilarData.Example, String>()
@@ -513,6 +526,7 @@ open class QuranSimilarFragment : QuranThemedFragment() {
     private fun showLoading() {
         if (!::content.isInitialized) return
         comparisonControls.visibility = View.GONE
+        cards.clear()
         content.removeAllViews()
         content.addView(ProgressBar(requireContext()).apply {
             contentDescription = t("جارٍ البحث عن المتشابهات…")
@@ -700,6 +714,12 @@ open class QuranSimilarFragment : QuranThemedFragment() {
     }
 
     override fun onDestroyView() {
+        // Kept for a view made again, as [onSaveInstanceState] keeps it.
+        if (ready && browsing) {
+            selected = -1
+            selectedExample = -1
+            if (section != null) sectionOffset = scroll.scrollY
+        }
         ready = false
         browsing = true
         backToCatalog.isEnabled = false

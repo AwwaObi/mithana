@@ -44,8 +44,6 @@
     <string name="ui_003">قطب نما کو درست کرنے کی ضرورت ہے: فون کو 8 کی شکل میں گھمائیں</string>
     <string name="ui_004">فون کو سیدھا، دھات اور مقناطیس سے دور رکھیں، اور گھمائیں یہاں تک کہ کعبہ اوپر کے نشان کے نیچے آ جائے۔</string>
     <string name="ui_005">ویجیٹ کی تخصیص</string>
-    <string name="ui_009">براہِ راست پیش منظر</string>
-    <string name="ui_037">نقش — گھڑی اور دن کی ترتیبات</string>
     <string name="ui_056">شہر یا ملک تلاش کریں</string>
     <string name="ui_057">ایپ کی رہنمائی</string>
     <string name="ui_058">واپس</string>
@@ -95,7 +93,6 @@
     <string name="ui_106">مکمل</string>
     <string name="ui_107">آزمانے کے لیے چلائیں</string>
     <string name="ui_108">تخصیص</string>
-    <string name="ui_109">اذان</string>
     <string name="ui_110">آج کی آیت</string>
     <string name="ui_111">سبحان الله</string>
     <string name="ui_112">+ تسبیح</string>
@@ -132,7 +129,7 @@
     <string name="ui_143">ریکارڈ ویجیٹ سے اپنی نمازیں درج کریں</string>
     <string name="ui_144">عالمی گھڑی</string>
     <string name="ui_145">مکہ</string>
-    <string name="ui_146">شہر</string>
+    <string name="ui_146">مدینہ</string>
     <string name="ui_147">آپ کا شہر</string>
     <string name="ui_next_dhikr">اگلا ذکر</string>
     <string name="ui_fullscreen">مکمل اسکرین</string>
@@ -150,7 +147,6 @@
     <string name="ui_tap_opens">ویجیٹ پر ٹیپ کرنے سے کھلتا ہے</string>
     <string name="hide_upper_controls">اوپری اختیارات چھپائیں</string>
     <string name="show_upper_controls">اوپری اختیارات دکھائیں</string>
-    <string name="dark_accent">گہرے موڈ کا رنگ</string>
     <string name="dark_accent_purple">جامنی</string>
     <string name="dark_accent_gold">سنہری</string>
 </resources>

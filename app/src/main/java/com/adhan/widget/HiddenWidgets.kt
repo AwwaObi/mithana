@@ -4,8 +4,9 @@ import android.content.Context
 
 /**
  * Widgets taken off the Widgets tab's list by the user. Some launchers keep the id of a widget
- * that is no longer on the screen; an app cannot delete it, so it is hidden from the list and no
- * longer updated. A hidden widget that the launcher resizes is real after all and comes back.
+ * that is no longer on the screen; an app cannot delete it, so it is hidden from the list and left
+ * out of the app's own redraws, keeping its design. A hidden widget that the launcher resizes is
+ * real after all and comes back.
  */
 object HiddenWidgets {
     private const val KEY = "hidden_widget_ids"

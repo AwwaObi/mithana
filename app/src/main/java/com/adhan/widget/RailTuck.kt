@@ -44,10 +44,11 @@ class RailTuck(private val holder: View, private val content: View, private val 
         }
     }
 
-    fun set(tuck: Boolean, animate: Boolean) {
+    /** [keep] false: for now only, the user's own choice stays saved as it was (the tour). */
+    fun set(tuck: Boolean, animate: Boolean, keep: Boolean = true) {
         if (tuck == tucked) return
         tucked = tuck
-        WideScreen.setRailTucked(ctx, tuck)
+        if (keep) WideScreen.setRailTucked(ctx, tuck)
         WideScreen.railShown = !tuck
         val width = holder.layoutParams.width
         // Set anew: a margin by reading direction is worked out only then.

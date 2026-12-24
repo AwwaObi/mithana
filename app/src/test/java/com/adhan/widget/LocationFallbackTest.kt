@@ -25,4 +25,14 @@ class LocationFallbackTest {
         assertFalse("older than half an hour", MainActivity.isFresh(now, now - 45 * 60_000L, 50f))
         assertFalse("too rough", MainActivity.isFresh(now, now - 60_000L, 5_000f))
     }
+
+    @Test fun arrivingInTheTravelCitySwapsTheTwo() {
+        val zone = java.time.ZoneId.of("Asia/Riyadh")
+        val riyadh = LocationInfo("Riyadh", 24.7136, 46.6753, zone)
+        val jeddah = LocationInfo("Jeddah", 21.4858, 39.1925, zone)
+        assertTrue(MainActivity.arrivedAt(jeddah, home = riyadh, 21.50, 39.20))
+        assertFalse("somewhere else", MainActivity.arrivedAt(jeddah, home = riyadh, 24.47, 39.61))
+        assertFalse("already home there", MainActivity.arrivedAt(jeddah, home = jeddah, 21.50, 39.20))
+        assertFalse("no travel city", MainActivity.arrivedAt(null, home = riyadh, 21.50, 39.20))
+    }
 }

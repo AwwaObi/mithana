@@ -77,11 +77,11 @@ class WidgetRefreshTest {
             WidgetStyle.LAYOUT_PARENTS, WidgetStyle.LAYOUT_QURAN_PROGRESS,
             WidgetStyle.LAYOUT_WORLD, WidgetStyle.LAYOUT_TRAVEL, WidgetStyle.LAYOUT_WEATHER,
             WidgetStyle.LAYOUT_MOSQUE, WidgetStyle.LAYOUT_HORIZONTAL,
-            WidgetStyle.LAYOUT_NAQSH,
+            WidgetStyle.LAYOUT_NAQSH, WidgetStyle.LAYOUT_HIJRI_CALENDAR, WidgetStyle.LAYOUT_CALENDAR_SUMMARY,
         ).forEach { layout ->
             val s = style.copy(layout = layout, showDhikr = true, showIqamaBar = true)
-            // The week needs a little more height; the others are drawn at 300x160 already.
-            val h = if (WidgetRenderer.extraLayoutSuits(layout, 300, 160)) 160 else 180
+            // The week and the month with the times need more height; the others are drawn at 300x160 already.
+            val h = listOf(160, 180, 260).first { WidgetRenderer.extraLayoutSuits(layout, 300, it) }
             assertTrue("$layout", WidgetRenderer.extraLayoutSuits(layout, 300, h))
             assertFalse("$layout dhikr", WidgetRenderer.showsDhikr(s, 300, h))
             assertFalse("$layout iqama", WidgetRenderer.showsIqamaBar(s, 300, h))
@@ -90,6 +90,51 @@ class WidgetRefreshTest {
         val small = style.copy(layout = WidgetStyle.LAYOUT_WEEK, showDhikr = true, showIqamaBar = true)
         assertTrue(WidgetRenderer.showsDhikr(small, 300, 160))
         assertTrue(WidgetRenderer.showsIqamaBar(small, 300, 160))
+    }
+
+    @Test fun theWeatherIsNotFetchedForDesignsThatNeverShowIt() {
+        fun shows(layout: Int, w: Int, h: Int) = WidgetRenderer.showsWeather(style.copy(layout = layout, showWeather = true), w, h)
+        assertTrue(shows(WidgetStyle.LAYOUT_AUTO, 330, 330))
+        assertTrue(shows(WidgetStyle.LAYOUT_RAMADAN, 300, 160))
+        assertTrue(shows(WidgetStyle.LAYOUT_M_BOARD, 300, 160))
+        assertFalse("strip", shows(WidgetStyle.LAYOUT_AUTO, 250, 60))
+        for (layout in listOf(WidgetStyle.LAYOUT_MINIMAL, WidgetStyle.LAYOUT_M_FRIEZE, WidgetStyle.LAYOUT_M_DHIKR)) {
+            assertFalse("$layout", shows(layout, 300, 160))
+        }
+        val line = style.copy(layout = WidgetStyle.LAYOUT_MINIMAL, footer = WidgetStyle.FOOTER_WEATHER)
+        assertTrue("in the bottom line", WidgetRenderer.showsWeather(line, 330, 180))
+    }
+
+    @Test fun whatADesignWritesHasItsSwitch() {
+        fun caps(layout: Int, h: Int = 160, of: WidgetStyle = style) = WidgetRenderer.editorCaps(of.copy(layout = layout), 300, h)
+        for (layout in listOf(
+            WidgetStyle.LAYOUT_RAMADAN, WidgetStyle.LAYOUT_QIBLA, WidgetStyle.LAYOUT_DAY_PROGRESS, WidgetStyle.LAYOUT_WEATHER, WidgetStyle.LAYOUT_WORLD,
+        )) assertTrue("$layout", caps(layout).city)
+        for (layout in listOf(
+            WidgetStyle.LAYOUT_RAMADAN, WidgetStyle.LAYOUT_FRIDAY, WidgetStyle.LAYOUT_PRAYER_LOG, WidgetStyle.LAYOUT_HORIZONTAL, WidgetStyle.LAYOUT_SEASON,
+        )) {
+            assertTrue("$layout", caps(layout).hijri)
+            assertFalse("$layout", caps(layout).gregorian)
+        }
+        assertTrue(caps(WidgetStyle.LAYOUT_HORIZONTAL).sunrise)
+        assertTrue(caps(WidgetStyle.LAYOUT_CALENDAR_SUMMARY, 260).sunrise)
+        assertFalse("the sunrise itself", caps(WidgetStyle.LAYOUT_SUN).sunrise)
+        // The Gregorian date goes under a Hijri month only.
+        assertTrue(caps(WidgetStyle.LAYOUT_HIJRI_CALENDAR).gregorian)
+        assertFalse(caps(WidgetStyle.LAYOUT_HIJRI_CALENDAR, of = style.copy(showHijri = false)).gregorian)
+        // The fast's note goes with the header's date.
+        assertTrue(caps(WidgetStyle.LAYOUT_AUTO).fast)
+        assertFalse(caps(WidgetStyle.LAYOUT_WORLD).fast)
+    }
+
+    @Test fun whateverTheBottomLineSaysHasItsSize() {
+        val dhikr = WidgetRenderer.SizeTarget.DHIKR
+        for (footer in listOf(WidgetStyle.FOOTER_DHIKR, WidgetStyle.FOOTER_HIJRI, WidgetStyle.FOOTER_NEXT, WidgetStyle.FOOTER_WEATHER)) {
+            val line = style.copy(showDhikr = footer == WidgetStyle.FOOTER_DHIKR, footer = footer)
+            assertTrue("$footer", dhikr in WidgetRenderer.visibleSizeTargets(line, 300, 160))
+        }
+        assertFalse(dhikr in WidgetRenderer.visibleSizeTargets(style.copy(showDhikr = false), 300, 160))
+        assertFalse(dhikr in WidgetRenderer.visibleSizeTargets(style.copy(footer = WidgetStyle.FOOTER_PROGRESS), 300, 160))
     }
 
     @Test fun theAthanWordmarkLayoutIsRetired() {

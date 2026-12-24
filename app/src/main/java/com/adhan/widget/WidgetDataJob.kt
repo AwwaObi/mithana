@@ -20,7 +20,8 @@ class WidgetDataJob : JobService() {
             runCatching { WeatherRepo.fetchIfNeeded(app) }
             runCatching { Imams.fetchIfNeeded(app) }
             // Whatever failed is asked for again by a later redraw, after its own wait.
-            jobFinished(params, false)
+            // Only after the redraws they asked for: with the job over, the phone may freeze the app.
+            PrayerWidgetProvider.afterRedraws { jobFinished(params, false) }
         }
         return true
     }

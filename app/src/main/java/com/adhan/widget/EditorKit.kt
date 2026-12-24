@@ -40,13 +40,18 @@ class EditorTool(val key: String, val title: String, val icon: Int, val pages: L
     val shown get() = applies() && pages.any { it.shown }
 }
 
-/** Makes the editor's controls, all in one look. [edit] applies a change to the widget and shows it. */
-class EditorKit(private val ctx: Activity, private val edit: (() -> Unit) -> Unit) {
+/**
+ * Makes the editor's controls, all in one look. [onEdit] applies a change to the widget and shows
+ * it; the changes of one slide of a slider come with the same first value, and others with null.
+ */
+class EditorKit(private val ctx: Activity, private val onEdit: (Any?, () -> Unit) -> Unit) {
     private val d = ctx.resources.displayMetrics.density
     fun dp(v: Int) = (v * d).toInt()
 
     /** True while controls are being set from code, so their listeners don't fire back. */
     var syncing = false
+
+    private fun edit(change: () -> Unit) = onEdit(null, change)
 
     private fun column() = LinearLayout(ctx).apply {
         orientation = LinearLayout.VERTICAL
@@ -92,7 +97,12 @@ class EditorKit(private val ctx: Activity, private val edit: (() -> Unit) -> Uni
             tickVisibilityMode = com.google.android.material.slider.TickVisibilityMode.TICK_VISIBILITY_HIDDEN
             contentDescription = title
             // The panel scrolls up and down: a drag along the slider stays the slider's.
-            addOnChangeListener { _, v, fromUser -> if (fromUser) edit { write(v.toInt()) } }
+            var slide: Any? = null
+            addOnSliderTouchListener(object : Slider.OnSliderTouchListener {
+                override fun onStartTrackingTouch(slider: Slider) { slide = Any() }
+                override fun onStopTrackingTouch(slider: Slider) { slide = null }
+            })
+            addOnChangeListener { _, v, fromUser -> if (fromUser) onEdit(slide) { write(v.toInt()) } }
         }
         box.addView(slider, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)))
         EditorRow.Built(box) {
@@ -218,12 +228,12 @@ class EditorKit(private val ctx: Activity, private val edit: (() -> Unit) -> Uni
         val palette = PALETTE.toMutableList()
         val sameSwatch = if (same != null) add(first, 0, same) { edit { write(0) } } else {
             val c = palette.removeAt(0)
-            add(first, c, hex(c)) { edit { write(c) } }
+            add(first, c, colourName(c)) { edit { write(c) } }
             null
         }
         palette.chunked(2).forEach { two ->
             val col = pair()
-            two.forEach { c -> add(col, c, hex(c)) { edit { write(c) } } }
+            two.forEach { c -> add(col, c, colourName(c)) { edit { write(c) } } }
         }
         box.addView(HorizontalScrollView(ctx).apply {
             isHorizontalScrollBarEnabled = false
@@ -241,8 +251,6 @@ class EditorKit(private val ctx: Activity, private val edit: (() -> Unit) -> Uni
             sameSwatch?.stateDescriptionOf(now == 0)
         }
     }
-
-    private fun hex(c: Int) = "#%06X".format(java.util.Locale.ROOT, c and 0xFFFFFF)
 
     /** One colour: a tile with the app's small cut, a ring and a check when it is the one in use. */
     class Swatch(ctx: android.content.Context) : View(ctx) {
@@ -331,6 +339,36 @@ class EditorKit(private val ctx: Activity, private val edit: (() -> Unit) -> Uni
             0xFF3E91FF, 0xFF5856D6, 0xFFAF52DE, 0xFFE91E63, 0xFFFF3B30, 0xFFFF9500, 0xFFFFD54F, 0xFF34C759,
             0xFF00897B, 0xFF0F2027, 0xFF2C5364, 0xFF5D4037, 0xFFD7A86E,
         ).map { it.toInt() }
+
+        /** What a screen reader says for [c]: the name of one of [PALETTE]'s, else its code. */
+        fun colourName(c: Int): String = when (PALETTE.indexOf(c)) {
+            0 -> t("كريمي")
+            1 -> t("كحلي")
+            2 -> t("بني ذهبي")
+            3 -> t("ذهبي")
+            4 -> t("تركوازي")
+            5 -> t("تركوازي فاتح")
+            6 -> t("أبيض")
+            7 -> t("أسود")
+            8 -> t("رمادي فاتح")
+            9 -> t("رمادي غامق")
+            10 -> t("رمادي")
+            11 -> t("ذهبي غامق")
+            12 -> t("أزرق")
+            13 -> t("نيلي")
+            14 -> t("بنفسجي")
+            15 -> t("وردي")
+            16 -> t("أحمر")
+            17 -> t("برتقالي")
+            18 -> t("أصفر")
+            19 -> t("أخضر")
+            20 -> t("أخضر مزرق")
+            21 -> t("كحلي غامق")
+            22 -> t("أزرق رمادي")
+            23 -> t("بني")
+            24 -> t("رملي")
+            else -> "#%06X".format(java.util.Locale.ROOT, c and 0xFFFFFF)
+        }
     }
 }
 

@@ -151,7 +151,7 @@ class ScreenBackdrop(private val view: View, private val cut: Float) : android.g
     private val origin = IntArray(2)
     /** The card's shape, made again only when its size changes (it is drawn on every scroll step). */
     private val shape = android.graphics.Path()
-    /** The screen's frame that holds the lattice, found once. */
+    /** The view whose background the lattice is, found once: beside the rail it is the whole window's page. */
     private var content: View? = null
 
     override fun onBoundsChange(b: android.graphics.Rect) {
@@ -171,7 +171,9 @@ class ScreenBackdrop(private val view: View, private val cut: Float) : android.g
     /** The screen's own colour and lattice, placed as behind the whole screen. */
     private fun drawScreen(canvas: android.graphics.Canvas) {
         canvas.drawRect(bounds, fill)
-        val content = content ?: view.rootView.findViewById<View>(R.id.content)?.also { content = it } ?: return
+        val content = content ?: view.rootView.run {
+            findViewById<View>(R.id.root)?.takeIf { it.background is ZelligeLatticeDrawable } ?: findViewById<View>(R.id.content)
+        }?.also { content = it } ?: return
         view.getLocationInWindow(at)
         content.getLocationInWindow(origin)
         if (lattice.bounds.width() != content.width || lattice.bounds.height() != content.height) {

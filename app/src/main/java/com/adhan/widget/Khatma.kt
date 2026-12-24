@@ -130,9 +130,6 @@ object Khatma {
         return (from(ctx) until PAGES).count { read[it] }
     }
 
-    /** The furthest page (0-based) read in a row from the plan's start, the page before the start before any. */
-    fun reached(ctx: Context): Int = (firstUnread(readPages(ctx), from(ctx), PAGES - 1) ?: PAGES) - 1
-
     /** A page read from the widget: the widget only offers the wird's pages, so it always counts. */
     fun markRead(ctx: Context, page: Int) {
         if (!active(ctx) || page !in 0 until PAGES) return

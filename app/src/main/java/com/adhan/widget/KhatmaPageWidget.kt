@@ -7,7 +7,6 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -150,7 +149,7 @@ class KhatmaPageWidget : AppWidgetProvider() {
         /**
          * «حسب الجوال»: the app's identity colours, light or dark with the phone.
          */
-        private fun autoPaper(ctx: Context, night: Boolean): Paper {
+        private fun autoPaper(night: Boolean): Paper {
             // The app's identity, like the prayer widgets: cream by day, navy by night.
             return if (night) Paper("auto", "", 0xFF121726.toInt(), 0xFFECE9E2.toInt(), 0xFFE0B84F.toInt(), 0xFFA9A49A.toInt())
             else Paper("auto", "", 0xFFF6F2EA.toInt(), 0xFF1C1B19.toInt(), 0xFF83631F.toInt(), 0xFF6B655A.toInt())
@@ -158,8 +157,7 @@ class KhatmaPageWidget : AppWidgetProvider() {
 
         /** The colours drawn now: the chosen background, or the phone's. */
         private fun colours(ctx: Context): Paper {
-            val night = (ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-            return PAPERS.firstOrNull { it.key == paperKey(ctx) }?.takeIf { it.paper != 0 } ?: autoPaper(ctx, night)
+            return PAPERS.firstOrNull { it.key == paperKey(ctx) }?.takeIf { it.paper != 0 } ?: autoPaper(WidgetStyle.systemNight(ctx))
         }
 
         private fun look(ctx: Context) = ctx.getSharedPreferences("khatma_widget", Context.MODE_PRIVATE)
@@ -297,9 +295,6 @@ class KhatmaPageWidget : AppWidgetProvider() {
             val show = show(ctx, PrayerRepo.today(ctx), System.currentTimeMillis())
             return show !is Show.Done || fetchLesson(ctx, show)
         }
-
-        /** Whether the khatma page fits a widget of [wDp]×[hDp] (its smallest size, khatma_widget_info). */
-        fun fits(wDp: Int, hDp: Int): Boolean = wDp >= 250 && hDp >= 180
 
         /** [preview] into [view], drawn off the main thread (the Mushaf's text may still have to be read). */
         fun previewInto(view: android.widget.ImageView, wDp: Int, hDp: Int) {

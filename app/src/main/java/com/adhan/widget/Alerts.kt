@@ -651,16 +651,25 @@ object AlertScheduler {
     const val SILENCE_ON = 1
     const val SILENCE_OFF = 2
 
+    /** An alert that follows the prayer times is on: it needs a chosen city (the wake-up adhkar are a time of day). */
+    fun followsPlace(ctx: Context) = AlertPrefs.enabled(ctx) || AlertPrefs.remindersEnabled(ctx) || Silencer.enabled(ctx) ||
+        PrayerCheck.on(ctx) || PrayerCheck.endOn(ctx) ||
+        (Nudges.MORNING..Nudges.HIFZ).any { it != Nudges.WAKE && Nudges.on(ctx, it) }
+
     /**
      * Yesterday's (an Isha iqama or sound-back after midnight), today's and tomorrow's alerts,
      * earliest first; with [since], also from that moment's own date (an alarm planned before
      * midnight and reaching the phone after it). Reminders work without the adhan alert.
+     *
+     * Until a city is chosen (a restored copy comes without it) the times are only the default
+     * city's, so nothing that follows them is planned.
      */
     fun events(ctx: Context, since: Long = 0L): List<Event> {
-        val adhan = AlertPrefs.enabled(ctx)
-        val reminders = AlertPrefs.remindersEnabled(ctx)
-        val silence = Silencer.enabled(ctx)
-        val nudges = Nudges.anyOn(ctx)
+        val placed = AppPrefs.hasChosenLocation(ctx)
+        val adhan = placed && AlertPrefs.enabled(ctx)
+        val reminders = placed && AlertPrefs.remindersEnabled(ctx)
+        val silence = placed && Silencer.enabled(ctx)
+        val nudges = if (placed) Nudges.anyOn(ctx) else Nudges.on(ctx, Nudges.WAKE)
         if (!adhan && !reminders && !silence && !nudges) return emptyList()
         val today = PrayerRepo.today(ctx)
         val zone = AppPrefs.location(ctx).zoneId
@@ -669,7 +678,7 @@ object AlertScheduler {
         // The wird reminder only while a khatma is planned.
         val extra = if (nudges) Nudges.plan(
             days, {
-                Nudges.on(ctx, it) && (it != Nudges.WIRD || Khatma.active(ctx)) && (it != Nudges.HIFZ || Hifz.any(ctx))
+                Nudges.on(ctx, it) && (placed || it == Nudges.WAKE) && (it != Nudges.WIRD || Khatma.active(ctx)) && (it != Nudges.HIFZ || Hifz.any(ctx))
             }, { Nudges.minutes(ctx, it) },
             fastNext = { Nudges.fastNames(ctx, it.plusDays(1)).isNotEmpty() },
             ramadan = { Hijri.isRamadan(it, zone) },
@@ -729,6 +738,7 @@ object AlertScheduler {
         if (!AlertPrefs.enabled(ctx) || !AlertPrefs.duaOn(ctx)) cancelPendingDua(ctx)
         Ongoing.update(ctx)
         PrayerCheck.schedule(ctx)
+        AutoLocation.remindCity(ctx)
         Silencer.restoreIfDue(ctx)  // a missed «sound back» (phone off, clock changed, option turned off)
         if (!Silencer.enabled(ctx)) Silencer.off(ctx)
         val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager

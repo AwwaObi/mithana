@@ -19,6 +19,9 @@ object AutoLocation {
     const val MOVED_KM = 3.0
     private const val CHANNEL = "location_update"
     private const val ID = 1030
+    private const val ID_CITY = 1031
+
+    private const val CITY_ASKED = "city_asked"
 
     private fun sp(ctx: Context) = ctx.getSharedPreferences("global", Context.MODE_PRIVATE)
     fun on(ctx: Context) = sp(ctx).getBoolean("auto_location", false)
@@ -39,6 +42,33 @@ object AutoLocation {
     @android.annotation.SuppressLint("MissingPermission")  // checked by Notifier.canNotify
     fun onZoneChanged(ctx: Context) {
         if (!on(ctx) || !Notifier.canNotify(ctx)) return
+        notify(
+            ctx, ID, Intent(ctx, MainActivity::class.java).putExtra(EXTRA_REFRESH, true),
+            t("وصلت منطقة جديدة؟"), t("اضغط لتحديث موقعك وأوقات الصلاة"),
+        )
+    }
+
+    /**
+     * Alerts are on but no city was ever chosen, so none is given ([AlertScheduler.events]): says so
+     * once, as someone who only hears the adhan may not open the app. An open app asks by itself.
+     */
+    @android.annotation.SuppressLint("MissingPermission")  // checked by Notifier.canNotify
+    fun remindCity(ctx: Context) {
+        val p = sp(ctx)
+        if (AppPrefs.hasChosenLocation(ctx) || !AlertScheduler.followsPlace(ctx)) {
+            if (p.contains(CITY_ASKED)) {
+                p.edit().remove(CITY_ASKED).apply()
+                NotificationManagerCompat.from(ctx).cancel(ID_CITY)
+            }
+            return
+        }
+        if (ctx is android.app.Activity || p.getBoolean(CITY_ASKED, false) || !Notifier.canNotify(ctx)) return
+        p.edit().putBoolean(CITY_ASKED, true).apply()
+        notify(ctx, ID_CITY, Intent(ctx, MainActivity::class.java), t("اختر مدينتك"), t("التنبيهات متوقفة حتى تختار مدينتك"))
+    }
+
+    @android.annotation.SuppressLint("MissingPermission")
+    private fun notify(ctx: Context, id: Int, open: Intent, title: String, text: String) {
         val nm = NotificationManagerCompat.from(ctx)
         nm.createNotificationChannel(
             NotificationChannelCompat.Builder(CHANNEL, NotificationManagerCompat.IMPORTANCE_DEFAULT)
@@ -46,17 +76,14 @@ object AutoLocation {
                 .setDescription(t("عند تغيّر المنطقة الزمنية في السفر: تحديث موقعك بضغطة"))
                 .build(),
         )
-        val open = PendingIntent.getActivity(
-            ctx, ID, Intent(ctx, MainActivity::class.java).putExtra(EXTRA_REFRESH, true),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
+        val tap = PendingIntent.getActivity(ctx, id, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         nm.notify(
-            ID,
+            id,
             NotificationCompat.Builder(ctx, CHANNEL)
                 .setSmallIcon(R.drawable.ic_stat_athan)
-                .setContentTitle(t("وصلت منطقة جديدة؟"))
-                .setContentText(t("اضغط لتحديث موقعك وأوقات الصلاة"))
-                .setContentIntent(open)
+                .setContentTitle(title)
+                .setContentText(text)
+                .setContentIntent(tap)
                 .setAutoCancel(true)
                 .build(),
         )

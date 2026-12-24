@@ -128,6 +128,12 @@ class EditorGrid(private val ctx: Activity, private val image: () -> File, priva
         }
         private var wanted = ""
 
+        /** What the picture shows beside its style: the photo behind it, the mosque and the travel city. */
+        private fun around(style: WidgetStyle) = listOf(
+            if (style.bgType == WidgetStyle.BG_IMAGE) image().let { "${it.path} ${it.lastModified()}" } else "",
+            AppPrefs.mosqueName(ctx), AppPrefs.travel(ctx)?.name,
+        )
+
         init {
             box.addView(picture, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(90)))
             box.addView(name, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -151,7 +157,7 @@ class EditorGrid(private val ctx: Activity, private val image: () -> File, priva
                 it.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
                 tile.pick()
             }
-            val key = "$w×$h/$columns ${tile.style}"
+            val key = "$w×$h/$columns ${tile.style} ${around(tile.style)}"
             wanted = key
             val ready = pictures.get(key)
             picture.setImageBitmap(ready)

@@ -11,9 +11,7 @@ import java.time.LocalDate
 class HifzTest {
     private val index = JSONObject(File("src/main/assets/quran/index.json").readText())
     private val suras = index.getJSONArray("suras")
-    private val starts = IntArray(suras.length()) { suras.getJSONArray(it).getInt(2) }
     private val ayas = IntArray(suras.length()) { suras.getJSONArray(it).getInt(1) }
-    private val juz = index.getJSONArray("juz").let { a -> IntArray(a.length()) { a.getInt(it) } }
     private val text = File("src/main/assets/quran/quran-uthmani.txt").readLines()
         .filter { it.isNotBlank() && !it.startsWith("#") }
         .map { it.split('|', limit = 3) }
@@ -46,17 +44,6 @@ class HifzTest {
     @Test fun pagesAreGroupedInRuns() {
         assertEquals(listOf(3..5, 9..9, 11..12), Hifz.runs(listOf(3, 4, 5, 9, 11, 12)))
         assertTrue(Hifz.runs(emptyList()).isEmpty())
-    }
-
-    @Test fun juzThirtyMarksAnNabaToAnNasAndJuzOneOnlyAlFatiha() {
-        assertEquals((77..113).toList(), Hifz.surasOfJuz(29, starts, ayas, juz))
-        assertEquals(listOf(0), Hifz.surasOfJuz(0, starts, ayas, juz))
-    }
-
-    @Test fun aTestNeverStartsOnASurahsLastAyah() {
-        val pool = Hifz.testPool(setOf(0, 111), starts, ayas)  // al-Fatiha (7), al-Ikhlas (4)
-        assertEquals(6 + 3, pool.size)
-        assertTrue(pool.none { it == starts[0] + 6 || it == starts[111] + 3 })
     }
 
     @Test fun readingDaysInARow() {

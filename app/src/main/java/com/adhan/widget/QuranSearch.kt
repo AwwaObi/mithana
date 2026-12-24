@@ -44,15 +44,17 @@ object QuranMatch {
         c == 'ا' || c == 'أ' || c == 'إ' || c == 'آ' || c == 'ٱ' || c == 'ء' -> null
         c == 'ى' || c == 'ئ' || c == 'ی' -> 'ي'
         c == 'ؤ' -> 'و'
-        c == 'ة' -> 'ه'
+        // The Urdu and Persian keyboards' forms.
+        c == 'ک' -> 'ك'
+        c == 'ة' || c == 'ہ' || c == 'ھ' || c == 'ۃ' || c == 'ە' -> 'ه'
         c.isWhitespace() -> ' '
         else -> c
     }
 
     private const val DAGGER = 'ٰ'
 
-    /** «ٱلَّيْل», «ٱلَّذَان», «ٱلَّذَيْن», «ٱلَّٰتى», «ٱلَّٰٓـِٔى»: one ل in the Mushaf, two as people write them. */
-    private val ONE_LAM = Regex("ل[\u064B-\u0652]*\u0651[\u064B-\u0652]*(?:يْل|ذَان|ذَيْن|ٰتِى|ٰٓـ)")
+    /** «ٱلَّيْل», «ٱلَّذَان», «ٱلَّذَيْن», «ٱلَّٰتى», «ٱلَّٰٓـِٔى»: one ل in the Mushaf, two as people write them (the sukun as Tanzil writes it or as [HafsText] does). */
+    private val ONE_LAM = Regex("ل[\u064B-\u0652]*\u0651[\u064B-\u0652]*(?:ي[\u0652\u06E1]ل|ذَان|ذَي[\u0652\u06E1]ن|ٰتِى|ٰٓـ)")
 
     /** What the letter at [i] of [s] is compared as: usually one letter, none, or two. */
     private fun read(s: String, i: Int): String {
@@ -103,6 +105,77 @@ object QuranMatch {
             }
         }
         return out
+    }
+
+    /** Texts by their place in the list with the matched ranges, and how many matched in all. */
+    class Found(val texts: List<Pair<Int, List<IntRange>>>, val total: Int)
+
+    /** The first [max] texts that have every word of [query], those with the words together first. */
+    fun search(folded: Array<Folded>, original: (Int) -> String, query: String, max: Int): Found {
+        val terms = terms(query)
+        val phrase = fold(query).text.trim()
+        val together = ArrayList<Pair<Int, List<IntRange>>>()
+        val apart = ArrayList<Pair<Int, List<IntRange>>>()
+        var total = 0
+        for (i in folded.indices) {
+            val r = ranges(folded[i], original(i), terms) ?: continue
+            total++
+            val group = if (folded[i].text.contains(phrase)) together else apart
+            if (group.size < max) group += i to r
+        }
+        return Found((together + apart).take(max), total)
+    }
+
+    /** Where the first [n] words of [text] end; signs standing alone (۞, ۩, pause marks) are not counted. */
+    fun wordsEnd(text: String, n: Int): Int {
+        var left = n
+        var i = 0
+        while (left > 0 && i < text.length) {
+            while (i < text.length && text[i] == ' ') i++
+            val from = i
+            while (i < text.length && text[i] != ' ') i++
+            if ((from until i).any { text[it].isLetter() }) left--
+        }
+        return i
+    }
+}
+
+/**
+ * A long list of cards in [scroll], a few screens of them at a time: some at once, then more as the
+ * user nears the end of those shown.
+ */
+internal class CardsOnScroll(private val scroll: NestedScrollView) {
+    private var box: View? = null
+    private var more: (() -> Unit)? = null
+
+    init {
+        scroll.setOnScrollChangeListener(NestedScrollView.OnScrollChangeListener { _, _, y, _, _ ->
+            val shown = box ?: return@OnScrollChangeListener
+            // The cards added last are not laid out yet: where they end isn't known.
+            if (!shown.isLayoutRequested && y + scroll.height * 3 > shown.bottom) more?.invoke()
+        })
+    }
+
+    /** Fills [into] (inside the scrolled view) with [items], the [first] ones at once; it takes the last list's place. */
+    fun <T> fill(into: LinearLayout, items: List<T>, first: Int = STEP, add: (T) -> Unit) {
+        val left = items.iterator()
+        fun step(n: Int) {
+            for (k in 0 until n) if (left.hasNext()) add(left.next())
+            if (!left.hasNext()) clear()
+        }
+        box = into
+        more = { step(STEP) }
+        step(first)
+    }
+
+    /** Nothing more is added. */
+    fun clear() {
+        box = null
+        more = null
+    }
+
+    companion object {
+        const val STEP = 40
     }
 }
 
@@ -284,6 +357,7 @@ object QuranSearchSheet {
             })
         }
 
+        val ayahCards = CardsOnScroll(scroll)
         var generation = 0
         val main = android.os.Handler(android.os.Looper.getMainLooper())
 
@@ -291,6 +365,7 @@ object QuranSearchSheet {
             val query = input.text?.toString().orEmpty()
             val terms = QuranMatch.terms(query)
             val gen = ++generation
+            ayahCards.clear()
             results.removeAllViews()
             if (terms.isEmpty()) {
                 note(t("اكتب كلمة من آية، أو اسم سورة أو رقمها، أو رقم السورة والآية مثل ٢:٢٥٥"))
@@ -303,17 +378,9 @@ object QuranSearchSheet {
                 val suras = QuranData.suras.indices.filter { i ->
                     number == i + 1 || QuranMatch.ranges(QuranMatch.fold(QuranData.suras[i].name), QuranData.suras[i].name, terms) != null
                 }
-                // Ayahs that have every word; the ones with the words together come first.
-                val phrase = QuranMatch.fold(query).text.trim()
-                val all = foldedAyahs()
-                val hits = ArrayList<Pair<Int, List<IntRange>>>()
-                var total = 0
-                for (a in all.indices) {
-                    val r = QuranMatch.ranges(all[a], QuranData.display(a), terms) ?: continue
-                    total++
-                    if (hits.size < MAX_AYAHS * 2) hits += a to r
-                }
-                val ordered = hits.sortedBy { (a, _) -> if (terms.size > 1 && all[a].text.contains(phrase)) 0 else 1 }.take(MAX_AYAHS)
+                val found = QuranMatch.search(foldedAyahs(), QuranData::display, query, MAX_AYAHS)
+                val ordered = found.texts
+                val total = found.total
                 val markHits = marks.filter { QuranMatch.ranges(QuranMatch.fold(it.name), it.name, terms) != null }
                 main.post {
                     if (gen != generation || !sheet.isShowing) return@post
@@ -356,10 +423,12 @@ object QuranSearchSheet {
                     }
                     if ((filter == 0 || filter == 2) && total > 0) {
                         section(t("الآيات"), total)
-                        ordered.forEach { (a, ranges) ->
+                        val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+                        results.addView(box)
+                        ayahCards.fill(box, ordered) { (a, ranges) ->
                             val sura = QuranData.suraOf(a)
                             val text = QuranData.display(a)
-                            results.addView(card({ onAyah(a) }) {
+                            box.addView(card({ onAyah(a) }) {
                                 addView(titleRow(QuranData.suras[sura].name, L.digits((a - QuranData.suras[sura].start + 1).toString())))
                                 addView(TextView(ctx).apply {
                                     this.text = highlighted(QuranData.tied(text), ranges)

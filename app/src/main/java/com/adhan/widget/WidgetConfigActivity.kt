@@ -4,6 +4,7 @@ import android.animation.ValueAnimator
 import android.appwidget.AppWidgetManager
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.RectF
@@ -11,7 +12,8 @@ import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.os.Bundle
-import android.os.SystemClock
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -28,10 +30,12 @@ import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.TooltipCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.ViewModel
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.tabs.TabLayout
@@ -87,6 +91,11 @@ class WidgetConfigActivity : AppCompatActivity() {
         private set
     /** Shows the iqama bar though no iqama is awaited: while its own controls are used. */
     internal var sampleIqama = false
+    /** Shows the note of a recommended fast on any day: just after it is turned on. */
+    internal var sampleFast = false
+    /** «شريط التقدم» is on show, not the iqama bar that takes its place while an iqama is awaited. */
+    internal var progress = false
+        private set
 
     private lateinit var kit: EditorKit
     private lateinit var tools: EditorTools
@@ -121,8 +130,6 @@ class WidgetConfigActivity : AppCompatActivity() {
 
     private val pickImage = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) importImage(uri)
-        // Picker cancelled and there is no picture to show: back to a colour.
-        else if (!hasImage()) edit { EditorRules.setBackground(style, WidgetStyle.BG_SOLID) }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -157,6 +164,7 @@ class WidgetConfigActivity : AppCompatActivity() {
             clearPictures()
         }
         WidgetStyle.deleteDraft(this, widgetId)
+        session.onPicture = ::pictureRead
 
         val (launcherSizes, exact) = PrayerWidgetProvider.sizesOf(this, AppWidgetManager.getInstance(this), widgetId)
         ownIsReal = exact
@@ -189,31 +197,65 @@ class WidgetConfigActivity : AppCompatActivity() {
         outState.putBoolean(STATE_DRAFT, true)
         outState.putString(STATE_PICTURE, picture?.name)
         outState.putString(STATE_TOOL, open)
-        outState.putIntArray(STATE_SIZE, intArrayOf(previewSize.first, previewSize.second))
+        // The widget's own size is asked for again: it is another one on a turned screen.
+        if (previewSize != ownSize) outState.putIntArray(STATE_SIZE, intArrayOf(previewSize.first, previewSize.second))
+    }
+
+    override fun onDestroy() {
+        session.onPicture = null
+        super.onDestroy()
     }
 
     // ---- the change, undo and redo ----
 
-    private class Step(val style: WidgetStyle, val picture: File?)
+    internal class Step(val style: WidgetStyle, val picture: File?)
 
-    private val past = ArrayDeque<Step>()
-    private val future = ArrayDeque<Step>()
-    private var changedAt = 0L
+    /** What goes on when a turned screen makes this one again, beside the draft. */
+    internal class Session : ViewModel() {
+        val past = ArrayDeque<Step>()
+        val future = ArrayDeque<Step>()
+        /** The user's own colours, as they were left for the phone's or the time of day's. */
+        var own: WidgetStyle? = null
+        /** The latest picture asked for: one picked before it and finishing later is dropped. */
+        var importGen = 0
+        var onPicture: ((File?) -> Unit)? = null
+
+        override fun onCleared() {
+            importGen++
+        }
+    }
+
+    private val session: Session by viewModels()
+    private val past get() = session.past
+    private val future get() = session.future
     private var refreshing = false
 
-    /** Every change goes through here: it can be undone, and the widget shows it at once. */
-    fun edit(change: () -> Unit) {
+    /** The slide under way, whether it has its step yet, and the words' colours it found. */
+    private var slide: Any? = null
+    private var stepped = false
+    private var inks: Triple<Int, Int, Int>? = null
+
+    /**
+     * Every change goes through here: it can be undone, and the widget shows it at once. Changes
+     * with the same [slide] (one slide of a slider) are one step back.
+     */
+    fun edit(slide: Any? = null, change: () -> Unit) {
+        if (slide == null || slide !== this.slide) {
+            stepped = false
+            inks = null
+        }
+        this.slide = slide
         val before = Step(style.copy(), picture)
-        sampleIqama = false
+        sampleFast = false
+        // Its own outline colour is picked on it, one after the other.
+        sampleIqama = sampleIqama && if (part != null) partKind == WidgetStyle.OUTLINE_IQAMA else open == "colours" && tools.outlinesIqama
         change()
         if (style != before.style || picture != before.picture) {
-            // A slider's whole slide is one step back.
-            val now = SystemClock.uptimeMillis()
-            if (past.isEmpty() || now - changedAt > STEP_MS) {
+            if (!stepped) {
                 past.addLast(before)
                 if (past.size > MAX_STEPS) past.removeFirst()
             }
-            changedAt = now
+            stepped = true
             future.clear()
         }
         // Many changes in one frame (a slider under the finger) are drawn once.
@@ -228,9 +270,10 @@ class WidgetConfigActivity : AppCompatActivity() {
     private fun step(from: ArrayDeque<Step>, to: ArrayDeque<Step>) {
         val target = from.removeLastOrNull() ?: return
         to.addLast(Step(style.copy(), picture))
-        style = target.style
+        // The screen may have gone dark or light since.
+        style = target.style.resolveAppearance(this)
         picture = target.picture
-        changedAt = 0
+        slide = null
         refresh()
     }
 
@@ -239,21 +282,41 @@ class WidgetConfigActivity : AppCompatActivity() {
         if (style.showTimeColors) {
             style.applyTimeColors(this)
             style.showTimeColors = false
+            // Else Naqsh would go to the wallpaper's colour, not the one seen now.
+            if (drawn == WidgetStyle.LAYOUT_NAQSH) style.naqshDynamic = false
         }
         style.followSystem = false
     }
 
     internal fun takeColoursFrom(source: EditorRules.Source) {
-        when (source) {
-            EditorRules.Source.OWN -> ownColours()
-            EditorRules.Source.DAY -> style.showTimeColors = true
-            EditorRules.Source.PHONE -> {
-                style.showTimeColors = false
-                style.followSystem = true
-                style.bgType = WidgetStyle.BG_SOLID
-                style.resolveAppearance(this)
-            }
+        val now = EditorRules.source(style)
+        if (source == now) return
+        // Under the time of day's colours the style still has the user's own, unless it followed the phone.
+        if (now == EditorRules.Source.OWN || (now == EditorRules.Source.DAY && !style.followSystem && session.own == null)) session.own = style.copy()
+        if (source == EditorRules.Source.OWN) {
+            session.own?.let { EditorRules.giveBack(style, it) } ?: ownColours()
+        } else {
+            EditorRules.follow(style, source)
+            style.resolveAppearance(this)
         }
+    }
+
+    /** The time of day's colours leave the border's thickness alone, so they stay on; the phone's look has a thickness of its own. */
+    internal fun setBorder(dp: Int) {
+        style.followSystem = false
+        style.borderDp = dp
+        session.own = session.own?.copy(borderDp = dp)
+    }
+
+    /**
+     * Before the background changes: the words' colours as the slide found them, so what its middle
+     * hid isn't lost when its end shows it again.
+     */
+    internal fun startFromInks() {
+        val (text, number, accent) = inks ?: Triple(style.textColor, style.numberColor, style.accentColor).also { inks = it }
+        style.textColor = text
+        style.numberColor = number
+        style.accentColor = accent
     }
 
     private fun study() {
@@ -270,6 +333,8 @@ class WidgetConfigActivity : AppCompatActivity() {
             fit.first, fit.second,
         )
         haram = WidgetRenderer.showsHaramPhoto(this, placed, fit.first, fit.second)
+        progress = WidgetRenderer.showsProgress(placed, fit.first, fit.second) &&
+            (!WidgetRenderer.showsIqamaBar(placed, fit.first, fit.second) || !sampleIqama && PrayerRepo.currentIqama(this) == null)
     }
 
     /** Whether «ص / م» would be written anywhere now: some designs show a time only on some days or with room for it. */
@@ -283,6 +348,17 @@ class WidgetConfigActivity : AppCompatActivity() {
             return texts(v).map { it.text.toString() }.toList()
         }
         return words(true) != words(false)
+    }
+
+    /** Whether the Hijri date has a place now: the season card's last line is often about something else. */
+    internal fun writesHijri(): Boolean {
+        if (drawn != WidgetStyle.LAYOUT_SEASON) return true
+        val hint = previewView?.findViewById<TextView>(R.id.season_hint) ?: return false
+        // Only a date turned off hides it.
+        if (hint.visibility != View.VISIBLE) return true
+        val zone = AppPrefs.location(this).zoneId
+        val today = java.time.LocalDate.now(zone)
+        return listOf(today, today.plusDays(1)).any { hint.text.toString() == WidgetRenderer.convertDigits(Hijri.format(it, zone, withYear = false), look.digits) }
     }
 
     /** Whether the preview shows the view [id]: some designs drop a line where it has no room. */
@@ -340,7 +416,7 @@ class WidgetConfigActivity : AppCompatActivity() {
 
     private fun render() {
         val (w, h) = previewSize
-        val rv = WidgetRenderer.build(this, look, w, h, image(), forHomeScreen = false, margin = true, sampleIqama = sampleIqama)
+        val rv = WidgetRenderer.build(this, look, w, h, image(), forHomeScreen = false, margin = true, sampleIqama = sampleIqama, sampleFast = sampleFast)
         // Application context: the activity's AppCompat inflater would swap in views RemoteViews can't drive.
         val view = rv.apply(applicationContext, previewArea)
         WidgetRenderer.matchCountdownDigits(view, style.digits)
@@ -354,6 +430,9 @@ class WidgetConfigActivity : AppCompatActivity() {
         }
         previewArea.removeAllViews()
         previewArea.addView(frame, FrameLayout.LayoutParams(dp(w), dp(h), Gravity.CENTER))
+        // Laid out at once: the panel asks how large the dhikr came out ([dhikrSp]).
+        frame.measure(View.MeasureSpec.makeMeasureSpec(dp(w), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(dp(h), View.MeasureSpec.EXACTLY))
+        frame.layout(0, 0, dp(w), dp(h))
         previewView = view
         previewFrame = frame
         fitPreview()
@@ -448,7 +527,7 @@ class WidgetConfigActivity : AppCompatActivity() {
                 // Past the place setting's range the other edge can't stay put: the drag stops there.
                 val newX = NaqshRenderer.dayXFor(this, style, w, h, center) ?: return@drag
                 if (newWidth == style.naqshDayWidth && newX == style.naqshDayX) return@drag
-                edit {
+                edit(dragStart) {
                     style.naqshDayWidth = newWidth
                     style.naqshDayX = newX
                 }
@@ -463,6 +542,7 @@ class WidgetConfigActivity : AppCompatActivity() {
     private var open = "design"
     private val pageOf = HashMap<String, Int>()
     private var part: EditorTool? = null
+    private var partKind = ""
     /** The rows' views, made as their page first opens. */
     private val built = IdentityHashMap<EditorRow, EditorRow.Built>()
     private var shownRows: List<EditorRow> = emptyList()
@@ -557,6 +637,7 @@ class WidgetConfigActivity : AppCompatActivity() {
         if (tool.key != EditorTools.PART) return openPage(tool, 0)
         part = tool
         val kind = partKey(nameOf(view!!))
+        partKind = kind
         taps.marked = { v -> partKey(nameOf(v)) == kind }
         showPanel()
         if (!beside && body.height < dp(40)) resizePanel(panelHeight)
@@ -640,8 +721,8 @@ class WidgetConfigActivity : AppCompatActivity() {
     }
 
     private fun looks(): List<EditorGrid.Tile> = Presets.all.map { (name, preset) ->
-        val with = style.copy().also { EditorRules.applyLook(it, preset) }
-        EditorGrid.Tile(name, name, with, with == style) { edit { EditorRules.applyLook(style, preset) } }
+        val with = style.copy().also { EditorRules.applyLook(it, preset, naqsh) }
+        EditorGrid.Tile(name, name, with, with == style) { edit { EditorRules.applyLook(style, preset, naqsh) } }
     }
 
     /** The chosen design's name, when it has no room at this size. */
@@ -841,6 +922,12 @@ class WidgetConfigActivity : AppCompatActivity() {
         appChanged()
     }
 
+    /** One of the world clock's two cities ([i] 0 or 1), this widget's own. */
+    internal fun pickWorldCity(i: Int, title: String) =
+        CityPicker.pick(this, title, WidgetRenderer.worldCities(this, style)[i].first, includeCurrent = false) { city ->
+            if (city != null) edit { if (i == 0) style.worldCity1 = WidgetStyle.keptCity(city) else style.worldCity2 = WidgetStyle.keptCity(city) }
+        }
+
     internal fun pickMosque() = askMosqueName(this) { appChanged() }
 
     /** A setting of the app's shown by the widget was changed here: kept at once, for every widget that shows it. */
@@ -851,11 +938,7 @@ class WidgetConfigActivity : AppCompatActivity() {
 
     // ---- the picture ----
 
-    private fun hasImage() = image().exists()
-
-    internal fun needPicture() {
-        if (style.bgType == WidgetStyle.BG_IMAGE && !hasImage()) launchPicker()
-    }
+    internal fun hasImage() = image().exists()
 
     internal fun launchPicker() = pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
 
@@ -863,9 +946,6 @@ class WidgetConfigActivity : AppCompatActivity() {
         cacheDir.listFiles { f -> f.name.startsWith("bg_edit_$widgetId.") || f.name.startsWith("bg_edit_${widgetId}_") }
             ?.forEach { if (it != but) it.delete() }
     }
-
-    /** The latest picture asked for: one picked before it and finishing later is dropped. */
-    private var importGen = 0
 
     private var photo: Pair<String, Int?>? = null
 
@@ -885,27 +965,53 @@ class WidgetConfigActivity : AppCompatActivity() {
     }
 
     private fun importImage(uri: Uri) {
-        val gen = ++importGen
+        // The screen may be turned while it is read: what comes after goes through the session.
+        val session = session
+        val gen = ++session.importGen
+        val app = applicationContext
+        // Each picture is a file of its own, so undo can go back to the one before.
+        val file = File(cacheDir, "bg_edit_${widgetId}_${System.currentTimeMillis()}.jpg")
+        val behind = style.color1 or 0xFF000000.toInt()
         thread {
-            // Each picture is a file of its own, so undo can go back to the one before; a failed
-            // write (disk full) is not a crash.
-            val file = File(cacheDir, "bg_edit_${widgetId}_${System.currentTimeMillis()}.jpg")
+            // A failed write (disk full) is not a crash.
             val ok = runCatching {
-                val bmp = ImageLoader.decodeScaled(this, uri, 1600) ?: return@runCatching false
+                val bmp = opaque(ImageLoader.decodeScaled(app, uri, 1600) ?: return@runCatching false, behind)
                 FileOutputStream(file).use { bmp.compress(Bitmap.CompressFormat.JPEG, 90, it) }.also { bmp.recycle() }
             }.getOrDefault(false)
             if (!ok) file.delete()
-            runOnUiThread {
-                if (isFinishing || isDestroyed) return@runOnUiThread
-                if (gen != importGen) file.delete()
-                else if (!ok) toast(t("تعذّر فتح الصورة"))
-                else edit {
-                    ownColours()
-                    picture = file
-                    EditorRules.setBackground(style, WidgetStyle.BG_IMAGE)
-                    EditorRules.keepReadable(style, wallColour, photoColour())
-                }
+            Handler(Looper.getMainLooper()).post {
+                if (gen != session.importGen) file.delete() else session.onPicture?.invoke(file.takeIf { ok })
             }
+        }
+    }
+
+    /** [bmp] on [behind] where it is clear: a JPEG would make those parts black. */
+    private fun opaque(bmp: Bitmap, behind: Int): Bitmap {
+        if (!bmp.hasAlpha()) return bmp
+        val out = Bitmap.createBitmap(bmp.width, bmp.height, Bitmap.Config.ARGB_8888)
+        Canvas(out).apply {
+            drawColor(behind)
+            drawBitmap(bmp, 0f, 0f, null)
+        }
+        bmp.recycle()
+        return out
+    }
+
+    /** The picture picked is ready in [file]; null when it couldn't be read, and the widget stays as it was. */
+    private fun pictureRead(file: File?) {
+        if (isFinishing) {
+            file?.delete()
+            return
+        }
+        if (file == null) {
+            toast(t("تعذّر فتح الصورة"))
+            return
+        }
+        edit {
+            ownColours()
+            picture = file
+            EditorRules.setBackground(style, WidgetStyle.BG_IMAGE)
+            EditorRules.keepReadable(style, wallColour, photoColour())
         }
     }
 
@@ -931,11 +1037,11 @@ class WidgetConfigActivity : AppCompatActivity() {
     private fun askRestore() {
         MaterialAlertDialogBuilder(this)
             .setTitle(t("استعادة الإعدادات الافتراضية؟"))
-            .setMessage(t("يرجع الويدجت لمظهره الأصلي (يتبع الوضع الفاتح والداكن) وتظهر المعاينة. ما يتغيّر شيء حتى تضغط «حفظ»."))
+            .setMessage(t("ترجع الألوان والخط والأحجام والشكل لأصلها (وتتبع الوضع الفاتح والداكن)، ويبقى تصميم الويدجت ومحتواه. ما يتغيّر شيء حتى تضغط «حفظ»."))
             .setPositiveButton(t("استعادة")) { _, _ ->
                 edit {
-                    style = WidgetStyle.default(this)
-                    style.widgetId = widgetId
+                    style = EditorRules.restored(style, WidgetStyle.default(this))
+                    session.own = null
                     picture = null
                 }
             }
@@ -1003,8 +1109,8 @@ class WidgetConfigActivity : AppCompatActivity() {
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             header.setPadding(header.paddingLeft, bars.top, header.paddingRight, header.paddingBottom)
-            panel.setPadding(0, 0, if (wide) bars.right else 0, bars.bottom)
-            page.setPadding(bars.left, 0, if (wide) 0 else bars.right, 0)
+            panel.setPadding(0, 0, 0, bars.bottom)
+            page.setPadding(bars.left, 0, bars.right, 0)
             insets
         }
         showWall()
@@ -1201,8 +1307,6 @@ class WidgetConfigActivity : AppCompatActivity() {
         private const val SHORT_DP = 480
         private const val PANEL_DP = 520
 
-        /** Changes closer than this are one step of undo. */
-        private const val STEP_MS = 400L
         private const val MAX_STEPS = 60
 
         const val EXTRA_OPEN_NAQSH = "open_naqsh"

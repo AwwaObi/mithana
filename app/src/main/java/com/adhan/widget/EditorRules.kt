@@ -26,31 +26,32 @@ object EditorRules {
 
     /** [s] with the background [kind] on show: its ornament kept, an invisible one made visible again. */
     fun setBackground(s: WidgetStyle, kind: Int) {
-        val ornament = s.ornamentMode() != WidgetStyle.ORNAMENT_NONE
         if (kind == NONE) {
-            s.ornament = if (ornament) WidgetStyle.ORNAMENT_ONLY else WidgetStyle.ORNAMENT_NONE
+            if (hasOrnament(s)) s.ornament = WidgetStyle.ORNAMENT_ONLY
             s.opacity = 0
             return
         }
-        val hidden = background(s) == NONE
+        if (background(s) == NONE) s.opacity = 100
         s.bgType = kind
-        if (hidden) s.opacity = 100
-        s.ornament = when {
-            // A photo has no ornament over it unless asked for.
-            kind == WidgetStyle.BG_IMAGE && s.ornament != WidgetStyle.ORNAMENT_WITH_BG -> WidgetStyle.ORNAMENT_NONE
-            ornament -> WidgetStyle.ORNAMENT_WITH_BG
-            else -> WidgetStyle.ORNAMENT_NONE
-        }
+        withBackground(s)
+    }
+
+    /** An ornament that was alone goes with the background again; [WidgetStyle.ORNAMENT_AUTO] leaves a photo without one. */
+    private fun withBackground(s: WidgetStyle) {
+        if (s.ornament == WidgetStyle.ORNAMENT_ONLY) s.ornament = WidgetStyle.ORNAMENT_AUTO
     }
 
     fun hasOrnament(s: WidgetStyle) = s.ornamentMode() != WidgetStyle.ORNAMENT_NONE &&
         (background(s) != NONE || s.ornamentMode() == WidgetStyle.ORNAMENT_ONLY)
 
-    fun setOrnament(s: WidgetStyle, on: Boolean) {
+    /** The ornament's switch. [shown]: the background on show, not [s]'s own while the time of day's colours stand in for it. */
+    fun setOrnament(s: WidgetStyle, on: Boolean, shown: Int = background(s)) {
         s.ornament = when {
-            !on -> { if (background(s) == NONE) s.opacity = 0; WidgetStyle.ORNAMENT_NONE }
-            background(s) == NONE -> WidgetStyle.ORNAMENT_ONLY
-            else -> WidgetStyle.ORNAMENT_WITH_BG
+            !on -> { if (shown == NONE) s.opacity = 0; WidgetStyle.ORNAMENT_NONE }
+            shown == NONE -> WidgetStyle.ORNAMENT_ONLY
+            // Over a photo only when asked for there.
+            shown == WidgetStyle.BG_IMAGE -> WidgetStyle.ORNAMENT_WITH_BG
+            else -> WidgetStyle.ORNAMENT_AUTO
         }
     }
 
@@ -98,15 +99,50 @@ object EditorRules {
         return (maxOf(x, y) + 0.05) / (minOf(x, y) + 0.05)
     }
 
-    /** A ready look on [s]: its background always shows, even where there was none before. */
-    fun applyLook(s: WidgetStyle, look: WidgetStyle) {
-        val ornament = hasOrnament(s)
+    /** A ready look on [s]: its background always shows, even where there was none before. [naqsh]: it is drawn as «نقش». */
+    fun applyLook(s: WidgetStyle, look: WidgetStyle, naqsh: Boolean = false) {
         s.showTimeColors = false
         s.followSystem = false
         s.applyVisual(look)
-        s.ornament = when {
-            look.opacity <= 0 || !ornament -> WidgetStyle.ORNAMENT_NONE
-            else -> WidgetStyle.ORNAMENT_WITH_BG
-        }
+        withBackground(s)
+        // Else Naqsh would keep the wallpaper's colour, not the look's.
+        if (naqsh) s.naqshDynamic = false
     }
+
+    /** [s]'s colours from the phone or the time of day: they bring their own background, so one shows. */
+    fun follow(s: WidgetStyle, source: Source) {
+        s.showTimeColors = source == Source.DAY
+        if (source == Source.PHONE) {
+            s.followSystem = true
+            s.bgType = WidgetStyle.BG_SOLID
+        }
+        withBackground(s)
+    }
+
+    /** The user's own colours and background [own] back on [s], after the phone's or the time of day's; the rest stays as it is now. */
+    fun giveBack(s: WidgetStyle, own: WidgetStyle) {
+        val radius = s.radiusDp
+        s.showTimeColors = false
+        s.followSystem = false
+        s.applyVisual(own)
+        s.radiusDp = radius
+        s.naqshDynamic = own.naqshDynamic
+        // With no background of its own, the ornament stands alone again, unless it was turned off meanwhile.
+        val alone = own.ornament == WidgetStyle.ORNAMENT_ONLY || own.ornament == WidgetStyle.ORNAMENT_NONE
+        if (background(own) == NONE && alone && s.ornament != WidgetStyle.ORNAMENT_NONE) s.ornament = WidgetStyle.ORNAMENT_ONLY
+    }
+
+    /** [s] back to the look of a new widget, [fresh]: its design and what that design shows stay. */
+    fun restored(s: WidgetStyle, fresh: WidgetStyle) = fresh.copy(
+        layout = s.layout, widgetId = s.widgetId, footer = s.footer,
+        showCity = s.showCity, showHijri = s.showHijri, showGregorian = s.showGregorian, showFast = s.showFast,
+        showSunrise = s.showSunrise, showCountdown = s.showCountdown, showAmPm = s.showAmPm, showDhikr = s.showDhikr,
+        showWeather = s.showWeather, showImams = s.showImams, showIqamaBar = s.showIqamaBar,
+        worldCity1 = s.worldCity1, worldCity2 = s.worldCity2,
+        naqshClockShow = s.naqshClockShow, naqshDayShow = s.naqshDayShow,
+        showNaqshNext = s.showNaqshNext, naqshNextMode = s.naqshNextMode, naqshAmPm = s.naqshAmPm,
+        showNaqshDetails = s.showNaqshDetails, showNaqshWeather = s.showNaqshWeather, showNaqshDate = s.showNaqshDate,
+        showNaqshHijri = s.showNaqshHijri, showNaqshCity = s.showNaqshCity,
+        dhikrCount = s.dhikrCount, dhikrIndex = s.dhikrIndex, textIndex = s.textIndex, textDay = s.textDay,
+    )
 }

@@ -3,6 +3,7 @@ package com.adhan.widget
 import android.content.Context
 import android.content.res.Configuration
 import java.io.File
+import java.time.ZoneId
 
 /** Look of one widget instance. Every widget on the home screen has its own. */
 data class WidgetStyle(
@@ -44,6 +45,8 @@ data class WidgetStyle(
     var showCity: Boolean = true,
     var showHijri: Boolean = true,
     var showGregorian: Boolean = false,
+    /** Beside the date, the day before a recommended fast and on it: «صيام غدًا: …». */
+    var showFast: Boolean = true,
     var showSunrise: Boolean = true,
     var showCountdown: Boolean = true,
     var showAmPm: Boolean = true,
@@ -142,6 +145,9 @@ data class WidgetStyle(
     var sizeCalendar: Int = 100,
     /** Let the widget colours follow the time of day (fajr, morning, midday, afternoon, dusk, night). */
     var showTimeColors: Boolean = false,
+    /** The world clock's two cities beside the user's own, as [keptCity] writes them; "" = Makkah, and Madinah. */
+    var worldCity1: String = "",
+    var worldCity2: String = "",
     /** Local tasbih count for the dhikr-counter widget. */
     var dhikrCount: Int = 0,
     /** User-tapped offset for the rotating dhikr/dua line. */
@@ -208,7 +214,6 @@ data class WidgetStyle(
      * widget when [showTimeColors] is on, never written back over the user's saved colours.
      */
     fun applyTimeColors(ctx: Context) {
-        val loc = AppPrefs.location(ctx)
         val today = PrayerRepo.today(ctx)
         val times = PrayerRepo.timesFor(ctx, today)
         val now = System.currentTimeMillis()
@@ -250,6 +255,16 @@ data class WidgetStyle(
         write(ctx, LAST)
     }
 
+    /**
+     * Made into design [new] as adding a widget from the app does, with the temperature only in
+     * today's times. Turned off there, it stays off; off in another design, it says nothing.
+     */
+    fun startAs(new: Int): WidgetStyle {
+        showWeather = new == LAYOUT_AUTO && (showWeather || layout != LAYOUT_AUTO)
+        layout = new
+        return this
+    }
+
     internal fun write(ctx: Context, k: String) {
         prefs(ctx).edit()
             .putInt(k + "bgType", bgType)
@@ -277,6 +292,7 @@ data class WidgetStyle(
             .putBoolean(k + "showCity", showCity)
             .putBoolean(k + "showHijri", showHijri)
             .putBoolean(k + "showGregorian", showGregorian)
+            .putBoolean(k + "showFast", showFast)
             .putBoolean(k + "showSunrise", showSunrise)
             .putBoolean(k + "showCountdown", showCountdown)
             .putBoolean(k + "showAmPm", showAmPm)
@@ -333,6 +349,8 @@ data class WidgetStyle(
             .putInt(k + "footer", footer)
             .putBoolean(k + "showIqamaBar", showIqamaBar)
             .putBoolean(k + "showTimeColors", showTimeColors)
+            .putString(k + "worldCity1", worldCity1)
+            .putString(k + "worldCity2", worldCity2)
             .putInt(k + "dhikrCount", dhikrCount)
             .putInt(k + "dhikrIndex", dhikrIndex)
             .putInt(k + "textIndex", textIndex)
@@ -462,27 +480,38 @@ data class WidgetStyle(
 
         fun load(ctx: Context, id: Int): WidgetStyle {
             val p = prefs(ctx)
-            var k = "$id."
-            if (!p.contains(k + "color1")) {
+            if (!p.contains("$id.color1")) {
                 // A new widget starts with the last design saved, so removing a widget and
                 // adding it again keeps the look.
                 if (!p.contains(LAST + "color1")) return default(ctx)
-                k = LAST
-                val image = File(ctx.filesDir, "bg_last.jpg")
+                val image = lastImageFile(ctx)
                 if (image.exists() && !imageFile(ctx, id).exists()) image.copyTo(imageFile(ctx, id))
+                // A new widget takes the last design once and then keeps it as its own, so later
+                // changes to other widgets don't reach it.
+                return readLast(p).also { it.write(ctx, "$id.") }.resolveAppearance(ctx)
             }
-            val style = read(p, k)
-            // A new widget takes the last design once and then keeps it as its own, so later
-            // changes to other widgets don't reach it. Only the look: its tasbeeh count and
-            // dhikr start afresh, not where the last widget saved had reached.
-            if (k == LAST) {
-                style.dhikrCount = 0
-                style.dhikrIndex = 0
-                style.textIndex = 0
-                style.textDay = 0L
-                style.write(ctx, "$id.")
-            }
-            return style.resolveAppearance(ctx)
+            return read(p, "$id.").resolveAppearance(ctx)
+        }
+
+        /**
+         * What a widget added now from the app as design [layout] will look like (its picture is
+         * [lastImageFile]), for the previews and the sizes offered before it exists. Writes nothing.
+         */
+        fun forNew(ctx: Context, layout: Int): WidgetStyle {
+            val p = prefs(ctx)
+            val style = if (p.contains(LAST + "color1")) readLast(p).resolveAppearance(ctx) else default(ctx)
+            return style.startAs(layout)
+        }
+
+        /**
+         * The last design saved. Only the look: the tasbeeh count and the dhikr start afresh, not
+         * where the last widget saved had reached.
+         */
+        private fun readLast(p: android.content.SharedPreferences) = read(p, LAST).apply {
+            dhikrCount = 0
+            dhikrIndex = 0
+            textIndex = 0
+            textDay = 0L
         }
 
         private fun draftKey(id: Int) = "draft.$id."
@@ -533,6 +562,8 @@ data class WidgetStyle(
                 showCity = p.getBoolean(k + "showCity", d.showCity),
                 showHijri = p.getBoolean(k + "showHijri", d.showHijri),
                 showGregorian = p.getBoolean(k + "showGregorian", d.showGregorian),
+                // It went with the Hijri date before it had a switch: turned off with it, it stays off.
+                showFast = p.getBoolean(k + "showFast", p.getBoolean(k + "showHijri", d.showFast)),
                 showSunrise = p.getBoolean(k + "showSunrise", d.showSunrise),
                 showCountdown = p.getBoolean(k + "showCountdown", d.showCountdown),
                 showAmPm = p.getBoolean(k + "showAmPm", d.showAmPm),
@@ -589,6 +620,8 @@ data class WidgetStyle(
                 footer = p.getInt(k + "footer", d.footer),
                 showIqamaBar = p.getBoolean(k + "showIqamaBar", d.showIqamaBar),
                 showTimeColors = p.getBoolean(k + "showTimeColors", d.showTimeColors),
+                worldCity1 = p.getString(k + "worldCity1", d.worldCity1) ?: d.worldCity1,
+                worldCity2 = p.getString(k + "worldCity2", d.worldCity2) ?: d.worldCity2,
                 dhikrCount = p.getInt(k + "dhikrCount", d.dhikrCount),
                 dhikrIndex = p.getInt(k + "dhikrIndex", d.dhikrIndex),
                 textIndex = p.getInt(k + "textIndex", d.textIndex),
@@ -696,6 +729,15 @@ data class WidgetStyle(
             editor.apply()
             ctx.filesDir.listFiles().orEmpty().filter { it.name.endsWith(".restored") }.forEach { it.delete() }
         }
+
+        /** [city] as [worldCity1] and [worldCity2] keep it. */
+        fun keptCity(city: City) = "${city.lat}|${city.lng}|${city.zone}|${city.name}"
+
+        /** The name, in the app's language now, and the time zone of a city written by [keptCity]; null for none. */
+        fun cityOf(kept: String): Pair<String, ZoneId>? = runCatching {
+            val (lat, lng, zone, name) = kept.split('|', limit = 4)
+            (Cities.nameAt(lat.toDouble(), lng.toDouble()) ?: name) to ZoneId.of(zone)
+        }.getOrNull()
 
         /** The phone's own light/dark mode (not the app's theme choice). */
         fun systemNight(ctx: Context): Boolean =

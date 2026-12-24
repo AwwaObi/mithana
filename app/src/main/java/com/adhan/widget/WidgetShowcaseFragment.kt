@@ -10,7 +10,6 @@ import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import java.io.File
 import kotlin.math.min
 
 /**
@@ -167,7 +166,7 @@ class WidgetShowcaseFragment : Fragment(R.layout.fragment_widget_showcase), Wide
                 gallery.addView(choiceCard(
                     sizeIcon(size.cols, size.rows, 40),
                     "${WidgetsFragment.cells(size.cells)}  ${size.note}",
-                    t("{0} تصميم", L.digits(count.toString())),
+                    designsText(count),
                 ) { open(MODE_SIZE, i) })
             }
         }
@@ -177,19 +176,27 @@ class WidgetShowcaseFragment : Fragment(R.layout.fragment_widget_showcase), Wide
     private fun showDesignsFor(size: WidgetPin.Size, intro: TextView, title: TextView, gallery: LinearLayout) {
         intro.text = t("كل التصاميم اللي تركب على مقاس {0}. اضغط على التصميم لإضافته.", WidgetsFragment.cells(size.cells))
         val list = designsFor(size)
-        title.text = t("مقاس {0} ({1} تصميم)", WidgetsFragment.cells(size.cells), L.digits(list.size.toString()))
+        title.text = t("مقاس {0} ({1})", WidgetsFragment.cells(size.cells), designsText(list.size))
         addInBatches(gallery, list.map { it.copy(w = size.wDp, h = size.hDp) }, size) {}
+    }
+
+    private fun designsText(n: Int) = when (n) {
+        1 -> t("تصميم واحد")
+        2 -> t("تصميمان")
+        in 3..10 -> t("{0} تصاميم", n)
+        else -> t("{0} تصميم", n)
     }
 
     /**
      * The designs [size] suits, decided as the home screen will draw them (inside its clear
-     * margin, [WidgetRenderer.fitsOnHome]); the khatma page where its own widget fits.
+     * margin, [WidgetRenderer.fitsOnHome]); the khatma page only at 5×4, the one size its own
+     * widget is added at.
      */
     private fun designsFor(size: WidgetPin.Size): List<Design> {
         val ctx = requireContext()
-        val style = WidgetStyle.default(ctx)
+        val style = WidgetStyle.forNew(ctx, WidgetStyle.LAYOUT_AUTO)
         return designs.filter {
-            if (it.layout == KHATMA) KhatmaPageWidget.fits(size.wDp, size.hDp)
+            if (it.layout == KHATMA) size.cols == 5 && size.rows == 4
             else WidgetRenderer.fitsOnHome(ctx, style, it.layout, size.wDp, size.hDp)
         }
     }
@@ -306,15 +313,18 @@ class WidgetShowcaseFragment : Fragment(R.layout.fragment_widget_showcase), Wide
                     scaleY = scale
                 }, FrameLayout.LayoutParams(dp(design.w), dp(design.h), Gravity.CENTER))
             } else {
-                // The temperature shows only in today's times (and the designs made of it, like
-                // the weather card and «نقش»); the option itself stays in the widget's settings.
-                val style = WidgetStyle.default(ctx).copy(
-                    layout = design.layout,
-                    showWeather = design.layout == WidgetStyle.LAYOUT_AUTO,
-                )
+                // As the widget will look once added: it starts with the last design saved.
+                val style = WidgetStyle.forNew(ctx, design.layout)
+                if (style.showTimeColors) style.applyTimeColors(ctx)
+                // A see-through look has the wallpaper behind it at home: here, a colour its words show on.
+                if (style.opacity < 50) {
+                    val lightText = androidx.core.graphics.ColorUtils.calculateLuminance(style.textColor) > 0.5
+                    val ground = if (lightText) Presets.MITHANA_DARK.color1 else Presets.MITHANA_LIGHT.color1
+                    preview.background = cutShape(ground, dp(12).toFloat())
+                }
                 val rv = WidgetRenderer.build(
                     ctx, style, design.w, design.h,
-                    File(ctx.cacheDir, "showcase_none.jpg"),
+                    WidgetStyle.lastImageFile(ctx),
                     forHomeScreen = false,
                 )
                 val v = rv.apply(ctx.applicationContext, preview)

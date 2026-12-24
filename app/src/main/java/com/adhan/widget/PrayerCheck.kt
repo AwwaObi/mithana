@@ -97,7 +97,7 @@ object PrayerCheck {
     /** The next «هل صلّيت؟»: [minutes] after the next adhan (not sunrise). Off: nothing planned. */
     private fun scheduleAsk(ctx: Context) {
         val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        if (!on(ctx)) {
+        if (!on(ctx) || !AppPrefs.hasChosenLocation(ctx)) {
             am.cancel(pending(ctx, RC_ASK, ACTION_ASK))
             sp(ctx).edit().remove(WAITING_ASK).apply()
             return
@@ -123,7 +123,7 @@ object PrayerCheck {
      */
     private fun scheduleEnd(ctx: Context) {
         val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        if (!endOn(ctx)) {
+        if (!endOn(ctx) || !AppPrefs.hasChosenLocation(ctx)) {
             am.cancel(pending(ctx, RC_END, ACTION_END))
             sp(ctx).edit().remove(WAITING_END).apply()
             return

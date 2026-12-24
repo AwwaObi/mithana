@@ -27,9 +27,6 @@ class PrayerWidgetWide : PrayerWidgetProvider()
 /** 4x4 entry in the widget picker. */
 class PrayerWidgetLarge : PrayerWidgetProvider()
 
-/** 4x2 entry with the «الأذان» wordmark layout by default. */
-class PrayerWidgetAthan : PrayerWidgetProvider()
-
 /** 5x3: a large board across the screen. */
 class PrayerWidgetWide3 : PrayerWidgetProvider()
 

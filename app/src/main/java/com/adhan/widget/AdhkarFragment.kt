@@ -27,6 +27,7 @@ private const val KEY_FILL_ABOVE = "fill_above"
 private const val KEY_VERSE_COLOR = "verse_color"
 private const val KEY_AUTO_RESET = "auto_reset"
 private const val KEY_SECTION = "section"
+private const val KEY_PLACE = "place"
 /** The sections menu in the user's order: the sections' Arabic titles, one per line. */
 private const val KEY_SECTION_ORDER = "section_order"
 
@@ -75,6 +76,10 @@ class AdhkarFragment : Fragment(), KeyHandler, WidePage {
     private var viewMade = false
     /** The list's scroll, kept while a pushed screen covers this one. */
     private var listState: android.os.Parcelable? = null
+    /** The section to come back to once it is there («أدعية من القرآن», added when the Quran is read). */
+    private var awaited = -1
+    /** «تراجع» for the adhkar counted by a jump: goes with this view, whose counts it puts back. */
+    private var undoBar: com.google.android.material.snackbar.Snackbar? = null
     private var font: Typeface? = null
     private var dhikrTextSize: Int
         get() = options().getInt("text_size", 21).coerceIn(17, 33)
@@ -98,6 +103,8 @@ class AdhkarFragment : Fragment(), KeyHandler, WidePage {
             }, c.optString("source").ifEmpty { t("حصن المسلم (hisnmuslim.com)") })
         }
         restoreCounts()
+        val stillAwaited = awaited
+        awaited = -1
         // The Quran's own supplications, from the mushaf text (read off the main thread when needed).
         if (QuranData.loaded) addQuranDuas() else {
             val app = ctx.applicationContext
@@ -127,14 +134,19 @@ class AdhkarFragment : Fragment(), KeyHandler, WidePage {
         // The wake-up reminder opens its own section.
         wakeChapter = (0 until arr.length()).indexOfFirst { arr.getJSONObject(it).getString("title") == WAKE_TITLE }
         // Back from a pushed screen (same instance) or recreated: the section the user had stays.
-        val kept = if (viewMade) current else savedInstanceState?.getInt(KEY_SECTION, -1) ?: -1
-        val keepSection = !(openWake && wakeChapter >= 0) && kept in chapters.indices
+        val kept = if (viewMade) (if (stillAwaited >= 0) stillAwaited else current) else savedInstanceState?.getInt(KEY_SECTION, -1) ?: -1
+        if (!viewMade && savedInstanceState != null) {
+            listState = androidx.core.os.BundleCompat.getParcelable(savedInstanceState, KEY_PLACE, android.os.Parcelable::class.java)
+        }
+        val wake = openWake && wakeChapter >= 0
+        val keepSection = !wake && kept in chapters.indices
         current = when {
-            openWake && wakeChapter >= 0 -> wakeChapter
+            wake -> wakeChapter
             keepSection -> kept
             else -> suggestedChapter()
         }
-        if (!keepSection) listState = null
+        awaited = if (!wake && kept == chapters.size) kept else -1
+        if (!keepSection && awaited < 0) listState = null
         viewMade = true
         openWake = false
         val sections = MaterialButton(ctx, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply sectionButton@{
@@ -211,8 +223,10 @@ class AdhkarFragment : Fragment(), KeyHandler, WidePage {
             clipToPadding = false
             setPadding(0, 0, 0, dp(24))
         }
-        listState?.let { list.layoutManager?.onRestoreInstanceState(it) }
-        listState = null
+        if (awaited < 0) {
+            listState?.let { list.layoutManager?.onRestoreInstanceState(it) }
+            listState = null
+        }
         val header = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             addView(sectionRow)
@@ -232,12 +246,14 @@ class AdhkarFragment : Fragment(), KeyHandler, WidePage {
         return root
     }
 
-    /** Shows section [index] from its start. */
-    private fun openSection(index: Int) {
+    /** Shows section [index] from its start, or [at] the place the list had. */
+    private fun openSection(index: Int, at: android.os.Parcelable? = null) {
+        awaited = -1
+        listState = null
         current = index
         sectionButton?.text = chapters[index].title
         list.adapter?.notifyDataSetChanged()
-        list.scrollToPosition(0)
+        if (at == null) list.scrollToPosition(0) else list.layoutManager?.onRestoreInstanceState(at)
         updateProgress()
         fillPanel()
     }
@@ -506,17 +522,19 @@ class AdhkarFragment : Fragment(), KeyHandler, WidePage {
         list.adapter?.notifyItemRangeChanged(0, pos)
         updateProgress()
         val chapter = current
+        val counted = when (skipped.size) {
+            1 -> t("تم احتساب ذكر قبله")
+            2 -> t("تم احتساب ذكرين قبله")
+            else -> t("تم احتساب {0} {1} قبله", skipped.size, if (countsFew(skipped.size)) t("أذكار") else t("ذكراً"))
+        }
         // On the page itself: the list's own layout runs past the bottom of the screen ([readingLayout]).
-        com.google.android.material.snackbar.Snackbar
-            .make(activity?.findViewById(R.id.content) ?: list, t("تم احتساب {0} {1} قبله", skipped.size, if (skipped.size in 3..10) t("أذكار") else t("ذكر")), 5000)
-            .setAction(t("تراجع")) {
-                if (chapter != current) return@setAction
-                saved.forEach { (i, left) -> items[i].left = left }
-                saveCounts()
-                list.adapter?.notifyItemRangeChanged(0, pos)
-                updateProgress()
-            }
-            .show()
+        undoBar = (activity as? MainActivity)?.showBar(counted, t("تراجع"), 5000) {
+            if (view == null || chapter != current) return@showBar
+            saved.forEach { (i, left) -> items[i].left = left }
+            saveCounts()
+            list.adapter?.notifyItemRangeChanged(0, pos)
+            updateProgress()
+        }
     }
 
     /** One repetition of dhikr [pos] (a tap on it, or a volume button for the current one). */
@@ -592,7 +610,7 @@ class AdhkarFragment : Fragment(), KeyHandler, WidePage {
         val items = QuranDuas.ALL.map { Dhikr(QuranDuas.text(it), 1, 1) }
         chapters = chapters + Chapter(DUAS_TITLE, t(DUAS_TITLE), items, t("المصحف الشريف"))
         restoreCounts(only = chapters.lastIndex)
-        fillPanel()
+        if (awaited == chapters.lastIndex) openSection(awaited, listState) else fillPanel()
     }
 
     /** The counts come back, except a section whose time to start over has come. */
@@ -624,11 +642,15 @@ class AdhkarFragment : Fragment(), KeyHandler, WidePage {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        outState.putInt(KEY_SECTION, current)
+        outState.putInt(KEY_SECTION, if (awaited >= 0) awaited else current)
+        val place = if (view == null || awaited >= 0) listState else list.layoutManager?.onSaveInstanceState()
+        outState.putParcelable(KEY_PLACE, place)
     }
 
     override fun onDestroyView() {
-        if (::list.isInitialized) listState = list.layoutManager?.onSaveInstanceState()
+        if (::list.isInitialized && awaited < 0) listState = list.layoutManager?.onSaveInstanceState()
+        undoBar?.dismiss()
+        undoBar = null
         sectionPanel = null
         super.onDestroyView()
     }

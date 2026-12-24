@@ -44,8 +44,6 @@
     <string name="ui_003">Pusulanın kalibre edilmesi gerekiyor: telefonu 8 şeklinde hareket ettirin</string>
     <string name="ui_004">Telefonu metal ve mıknatıslardan uzakta düz tutun ve Kâbe üstteki işaretin altına gelene kadar çevirin.</string>
     <string name="ui_005">Widget\'ı özelleştir</string>
-    <string name="ui_009">Canlı önizleme</string>
-    <string name="ui_037">Nakış — saat ve gün ayarları</string>
     <string name="ui_056">Bir şehir veya ülke arayın</string>
     <string name="ui_057">Uygulama rehberi</string>
     <string name="ui_058">Geri</string>
@@ -95,7 +93,6 @@
     <string name="ui_106">Tam</string>
     <string name="ui_107">Denemek için oynat</string>
     <string name="ui_108">Özelleştir</string>
-    <string name="ui_109">Ezan</string>
     <string name="ui_110">Günün ayeti</string>
     <string name="ui_111">سبحان الله</string>
     <string name="ui_112">+ Tesbih</string>
@@ -132,7 +129,7 @@
     <string name="ui_143">Namazlarınızı kayıt widget\'ından kaydedin</string>
     <string name="ui_144">Dünya saati</string>
     <string name="ui_145">Mekke</string>
-    <string name="ui_146">Şehir</string>
+    <string name="ui_146">Medine</string>
     <string name="ui_147">Şehriniz</string>
     <string name="ui_next_dhikr">Sıradaki zikir</string>
     <string name="ui_fullscreen">Tam ekran</string>
@@ -150,7 +147,6 @@
     <string name="ui_tap_opens">Widget\'a dokunulunca açılır</string>
     <string name="hide_upper_controls">Üst denetimleri gizle</string>
     <string name="show_upper_controls">Üst denetimleri göster</string>
-    <string name="dark_accent">Koyu mod rengi</string>
     <string name="dark_accent_purple">Mor</string>
     <string name="dark_accent_gold">Altın</string>
 </resources>

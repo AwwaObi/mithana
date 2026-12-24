@@ -130,8 +130,6 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
         start.addView(hero, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, heroParams.height))
         // A panel now, not an edge-to-edge band: the fades go, the large cut comes — erased, so
         // nothing in the background colour sits over the lattice.
-        view.findViewById<View>(R.id.heroFadeTop).visibility = View.GONE
-        view.findViewById<View>(R.id.heroFadeBottom).visibility = View.GONE
         (hero as? FadeEdgesFrameLayout)?.apply {
             fadeEdges = false
             cutCorners = Shapes.LARGE * d
@@ -242,7 +240,6 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
         view.findViewById<View>(R.id.btnAppSettings).setOnClickListener { (activity as? MainActivity)?.openSettings() }
         view.findViewById<View>(R.id.btnAssistant).setOnClickListener { (activity as? MainActivity)?.let(AskAssistant::show) }
         view.findViewById<View>(R.id.quranPill).setOnClickListener { (activity as? MainActivity)?.openQuran() }
-        view.findViewById<View>(R.id.adhkarPill).setOnClickListener { (activity as? MainActivity)?.openAdhkar() }
         view.findViewById<View>(R.id.qiblaPill).setOnClickListener { (activity as? MainActivity)?.push(QiblaFragment()) }
         view.findViewById<View>(R.id.hadithCard).setOnClickListener { (activity as? MainActivity)?.openHadith() }
         view.findViewById<View>(R.id.dailySunnahCard).setOnClickListener { (activity as? MainActivity)?.push(DailySunanFragment()) }

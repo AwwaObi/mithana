@@ -53,8 +53,8 @@ class MainActivity : AppCompatActivity() {
         if (::nav.isInitialized && nav !is NavigationRailView) navHolder().takeIf { it.visibility == View.VISIBLE } else null
 
     /** A bar on the unified system (navy panel, cut corners, gold action), above the bottom bar. */
-    fun showBar(text: String, action: String, duration: Int, onAction: () -> Unit) {
-        val root = findViewById<View>(R.id.content) ?: return
+    fun showBar(text: String, action: String, duration: Int, onAction: () -> Unit): com.google.android.material.snackbar.Snackbar? {
+        val root = findViewById<View>(R.id.content) ?: return null
         val s = com.google.android.material.snackbar.Snackbar.make(root, text, duration)
             .setAction(action) { onAction() }
             .setTextColor(android.graphics.Color.WHITE)
@@ -63,6 +63,7 @@ class MainActivity : AppCompatActivity() {
         s.view.background = Shapes.cut(this, Shapes.MEDIUM, ContextCompat.getColor(this, R.color.rail_navy))
         barAnchor()?.let { s.anchorView = it }
         s.show()
+        return s
     }
 
     /** The screen on show reads its settings again. */
@@ -91,14 +92,23 @@ class MainActivity : AppCompatActivity() {
                     toast(t("اخترت الموقع التقريبي، للدقة اختر «الموقع الدقيق»"))
                     fetchLocation()
                 }
-                else -> toast(t("لم يتم منح إذن الموقع"))
+                else -> {
+                    toast(t("لم يتم منح إذن الموقع"))
+                    // «تحديث الموقع تلقائيًا» can't work without it: it doesn't stay on.
+                    if (AutoLocation.on(this)) {
+                        AutoLocation.setOn(this, false)
+                        refreshShown()
+                    }
+                }
             }
         }
 
-    // Results are handed back to whichever screen asked (only one request is open at a time).
+    // Results are handed back to whichever screen asked (only one request is open at a time). The
+    // activity made again meanwhile (a turned phone, a killed process) has no such screen: it says so.
     private var notificationsCallback: ((Boolean) -> Unit)? = null
     private val notificationsPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (notificationsCallback == null && granted) toast(t("تم السماح بالإشعارات، أعد المحاولة"))
             notificationsCallback?.invoke(granted)
             notificationsCallback = null
         }
@@ -112,6 +122,7 @@ class MainActivity : AppCompatActivity() {
                 null
             }
             val name = uri?.let { runCatching { RingtoneManager.getRingtone(this, it)?.getTitle(this) }.getOrNull() }
+            if (toneCallback == null && uri != null) toast(t("لم يُحفظ الصوت، اختره مرة أخرى"))
             toneCallback?.invoke(uri, name)
             toneCallback = null
         }
@@ -119,6 +130,7 @@ class MainActivity : AppCompatActivity() {
     private var fileCallback: ((List<Uri>) -> Unit)? = null
     private val audioPicker =
         registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+            if (fileCallback == null && uris.isNotEmpty()) toast(t("لم يُحفظ الصوت، اختره مرة أخرى"))
             fileCallback?.invoke(uris)
             fileCallback = null
         }
@@ -289,11 +301,12 @@ class MainActivity : AppCompatActivity() {
                 navHolder().setPadding(if (ltr) bars.left else 0, bars.top, if (ltr) 0 else bars.right, bars.bottom)
             } else {
                 // The phone's bars, and a tablet's own dock over the app where it is reported.
-                val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.tappableElement())
+                // On a phone held sideways the buttons, or the camera, stand at the side.
+                val bars = insets.getInsets(
+                    WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.tappableElement(),
+                )
                 // The bottom bar on a wide screen: its holder (with the button) clears the bars.
-                val holder = findViewById<View>(R.id.navHolder)
-                if (holder != null) holder.setPadding(holder.paddingLeft, holder.paddingTop, holder.paddingRight, bars.bottom)
-                else v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight, bars.bottom)
+                navHolder().apply { setPadding(bars.left, paddingTop, bars.right, bars.bottom) }
             }
             insets
         }
@@ -314,23 +327,26 @@ class MainActivity : AppCompatActivity() {
         nav.setOnItemReselectedListener {
             if (supportFragmentManager.backStackEntryCount > 0) supportFragmentManager.popBackStack()
         }
+        // Opened again from the recent apps, Android repeats the first intent: not what it asked for.
+        val again = (intent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (again || savedInstanceState != null) intent?.removeExtra(AutoLocation.EXTRA_REFRESH)
         // Prayer times is always the first screen; the Quran player's notification opens the Quran.
         if (savedInstanceState == null) {
             show(TimesFragment())
-            // Opened again from the recent apps, Android repeats the first intent: not its command.
-            val again = (intent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
             val command = intent?.getStringExtra(EXTRA_COMMAND)?.takeIf { !again }
             if (command != null) {
                 // A command from the user's assistant ([CommandActivity]) comes before the tour.
                 intent.removeExtra(EXTRA_COMMAND)
                 content.post { CommandRunner.handle(this, command) }
-            } else if (intent?.getStringExtra(EXTRA_TAB) in setOf(TAB_QURAN, TAB_ADHKAR, TAB_WAKE, TAB_KAHF, TAB_WIRD, TAB_PLAN, TAB_HIFZ, TAB_SUNAN, TAB_QIBLA, TAB_TASBIH)) {
+            } else if (!again && intent?.getStringExtra(EXTRA_TAB) in setOf(TAB_QURAN, TAB_ADHKAR, TAB_WAKE, TAB_KAHF, TAB_WIRD, TAB_PLAN, TAB_HIFZ, TAB_SUNAN, TAB_QIBLA, TAB_TASBIH)) {
                 openFrom(intent)
             } else if (GuideFragment.shouldShow(this)) {
                 // A real spotlight tour over the controls, not a slide deck.
                 content.post { startTour() }
             }
         }
+        // The first tour was cut short by the activity being made again: its offer is still due.
+        if (GuideFragment.offerDue(this) && !GuideFragment.shouldShow(this)) content.post { offerAdhanOnce() }
         AlertScheduler.scheduleNext(this)
         // A look just applied from a command made the screen again: its undo shows now.
         content.post { CommandRunner.afterNewLook(this) }
@@ -533,14 +549,22 @@ class MainActivity : AppCompatActivity() {
 
     /** Called at launch (new install/update) and from Settings. */
     fun startTour() {
-        val first = GuideFragment.shouldShow(this)
-        railTuck?.set(false, animate = false)  // the tour points at the tabs
+        // The adhan starts switched off: said plainly once, whether the tour was finished or skipped.
+        if (GuideFragment.shouldShow(this)) GuideFragment.setOfferDue(this, true)
+        val hidden = railTuck?.tucked == true
+        railTuck?.set(false, animate = false, keep = false)  // the tour points at the tabs
         CoachTour.start(this, tourSteps()) {
             GuideFragment.seen(this)
             tourOpenTab(R.id.nav_times)
-            // The adhan starts switched off: said plainly once, whether the tour was finished or skipped.
-            if (first && !AlertPrefs.enabled(this)) offerAdhan()
+            if (hidden) railTuck?.set(true, animate = true, keep = false)
+            offerAdhanOnce()
         }
+    }
+
+    /** The offer the first tour ends with, if it has not been answered yet. */
+    private fun offerAdhanOnce() {
+        if (isFinishing || isDestroyed || !GuideFragment.offerDue(this)) return
+        if (AlertPrefs.enabled(this)) GuideFragment.setOfferDue(this, false) else offerAdhan()
     }
 
     fun offerAdhan() {
@@ -549,6 +573,8 @@ class MainActivity : AppCompatActivity() {
             .setMessage(t("تنبيه الأذان موقوف الآن، فلن يؤذّن الجوال حتى تشغّله."))
             .setPositiveButton(t("شغّل الأذان")) { _, _ -> turnOnAdhan() }
             .setNegativeButton(t("لاحقاً"), null)
+            // Answered (a turned phone takes the dialog away without this: it is asked again).
+            .setOnDismissListener { GuideFragment.setOfferDue(this, false) }
             .show()
     }
 
@@ -911,7 +937,7 @@ class MainActivity : AppCompatActivity() {
     private fun askMissingPlace() {
         if (placeAsked || isFinishing || !hasWindowFocus() || CoachTour.isRunning() || GuideFragment.shouldShow(this)) return
         if (AppPrefs.hasChosenLocation(this)) return
-        if (!AlertPrefs.enabled(this) && !AlertPrefs.remindersEnabled(this) && !Silencer.enabled(this) && !Nudges.anyOn(this)) return
+        if (!AlertScheduler.followsPlace(this)) return
         placeAsked = true
         withCity(t("اختر مدينتك لتأتي التنبيهات في أوقاتها")) {}
     }
@@ -1102,8 +1128,14 @@ class MainActivity : AppCompatActivity() {
         quietLocation = false
         // A city was chosen by hand since this lookup began: it stays.
         if (fetchGen != locationGen) return
-        if (quiet && !AutoLocation.moved(AppPrefs.location(this), loc.latitude, loc.longitude)) return
+        // The default city is not one the user has: near it too, the place found is saved.
+        val home = AppPrefs.location(this).takeIf { AppPrefs.hasChosenLocation(this) }
+        if (quiet && home != null && !AutoLocation.moved(home, loc.latitude, loc.longitude)) return
         val gen = locationGen
+        // Arrived in the travel city: the city left behind takes its place, as a tap on the widget does.
+        if (home != null && arrivedAt(AppPrefs.travel(this), home, loc.latitude, loc.longitude)) {
+            AppPrefs.setTravel(this, City(home.name, home.lat, home.lng, home.zoneId.id))
+        }
         // The times follow the new place at once; the place's name (looked up online) comes after.
         AppPrefs.setLocation(this, t("موقعي"), loc.latitude, loc.longitude, null)
         onSettingsChanged()
@@ -1200,6 +1232,12 @@ class MainActivity : AppCompatActivity() {
          */
         fun isFresh(now: Long, time: Long, accuracy: Float?) =
             now - time in 0..30 * 60_000L && (accuracy == null || accuracy <= 2_000f)
+
+        /** The phone is now in the [travel] city, and [home] is another one. */
+        internal fun arrivedAt(travel: LocationInfo?, home: LocationInfo, lat: Double, lng: Double): Boolean {
+            fun same(c: LocationInfo) = TimeAdjust.distanceKm(c.lat, c.lng, lat, lng) <= TimeAdjust.SAME_CITY_KM
+            return travel != null && same(travel) && !same(home)
+        }
 
         const val EXTRA_TAB = "tab"
         /** A [Commands] link's part after `#`, passed on by [CommandActivity]. */

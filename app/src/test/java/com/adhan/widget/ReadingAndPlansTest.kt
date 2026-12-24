@@ -29,6 +29,14 @@ class ReadingAndPlansTest {
         assertTrue(ReadingLog.pagesRead(-1, -1, 0, 1).isEmpty())
     }
 
+    @Test fun theLastPageCountsWhenReadingReachesIt() {
+        assertEquals(602..603, ReadingLog.pagesRead(602, 602, 603, 603))
+        assertEquals(602..603, ReadingLog.pagesRead(602, 602, 602, 603))
+        assertEquals(600..603, ReadingLog.pagesRead(600, 601, 602, 603))
+        // Not when jumped to.
+        assertTrue(ReadingLog.pagesRead(10, 10, 603, 603).isEmpty())
+    }
+
     // ---- M30 ----
 
     @Test fun planTakesNoMoreDaysThanPagesLeft() {

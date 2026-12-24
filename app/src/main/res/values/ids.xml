@@ -11,4 +11,6 @@
     <!-- A Quran page's shade while it turns (QuranFragment.shadeOf). -->
     <item name="tag_turn_shade" type="id" />
     <item name="tag_ayahs" type="id" />
+    <!-- A page's own scroll view: with an id, its place is kept when the phone is turned. -->
+    <item name="page_scroll" type="id" />
 </resources>

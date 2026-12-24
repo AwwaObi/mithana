@@ -173,6 +173,30 @@ class AlertPathsIntegrationTest {
 
     // ---- M08: the quiet time follows the plan ----
 
+    /** A copy restored without its place: the default city's times are not the user's. */
+    @Test fun withoutAChosenCityOnlyTheWakeUpReminderIsPlanned() {
+        AlertPrefs.setRemindersEnabled(app, true)
+        Silencer.setEnabled(app, true)
+        Nudges.setOn(app, Nudges.MORNING, true)
+        app.getSharedPreferences("global", Context.MODE_PRIVATE).edit().remove("lat").remove("lng").commit()
+        assertTrue(AlertScheduler.followsPlace(app))
+        assertTrue(AlertScheduler.events(app).isEmpty())
+        AlertScheduler.scheduleNext(app)
+        assertEquals(0L, AlertPrefs.alarmAt(app))
+        val shown = shadowOf(app.getSystemService(android.app.NotificationManager::class.java))
+        assertNotNull("says once that a city is needed", shown.getNotification(1031))
+
+        // A time of day, the same in any city.
+        Nudges.setOn(app, Nudges.WAKE, true)
+        assertEquals(setOf(Nudges.WAKE), AlertScheduler.events(app).map { it.nudge }.toSet())
+
+        placeDhuhrAt(System.currentTimeMillis() + 30 * min)
+        AlertScheduler.scheduleNext(app)
+        assertTrue(AlertScheduler.events(app).any { AlertPlan.isAdhan(it) })
+        assertTrue(AlertPrefs.alarmAt(app) > 0L)
+        assertNull("gone once it is chosen", shown.getNotification(1031))
+    }
+
     @Test fun quietTimeFollowsThePlanAndEndsWhenItsPrayerIsTakenOff() {
         val audio = app.getSystemService(AudioManager::class.java)
         audio.ringerMode = AudioManager.RINGER_MODE_NORMAL

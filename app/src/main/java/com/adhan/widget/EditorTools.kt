@@ -26,7 +26,7 @@ internal class EditorTools(private val a: WidgetConfigActivity, private val kit:
         SizePart(t("العد التنازلي"), SizeTarget.COUNTDOWN, { it.sizeCountdown }) { s, v -> s.sizeCountdown = v },
         SizePart(t("أسماء الصلوات"), SizeTarget.PRAYER_NAMES, { it.sizeNames }) { s, v -> s.sizeNames = v },
         SizePart(t("الأوقات"), SizeTarget.PRAYER_TIMES, { it.sizeTimes }) { s, v -> s.sizeTimes = v },
-        SizePart(t("شريط الإقامة"), SizeTarget.IQAMA, { it.sizeIqama }) { s, v -> s.sizeIqama = v; a.sampleIqama = true },
+        SizePart(t("شريط الإقامة"), SizeTarget.IQAMA, { it.sizeIqama }) { s, v -> s.sizeIqama = v; a.sampleIqama = !a.progress },
         SizePart(t("الأذكار والأدعية"), SizeTarget.DHIKR, { it.sizeDhikr }) { s, v -> s.sizeDhikr = v },
         SizePart(t("تقويم الشهر"), SizeTarget.CALENDAR, { it.sizeCalendar }) { s, v -> s.sizeCalendar = v },
     )
@@ -41,6 +41,10 @@ internal class EditorTools(private val a: WidgetConfigActivity, private val kit:
     )
     /** The part whose outline is being coloured; "" is all of them. */
     private var outlinePart = ""
+    internal val outlinesIqama get() = outlinePart == WidgetStyle.OUTLINE_IQAMA
+    /** The parts that can take an outline colour now; the iqama bar too, which is shown as a sample while it is chosen. */
+    private fun outlinable(): Set<String> =
+        if (!naqsh && s.showIqamaBar && SizeTarget.IQAMA in a.targets) a.outlined + WidgetStyle.OUTLINE_IQAMA else a.outlined
 
     /** The dhikr counter writes in the text's colour (and the weather) in its hint only, where that has room. */
     private fun hinted() = a.drawn != WidgetStyle.LAYOUT_DHIKR_COUNTER || a.seen(R.id.counter_hint)
@@ -57,6 +61,7 @@ internal class EditorTools(private val a: WidgetConfigActivity, private val kit:
 
     /** A choice of what is behind the words: they stay readable on it. */
     private fun ground(set: (WidgetStyle) -> Unit) = own {
+        a.startFromInks()
         set(it)
         EditorRules.keepReadable(it, a.wallColour, a.photoColour())
     }
@@ -77,16 +82,28 @@ internal class EditorTools(private val a: WidgetConfigActivity, private val kit:
     private fun size(p: SizePart, title: String = p.title, most: Int = 300, shown: () -> Boolean = { true }) =
         kit.slider(title, 50..most, { p.get(s) }, { p.set(s, it) }, step = 5) { p.target in a.targets && shown() }
 
+    /** The names of a part drawn as another by the bottom line's choice, and when each is right. */
+    private fun names(p: SizePart): List<Pair<String, () -> Boolean>> = when (p.target) {
+        SizeTarget.DHIKR -> listOf(p.title to { !otherLine() }, t("السطر السفلي") to { otherLine() })
+        SizeTarget.IQAMA -> listOf(p.title to { !a.progress }, t("شريط التقدم") to { a.progress })
+        else -> listOf(p.title to { true })
+    }
+
+    /** The bottom line is a date, the next prayer or the weather, not a dhikr. */
+    private fun otherLine() = a.drawn != WidgetStyle.LAYOUT_M_DHIKR && s.footer != WidgetStyle.FOOTER_NONE && s.footer != WidgetStyle.FOOTER_DHIKR
+
     /** A dhikr mostly fills its place at 100 and can only be made smaller; it grows where there is room left. */
-    private fun sizes(p: SizePart, title: String = p.title) =
-        if (p.target != SizeTarget.DHIKR) listOf(size(p, title))
-        else listOf(size(p, title, 100) { a.dhikrCanShrink() && !a.dhikrCanGrow() }, size(p, title) { a.dhikrCanGrow() })
+    private fun sizes(p: SizePart, titles: List<Pair<String, () -> Boolean>> = names(p)) = titles.flatMap { (title, on) ->
+        if (p.target != SizeTarget.DHIKR) listOf(size(p, title, shown = on))
+        else listOf(size(p, title, 100) { on() && a.dhikrCanShrink() && !a.dhikrCanGrow() }, size(p, title) { on() && a.dhikrCanGrow() })
+    }
 
     private fun scale() = kit.slider(t("الحجم العام"), 70..160, { s.textScale }, { s.textScale = it }) { caps.scale }
 
     private fun city() = kit.switch(t("اسم المدينة"), { s.showCity }, { s.showCity = it }) { caps.city }
-    private fun hijri() = kit.switch(t("التاريخ الهجري"), { s.showHijri }, { s.showHijri = it }) { caps.dates }
-    private fun gregorian() = kit.switch(t("التاريخ الميلادي"), { s.showGregorian }, { s.showGregorian = it }) { caps.dates }
+    private fun hijri() = kit.switch(t("التاريخ الهجري"), { s.showHijri }, { s.showHijri = it }) { caps.hijri && a.writesHijri() }
+    private fun gregorian() = kit.switch(t("التاريخ الميلادي"), { s.showGregorian }, { s.showGregorian = it }) { caps.gregorian }
+    private fun fast() = kit.switch(t("صيام التطوع"), { s.showFast }, { s.showFast = it; a.sampleFast = it }) { caps.fast }
     private fun weather() = kit.switch(t("الطقس"), { s.showWeather }, { s.showWeather = it }) { caps.weather && hinted() }
     private fun sunrise() = kit.switch(t("وقت الشروق"), { s.showSunrise }, { s.showSunrise = it }) { caps.sunrise }
     private fun countdown() = kit.switch(t("العد التنازلي"), { s.showCountdown }, { s.showCountdown = it }) { caps.countdown }
@@ -97,7 +114,8 @@ internal class EditorTools(private val a: WidgetConfigActivity, private val kit:
         t("تمييز الصلاة القادمة"),
         { listOf(WidgetStyle.HIGHLIGHT_BOX to t("خلفية ولون"), WidgetStyle.HIGHLIGHT_COLOR to t("لون فقط"), WidgetStyle.HIGHLIGHT_NONE to t("بدون")).filter { it.first in caps.highlights } },
         { s.highlight.takeIf { it in caps.highlights } ?: WidgetStyle.HIGHLIGHT_COLOR }, { s.highlight = it },
-    ) { caps.highlights.size > 1 }
+        // «الشروق والغروب» has one prayer to mark, Maghrib, so only while it is the next.
+    ) { caps.highlights.size > 1 && (a.drawn != WidgetStyle.LAYOUT_SUN || PrayerRepo.next(a).index == PrayerCalculator.MAGHRIB) }
 
     private fun footer() = kit.choices(
         t("السطر السفلي"),
@@ -116,20 +134,25 @@ internal class EditorTools(private val a: WidgetConfigActivity, private val kit:
         { t("مدينة السفر: {0}", AppPrefs.travel(a)?.name ?: t("غير محددة")) }, { a.pickTravelCity() }, icon = R.drawable.ic_flight,
     ) { a.drawn == WidgetStyle.LAYOUT_TRAVEL }
 
+    /** The world clock's two cities beside the user's own. */
+    private fun worldCities() = listOf(t("المدينة الأولى"), t("المدينة الثانية")).mapIndexed { i, title ->
+        kit.button({ title + ": " + WidgetRenderer.worldCities(a, s)[i].first }, { a.pickWorldCity(i, title) }, icon = R.drawable.ic_location) { a.drawn == WidgetStyle.LAYOUT_WORLD }
+    }
+
     private fun mosque() = kit.button(
         { t("المسجد: {0}", AppPrefs.mosqueName(a).ifBlank { t("غير محدد") }) }, { a.pickMosque() }, icon = R.drawable.ic_mosque,
     ) { a.drawn == WidgetStyle.LAYOUT_MOSQUE }
 
     private fun imams() = kit.switch(t("جدول أئمة الحرم لليوم كامل"), { s.showImams }, { s.showImams = it }) { haram && a.fit.second >= 170 }
 
-    private fun outlineColour(part: () -> String, title: String = t("لون الحدّ"), shown: () -> Boolean = { s.textOutline > 0 }) = kit.colours(
-        title,
-        { if (part().isEmpty()) s.textOutlineColor else s.outlineOverride(part()) },
-        { c ->
-            // «الكل» is all of them: a part's own colour gives way to it.
-            if (part().isEmpty()) { if (c != 0) { s.textOutlineColor = c; s.textOutlineParts = "" } } else s.setOutlineOverride(part(), c)
-        },
+    private fun outlineColour(part: () -> String, shown: () -> Boolean) = kit.colours(
+        t("لون الحدّ"), { s.outlineOverride(part()) }, { c -> s.setOutlineOverride(part(), c) },
         t("مثل لون الحدّ العام"), { s.textOutlineColor }, shown = shown,
+    )
+
+    /** «الكل» is all of them: a part's own colour gives way to it. */
+    private fun allOutlines(shown: () -> Boolean) = kit.colours(
+        t("لون الحدّ"), { s.textOutlineColor }, { c -> s.textOutlineColor = c; s.textOutlineParts = "" }, shown = shown,
     )
 
     // ---- the tools ----
@@ -149,14 +172,17 @@ internal class EditorTools(private val a: WidgetConfigActivity, private val kit:
     private val background = EditorTool("background", t("الخلفية"), R.drawable.ic_image, listOf(EditorPage(t("الخلفية"), listOf(
         note { if (haram) t("الخلفية صورة الحرم المختار في الإعدادات، وتتغيّر كل ساعة") else null },
         kit.choices(null, { listOf(WidgetStyle.BG_SOLID to t("لون"), WidgetStyle.BG_GRADIENT to t("تدرّج"), WidgetStyle.BG_IMAGE to t("صورة"), EditorRules.NONE to t("بدون")) },
-            { EditorRules.background(look) }, { kind -> ground { EditorRules.setBackground(it, kind) }; a.needPicture() }) { !haram },
+            { EditorRules.background(look) }, { kind ->
+                // With no picture yet nothing changes until one is picked: the picker may be left.
+                if (kind == WidgetStyle.BG_IMAGE && !a.hasImage()) a.launchPicker() else ground { EditorRules.setBackground(it, kind) }
+            }) { !haram },
         kit.button({ t("اختر صورة من المعرض") }, { a.launchPicker() }, icon = R.drawable.ic_image) { !haram && bg(WidgetStyle.BG_IMAGE) },
         kit.colours(t("لون الخلفية"), { look.color1 }, { c -> ground { it.color1 = c } }) { !haram && (bg(WidgetStyle.BG_SOLID) || bg(WidgetStyle.BG_GRADIENT)) },
         kit.colours(t("اللون الثاني للتدرّج"), { look.color2 }, { c -> ground { it.color2 = c } }) { !haram && bg(WidgetStyle.BG_GRADIENT) },
         kit.choices(t("اتجاه التدرّج"), { listOf(0 to t("قطري"), 1 to t("أفقي"), 2 to t("عمودي")) }, { s.gradientDir }, { s.gradientDir = it }) { !haram && bg(WidgetStyle.BG_GRADIENT) },
         kit.slider(t("تعتيم الصورة"), 0..80, { s.dim }, { v -> ground { it.dim = v } }) { !haram && bg(WidgetStyle.BG_IMAGE) },
         kit.slider(t("الشفافية"), 0..EditorRules.MAX_CLEAR, { 100 - look.opacity }, { v -> ground { it.opacity = 100 - v } }) { !haram && EditorRules.background(look) != EditorRules.NONE },
-        kit.switch(t("الزخرفة"), { EditorRules.hasOrnament(look) }, { EditorRules.setOrnament(s, it) }) { !haram },
+        kit.switch(t("الزخرفة"), { EditorRules.hasOrnament(look) }, { EditorRules.setOrnament(s, it, EditorRules.background(look)) }) { !haram },
         mosque(),
     ))))
 
@@ -164,17 +190,21 @@ internal class EditorTools(private val a: WidgetConfigActivity, private val kit:
 
     private val colours = EditorTool("colours", t("الألوان"), R.drawable.ic_palette, listOf(
         EditorPage(t("النص"), listOf(
-            // Naqsh follows the wallpaper's colour until a colour of its own is picked.
-            kit.switch(t("لون من خلفية الجوال"), { s.naqshDynamic }, { s.naqshDynamic = it }) { naqsh },
+            // Naqsh follows the wallpaper's colour until a colour of its own is picked, or the time of day's.
+            kit.switch(t("لون من خلفية الجوال"), { s.naqshDynamic }, { s.naqshDynamic = it }) { naqsh && !s.showTimeColors && android.os.Build.VERSION.SDK_INT >= 27 && naqshTakesGeneral() },
             // Over the Haram's photo all the text is white.
-            textColour { hinted() && !haram },
+            textColour { hinted() && !haram && (!naqsh || naqshTakesGeneral() || EditorRules.hasOrnament(look)) },
         )),
         EditorPage(t("الأوقات"), listOf(numbersColour { caps.numbers && !haram })),
-        EditorPage(t("التمييز"), listOf(accentColour { caps.accent && !haram }, highlight())),
+        EditorPage(t("التمييز"), listOf(accentColour { caps.accent && !haram && (!naqsh || naqshIcons() && s.naqshIconColor == 0) }, highlight())),
         EditorPage(t("حدّ النص"), listOf(
             kit.slider(t("السماكة"), 0..5, { s.textOutline }, { s.textOutline = it }, ::orNone),
-            kit.choices(null, { listOf("" to t("الكل")) + outlineParts.filter { it.first in a.outlined } }, { outlinePart }, { outlinePart = it }) { s.textOutline > 0 && a.outlined.size > 1 },
-            outlineColour({ outlinePart.takeIf { it in a.outlined }.orEmpty() }),
+            kit.choices(null, { listOf("" to t("الكل")) + outlineParts.filter { it.first in outlinable() } }, { outlinePart.takeIf { it in outlinable() }.orEmpty() }, {
+                outlinePart = it
+                a.sampleIqama = outlinesIqama
+            }) { s.textOutline > 0 && outlinable().size > 1 },
+            allOutlines { s.textOutline > 0 && outlinePart !in outlinable() },
+            outlineColour({ outlinePart }) { s.textOutline > 0 && outlinePart in outlinable() },
         )),
     ))
 
@@ -184,11 +214,18 @@ internal class EditorTools(private val a: WidgetConfigActivity, private val kit:
             when { s.fontKey.isEmpty() -> t("مثل خط التطبيق ({0})", AppFonts.label(AppFonts.key(a))); else -> f?.label ?: t("خط الجوال") }
         }, {
             AppFonts.pick(a, s.fontKey, title = t("خط الويدجت"), followApp = true) { key -> a.edit { s.fontKey = key; if (!phoneFont() && s.fontStyle > WidgetStyle.FONT_BOLD) s.fontStyle = WidgetStyle.FONT_NORMAL } }
-        }, { FontCatalog.byKey(WidgetRenderer.fontKey(a, s))?.let { f -> runCatching { androidx.core.content.res.ResourcesCompat.getFont(a, f.font) }.getOrNull() } }),
+        }, { FontCatalog.byKey(WidgetRenderer.fontKey(a, s))?.let { f -> runCatching { androidx.core.content.res.ResourcesCompat.getFont(a, f.font) }.getOrNull() } }) { !naqsh || s.showNaqshNext || s.showNaqshDetails },
         // Light and condensed are variants of the phone's font only.
         kit.choices(t("السماكة"), { (listOf(0 to t("عادي"), 1 to t("عريض")) + if (phoneFont()) listOf(2 to t("رفيع"), 3 to t("مكثّف")) else emptyList()) }, { s.fontStyle }, { s.fontStyle = it }) { caps.weight },
         kit.choices(t("الأرقام"), { listOf(0 to "123", 1 to "١٢٣") }, { s.digits }, { s.digits = it }),
     ))))
+
+    /** Naqsh's clock, day or lines take the general colour (the wallpaper's, or the text's). */
+    private fun naqshTakesGeneral() = s.naqshClockShow && s.naqshClockColor == 0 || s.naqshDayShow && s.naqshDayColor == 0 ||
+        (s.showNaqshNext || s.showNaqshDetails) && s.naqshLinesColor == 0
+
+    /** Naqsh's lines show an icon in a colour of ours (the weather's picture has its own). */
+    private fun naqshIcons() = s.showNaqshNext || s.showNaqshDetails && s.showNaqshCity
 
     private fun phoneFont() = FontCatalog.byKey(WidgetRenderer.fontKey(a, s)) == null
 
@@ -202,14 +239,14 @@ internal class EditorTools(private val a: WidgetConfigActivity, private val kit:
         kit.choices(t("شكل الزوايا"), { listOf(true to t("مشطوفة"), false to t("دائرية")) }, { s.cut }, { s.cut = it }) { edged() },
         kit.switch(t("زوايا النظام (تطابق جوالك)"), { s.radiusDp < 0 }, { s.radiusDp = if (it) -1 else 24 }) { edged() },
         kit.slider(t("حجم الزوايا"), 0..40, { s.radiusDp }, { s.radiusDp = it }, ::plain) { edged() && s.radiusDp >= 0 },
-        kit.slider(t("الإطار"), 0..6, { look.borderDp }, { v -> own { it.borderDp = v } }, ::orNone) { !haram },
+        kit.slider(t("الإطار"), 0..6, { look.borderDp }, { a.setBorder(it) }, ::orNone) { !haram },
         kit.colours(t("لون الإطار"), { look.borderColor }, { c -> own { it.borderColor = c } }, alpha = true) { !haram && look.borderDp > 0 },
     ))))
 
     private fun edged() = haram || EditorRules.hasEdge(look)
 
     private val content = EditorTool("content", t("المحتوى"), R.drawable.ic_list_check, listOf(
-        EditorPage(t("معلومات اليوم"), listOf(city(), hijri(), gregorian(), weather(), travelCity(), mosque(), imams())),
+        EditorPage(t("معلومات اليوم"), listOf(city(), hijri(), gregorian(), fast(), weather(), travelCity()) + worldCities() + listOf(mosque(), imams())),
         EditorPage(t("المواقيت"), listOf(countdown(), sunrise(), amPm(), iqama())),
         EditorPage(t("السطر السفلي"), listOf(footer())),
     ))
@@ -296,7 +333,7 @@ internal class EditorTools(private val a: WidgetConfigActivity, private val kit:
             )),
             EditorPage(t("اللون والحجم"), listOf(
                 kit.colours(t("لون النص"), { s.naqshLinesColor }, { s.naqshLinesColor = it }, sameGeneral, ::general, shown = any),
-                kit.colours(t("لون الأيقونات"), { s.naqshIconColor }, { s.naqshIconColor = it }, t("مثل لون التمييز"), { look.accentColor }, shown = any),
+                kit.colours(t("لون الأيقونات"), { s.naqshIconColor }, { s.naqshIconColor = it }, t("مثل لون التمييز"), { look.accentColor }) { naqshIcons() },
                 kit.slider(t("الحجم"), 40..250, { s.naqshLinesSize }, { s.naqshLinesSize = it }, shown = any),
                 kit.slider(t("الشفافية"), 0..100, { 100 - s.naqshLinesAlpha }, { s.naqshLinesAlpha = 100 - it }, shown = any),
                 kit.switch(t("ظل خفيف تحت النص"), { s.naqshShadow }, { s.naqshShadow = it }, any),
@@ -320,6 +357,9 @@ internal class EditorTools(private val a: WidgetConfigActivity, private val kit:
 
     // ---- a tapped part ----
 
+    /** The Hijri date's own line in the designs with no header. */
+    private val hijriLines = setOf("ramadan_hint", "friday_date", "plog_date", "h_title", "season_hint")
+
     /** The controls of the part [id] of the preview, or the tool that has them. */
     fun part(id: Int, view: View?): EditorTool {
         val name = runCatching { a.resources.getResourceEntryName(id) }.getOrDefault("")
@@ -339,35 +379,36 @@ internal class EditorTools(private val a: WidgetConfigActivity, private val kit:
         // The colour this very text is written in, whichever of the three it is.
         val colour = (view as? TextView)?.currentTextColor?.and(0xFFFFFF)
         val l = look
-        // The weather card's title is in the accent, though the weather may colour it for now.
-        val inAccent = colour != null && colour == l.accentColor and 0xFFFFFF || name == "weather_title"
+        // The weather card's title is in the accent, though the weather may colour it for now; so is the counter's button.
+        val inAccent = colour != null && colour == l.accentColor and 0xFFFFFF || name == "weather_title" || name == "counter_inc"
         val inNumbers = colour != null && !inAccent && l.numberColor != 0 && colour == l.numberColor and 0xFFFFFF
         val times = name.endsWith("_time") || name.endsWith("_cell")
         val outline = WidgetOutline.partOf(name)
-        val rows = (sized?.let { sizes(it, t("الحجم")) } ?: listOf(scale())) + listOfNotNull(
+        val rows = (sized?.let { sizes(it, listOf(t("الحجم") to { true })) } ?: listOf(scale())) + listOfNotNull(
             textColour { !haram && !inAccent && !inNumbers && !times },
             numbersColour { !haram && caps.numbers && (inNumbers || times) },
             accentColour { !haram && caps.accent && (inAccent || times) },
             outline?.let { o -> outlineColour({ o }) { s.textOutline > 0 && o in a.outlined } },
             when {
-                name == "header_title" -> city()
-                name.startsWith("header") -> hijri()
+                name == "header_title" || name.endsWith("_city") || name == "world_local_label" -> city()
+                name.startsWith("header") || name in hijriLines -> hijri()
                 name == "next_countdown" -> countdown()
-                name.startsWith("iqama") -> iqama()
+                name.startsWith("iqama") -> if (a.progress) footer() else iqama()
                 name.startsWith("dhikr") -> footer()
                 name.endsWith("_name") -> sunrise()
                 times -> amPm()
                 else -> null
             },
             gregorian().takeIf { name.startsWith("header") && name != "header_title" },
+            fast().takeIf { name == "header_date" },
             weather().takeIf { name.startsWith("header") },
             highlight().takeIf { times || name.endsWith("_name") },
             travelCity(), mosque(),
-        )
+        ) + worldCities()
         val title = when {
             name == "header_title" -> t("اسم المدينة")
             name.startsWith("header") -> t("التاريخ")
-            sized != null -> sized.title
+            sized != null -> names(sized).first { it.second() }.first
             else -> t("النص")
         }
         return EditorTool(PART, title, 0, listOf(EditorPage(title, rows)))

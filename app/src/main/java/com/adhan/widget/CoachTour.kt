@@ -273,8 +273,12 @@ object CoachTour {
             val bubbleParams = bubble.layoutParams as FrameLayout.LayoutParams
             bubbleParams.width = width
             bubble.layoutParams = bubbleParams
-            val safeTop = dp(28f)
-            val safeBottom = height - dp(20f)
+            // Clear of the status bar and of the phone's buttons.
+            val bars = androidx.core.view.ViewCompat.getRootWindowInsets(this)?.getInsets(
+                androidx.core.view.WindowInsetsCompat.Type.systemBars() or androidx.core.view.WindowInsetsCompat.Type.displayCutout(),
+            )
+            val safeTop = max(dp(28f), bars?.top ?: 0)
+            val safeBottom = height - max(dp(20f), bars?.bottom ?: 0)
             fun measured(): Int {
                 bubble.measure(
                     MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),

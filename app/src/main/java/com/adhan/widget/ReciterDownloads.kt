@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.os.storage.StorageManager
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
@@ -157,12 +158,9 @@ object ReciterDownloads {
     fun countLocal(ctx: Context, r: QuranAudio.Reciter): Int = DownloadPlan.valid(present(ctx, r))
 
     /**
-     * Complete only after a finished download checked every file (and they are all still there).
+     * Complete only after a finished download checked every file (and they are all still there), from
+     * what is already counted; null when [r]'s files aren't counted yet.
      */
-    fun isComplete(ctx: Context, r: QuranAudio.Reciter): Boolean =
-        prefs(ctx).getBoolean("complete_${r.key}", false) && local(ctx, r).count >= TOTAL
-
-    /** As [isComplete] from what is already counted; null when [r]'s files aren't counted yet. */
     fun isCompleteCached(ctx: Context, r: QuranAudio.Reciter): Boolean? {
         val l = cachedLocal(r) ?: return if (prefs(ctx).getBoolean("complete_${r.key}", false)) null else false
         return prefs(ctx).getBoolean("complete_${r.key}", false) && l.count >= TOTAL
@@ -175,8 +173,6 @@ object ReciterDownloads {
     fun lastMessage(ctx: Context, r: QuranAudio.Reciter): String? = prefs(ctx).getString("message_${r.key}", null)
     internal fun setLastMessage(ctx: Context, r: QuranAudio.Reciter, m: String?) =
         prefs(ctx).edit().putString("message_${r.key}", m).apply()
-
-    fun sizeOnPhone(ctx: Context, r: QuranAudio.Reciter): Long = local(ctx, r).bytes
 
     /**
      * Starts (or resumes) [r]'s download. The screen shows it running at once, before the first
@@ -365,11 +361,28 @@ class ReciterDownloadService : Service() {
 
     /** Runs [first], then any download asked for meanwhile; the service ends when none is left. */
     private fun work(first: QuranAudio.Reciter) {
-        var r: QuranAudio.Reciter? = first
-        while (r != null) {
-            run(r)
-            r = nextRun()
+        try {
+            var r: QuranAudio.Reciter? = first
+            while (r != null) {
+                holdCpu()
+                run(r)
+                r = nextRun()
+            }
+        } finally {
+            runCatching { cpu?.takeIf { it.isHeld }?.release() }
         }
+    }
+
+    private val cpu: PowerManager.WakeLock? by lazy {
+        runCatching {
+            getSystemService(PowerManager::class.java)
+                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "mithana:reciter").apply { setReferenceCounted(false) }
+        }.getOrNull()
+    }
+
+    /** Awake while files arrive, or the phone sleeps between them with its screen off; renewed as they do. */
+    private fun holdCpu() {
+        runCatching { cpu?.acquire(10 * 60_000L) }
     }
 
     /** The download asked for meanwhile, started; null when none (the service is then ending). */
@@ -450,6 +463,7 @@ class ReciterDownloadService : Service() {
                         val now = System.currentTimeMillis()
                         val last = lastNotify.get()
                         if (now - last > 700 && lastNotify.compareAndSet(last, now) && !stopping.get()) {
+                            holdCpu()
                             ReciterDownloads.publish(ReciterDownloads.State(r.key, done.get(), failed.get(), running = true))
                             Notifier.post(this, ID, notification(r, done.get()))
                         }

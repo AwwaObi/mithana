@@ -78,7 +78,7 @@ object WidgetPin {
         val d = ctx.resources.displayMetrics.density
         fun dp(v: Int) = (v * d).toInt()
         // As the home screen will draw it: inside the clear margin the widget keeps there.
-        val base = WidgetStyle.default(ctx)
+        val base = WidgetStyle.forNew(ctx, layout)
         val fits = { s: Size -> WidgetRenderer.fitsOnHome(ctx, base, layout, s.wDp, s.hDp) }
         var dialog: androidx.appcompat.app.AlertDialog? = null
         val content = LinearLayout(ctx).apply {

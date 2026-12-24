@@ -123,8 +123,6 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
     private var items: List<Item> = emptyList()
     private var headerPos = IntArray(114)
     private var itemOfAyah = IntArray(6236)
-    /** First item of each mushaf page, plus the end. */
-    private var pageFirst = IntArray(605)
     private data class ReaderLayout(
         val width: Int, val height: Int, val size: Float, val marker: String, val tajweed: Boolean, val spacing: Float,
     )
@@ -368,7 +366,8 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
                 setOnClickListener { parentFragmentManager.popBackStack() }
             }
         }
-        view.findViewById<MaterialButton>(R.id.btnSuras).setOnClickListener { chooseSura() }
+        // The text is still being read for a moment after the screen opens: these need it.
+        view.findViewById<MaterialButton>(R.id.btnSuras).setOnClickListener { if (QuranData.loaded) chooseSura() }
         view.findViewById<MaterialButton>(R.id.btnSimilarPage).apply {
             text = t("المتشابهات اللفظية")
         }.setOnClickListener {
@@ -381,9 +380,9 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
                 pendingSimilarJump = -1
             }
         }
-        view.findViewById<MaterialButton>(R.id.btnJuz).setOnClickListener { chooseJuz() }
-        view.findViewById<MaterialButton>(R.id.btnGoto).setOnClickListener { askAyah() }
-        view.findViewById<MaterialButton>(R.id.btnReading).setOnClickListener { readingSettings() }
+        view.findViewById<MaterialButton>(R.id.btnJuz).setOnClickListener { if (QuranData.loaded) chooseJuz() }
+        view.findViewById<MaterialButton>(R.id.btnGoto).setOnClickListener { if (QuranData.loaded) askAyah() }
+        view.findViewById<MaterialButton>(R.id.btnReading).setOnClickListener { if (QuranData.loaded) readingSettings() }
         view.findViewById<MaterialButton>(R.id.btnFullscreen).setOnClickListener { setFullscreen(true) }
         view.findViewById<MaterialButton>(R.id.btnExitFullscreen).setOnClickListener { setFullscreen(false) }
         view.findViewById<MaterialButton>(R.id.btnFullscreenColor).setOnClickListener {
@@ -391,7 +390,7 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
             updateFullscreenColor()
             applyPaper()
         }
-        guideBar = tajweedLegend(requireContext(), compact = true).also { bar ->
+        guideBar = tajweedStrip(requireContext(), resources.displayMetrics.density).also { bar ->
             bar.visibility = View.GONE
             view.findViewById<LinearLayout>(R.id.quranBody).addView(bar)
         }
@@ -473,9 +472,7 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         val pages = QuranData.pages
         val heads = IntArray(114)
         val ofAyah = IntArray(6236)
-        val firsts = IntArray(pages.size + 1)
         for (p in pages.indices) {
-            firsts[p] = out.size
             val end = if (p + 1 < pages.size) pages[p + 1] else 6236
             var from = pages[p]
             for (a in pages[p] until end) {
@@ -491,10 +488,8 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
             out += Item.PageEnd(p)
         }
         out += Item.Credit
-        firsts[pages.size] = out.size
         headerPos = heads
         itemOfAyah = ofAyah
-        pageFirst = firsts
         return out
     }
 
@@ -534,13 +529,19 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         })
         // After every layout too: pages placed without a scroll (opening, a restored place, new
         // margins) must be held square. turnPages touches no layout, so this can't loop.
-        // The window's observer: removed again in onDestroyView, or it would keep this screen.
-        pageLayoutListener = android.view.ViewTreeObserver.OnGlobalLayoutListener {
+        // The window's observer: left as the pager goes off the window (in onDestroyView it is off
+        // already and has another observer), or it would keep this screen.
+        val onLayout = android.view.ViewTreeObserver.OnGlobalLayoutListener {
             if (view == null) return@OnGlobalLayoutListener
             // A page left part-way (opening at a saved place) is set square; once square this does nothing.
             squarePage()
             turnPages()
-        }.also { pager.viewTreeObserver.addOnGlobalLayoutListener(it) }
+        }
+        if (pager.isAttachedToWindow) pager.viewTreeObserver.addOnGlobalLayoutListener(onLayout)
+        pager.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) = v.viewTreeObserver.addOnGlobalLayoutListener(onLayout)
+            override fun onViewDetachedFromWindow(v: View) = v.viewTreeObserver.removeOnGlobalLayoutListener(onLayout)
+        })
         applyMode()
         setupSearch()
         requireView().findViewById<MaterialButton>(R.id.btnMarks).setOnClickListener { showBookmarks() }
@@ -589,6 +590,8 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
             goToAyah(pendingSimilarJump, flash = false)
             pendingSimilarJump = -1
         }
+        // An ayah chosen before the view was made again: its panel comes back with it.
+        if (selectedAyah >= 0) select(selectedAyah)
         controller?.let { onPlayerChanged(it) }
     }
 
@@ -878,12 +881,7 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         }
     }
 
-    /** The pages' layout listener on the window ([turnPages]); taken off with the view. */
-    private var pageLayoutListener: android.view.ViewTreeObserver.OnGlobalLayoutListener? = null
-
     override fun onDestroyView() {
-        pageLayoutListener?.let { pager.viewTreeObserver.removeOnGlobalLayoutListener(it) }
-        pageLayoutListener = null
         // A turn not carried through (falling back, or still under the finger): the reader is
         // on the page it started from, though the pager already stands on the other.
         if (curl?.visibility == View.VISIBLE && !curlCarried && curlFrom >= 0 && pendingReaderPoint == null) {
@@ -917,6 +915,8 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         items = emptyList()
         similarSheet?.dismiss()
         similarSheet = null
+        downloadsDialog?.dismiss()
+        downloadsDialog = null
         notice?.animate()?.cancel()
         notice = null
         wirdWasDone = null
@@ -942,6 +942,8 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
             if (point.ayah > 0 || point.character > 0) {
                 prefs.edit().putInt("lastAyah", point.ayah)
                     .putInt("lastAyahCharacter", point.character).apply()
+                // «تقدم المصحف» names the place just saved.
+                PrayerWidgetProvider.refreshLayout(requireContext(), WidgetStyle.LAYOUT_QURAN_PROGRESS)
             }
             return
         }
@@ -951,6 +953,7 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         val offset = manager.findViewByPosition(pos)?.top ?: 0
         prefs.edit().putInt("pos", pos).putInt("offset", offset)
             .putInt("lastAyah", firstAyah(pos)).remove("lastAyahCharacter").apply()
+        PrayerWidgetProvider.refreshLayout(requireContext(), WidgetStyle.LAYOUT_QURAN_PROGRESS)
     }
 
     /** First ayah shown by the item at [pos]. */
@@ -1245,6 +1248,8 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
             hint = t("السورة (اكتب اسمها أو رقمها)")
             val field = com.google.android.material.textfield.MaterialAutoCompleteTextView(context).apply {
                 setAdapter(adapter)
+                // What is chosen: shown again when something else typed is left there.
+                tag = names[selected]
                 setText(names[selected], false)
                 threshold = 1
                 setSingleLine()
@@ -1253,11 +1258,14 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
                 setOnClickListener { adapter.filter.filter(null) { showDropDown() } }
                 setOnFocusChangeListener { _, has ->
                     if (has) adapter.filter.filter(null) { showDropDown() }
-                    else if (text.toString() !in names) setText(names[selected], false)
+                    else if (text.toString() != tag) setText(tag as String, false)
                 }
                 setOnItemClickListener { parent, _, pos, _ ->
                     val i = names.indexOf(parent.getItemAtPosition(pos) as String)
-                    if (i >= 0) onPick(i)
+                    if (i >= 0) {
+                        tag = names[i]
+                        onPick(i)
+                    }
                     clearFocus()
                     (ctx.getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
                         .hideSoftInputFromWindow(windowToken, 0)
@@ -1269,7 +1277,10 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
 
     /** Shows surah [sura] in a [suraPicker] without calling its listener. */
     private fun com.google.android.material.textfield.TextInputLayout.showSura(sura: Int) {
-        (editText as? android.widget.AutoCompleteTextView)?.setText("${QuranData.arabicDigits(sura + 1)}. ${QuranData.suras[sura].name}", false)
+        (editText as? android.widget.AutoCompleteTextView)?.apply {
+            tag = "${QuranData.arabicDigits(sura + 1)}. ${QuranData.suras[sura].name}"
+            setText(tag as String, false)
+        }
     }
 
     /**
@@ -2787,6 +2798,8 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
                                     android.os.Handler(android.os.Looper.getMainLooper()).post {
                                         renderAll(ReciterDownloads.state)
                                         updateReciterViews()
+                                        // What is queued still points at the files: it goes on online.
+                                        if (isAdded) requeue(r, r)
                                     }
                                 }.start()
                             }
@@ -2806,13 +2819,16 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         }
         ReciterDownloads.listen(listener)
         render(ReciterDownloads.state)
-        MaterialAlertDialogBuilder(ctx)
+        downloadsDialog = MaterialAlertDialogBuilder(ctx)
             .setTitle(t("تحميل التلاوات"))
             .setView(androidx.core.widget.NestedScrollView(ctx).apply { addView(box) })
             .setNegativeButton(t("إغلاق"), null)
             .setOnDismissListener { ReciterDownloads.unlisten(listener) }
             .show()
     }
+
+    /** Closed with the view: going away with its window, it would never stop listening. */
+    private var downloadsDialog: android.app.Dialog? = null
 
     // ---- bookmarks: as many named places as wanted ----
 
@@ -2829,42 +2845,6 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
     private val selectColor get() = tint(requireContext().getColor(R.color.primary), 0x47)
     /** Teal: the design system keeps it for «now» — the ayah being recited. */
     private val playColor get() = tint(requireContext().getColor(R.color.zellige), 0x38)
-
-    /** The meaning of each tajweed colour: a coloured dot and its rule. */
-    private fun tajweedLegend(ctx: Context, compact: Boolean = false): View {
-        val d = resources.displayMetrics.density
-        if (compact) return tajweedStrip(ctx, d)
-        val box = com.google.android.material.chip.ChipGroup(ctx).apply {
-            chipSpacingVertical = (2 * d).toInt()
-            setPadding(0, (6 * d).toInt(), 0, 0)
-            layoutDirection = L.direction
-            if (compact) {
-                // Under the mushaf in full screen: a thin bordered strip, like a printed tajweed mushaf.
-                setPadding((12 * d).toInt(), (6 * d).toInt(), (12 * d).toInt(), (8 * d).toInt())
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(ctx.getColor(R.color.surface))
-                    setStroke((1 * d).toInt().coerceAtLeast(1), ctx.getColor(R.color.outline))
-                }
-            }
-        }
-        for (r in Tajweed.rules) {
-            box.addView(TextView(ctx).apply {
-                text = r.label
-                setTextAppearance(R.style.Text_BodySmall)
-                setTextColor(ctx.getColor(R.color.on_surface))
-                compoundDrawablePadding = (6 * d).toInt()
-                val dot = Shapes.cut(ctx, Shapes.SMALL * 0.6f, r.color).apply { setBounds(0, 0, (10 * d).toInt(), (10 * d).toInt()) }
-                setCompoundDrawablesRelative(dot, null, null, null)
-                setPadding(0, (2 * d).toInt(), (10 * d).toInt(), (2 * d).toInt())
-            })
-        }
-        if (!compact) box.addView(TextView(ctx).apply {
-            text = t("مواضع الأحكام من مشروع quran-tajweed (رخصة CC BY).")
-            setTextAppearance(R.style.Text_BodySmall)
-            setTextColor(ctx.getColor(R.color.on_surface_variant))
-        })
-        return box
-    }
 
     /** What each tajweed colour in the mushaf stands for: the colour, its rule and a short word on it. */
     private fun tajweedGuideDialog() {
@@ -3260,6 +3240,13 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
             .show()
     }
 
+    /** Takes what is queued after the current ayah off (after a basmala: after the ayah it opens). */
+    private fun stopAfterThisAyah(c: androidx.media3.common.Player) {
+        val basmala = c.currentMediaItem?.let { QuranAudio.parse(it.mediaId) }?.let { it.ayah < 0 } == true
+        val after = c.currentMediaItemIndex + if (basmala) 2 else 1
+        if (after < c.mediaItemCount) c.removeMediaItems(after, c.mediaItemCount)
+    }
+
     /**
      * Continuous on: what follows the current ayah (to the surah's end) is added to the queue.
      * Off: the queue stops after the ayah being read.
@@ -3273,9 +3260,8 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         if (c.mediaItemCount == 0 || QuranAudio.repeat(ctx) == QuranAudio.REPEAT_SURAH) return
         // A memorisation repeat is its own queue: «continuous» neither cuts it short nor adds to it.
         if (HifzQueue.planOf(c.currentMediaItem) != null) return
-        val i = c.currentMediaItemIndex
         if (!on) {
-            if (i + 1 < c.mediaItemCount) c.removeMediaItems(i + 1, c.mediaItemCount)
+            stopAfterThisAyah(c)
         } else {
             // On to the surah's end from the last queued item (from a basmala: from its first ayah).
             val last = QuranAudio.parse(c.getMediaItemAt(c.mediaItemCount - 1).mediaId) ?: return
@@ -3798,6 +3784,10 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         playerRepeat = view.findViewById(R.id.playerRepeat)
         playerPlay.setOnClickListener {
             val c = controller ?: return@setOnClickListener
+            if (showsPause(c)) {
+                c.pause()
+                return@setOnClickListener
+            }
             // A different ayah is selected: play it, rather than resume the old one.
             if (selectedAyah >= 0 && selectedAyah != playingAyah) {
                 playAyah(selectedAyah)
@@ -3813,7 +3803,6 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
                     c.seekToDefaultPosition(0)
                     c.play()
                 }
-                c.isPlaying -> c.pause()
                 else -> c.play()
             }
         }
@@ -4142,6 +4131,9 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
                 }
             }
         }
+        if (next == QuranAudio.REPEAT_OFF && !QuranAudio.continuous(ctx)) {
+            stopAfterThisAyah(c)  // repeating the surah had queued all of it
+        }
         c.repeatMode = repeatModeFor(next)
     }
 
@@ -4158,10 +4150,18 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
 
     /** The reciter changed: keep playing the same ayah with the new voice. */
     private fun switchReciter() {
-        val c = controller ?: return
-        val cur = QuranAudio.parse(c.currentMediaItem?.mediaId) ?: return
+        val cur = QuranAudio.parse(controller?.currentMediaItem?.mediaId) ?: return
         val r = QuranAudio.reciter(requireContext())
-        if (cur.reciter == r) return
+        if (cur.reciter != r) requeue(cur.reciter, r)
+    }
+
+    /**
+     * Makes the queue of reciter [from] again with [to]'s recordings, at the ayah it is on; the same
+     * reciter again (where the recordings are has changed) goes on from the same moment.
+     */
+    private fun requeue(from: QuranAudio.Reciter, to: QuranAudio.Reciter) {
+        val c = controller ?: return
+        if (QuranAudio.parse(c.currentMediaItem?.mediaId)?.reciter != from) return
         // A memorisation repeat's items keep their place in it, so the service goes on adding its
         // batches in the new voice (the queue holds a few hundred items, never the whole repeat).
         val queued = (0 until c.mediaItemCount).mapNotNull { i ->
@@ -4171,18 +4171,21 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         val app = requireContext().applicationContext
         buildItems({
             queued.map { (it, meta) ->
-                val item = QuranAudio.item(app, if (it.ayah >= 0) QuranAudio.ayahId(r, it.ayah) else QuranAudio.basmalaId(r, it.basmalaOf))
+                val item = QuranAudio.item(app, if (it.ayah >= 0) QuranAudio.ayahId(to, it.ayah) else QuranAudio.basmalaId(to, it.basmalaOf))
                 if (meta.extras == null) item else item.buildUpon().setRequestMetadata(meta).build()
             }
         }) { p, items ->
             // Only over the same queue, still in the old voice.
-            if (p.mediaItemCount != items.size || QuranAudio.parse(p.currentMediaItem?.mediaId)?.reciter != cur.reciter) return@buildItems
+            if (p.mediaItemCount != items.size || QuranAudio.parse(p.currentMediaItem?.mediaId)?.reciter != from) return@buildItems
             val playing = p.playWhenReady
-            p.setMediaItems(items, p.currentMediaItemIndex.coerceIn(0, items.size - 1), 0L)
+            p.setMediaItems(items, p.currentMediaItemIndex.coerceIn(0, items.size - 1), if (from == to) p.currentPosition else 0L)
             p.prepare()
             p.playWhenReady = playing
         }
     }
+
+    /** Sounding, or loading to sound: the play button is «pause». */
+    private fun showsPause(p: Player) = p.isPlaying || (p.playWhenReady && p.playbackState == Player.STATE_BUFFERING)
 
     /** Updates the bar and the highlighted ayah from the player's state. */
     private fun onPlayerChanged(p: Player) {
@@ -4219,8 +4222,8 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
                 p.playbackState == Player.STATE_BUFFERING -> t("{0} · جارٍ التحميل…", r.reciter.name)
                 else -> r.reciter.name
             }
-            playerPlay.setIconResource(if (p.isPlaying || (p.playWhenReady && p.playbackState == Player.STATE_BUFFERING)) R.drawable.ic_pause else R.drawable.ic_play)
-            playerPlay.contentDescription = if (p.isPlaying) t("إيقاف مؤقت") else t("تشغيل")
+            playerPlay.setIconResource(if (showsPause(p)) R.drawable.ic_pause else R.drawable.ic_play)
+            playerPlay.contentDescription = if (showsPause(p)) t("إيقاف مؤقت") else t("تشغيل")
         }
         updateBottomSpace()
     }
@@ -4358,9 +4361,11 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
             if (memorize) {
                 // Each word not shown yet is a faint bar of its own width: you see a word is
                 // there, not which one, and the lines never move.
-                val cut = wordsEnd(text, revealed[a] ?: 0)
+                val cut = QuranMatch.wordsEnd(text, revealed[a] ?: 0)
                 val bar = (ink and 0x00FFFFFF) or 0x26000000
                 Regex("\\S+").findAll(text, cut).forEach { w ->
+                    // A sign standing alone (۞, ۩, a pause mark) is no word: it stays in sight.
+                    if (w.value.none(Char::isLetter)) return@forEach
                     val from = start + w.range.first
                     val to = start + w.range.last + 1
                     // A word with tajweed colours hides itself, keeping the width it is measured by.
@@ -4402,14 +4407,38 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         for (i in starts.indices) starts[i] = (starts[i] - start).coerceAtLeast(0)
         tv.setTag(R.id.tag_starts, starts.indices.associate { (item.from + it) to starts[it] })
         tv.setTag(R.id.tag_ayahs, item.from until item.to)
-        fun ayahAt(x: Float, y: Float): Int {
-            val lay = tv.layout ?: return -1
-            val line = lay.getLineForVertical((y - tv.totalPaddingTop).toInt())
-            val offset = tv.offsetAt(line, x - tv.totalPaddingLeft)
-            var i = java.util.Arrays.binarySearch(starts, offset)
-            if (i < 0) i = -i - 2
-            return item.from + i.coerceIn(0, starts.lastIndex)
+        fun tap(a: Int) {
+            if (memorize) {
+                revealed[a] = (revealed[a] ?: 0) + 1
+                refreshAyah(a)
+            } else select(if (a == selectedAyah) -1 else a)
         }
+        fun hold(a: Int) {
+            if (memorize && (revealed[a] ?: 0) < 10_000) {
+                revealed[a] = 10_000
+                if (selectedAyah == a) refreshAyah(a) else select(a)
+                return
+            }
+            select(a)
+            ayahMenu(a)
+        }
+        // A screen reader stays on the ayah it acted on, though the text is drawn again (not under a menu).
+        fun keepFocus(a: Int) = mainHandler.postDelayed({
+            if (view?.hasWindowFocus() == true) (textViewOf(a) as? QuranTextView)?.focusAyah(a)
+        }, 300)
+        tv.ayahs = QuranTextView.Ayahs(
+            item.from, starts, selectedAyah,
+            // While memorising only the words shown are read out.
+            spoken = { a ->
+                if (!memorize) null else {
+                    val text = QuranData.display(a)
+                    t("الآية {0}", QuranData.arabicDigits(a - QuranData.suras[QuranData.suraOf(a)].start + 1)) + " " +
+                        text.substring(0, QuranMatch.wordsEnd(text, revealed[a] ?: 0))
+                }
+            },
+            onTap = { tap(it); keepFocus(it) },
+            onHold = { hold(it); keepFocus(it) },
+        )
         // Tap an ayah to select it; long-press for its bookmarks.
         var touchX = 0f
         var touchY = 0f
@@ -4436,11 +4465,8 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         }
         tv.setOnClickListener {
             if (heldOpen) return@setOnClickListener
-            val a = ayahAt(touchX, touchY)
-            if (a >= 0 && memorize) {
-                revealed[a] = (revealed[a] ?: 0) + 1
-                refreshAyah(a)
-            } else if (a >= 0) select(if (a == selectedAyah) -1 else a)
+            val a = tv.ayahAt(touchX, touchY)
+            if (a >= 0) tap(a)
         }
         tv.setOnLongClickListener {
             // Only a deliberate hold opens the bookmark menu: some phones are set to a very short
@@ -4458,15 +4484,9 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
                 return@setOnLongClickListener false
             }
             heldOpen = true
-            val a = ayahAt(touchX, touchY)
+            val a = tv.ayahAt(touchX, touchY)
             if (a < 0) return@setOnLongClickListener false
-            if (memorize && (revealed[a] ?: 0) < 10_000) {
-                revealed[a] = 10_000
-                if (selectedAyah == a) refreshAyah(a) else select(a)
-                return@setOnLongClickListener true
-            }
-            select(a)
-            ayahMenu(a)
+            hold(a)
             true
         }
         tv.contentDescription = null
@@ -4490,17 +4510,6 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
             canvas.drawRoundRect(android.graphics.RectF(x + 2, y - h, x + w - 2, y + h * 0.15f), h / 2, h / 2, paint)
             paint.color = old
         }
-    }
-
-    /** Where the first [n] words of [text] end. */
-    private fun wordsEnd(text: String, n: Int): Int {
-        if (n <= 0) return 0
-        var i = 0
-        repeat(n) {
-            while (i < text.length && text[i] == ' ') i++
-            while (i < text.length && text[i] != ' ') i++
-        }
-        return i
     }
 
     private val surahTitleFont by lazy { context?.let { ResourcesCompat.getFont(it, R.font.laylathuluth) } }
@@ -5208,19 +5217,6 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         page.setTag(R.id.tag_turn_shade, shade)
         return shade
     }
-
-    /**
-     * A page of the open mushaf: a sheet a shade lighter than what is around it, its corners cut
-     * (the card size) and edged with a faint line of the reader's accent.
-     */
-    private fun pageFrame(ctx: Context): android.graphics.drawable.Drawable {
-        val edge = ColorUtils.setAlphaComponent(if (paper) paperAccent else ctx.getColor(R.color.primary), 0x59)
-        return Shapes.cut(ctx, Shapes.SMALL, sheetColor(ctx), edge, 1f)
-    }
-
-    private fun sheetColor(ctx: Context) =
-        if (paper) ColorUtils.blendARGB(pageColor, if (night) 0xFF3A3F37.toInt() else 0xFFFFFFFF.toInt(), 0.45f)
-        else ctx.getColor(R.color.surface)
 
     /** One item of the pager: a page, or a spread of two pages (the right one first). */
     private class ReaderPageHolder(

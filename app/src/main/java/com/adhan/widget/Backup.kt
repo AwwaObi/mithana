@@ -42,7 +42,7 @@ object Backup {
         "silence" to setOf("prev", "set", "until", "index"),
         "alerts" to setOf("delivered", "dua_pending", "dua_pending_at", "alarm_at", "check_shown", "end_shown", "place_changed_at", "planned_exact", "check_waiting", "end_waiting"),
         "wear" to setOf("last_sent", "has_watch", "watch_ready", "watch_reachable", "nodes", "ready_nodes", "asks_nodes", "extras_nodes", "times_at", "times_changed"),
-        "global" to setOf("adhan_log", "auto_location_at"),
+        "global" to setOf("adhan_log", "auto_location_at", "city_asked"),
         "app" to setOf("lang_pending"),
         "auto_backup" to setOf("at", "tried"),
         "widgets_drawn" to setOf("*"),

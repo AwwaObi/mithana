@@ -167,7 +167,7 @@ class MosquesFragment : Fragment(), WidePage {
                 else -> {
                     box.removeView(status)
                     box.addView(TextView(ctx).apply {
-                        text = t("{0} مسجداً خلال {1} كم", list.size, Mosques.RADIUS_M / 1000)
+                        text = countText(list.size, Mosques.RADIUS_M / 1000)
                         setTextAppearance(R.style.Text_LabelLarge)
                         setTextColor(ctx.getColor(R.color.primary))
                         setPadding(dp(8), dp(12), dp(8), dp(4))
@@ -186,6 +186,13 @@ class MosquesFragment : Fragment(), WidePage {
             addView(zelligeStrip(ctx))
             addView(ScrollView(ctx).apply { addView(box) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         }
+    }
+
+    private fun countText(n: Int, km: Int) = when (n) {
+        1 -> t("مسجد واحد خلال {0} كم", km)
+        2 -> t("مسجدان خلال {0} كم", km)
+        in 3..10 -> t("{0} مساجد خلال {1} كم", n, km)
+        else -> t("{0} مسجداً خلال {1} كم", n, km)
     }
 
     private fun row(m: Mosques.Mosque): View {

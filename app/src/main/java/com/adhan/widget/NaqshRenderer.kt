@@ -49,10 +49,11 @@ object NaqshRenderer {
 
     /**
      * The colour everything follows unless given its own: the wallpaper's main colour (as the
-     * preset's «dynamic» switch), else the widget's text colour.
+     * preset's «dynamic» switch), else the widget's text colour. With the colours of the time of day
+     * the text's is that colour, and it wins.
      */
     fun mainColor(ctx: Context, style: WidgetStyle): Int {
-        if (style.naqshDynamic && Build.VERSION.SDK_INT >= 27) {
+        if (style.naqshDynamic && !style.showTimeColors && Build.VERSION.SDK_INT >= 27) {
             runCatching {
                 WallpaperManager.getInstance(ctx).getWallpaperColors(WallpaperManager.FLAG_SYSTEM)?.primaryColor?.toArgb()
             }.getOrNull()?.let { wall ->
@@ -160,7 +161,7 @@ object NaqshRenderer {
         val clockColor = withAlpha(if (style.naqshClockColor != 0) style.naqshClockColor else main, style.naqshClockAlpha)
         val dayColor = withAlpha(if (style.naqshDayColor != 0) style.naqshDayColor else main, style.naqshDayAlpha)
         val lineColor = withAlpha(if (style.naqshLinesColor != 0) style.naqshLinesColor else main, style.naqshLinesAlpha)
-        val iconColor = if (style.naqshIconColor != 0) style.naqshIconColor else style.accentColor
+        val iconColor = withAlpha(if (style.naqshIconColor != 0) style.naqshIconColor else style.accentColor, style.naqshLinesAlpha)
         // The line round the letters and digits (0 = none), in px of this picture.
         val outline = if (style.textOutline > 0) style.textOutline.coerceIn(1, 5) * density else 0f
 
@@ -505,7 +506,7 @@ object NaqshRenderer {
         return listOf(Piece.Icon(R.drawable.ic_nav_alerts), Piece.Text(WidgetRenderer.convertDigits(text, style.digits)))
     }
 
-    /** The line under the clock, read right to left: weather, date | Hijri date, place. */
+    /** The line under the clock, read from the start side: weather, date | Hijri date, place. */
     private fun bottomLine(ctx: Context, style: WidgetStyle, today: LocalDate): List<Piece> {
         val loc = AppPrefs.location(ctx)
         val out = mutableListOf<Piece>()
@@ -532,7 +533,7 @@ object NaqshRenderer {
         return out
     }
 
-    /** Lays [pieces] out right to left, centred on [cx], each with a small gap like the preset's margin. */
+    /** Lays [pieces] out from the start side (the right in Arabic and Urdu), centred on [cx], each with a small gap like the preset's margin. */
     private fun drawLine(
         ctx: Context, canvas: Canvas, style: WidgetStyle, pieces: List<Piece>,
         cx: Float, lineY: Float, size: Float, face: Typeface, color: Int, iconColor: Int,
@@ -585,7 +586,7 @@ object NaqshRenderer {
         val k = paint.textSize / size
         val baseline = cy - (paint.ascent() + paint.descent()) / 2f
         var right = cx + total / 2f
-        for (p in pieces) {
+        for (p in if (L.rtl) pieces else pieces.reversed()) {
             val pw = widthOf(p)
             when (p) {
                 is Piece.Text -> {
@@ -593,7 +594,8 @@ object NaqshRenderer {
                     outlineText(canvas, p.text, right, baseline, paint, 0f, outline, style.outlineColorFor(WidgetStyle.OUTLINE_LINES))
                     canvas.drawText(p.text, right, baseline, paint)
                 }
-                is Piece.Image -> ContextCompat.getDrawable(ctx, p.res)?.let { d ->
+                is Piece.Image -> ContextCompat.getDrawable(ctx, p.res)?.mutate()?.let { d ->
+                    d.alpha = 255 * style.naqshLinesAlpha.coerceIn(0, 100) / 100
                     d.setBounds((right - pw).toInt(), (cy - pw / 2).toInt(), right.toInt(), (cy + pw / 2).toInt())
                     edge(d, color)
                     d.draw(canvas)

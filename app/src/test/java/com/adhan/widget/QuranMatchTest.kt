@@ -25,8 +25,14 @@ class QuranMatchTest {
         assertEquals("عَلَّمَ", text.substring(r.first, r.last + 1))
     }
 
+    /** The Mushaf's text as the app holds it, in the marks of its font. */
     private val ayahs by lazy {
-        java.io.File("src/main/assets/quran/quran-uthmani.txt").readLines().filter { it.isNotBlank() }.map(QuranMatch::fold)
+        val lines = java.io.File("src/main/assets/quran/quran-uthmani.txt").readLines()
+            .filter { it.isNotBlank() && !it.startsWith("#") }.map { it.split('|', limit = 3) }
+        HafsText.convertAll(
+            lines.map { it[2] },
+            lines.indices.filter { it == 0 || lines[it][0] != lines[it - 1][0] }.toHashSet(),
+        ).map(QuranMatch::fold)
     }
 
     /** What people type, and in how many ayahs of the Mushaf's text it is at least. */
@@ -43,6 +49,28 @@ class QuranMatchTest {
             val found = ayahs.count { a -> terms.all { it in a.text } }
             assertTrue("$typed: $found", found >= n)
         }
+    }
+
+    @Test fun urduAndPersianKeyboardsFindTheSame() {
+        for ((typed, arabic) in listOf("کتاب" to "كتاب", "ملک" to "ملك", "اللہ" to "الله", "ھدی" to "هدى")) {
+            assertEquals(QuranMatch.terms(arabic), QuranMatch.terms(typed))
+        }
+    }
+
+    @Test fun wordsTogetherComeFirstHoweverManyAreBeforeThem() {
+        val texts = List(5) { "الله خير من" } + "رزق من الله" + "في السماء"
+        val found = QuranMatch.search(texts.map(QuranMatch::fold).toTypedArray(), texts::get, "من الله", 3)
+        assertEquals(6, found.total)
+        assertEquals(listOf(5, 0, 1), found.texts.map { it.first })
+    }
+
+    @Test fun signsStandingAloneAreNotWords() {
+        val text = "۞ قُلۡ هُوَ ۖ ٱللَّهُ"
+        assertEquals(0, QuranMatch.wordsEnd(text, 0))
+        assertEquals("۞ قُلۡ", text.substring(0, QuranMatch.wordsEnd(text, 1)))
+        assertEquals("۞ قُلۡ هُوَ", text.substring(0, QuranMatch.wordsEnd(text, 2)))
+        assertEquals(text, text.substring(0, QuranMatch.wordsEnd(text, 3)))
+        assertEquals(text.length, QuranMatch.wordsEnd(text, 10_000))
     }
 
     @Test fun aSpelledOutWordIsHighlightedWhole() {

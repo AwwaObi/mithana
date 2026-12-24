@@ -21,13 +21,6 @@ class TimePaletteTest {
         assertEquals(TimePalette.Phase.NIGHT, TimePalette.phase(23, times))
     }
 
-    @Test fun lightLookHoldsAtNight() {
-        val night = TimePalette.current(23, times, systemDark = false, nightDark = false)
-        assertFalse(night.dark)
-        assertEquals(TimePalette.Phase.NIGHT, night.phase)
-        assertTrue(TimePalette.current(23, times, systemDark = true, nightDark = false).dark)
-    }
-
     @Test fun nightIsAlwaysDarkAndDawnFollowsThePhone() {
         val night = TimePalette.current(23, times, systemDark = false)
         assertTrue(night.dark)
@@ -60,7 +53,6 @@ class TimePaletteTest {
         ).map { TimePalette.colors(it, dark = false) }
         assertEquals(1, light.map { it.bg }.distinct().size)
         assertEquals(1, light.map { it.surface }.distinct().size)
-        assertEquals(1, light.map { it.surfaceAlt }.distinct().size)
         assertEquals(1, light.map { it.text }.distinct().size)
     }
 

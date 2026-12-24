@@ -94,7 +94,7 @@ class GuideFragment : Fragment(R.layout.fragment_guide) {
                 t("اجعل بطارية التطبيق «غير مقيّد» حتى يصل الأذان في وقته."),
                 t("في بعض الجوالات فعّل «التشغيل التلقائي» أيضاً."),
                 t("مواقيت الصلاة تعمل بدون إنترنت؛ الطقس فقط يحتاج اتصالاً."),
-                t("الدليل يظهر بعد كل تحديث، وتجده دائماً في الإعدادات."),
+                t("تجد هذا الدليل دائماً في الإعدادات."),
             ),
             t("إعدادات البطارية"),
         ) {
@@ -162,7 +162,7 @@ class GuideFragment : Fragment(R.layout.fragment_guide) {
             gravity = Gravity.CENTER
         })
         box.addView(TextView(ctx).apply {
-            text = t("هذه الصفحة تشرح المزايا من داخل التطبيق، وتظهر مرة بعد كل تحديث. تقدر ترجع لها من الإعدادات.")
+            text = t("هذه الصفحة تشرح المزايا من داخل التطبيق. تقدر ترجع لها من الإعدادات.")
             setTextAppearance(R.style.Text_BodyMedium)
             setTextColor(ContextCompat.getColor(ctx, R.color.on_surface_variant))
             gravity = Gravity.CENTER
@@ -269,6 +269,10 @@ class GuideFragment : Fragment(R.layout.fragment_guide) {
         /** The long tour does not interrupt every update unless the user explicitly opts in. */
         fun showOnUpdates(ctx: Context) = prefs(ctx).getBoolean("on_updates", false)
         fun setShowOnUpdates(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean("on_updates", v).apply()
+
+        /** The first tour began, and its offer to turn the adhan on has not been answered yet. */
+        fun offerDue(ctx: Context) = prefs(ctx).getBoolean("offer_adhan", false)
+        fun setOfferDue(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean("offer_adhan", v).apply()
 
         fun seen(ctx: Context) {
             prefs(ctx).edit().putInt("seen_version", versionCode(ctx)).apply()

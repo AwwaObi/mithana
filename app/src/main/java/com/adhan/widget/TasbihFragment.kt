@@ -30,6 +30,7 @@ class TasbihFragment : Fragment(), KeyHandler, WidePage {
     private lateinit var countView: TextView
     private lateinit var phraseView: TextView
     private lateinit var roundView: TextView
+    private lateinit var circle: View
 
     private fun sp() = requireContext().getSharedPreferences("tasbih", android.content.Context.MODE_PRIVATE)
     private var phrase: Int
@@ -112,7 +113,7 @@ class TasbihFragment : Fragment(), KeyHandler, WidePage {
             gravity = Gravity.CENTER
             setTextColor(ctx.getColor(R.color.on_surface_variant))
         }
-        val circle = FrameLayout(ctx).apply {
+        circle = FrameLayout(ctx).apply {
             isClickable = true
             isFocusable = true
             contentDescription = t("اضغط للتسبيح")
@@ -184,6 +185,8 @@ class TasbihFragment : Fragment(), KeyHandler, WidePage {
             target <= 0 -> t("المجموع {0}", n)
             else -> t("{0} من {1} · الدورات {2}", n % target, target, n / target)
         }
+        // The circle's own name hides the texts in it from a screen reader: this says them, at each count.
+        androidx.core.view.ViewCompat.setStateDescription(circle, "${phraseView.text}، ${countView.text}، ${roundView.text}")
     }
 
     override fun onKey(keyCode: Int): Boolean {

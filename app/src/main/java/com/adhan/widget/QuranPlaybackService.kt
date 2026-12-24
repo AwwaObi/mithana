@@ -40,11 +40,12 @@ class QuranPlaybackService : MediaSessionService() {
             .setConnectTimeoutMs(15_000)
             .setReadTimeoutMs(20_000)
             .setAllowCrossProtocolRedirects(true)
-        // Downloaded reciters play from the phone (file://), the rest from the internet via the cache.
-        val data = CacheDataSource.Factory()
+        val cached = CacheDataSource.Factory()
             .setCache(cache(this))
-            .setUpstreamDataSourceFactory(androidx.media3.datasource.DefaultDataSource.Factory(this, upstream))
+            .setUpstreamDataSourceFactory(upstream)
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+        // Downloaded reciters play from the phone (file://) as they are, the rest from the internet via the cache.
+        val data = androidx.media3.datasource.DefaultDataSource.Factory(this, cached)
         val player = ExoPlayer.Builder(this)
             .setMediaSourceFactory(DefaultMediaSourceFactory(this).setDataSourceFactory(data))
             .setAudioAttributes(

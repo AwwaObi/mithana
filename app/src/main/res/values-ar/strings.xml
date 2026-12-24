@@ -45,8 +45,6 @@
     <string name="ui_003">البوصلة تحتاج معايرة: حرّك الجوال في الهواء على شكل رقم ٨</string>
     <string name="ui_004">امسك الجوال مسطّحاً وبعيداً عن المعادن والمغناطيس، ولفّ حتى تصير الكعبة تحت المؤشر في الأعلى.</string>
     <string name="ui_005">تخصيص الويدجت</string>
-    <string name="ui_009">معاينة حيّة</string>
-    <string name="ui_037">نقش — ضبط الساعة واليوم</string>
     <string name="ui_056">ابحث باسم المدينة أو الدولة</string>
     <string name="ui_057">دليل التطبيق</string>
     <string name="ui_058">رجوع</string>
@@ -96,7 +94,6 @@
     <string name="ui_106">كامل</string>
     <string name="ui_107">تشغيل للتجربة</string>
     <string name="ui_108">تخصيص</string>
-    <string name="ui_109">الأذان</string>
     <string name="ui_110">آية اليوم</string>
     <string name="ui_111">سبحان الله</string>
     <string name="ui_112">+ تسبيح</string>
@@ -151,7 +148,6 @@
     <string name="ui_tap_opens">الضغط على الويدجت يفتح</string>
     <string name="hide_upper_controls">طيّ الخيارات العلوية</string>
     <string name="show_upper_controls">إظهار الخيارات العلوية</string>
-    <string name="dark_accent">لون الوضع الداكن</string>
     <string name="dark_accent_purple">بنفسجي</string>
     <string name="dark_accent_gold">ذهبي</string>
 </resources>

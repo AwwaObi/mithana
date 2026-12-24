@@ -18,6 +18,8 @@ class TranslationsTest {
             val missing = en.keys().asSequence().filter { !tr.has(it) }.toList()
             assertTrue("$code is missing ${missing.size}: ${missing.take(3)}", missing.isEmpty())
             for (k in en.keys()) assertEquals("$code: $k", holes(en.getString(k)), holes(tr.getString(k)))
+            // Some phrases are joined to what follows: the space at either end counts.
+            for (k in en.keys()) assertEquals("$code: $k", en.getString(k).replace(Regex("\\S(.*\\S)?", RegexOption.DOT_MATCHES_ALL), "x"), tr.getString(k).replace(Regex("\\S(.*\\S)?", RegexOption.DOT_MATCHES_ALL), "x"))
         }
     }
 

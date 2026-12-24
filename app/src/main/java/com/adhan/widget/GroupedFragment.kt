@@ -63,7 +63,17 @@ abstract class GroupedFragment : Fragment(R.layout.fragment_settings), Refreshab
 
     abstract val screenTitle: String
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putStringArrayList(KEY_EXPANDED, ArrayList(expandedGroups))
+        outState.putStringArrayList(KEY_INITIALIZED, ArrayList(initializedGroups))
+    }
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        if (initializedGroups.isEmpty()) savedInstanceState?.let {
+            expandedGroups += it.getStringArrayList(KEY_EXPANDED).orEmpty()
+            initializedGroups += it.getStringArrayList(KEY_INITIALIZED).orEmpty()
+        }
         view.findViewById<TextView>(R.id.screenTitle).let {
             it.text = screenTitle
             backOnTitle(it)
@@ -316,10 +326,18 @@ abstract class GroupedFragment : Fragment(R.layout.fragment_settings), Refreshab
         slider.valueTo = range.last.toFloat()
         slider.value = value.coerceIn(range).toFloat()
         valueText.text = label(value)
-        slider.addOnChangeListener { _, v, _ -> valueText.text = label(v.toInt()) }
+        var touching = false
+        slider.addOnChangeListener { _, v, fromUser ->
+            valueText.text = label(v.toInt())
+            // A screen reader or a keyboard moves it without a touch, so there is no letting go.
+            if (fromUser && !touching) onChange(v.toInt())
+        }
         slider.addOnSliderTouchListener(object : com.google.android.material.slider.Slider.OnSliderTouchListener {
-            override fun onStartTrackingTouch(s: com.google.android.material.slider.Slider) = Unit
-            override fun onStopTrackingTouch(s: com.google.android.material.slider.Slider) = onChange(s.value.toInt())
+            override fun onStartTrackingTouch(s: com.google.android.material.slider.Slider) { touching = true }
+            override fun onStopTrackingTouch(s: com.google.android.material.slider.Slider) {
+                touching = false
+                onChange(s.value.toInt())
+            }
         })
         addView(row)
     }
@@ -429,30 +447,34 @@ abstract class GroupedFragment : Fragment(R.layout.fragment_settings), Refreshab
         // The column the text sits in (the title shares its line with the (!)).
         val column = (if (tv.id == R.id.title) tv.parent?.parent else tv.parent) as? View ?: return
         val info = (tv.parent as? View)?.findViewById<View>(R.id.info)?.takeIf { tv.id == R.id.title }
-        val base = tv.textSize
-        column.addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
-            override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
-                val width = (r - l) - column.paddingLeft - column.paddingRight - tv.paddingLeft - tv.paddingRight -
-                    (if (info?.visibility == View.VISIBLE) dp(34) else 0)
-                if (width <= 0 || tv.text.isNullOrEmpty()) return
-                column.removeOnLayoutChangeListener(this)
-                val paint = android.text.TextPaint(tv.paint).apply { textSize = base }
-                val needed = paint.measureText(tv.text.toString())
-                when {
-                    needed <= width -> tv.maxLines = 1
-                    base * width / needed >= base * MIN_FIT -> {
-                        tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, kotlin.math.floor(base * width / needed * 0.98f))
-                        tv.maxLines = 1
-                    }
-                    else -> return
-                }
-                tv.post { tv.requestLayout() }
-            }
-        })
+        var base = tv.textSize
+        var shown = base
+        val lines = tv.maxLines
+        // Fitted again when the column's width changes (the side rail hidden or back).
+        var fitted = 0
+        column.addOnLayoutChangeListener { _, l, _, r, _, _, _, _, _ ->
+            val width = (r - l) - column.paddingLeft - column.paddingRight - tv.paddingLeft - tv.paddingRight -
+                (if (info?.visibility == View.VISIBLE) dp(34) else 0)
+            if (width <= 0 || width == fitted || tv.text.isNullOrEmpty()) return@addOnLayoutChangeListener
+            val again = fitted != 0
+            fitted = width
+            base *= tv.textSize / shown  // enlarged since for the font in use ([AppFonts.enlargeTexts])
+            shown = tv.textSize
+            val needed = android.text.TextPaint(tv.paint).apply { textSize = base }.measureText(tv.text.toString())
+            val fits = needed * MIN_FIT <= width
+            if (!fits && !again) return@addOnLayoutChangeListener
+            val size = if (fits && needed > width) kotlin.math.floor(base * width / needed * 0.98f) else base
+            tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, size)
+            shown = tv.textSize
+            tv.maxLines = if (fits) 1 else lines
+            tv.post { tv.requestLayout() }
+        }
     }
 
     private companion object {
         /** The smallest a row's text is drawn to keep it on one line. */
         const val MIN_FIT = 0.8f
+        const val KEY_EXPANDED = "expanded_groups"
+        const val KEY_INITIALIZED = "initialized_groups"
     }
 }
