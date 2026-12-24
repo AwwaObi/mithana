@@ -164,10 +164,16 @@ object TimeAdjust {
     private fun sp(ctx: Context) = ctx.getSharedPreferences("time_adjust", Context.MODE_PRIVATE)
     /** The six times' minutes for the app's city now (none in another city than theirs), read once. */
     fun all(ctx: Context): IntArray {
-        val p = sp(ctx)
-        val m = IntArray(6) { p.getInt("m$it", 0) }
-        return if (m.all { it == 0 } || forHome(ctx)) m else IntArray(6)
+        val m = saved(ctx)
+        return if (m.all { it == 0 }) m else AppPrefs.location(ctx).let { at(ctx, it.lat, it.lng) }
     }
+
+    /** The minutes that apply with the app's city at [lat], [lng]: the saved ones in their own city, none in another. */
+    internal fun at(ctx: Context, lat: Double, lng: Double): IntArray =
+        if (setFor(ctx, lat, lng)) saved(ctx) else IntArray(6)
+
+    private fun saved(ctx: Context): IntArray = sp(ctx).let { p -> IntArray(6) { p.getInt("m$it", 0) } }
+
     /** Time [i]'s minutes for the app's city now. */
     fun minutes(ctx: Context, i: Int): Int = all(ctx)[i]
     fun any(ctx: Context) = all(ctx).any { it != 0 }
@@ -175,12 +181,11 @@ object TimeAdjust {
     /** Places this close count as the same city (a new «موقعي الحالي» at home moves the point a little). */
     internal const val SAME_CITY_KM = 15.0
 
-    /** Whether the app's city is the one they were set for (minutes saved before that was kept: yes). */
-    private fun forHome(ctx: Context): Boolean {
-        val lat = sp(ctx).getString("lat", null)?.toDoubleOrNull() ?: return true
-        val lng = sp(ctx).getString("lng", null)?.toDoubleOrNull() ?: return true
-        val home = AppPrefs.location(ctx)
-        return distanceKm(lat, lng, home.lat, home.lng) <= SAME_CITY_KM
+    /** Whether the city at [lat], [lng] is the one they were set for (minutes saved before that was kept: yes). */
+    private fun setFor(ctx: Context, lat: Double, lng: Double): Boolean {
+        val ownLat = sp(ctx).getString("lat", null)?.toDoubleOrNull() ?: return true
+        val ownLng = sp(ctx).getString("lng", null)?.toDoubleOrNull() ?: return true
+        return distanceKm(ownLat, ownLng, lat, lng) <= SAME_CITY_KM
     }
 
     internal fun distanceKm(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Double {
@@ -219,7 +224,7 @@ object TimeAdjust {
     fun set(ctx: Context, i: Int, v: Int) {
         val home = AppPrefs.location(ctx)
         val e = sp(ctx).edit()
-        if (!forHome(ctx)) e.clear()
+        if (!setFor(ctx, home.lat, home.lng)) e.clear()
         e.putString("lat", home.lat.toString()).putString("lng", home.lng.toString())
         if (v == 0) e.remove("m$i") else e.putInt("m$i", v)
         e.apply()

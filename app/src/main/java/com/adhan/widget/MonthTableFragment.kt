@@ -48,6 +48,8 @@ class MonthTableFragment : Fragment(), WidePage, Refreshable {
     /** The day marked as today when the table was filled, and whether its month is the one on show. */
     private var drawn: LocalDate? = null
     private var onCurrentMonth = true
+    /** What the table's times were worked out from ([basis]). */
+    private var drawnFrom: List<Any?>? = null
     /** A picture is being made: a second tap waits for it. */
     private var sharing = false
 
@@ -89,11 +91,14 @@ class MonthTableFragment : Fragment(), WidePage, Refreshable {
         if (view != null) bind()
     }
 
+    /** The place, the method and the user's minutes: a widget's tap or the watch may change them meanwhile. */
+    private fun basis(): List<Any?> = requireContext().let { listOf(AppPrefs.location(it), CalcPrefs.chosen(it), TimeAdjust.all(it).toList()) }
+
     /** Left open since another day: today's row moves on, and its month with it unless another was chosen. */
     override fun onResume() {
         super.onResume()
         val today = PrayerRepo.today(requireContext())
-        if (today == drawn) return
+        if (today == drawn && basis() == drawnFrom) return
         if (onCurrentMonth) anchor = today
         bind()
     }
@@ -105,6 +110,7 @@ class MonthTableFragment : Fragment(), WidePage, Refreshable {
         val today = PrayerRepo.today(ctx)
         val days = HijriMonth.days(anchor ?: today) { Hijri.parts(it, zone).month }
         drawn = today
+        drawnFrom = basis()
         onCurrentMonth = today in days
         val first = days.first()
         val parts = Hijri.parts(first, zone)

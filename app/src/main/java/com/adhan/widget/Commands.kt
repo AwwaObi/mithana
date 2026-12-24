@@ -344,9 +344,8 @@ object Commands {
             d, lat, lng, zone, method, hanafi = CalcPrefs.hanafi(chosen, zone.id),
             ramadan = Hijri.isRamadan(d, zone, hijri),
         )
-        // The user's minutes belong to their city: another city starts without them.
-        val moved = city != null && TimeAdjust.distanceKm(home.lat, home.lng, lat, lng) > TimeAdjust.SAME_CITY_KM
-        val minutes = if (moved) IntArray(6) else TimeAdjust.all(ctx).copyOf()
+        // The user's minutes belong to their city: another city starts without them, going back to theirs brings them back.
+        val minutes = TimeAdjust.at(ctx, lat, lng)
         val refused = mutableListOf<Action>()
         apply.filterIsInstance<Action.Adjust>().forEach {
             // Each time stays a minute short of its neighbours, as in «تعديل الأوقات».

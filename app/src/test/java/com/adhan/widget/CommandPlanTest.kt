@@ -27,6 +27,13 @@ class CommandPlanTest {
     private fun plan(s: String) = Commands.plan(app, Commands.parse("v=1&$s")!!.actions)
     private fun zones(name: String) = Cities.named(app, name).map { it.zone }
 
+    @Test fun goingBackToTheMinutesCityShowsThemInTheNewTimes() {
+        TimeAdjust.set(app, PrayerCalculator.ISHA, 10)
+        val adjusted = PrayerRepo.timesFor(app, PrayerRepo.today(app))
+        AppPrefs.setLocation(app, "جدة", 21.5433, 39.1728, "Asia/Riyadh")
+        assertEquals(adjusted[PrayerCalculator.ISHA], plan("city=Riyadh").times!!.second[PrayerCalculator.ISHA])
+    }
+
     @Test fun aCityIsFoundByItsWholeNameInArabicOrEnglish() {
         assertEquals(listOf("Asia/Riyadh"), zones("Riyadh"))
         for (n in listOf("مكة", "مكة المكرمة", "Makkah", "mecca")) assertEquals(n, 21.4225, Cities.named(app, n).single().lat, 0.01)

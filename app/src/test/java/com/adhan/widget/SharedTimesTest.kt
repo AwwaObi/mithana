@@ -60,6 +60,15 @@ class SharedTimesTest {
         assertEquals(5, TimeAdjust.minutes(ctx, PrayerCalculator.FAJR))
     }
 
+    @Test fun minutesRestInAnotherCityAndAreKnownToComeBackWithTheirs() {
+        TimeAdjust.set(ctx, PrayerCalculator.ISHA, 10)
+        AppPrefs.setLocation(ctx, "Riyadh", 24.7136, 46.6753, "Asia/Riyadh")
+        assertFalse(TimeAdjust.any(ctx))
+        assertEquals(listOf(0, 0, 0, 0, 0, 10), TimeAdjust.at(ctx, lat, lng).toList())
+        AppPrefs.setLocation(ctx, "Jeddah", lat, lng, "Asia/Riyadh")
+        assertEquals(10, TimeAdjust.minutes(ctx, PrayerCalculator.ISHA))
+    }
+
     @Test fun aMethodThisVersionDoesNotKnowChangesNothing() {
         CalcPrefs.setChosen(ctx, CalcMethod.EGYPT)
         WearLink.takeTimes(ctx, change(now + 60_000, "NEW_ONE", 2, 0, 0, 0, 0, 0))
