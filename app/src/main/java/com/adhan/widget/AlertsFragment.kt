@@ -464,17 +464,27 @@ class AlertsFragment : GroupedFragment() {
         return PrayerRepo.formatTime(ctx, at, zone, withAmPm = true)
     }
 
+    /** The system's own window, which [MainActivity] doesn't close when a page is asked for from outside: it goes with this screen. */
+    private var wakePicker: android.app.Dialog? = null
+
+    override fun onDestroyView() {
+        wakePicker?.dismiss()
+        wakePicker = null
+        super.onDestroyView()
+    }
+
     private fun chooseWakeTime() {
         val ctx = requireContext()
         val m = Nudges.minutes(ctx, Nudges.WAKE)
-        android.app.TimePickerDialog(ctx, { _, hour, minute ->
+        wakePicker = android.app.TimePickerDialog(ctx, { _, hour, minute ->
             Nudges.setMinutes(ctx, Nudges.WAKE, hour * 60 + minute)
             // Choosing a time means the reminder is wanted.
             if (Notifier.canNotify(ctx)) Nudges.setOn(ctx, Nudges.WAKE, true)
             reschedule()
         }, m / 60, m % 60, AppPrefs.use24h(ctx)).apply {
             setTitle(t("وقت أذكار الاستيقاظ"))
-        }.show()
+            show()
+        }
     }
 
     private fun chooseNudgeMinutes(kind: Int, prayer: Int) {

@@ -726,6 +726,7 @@ class AdhkarFragment : Fragment(), KeyHandler, WidePage {
             } else {
                 val text = TextView(parent.context).apply {
                     id = android.R.id.text1
+                    setTag(R.id.tag_font_scaled, true)  // its size is the reader's own (A+/A−)
                     textSize = dhikrTextSize.toFloat()
                     setLineSpacing(0f, 1.5f)
                     setTextColor(getColor(R.color.on_surface))

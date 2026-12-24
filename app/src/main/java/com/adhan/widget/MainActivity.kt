@@ -870,6 +870,7 @@ class MainActivity : AppCompatActivity() {
             (keyCode == android.view.KeyEvent.KEYCODE_VOLUME_UP || keyCode == android.view.KeyEvent.KEYCODE_VOLUME_DOWN)
         ) {
             AdhanService.stop(this)
+            heldKey = keyCode  // still held, it does nothing more
             return true
         }
         val handler = supportFragmentManager.findFragmentById(R.id.content) as? KeyHandler

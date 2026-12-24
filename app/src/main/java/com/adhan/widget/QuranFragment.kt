@@ -37,6 +37,7 @@ import androidx.media3.session.SessionToken
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.PagerSnapHelper
 import androidx.recyclerview.widget.RecyclerView
+import androidx.core.widget.doAfterTextChanged
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.appbar.AppBarLayout
 import com.google.android.material.button.MaterialButton
@@ -762,7 +763,7 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
             .setMessage(t("ما تقرؤه بعد الإيقاف لا يُحسب من الورد، والصفحات التي حُسبت باقية."))
             .setPositiveButton(t("أوقف حساب الورد")) { _, _ -> stopWirdCounting() }
             .setNegativeButton(t("إلغاء"), null)
-            .show()
+            .show().also(::own)
     }
 
     /** Opens the wird where it goes on, counting; first the choice when a day's share was left unread. */
@@ -928,6 +929,8 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         focusMoving = false
         quickFontSizeLabels = emptyList()
         items = emptyList()
+        ownDialogs.toList().forEach { it.dismiss() }
+        ownDialogs.clear()
         similarSheet?.dismiss()
         similarSheet = null
         downloadsDialog?.dismiss()
@@ -1206,7 +1209,7 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
             .setTitle(t("السور"))
             .setItems(names.toTypedArray()) { _, i -> goToSura(i) }
             .setNegativeButton(t("إغلاق"), null)
-            .show()
+            .show().also(::own)
     }
 
     private fun chooseJuz() {
@@ -1223,7 +1226,7 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
                 if (a == QuranData.suras[s].start) goToSura(s) else goToAyah(a, flash = false)
             }
             .setNegativeButton(t("إغلاق"), null)
-            .show()
+            .show().also(::own)
     }
 
     /** «سورة البقرة · صفحة ٢» for a 0-based mushaf page. */
@@ -1280,15 +1283,24 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
                 setSelectAllOnFocus(true)
                 // Tapping shows the whole list, not only the one picked last.
                 setOnClickListener { adapter.filter.filter(null) { showDropDown() } }
-                setOnFocusChangeListener { _, has ->
-                    if (has) adapter.filter.filter(null) { showDropDown() }
-                    else if (text.toString() != tag) setText(tag as String, false)
+                fun choose(i: Int) {
+                    if (tag == names[i]) return
+                    tag = names[i]
+                    onPick(i)
+                }
+                // Typed in full (its name or number) is chosen too; typed on to something else, it goes back.
+                var settled = selected
+                doAfterTextChanged { typed ->
+                    val text = typed?.toString().orEmpty()
+                    names.indexOf(text).let { if (it >= 0) settled = it }
+                    val name = QuranMatch.fold(text.replace("سورة", "")).text.trim()
+                    choose(number(text)?.minus(1)?.takeIf { it in names.indices } ?: folded.indexOf(name).takeIf { it >= 0 } ?: settled)
                 }
                 setOnItemClickListener { parent, _, pos, _ ->
                     val i = names.indexOf(parent.getItemAtPosition(pos) as String)
                     if (i >= 0) {
-                        tag = names[i]
-                        onPick(i)
+                        settled = i
+                        choose(i)
                     }
                     clearFocus()
                     (ctx.getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
@@ -1296,6 +1308,12 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
                 }
             }
             addView(field)
+            // Only now: the layout puts its own listener on a field added to it, and that one still has to run.
+            val own = field.onFocusChangeListener
+            field.setOnFocusChangeListener { v, has ->
+                own?.onFocusChange(v, has)
+                if (!has && field.text.toString() != field.tag) field.setText(field.tag as String, false)
+            }
         }
     }
 
@@ -1322,7 +1340,7 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
             .setPositiveButton(t("ابدأ من جديد")) { _, _ -> onYes() }
             .setNegativeButton(t("إلغاء")) { _, _ -> onNo() }
             .setOnCancelListener { onNo() }
-            .show()
+            .show().also(::own)
     }
 
     private fun askWirdStart(onPick: (Int) -> Unit) {
@@ -1472,7 +1490,7 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
             .setView(androidx.core.widget.NestedScrollView(ctx).apply { addView(box) })
             .setPositiveButton(t("حفظ")) { _, _ -> onPick(page) }
             .setNegativeButton(t("إلغاء"), null)
-            .show()
+            .show().also(::own)
     }
 
     // ---- memorising ----
@@ -1516,11 +1534,21 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
                 else -> t("{0} آية · تُتلى {1} مرة", digits(n), digits(times))
             }
         }
+        // The first ayah asked for: a last one being typed (2, then 25) is before it only for a moment.
+        var asked = first
+        var following = false
         from = Stepper(ctx, first, 1..QuranData.suras[sura].ayas) { v ->
+            if (!following) asked = v
             if (to.value < v) to.set(v) else describe()
         }
         to = Stepper(ctx, minOf(first + 4, QuranData.suras[sura].ayas), 1..QuranData.suras[sura].ayas) { v ->
-            if (from.value > v) from.set(v) else describe()
+            val start = minOf(asked, v)
+            if (from.value == start) describe()
+            else {
+                following = true
+                from.set(start)
+                following = false
+            }
         }
         rounds = Stepper(ctx, Hifz.rounds(ctx), 1..Hifz.MAX_ROUNDS) { describe() }
         each = Stepper(ctx, Hifz.each(ctx), 1..Hifz.MAX_EACH) { describe() }
@@ -1565,7 +1593,7 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
                 toast(t("بدأ التكرار: {0}", summary.text))
             }
             .setNegativeButton(t("إلغاء"), null)
-            .show()
+            .show().also(::own)
     }
 
     /**
@@ -1696,7 +1724,7 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
                 AlertScheduler.scheduleNext(ctx)
             }
             .setNegativeButton(t("إلغاء"), null)
-            .show()
+            .show().also(::own)
     }
 
     /** «اختبرني»: an ayah from what is memorised; say the next one, then see it and score yourself. */
@@ -1769,7 +1797,7 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
             .setTitle(t("اختبرني"))
             .setView(androidx.core.widget.NestedScrollView(ctx).apply { addView(box) })
             .setNegativeButton(t("إغلاق"), null)
-            .show()
+            .show().also(::own)
     }
 
     /**
@@ -1790,7 +1818,7 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
                 .setMessage(t("ما عندك خطة ختمة الحين. ابدأ خطة من «خطة الختمة» في خيارات القراءة، ويظهر لك هنا ورد كل يوم وتقدّمك فيه."))
                 .setPositiveButton(t("ابدأ خطة")) { _, _ -> if (over?.isShowing != true) readingSettings() }
                 .setNegativeButton(t("إغلاق"), null)
-                .show()
+                .show().also(::own)
             return
         }
         lateinit var dialog: androidx.appcompat.app.AlertDialog
@@ -1955,7 +1983,7 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
             .setTitle(t("مراجعة اليوم"))
             .setView(androidx.core.widget.NestedScrollView(ctx).apply { addView(box) })
             .setNegativeButton(t("إغلاق"), null)
-            .show()
+            .show().also(::own)
     }
 
     /** Today's review share of what is memorised, with the similar verses that fall in it. */
@@ -2021,7 +2049,7 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
                             })
                         }
                         .setNegativeButton(t("إغلاق"), null)
-                        .show()
+                        .show().also(::own)
                 }
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(14) })
         }
@@ -2039,7 +2067,7 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
                 }
             }
             .setNegativeButton(t("إغلاق"), null)
-            .show()
+            .show().also(::own)
     }
 
     /** Two or three choices side by side; [onPick] gets the index. */
@@ -2109,7 +2137,7 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
                 }
             }
             .setNegativeButton(t("إلغاء"), null)
-            .show()
+            .show().also(::own)
         number.requestFocus()
     }
 
@@ -2159,7 +2187,7 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
                 })
             })
             .setNegativeButton(t("إغلاق"), null)
-            .show()
+            .show().also(::own)
     }
 
     // ---- reading and recitation settings ----
@@ -2218,7 +2246,7 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
             contentDescription = "$title · ${t("معلومات")}"
             setOnClickListener {
                 MaterialAlertDialogBuilder(ctx).setTitle(title).setMessage(text())
-                    .setPositiveButton(t("فهمت"), null).show()
+                    .setPositiveButton(t("فهمت"), null).show().also(::own)
             }
         }
         /** A title with its (!) right after it, on one line. */
@@ -2751,6 +2779,7 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         sheet.setContentView(scroll)
         sheet.behavior.state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
         sheet.show()
+        own(sheet)
         // Straight to the khatma plan, its title at the top.
         if (atPlan) planCard?.let { card ->
             // Once the sheet is fully open and laid out, so the plan's title lands at the very top.
@@ -2867,7 +2896,7 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
                                 }.start()
                             }
                             .setNegativeButton(t("إلغاء"), null)
-                            .show()
+                            .show().also(::own)
                         else -> (activity as? MainActivity)?.requestNotifications {
                             ReciterDownloads.start(ctx, r)
                         }
@@ -2887,7 +2916,7 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
             .setView(androidx.core.widget.NestedScrollView(ctx).apply { addView(box) })
             .setNegativeButton(t("إغلاق"), null)
             .setOnDismissListener { ReciterDownloads.unlisten(listener) }
-            .show()
+            .show().also(::own)
     }
 
     /** Closed with the view: going away with its window, it would never stop listening. */
@@ -2976,7 +3005,7 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
             .setTitle(t("دليل ألوان التجويد"))
             .setView(androidx.core.widget.NestedScrollView(ctx).apply { addView(box) })
             .setPositiveButton(t("إغلاق"), null)
-            .show()
+            .show().also(::own)
     }
 
     /**
@@ -3113,6 +3142,14 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
     private lateinit var ayahSection: View
     private lateinit var ayahLabelView: TextView
     private var similarSheet: BottomSheetDialog? = null
+
+    /** The windows this screen opened: they close with it, as what they do needs it (another page opened from a widget leaves them up before Android 10). */
+    private val ownDialogs = mutableListOf<android.app.Dialog>()
+
+    private fun own(dialog: android.app.Dialog) {
+        ownDialogs.removeAll { !it.isShowing }
+        ownDialogs += dialog
+    }
 
     private fun setupAyahBar(view: View) {
         ayahBar = view.findViewById(R.id.ayahBar)
@@ -3301,7 +3338,7 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
             }
             .setNeutralButton(t("تحميل القرّاء")) { _, _ -> manageDownloads() }
             .setNegativeButton(t("إلغاء"), null)
-            .show()
+            .show().also(::own)
     }
 
     /** Takes what is queued after the current ayah off (after a basmala: after the ayah it opens). */
@@ -3653,7 +3690,7 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
             .setTitle(ayahLabel(a))
             .setItems(options.map { it.first }.toTypedArray()) { _, which -> options[which].second() }
             .setNegativeButton(t("إلغاء"), null)
-            .show()
+            .show().also(::own)
     }
 
     private fun loadMarks(): MutableList<Mark> {
@@ -3750,7 +3787,7 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
                 }
             }
             .setNegativeButton(t("إغلاق"), null)
-            .show()
+            .show().also(::own)
     }
 
     private fun markOptions(marks: MutableList<Mark>, m: Mark) {
@@ -3778,7 +3815,7 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
                 }
             }
             .setNegativeButton(t("إلغاء"), null)
-            .show()
+            .show().also(::own)
     }
 
     private fun askName(title: String, start: String, onDone: (String) -> Unit) {
@@ -3797,7 +3834,7 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
             })
             .setPositiveButton(t("حفظ")) { _, _ -> onDone(input.text.toString().trim().ifEmpty { start }) }
             .setNegativeButton(t("إلغاء"), null)
-            .show()
+            .show().also(::own)
     }
 
     private fun toast(msg: String) = android.widget.Toast.makeText(requireContext(), msg, android.widget.Toast.LENGTH_SHORT).show()
