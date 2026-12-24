@@ -14,12 +14,13 @@ import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import com.google.android.material.button.MaterialButton
-import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlin.math.min
 
 /** Widgets tab: add a widget, and a live preview + customize button for each one placed. */
-class WidgetsFragment : Fragment(R.layout.fragment_widgets), Refreshable {
+class WidgetsFragment : Fragment(R.layout.fragment_widgets), Refreshable, WidePage {
+    override val pageDp get() = 1040
+
     /** The title row and frieze stay on top while the page scrolls (see [pinHeader]). */
     override fun onCreateView(inflater: android.view.LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
         pinHeader(super.onCreateView(inflater, container, savedInstanceState) as android.widget.ScrollView, 2)
@@ -29,6 +30,14 @@ class WidgetsFragment : Fragment(R.layout.fragment_widgets), Refreshable {
         backOnTitle(view.findViewById(R.id.screenTitle))
         view.findViewById<View>(R.id.btnAppSettings).setOnClickListener { (activity as? MainActivity)?.openSettings() }
         view.findViewById<View>(R.id.btnAssistant).setOnClickListener { (activity as? MainActivity)?.let(AskAssistant::show) }
+        // On a wide screen: the add button and the placed widgets over the whole width (the
+        // widgets in columns of their own), the settings under them in two columns.
+        listOf(R.id.addCard, R.id.listTitle, R.id.listEmpty, R.id.list, R.id.tapTitle, R.id.cgWidgetTap)
+            .forEach { ColumnsLayout.span(view.findViewById<View>(it)) }
+        if (WideScreen.isWide(view.context)) view.findViewById<View>(R.id.btnAdd).apply {
+            layoutParams = (layoutParams as LinearLayout.LayoutParams).apply { width = dp(360); gravity = Gravity.CENTER_HORIZONTAL }
+        }
+        view.findViewById<ColumnsLayout>(R.id.list).grid = true
         // Adding starts with the design (in the gallery), then its sizes.
         view.findViewById<MaterialButton>(R.id.btnAdd).setOnClickListener { (activity as? MainActivity)?.openGallery(pick = true) }
         view.findViewById<MaterialButton>(R.id.btnGallery).setOnClickListener {
@@ -47,7 +56,7 @@ class WidgetsFragment : Fragment(R.layout.fragment_widgets), Refreshable {
             }
 
         // What a tap on a widget opens, for all of them.
-        val tapGroup = view.findViewById<MaterialButtonToggleGroup>(R.id.cgWidgetTap)
+        val tapGroup = view.findViewById<ChoiceBar>(R.id.cgWidgetTap)
         view.findViewById<MaterialButton>(R.id.btnWidgetTapHome).text = t("الصفحة الرئيسية")
         view.findViewById<MaterialButton>(R.id.btnWidgetTapCustomize).text = t("تخصيص الويدجت")
         view.findViewById<MaterialButton>(R.id.btnWidgetTapNone).text = t("لا شيء")
@@ -71,6 +80,11 @@ class WidgetsFragment : Fragment(R.layout.fragment_widgets), Refreshable {
                 )
                 PrayerWidgetProvider.updateAll(ctx)
             }
+        }
+
+        view.findViewById<TextView>(R.id.clockLate).apply {
+            text = t("قد تتأخر الساعة في الويدجت. اضغط هنا للسماح بالتنبيهات الدقيقة.")
+            setOnClickListener { (activity as? MainActivity)?.openExactAlarmSettings() }
         }
 
         val tips = view.findViewById<LinearLayout>(R.id.tips)
@@ -121,10 +135,14 @@ class WidgetsFragment : Fragment(R.layout.fragment_widgets), Refreshable {
         root.findViewById<TextView>(R.id.listTitle).text =
             if (count == 0) t("على شاشتك الرئيسية") else t("على شاشتك الرئيسية ({0})", count)
         root.findViewById<View>(R.id.listEmpty).visibility = if (count == 0) View.VISIBLE else View.GONE
+        // A clock redrawn each minute needs exact alarms to keep time: without them it can stand still a while.
+        root.findViewById<View>(R.id.clockLate).visibility = if (!UpdateScheduler.canExact(ctx) &&
+            (PrayerWidgetProvider.anyShows(ctx, WidgetRenderer::showsNaqshClock) || PrayerWidgetProvider.anyShows(ctx, WidgetRenderer::showsWorldClock))
+        ) View.VISIBLE else View.GONE
         val mgr = AppWidgetManager.getInstance(ctx)
         val density = resources.displayMetrics.density
-        // Card content width: screen minus page padding (16+16) and card padding (12+12).
-        val availDp = resources.displayMetrics.widthPixels / density - 56
+        // Card content width: the column minus the card's padding (12+12).
+        val availDp = WideScreen.columnDp(ctx, pageDp) - 24
 
         // Each widget's design name, worked out once (the titles count earlier ones of the same name).
         val names = ids.map { other ->
@@ -181,7 +199,7 @@ class WidgetsFragment : Fragment(R.layout.fragment_widgets), Refreshable {
             val preview = card.findViewById<FrameLayout>(R.id.preview)
             preview.layoutParams.height = ((h * scale + 32) * density).toInt()
             preview.addView(android.widget.ImageView(ctx).apply {
-                setImageBitmap(KhatmaPageWidget.preview(ctx, w, h))
+                KhatmaPageWidget.previewInto(this, w, h)
                 scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
                 contentDescription = t("معاينة صفحة الختمة")
             }, FrameLayout.LayoutParams(dp((w * scale).toInt()), dp((h * scale).toInt()), Gravity.CENTER))

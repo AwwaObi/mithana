@@ -36,6 +36,12 @@ object AppFonts {
      * For a font drawn small: every text in [root] is enlarged once, as it appears (fragments,
      * lists and rows built in code included).
      */
+    /** [sp] in the font in use, for a view that sizes its own text; it is left out of [enlargeTexts]. */
+    fun ownSize(v: View, sp: Float): Float {
+        v.setTag(R.id.tag_font_scaled, true)
+        return sp * (scale ?: 1f)
+    }
+
     fun enlargeTexts(root: View) {
         // The window is kept when the screen is made again (a font change): one listener per
         // window, reading the font in use each time, and gone once that font isn't enlarged.

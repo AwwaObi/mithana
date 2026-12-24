@@ -123,7 +123,9 @@ object SunnahGuide {
 }
 
 /** «من هدي النبي ﷺ»: his sunnahs of daily life, by group, each with its hadith. */
-class DailySunanFragment : Fragment() {
+class DailySunanFragment : Fragment(), WidePage {
+    override val pageDp get() = 1040
+
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         val ctx = requireContext()
         val d = resources.displayMetrics.density
@@ -133,8 +135,9 @@ class DailySunanFragment : Fragment() {
             setTitleTextAppearance(ctx, R.style.Text_TitleLarge)
         }
         backOnToolbar(toolbar)
-        val box = LinearLayout(ctx).apply {
+        val box = ColumnsLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
+            grid = true
             setPadding(dp(16), dp(4), dp(16), dp(24))
         }
         val scroll = ScrollView(ctx)
@@ -156,6 +159,7 @@ class DailySunanFragment : Fragment() {
                 box.addView(header)
                 sectionHeaders.putIfAbsent(s.group, header)
                 if (s.group == SunnahGuide.FRIDAY_GROUP) box.addView(MaterialButton(ctx).apply {
+                    ColumnsLayout.span(this)
                     text = t("اقرأ سورة الكهف")
                     setOnClickListener { (activity as? MainActivity)?.openKahf() }
                 })

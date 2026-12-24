@@ -17,7 +17,9 @@ import java.time.format.DateTimeFormatter
  * «المناسبات القادمة»: the year's occasions by the Umm al-Qura calendar, with the days left, and
  * the next voluntary fasts.
  */
-class EventsFragment : Fragment() {
+class EventsFragment : Fragment(), WidePage {
+    override val pageDp get() = 1040
+
     class Event(val name: String, val date: LocalDate, val note: String?)
 
     companion object {
@@ -73,8 +75,9 @@ class EventsFragment : Fragment() {
             setTitleTextAppearance(ctx, R.style.Text_TitleLarge)
         }
         backOnToolbar(toolbar)
-        val box = LinearLayout(ctx).apply {
+        val box = ColumnsLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
+            grid = true
             setPadding(dp(16), dp(4), dp(16), dp(24))
         }
 
@@ -82,6 +85,7 @@ class EventsFragment : Fragment() {
         fun yearHeading(year: String) = box.addView(LinearLayout(ctx).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(24), dp(16), dp(24), dp(8))
+            ColumnsLayout.span(this)
             fun line() = View(ctx).apply { setBackgroundColor(ctx.getColor(R.color.outline)) }
             addView(line(), LinearLayout.LayoutParams(0, dp(1), 1f))
             addView(TextView(ctx).apply {
@@ -177,7 +181,7 @@ class EventsFragment : Fragment() {
         card(PrayerRepo.dayName(mt), mt, t("صيام الاثنين والخميس"), next = false)
 
         box.addView(TextView(ctx).apply {
-            text = t("بحسب تقويم أم القرى، وقد يختلف يوم أو يوم عن رؤية الهلال.")
+            text = t("بحسب تقويم أم القرى، وقد يختلف يومًا عن رؤية الهلال.")
             gravity = Gravity.CENTER
             setTextAppearance(R.style.Text_BodySmall)
             setTextColor(ctx.getColor(R.color.on_surface_variant))

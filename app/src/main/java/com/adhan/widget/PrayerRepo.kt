@@ -231,20 +231,35 @@ object TimeAdjust {
         changed(ctx)
     }
 
+    /** All six as changed on the watch, in the city at [lat], [lng]; the phone in another city by now keeps its own. */
+    internal fun take(ctx: Context, minutes: List<Int>, lat: Double, lng: Double) {
+        val home = AppPrefs.location(ctx)
+        if (minutes.size != 6 || distanceKm(lat, lng, home.lat, home.lng) > SAME_CITY_KM) return
+        if (minutes == all(ctx).toList()) return
+        val e = sp(ctx).edit().clear()
+        if (minutes.any { it != 0 }) e.putString("lat", home.lat.toString()).putString("lng", home.lng.toString())
+        minutes.forEachIndexed { i, v -> if (v != 0) e.putInt("m$i", v) }
+        e.apply()
+    }
+
     /** The range time [i] may take today (see [PrayerCalculator.adjustRange]). */
     fun range(ctx: Context, i: Int): IntRange {
-        val today = PrayerRepo.today(ctx)
-        val m = all(ctx)
-        val raw = PrayerRepo.rawTimesFor(ctx, today)
+        return rangeOf(i, all(ctx), PrayerRepo.today(ctx)) { PrayerRepo.rawTimesFor(ctx, it) }
+    }
+
+    /** [range] on [today] with the minutes [m] over the unmoved times [rawOf] (also of a place not chosen yet). */
+    internal fun rangeOf(i: Int, m: IntArray, today: LocalDate, rawOf: (LocalDate) -> LongArray): IntRange {
+        val raw = rawOf(today)
         // Last night's Isha as the app uses it (bounded by this Fajr on a short night).
-        val prevIsha = withMinutes(PrayerRepo.rawTimesFor(ctx, today.minusDays(1)), m) { raw[PrayerCalculator.FAJR] }[PrayerCalculator.ISHA]
-        val nextFajr = PrayerCalculator.adjust(PrayerRepo.rawTimesFor(ctx, today.plusDays(1)), m)[PrayerCalculator.FAJR]
+        val prevIsha = withMinutes(rawOf(today.minusDays(1)), m) { raw[PrayerCalculator.FAJR] }[PrayerCalculator.ISHA]
+        val nextFajr = PrayerCalculator.adjust(rawOf(today.plusDays(1)), m)[PrayerCalculator.FAJR]
         val r = PrayerCalculator.adjustRange(i, raw, m, prevIsha, nextFajr)
         // A value saved on a longer day stays reachable (adjust() keeps the order anyway).
         return minOf(r.first, m[i])..maxOf(r.last, m[i])
     }
 
     private fun changed(ctx: Context) {
+        WearLink.timesChanged(ctx)
         PrayerWidgetProvider.timesChanged(ctx)
         AlertScheduler.scheduleNext(ctx)
         WearLink.push(ctx)

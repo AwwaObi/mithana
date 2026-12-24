@@ -120,6 +120,15 @@ object Sunnah {
         return null
     }
 
+    /** When the sunnah of now next changes (one's time begins or ends), or [Long.MAX_VALUE] for today. */
+    fun nextChange(ctx: Context, nowMillis: Long): Long {
+        val day = day(ctx, nowMillis)
+        val times = PrayerRepo.timesFor(ctx, day)
+        val iqama = PrayerRepo.iqamaMinutes(ctx)
+        return (items(day) + extras).filter { !untimed(it) }.map { window(it, times, day, iqama) }
+            .flatMap { listOf(it.first, it.last + 1) }.filter { it > nowMillis }.minOrNull() ?: Long.MAX_VALUE
+    }
+
     /** Of the other timed sunan, the one of now or else the next (Witr standing for the night prayer). */
     fun currentExtra(ctx: Context, nowMillis: Long = System.currentTimeMillis()): Item {
         val day = day(ctx, nowMillis)

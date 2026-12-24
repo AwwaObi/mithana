@@ -108,6 +108,42 @@ class AlertPathsIntegrationTest {
         assertTrue(alertAlarm().first > System.currentTimeMillis())
     }
 
+    // ---- The exact-alarm permission taken away, a clock set back, a sound that fails ----
+
+    private fun planAlarms() = shadowOf(app.getSystemService(AlarmManager::class.java)).scheduledAlarms.filter {
+        shadowOf(it.operation).savedIntent.action == AlertScheduler.ACTION_PLAN
+    }
+
+    @Test fun anInexactAlarmStandsBehindTheExactOne() {
+        org.robolectric.shadows.ShadowAlarmManager.setCanScheduleExactAlarms(true)
+        AlertPrefs.setAlarmAt(app, 0L)
+        AlertScheduler.scheduleNext(app)
+        val (next, _) = alertAlarm()
+        assertEquals(listOf(next + min), planAlarms().map { it.triggerAtTime })
+        // The permission goes, and the exact alarm with it: the widgets' own update plans again.
+        org.robolectric.shadows.ShadowAlarmManager.setCanScheduleExactAlarms(false)
+        val am = app.getSystemService(AlarmManager::class.java)
+        shadowOf(am).scheduledAlarms.filter { shadowOf(it.operation).savedIntent.action == AlertScheduler.ACTION_ALERT }
+            .forEach { am.cancel(it.operation!!) }
+        AlertScheduler.checkPlanned(app)
+        assertEquals(next, alertAlarm().first)
+        org.robolectric.shadows.ShadowAlarmManager.setCanScheduleExactAlarms(true)
+    }
+
+    @Test fun planningDropsWhatWasSettledUnderAFalseClock() {
+        val tomorrow = AlertScheduler.events(app).filter { it.at > System.currentTimeMillis() + 60 * min }.map(AlertPlan::key).toSet()
+        assertTrue(tomorrow.isNotEmpty())
+        AlertPrefs.setDelivered(app, tomorrow + dhuhrKey())
+        AlertScheduler.scheduleNext(app)
+        assertEquals(setOf(dhuhrKey()), AlertPrefs.delivered(app))
+    }
+
+    @Test fun aToneThatCantPlayGivesWayToTheAppsOwnAdhan() {
+        AlertPrefs.setSound(app, AlertPrefs.MAIN, AlertPrefs.SOUND_TONE, "content://media/gone/1", "gone")
+        assertEquals("content", Notifier.fallbackSound(app, PrayerCalculator.DHUHR).scheme)
+        assertEquals("android.resource", Notifier.fallbackSound(app, PrayerCalculator.DHUHR, bundled = true).scheme)
+    }
+
     // ---- R1: given before unlock, never again after it ----
 
     @Test fun adhanGivenBeforeUnlockIsNotSoundedAgain() {
@@ -118,6 +154,21 @@ class AlertPathsIntegrationTest {
         assertTrue("not planned again", alertAlarm().first > System.currentTimeMillis())
         sendAlarm(dhuhrAt)  // and should the old alarm still arrive
         assertEquals(0, adhanServiceStarts())
+    }
+
+    @Test fun anAdhanMovedAfterItSoundedIsNotKeptForAReboot() {
+        AlertPrefs.setPlaceChanged(app, dhuhrAt - min)
+        AlertPrefs.setAlarmAt(app, dhuhrAt)
+        AlertScheduler.scheduleNext(app)
+        sendAlarm(dhuhrAt)
+        // The user moves Dhuhr ten minutes later, and the phone restarts before that.
+        app.getSharedPreferences("time_adjust", Context.MODE_PRIVATE).edit().putInt("m${PrayerCalculator.DHUHR}", 10).commit()
+        val movedTo = dhuhrAt + 10 * min
+        assertTrue("moved", AlertScheduler.events(app).any { it.at == movedTo && AlertPlan.isAdhan(it) })
+        AlertScheduler.scheduleNext(app)
+        val kept = LockedAlerts.items(app).map { it.at }
+        assertTrue("the coming adhans are kept", kept.isNotEmpty())
+        assertFalse("not the one already given", movedTo in kept)
     }
 
     // ---- M08: the quiet time follows the plan ----

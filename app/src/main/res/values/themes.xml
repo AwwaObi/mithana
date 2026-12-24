@@ -273,8 +273,21 @@
 
     <!-- Chips (the rawatib, filters): cut like the buttons, a little shallower for their size. -->
     <style name="Widget.Adhan.Chip" parent="Widget.Material3.Chip.Assist">
-        <item name="chipCornerRadius">6dp</item>
+        <item name="chipCornerRadius">?attr/adhanButtonCorner</item>
         <item name="shapeAppearanceOverlay">@style/ShapeAppearanceOverlay.Adhan.Cut</item>
+    </style>
+    <!-- One of several choices (ChoiceChips): 40dp to see, 48 to touch, so boxes stand 8dp apart both
+         ways; the chosen one is filled, with no tick that would push its name and the next boxes. -->
+    <style name="Widget.Adhan.Choice" parent="Widget.Material3.Chip.Filter">
+        <item name="chipCornerRadius">?attr/adhanButtonCorner</item>
+        <item name="shapeAppearanceOverlay">@style/ShapeAppearanceOverlay.Adhan.Cut</item>
+        <item name="chipMinHeight">40dp</item>
+        <item name="chipMinTouchTargetSize">48dp</item>
+        <item name="checkedIconVisible">false</item>
+        <item name="checkedIconEnabled">false</item>
+        <item name="textStartPadding">0dp</item>
+        <item name="textEndPadding">0dp</item>
+        <item name="iconEndPadding">6dp</item>
     </style>
 
     <!-- One button shape for the whole app: a rectangle with 10dp chamfered corners, not a pill. -->

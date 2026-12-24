@@ -208,58 +208,55 @@ object Commands {
 
     // ---- What the user is shown ----
 
-    /** The city [name] names, from the app's list (an exact name first). */
-    fun findCity(name: String): City? {
-        val n = Cities.normalize(name)
-        val found = Cities.search(name)
-        return found.firstOrNull { Cities.normalize(it.name) == n } ?: found.firstOrNull()
-    }
-
     private fun prayerName(i: Int) = PrayerRepo.name(i, java.time.LocalDate.of(2026, 1, 1))  // a Thursday: never «الجمعة»
     private fun slotName(slot: Int) = if (slot == AlertPrefs.MAIN) t("كل الصلوات") else prayerName(slot)
     private fun onOffText(on: Boolean) = if (on) t("تشغيل") else t("إيقاف")
 
-    /** One line for the confirm list: «title: value». */
-    fun describe(ctx: Context, a: Action): String = when (a) {
-        is Action.Open -> t("فتح: {0}", targetName(a))
+    /** One line for the confirm list: «title: value»; [city] = the listed place a city's name stands for. */
+    fun describe(ctx: Context, a: Action, city: City? = null): String =
+        if (a is Action.Open) t("فتح: {0}", targetName(a)) else titled(ctx, a, city).let { (title, value) -> t("{0}: {1}", title, value) }
+
+    /** A command's name and its value, apart; a place has its name alone. */
+    fun titled(ctx: Context, a: Action, city: City? = null): Pair<String, String> = when (a) {
+        is Action.Open -> Pair(targetName(a), "")
         // The same words as the «المظهر» dialog in the settings.
-        is Action.Theme -> t("{0}: {1}", t("المظهر"), listOf(t("تلقائي (حسب الجوال)"), t("فاتح"), t("داكن"))[a.mode])
-        is Action.LightStyle -> t("{0}: {1}", t("ألوان الفاتح"), if (a.value == AppPrefs.LIGHT_IVORY) t("أخضر زيتي") else t("كريمي ذهبي"))
-        is Action.DarkStyle -> t("{0}: {1}", t("ألوان الداكن"), when (a.value) {
+        is Action.Theme -> Pair(t("المظهر"), listOf(t("تلقائي (حسب الجوال)"), t("فاتح"), t("داكن"))[a.mode])
+        is Action.LightStyle -> Pair(t("ألوان الفاتح"), if (a.value == AppPrefs.LIGHT_IVORY) t("أخضر زيتي") else t("كريمي ذهبي"))
+        is Action.DarkStyle -> Pair(t("ألوان الداكن"), when (a.value) {
             AppPrefs.DARK_PURPLE -> ctx.getString(R.string.dark_accent_purple)
             AppPrefs.DARK_NAVY -> t("كحلي ليلي")
             else -> ctx.getString(R.string.dark_accent_gold)
         })
-        is Action.Font -> t("{0}: {1}", t("خط التطبيق"), AppFonts.label(a.value))
-        is Action.Digits -> t("{0}: {1}", t("الأرقام"), if (a.arabic) t("عربية (١٢٣)") else t("إنجليزية (123)"))
-        is Action.Clock -> t("{0}: {1}", t("نظام 24 ساعة"), onOffText(a.h24))
-        is Action.Today -> t("{0}: {1}", t("أوقات اليوم في الرئيسية"), listOf(t("الحالي"), t("قائمة"), t("شبكة"), t("شريط"))[a.style])
-        is Action.Cards -> t("{0}: {1}", t("لون البطاقات"),
+        is Action.Font -> Pair(t("خط التطبيق"), AppFonts.label(a.value))
+        is Action.Digits -> Pair(t("الأرقام"), if (a.arabic) t("عربية (١٢٣)") else t("إنجليزية (123)"))
+        is Action.Clock -> Pair(t("نظام 24 ساعة"), onOffText(a.h24))
+        is Action.Today -> Pair(t("أوقات اليوم في الرئيسية"), listOf(t("الحالي"), t("قائمة"), t("شبكة"), t("شريط"))[a.style])
+        is Action.Cards -> Pair(t("لون البطاقات"),
             TodayColors.all.firstOrNull { it.key == a.value }?.label?.invoke() ?: t("افتراضي"))
-        is Action.Language -> t("{0}: {1}", t("اللغة"),
+        is Action.Language -> Pair(t("اللغة"),
             if (a.choice == L.LANG_AUTO) t("تلقائي (حسب لغة الجوال)") else L.NAMES[a.choice - 1])
-        is Action.AdhanAll -> t("{0}: {1}", t("تنبيه الأذان"), onOffText(a.on))
-        is Action.AdhanPrayer -> t("{0}: {1}", t("أذان {0}", prayerName(a.prayer)), onOffText(a.on))
-        is Action.Sound -> t("{0}: {1}", t("صوت الأذان ({0})", slotName(a.slot)), when (a.type) {
+        is Action.AdhanAll -> Pair(t("تنبيه الأذان"), onOffText(a.on))
+        is Action.AdhanPrayer -> Pair(t("أذان {0}", prayerName(a.prayer)), onOffText(a.on))
+        is Action.Sound -> Pair(t("صوت الأذان ({0})", slotName(a.slot)), when (a.type) {
             AlertPrefs.SOUND_SAME -> t("مثل باقي الصلوات")
             AlertPrefs.SOUND_DEFAULT -> t(AlertPrefs.CHIME_LABEL)
             AlertPrefs.SOUND_SILENT -> t("بدون صوت (إشعار فقط)")
             else -> AlertPrefs.BUILTINS.first { it.key == a.builtin }.label
         })
-        is Action.Length -> t("{0}: {1}", t("طول الأذان ({0})", slotName(a.slot)), if (a.full) t("كامل") else t("قصير"))
-        is Action.Reminders -> t("{0}: {1}", t("التذكير قبل الأذان"), onOffText(a.on))
-        is Action.Reminder -> t("{0}: {1}", t("التذكير قبل {0}", prayerName(a.prayer)),
+        is Action.Length -> Pair(t("طول الأذان ({0})", slotName(a.slot)), if (a.full) t("كامل") else t("قصير"))
+        is Action.Reminders -> Pair(t("التذكير قبل الأذان"), onOffText(a.on))
+        is Action.Reminder -> Pair(t("التذكير قبل {0}", prayerName(a.prayer)),
             a.minutes?.let { AlertPrefs.minutesText(it) } ?: t("إيقاف"))
-        is Action.Iqama -> t("{0}: {1}", t("تنبيه الإقامة"), onOffText(a.on))
-        is Action.IqamaMinutes -> t("{0}: {1}", t("إقامة {0}", prayerName(a.prayer)), AlertPrefs.minutesText(a.minutes))
-        is Action.Vibrate -> t("{0}: {1}", t("الاهتزاز"), onOffText(a.on))
-        is Action.End -> t("{0}: {1}", t("قبل خروج وقت الصلاة"), a.minutes?.let { AlertPrefs.minutesText(it) } ?: t("إيقاف"))
-        is Action.Check -> t("{0}: {1}", t("تذكير بتسجيل الصلاة"), a.minutes?.let { AlertPrefs.minutesText(it) } ?: t("إيقاف"))
-        is Action.CityName -> t("{0}: {1}", t("المدينة"), findCity(a.value)?.name ?: a.value)
-        is Action.Method -> t("{0}: {1}", t("طريقة الحساب"), a.method?.label ?: t("تلقائي"))
-        is Action.Adjust -> t("{0}: {1}", t("تعديل {0}", prayerName(a.prayer)), signedMinutes(a.minutes))
-        is Action.HijriOffset -> t("{0}: {1}", t("تعديل التاريخ الهجري"),
-            if (a.days == 0) t("بدون تعديل") else "⁦" + (if (a.days > 0) "+" else "−") + L.digits(kotlin.math.abs(a.days).toString()) + "⁩")
+        is Action.Iqama -> Pair(t("تنبيه الإقامة"), onOffText(a.on))
+        is Action.IqamaMinutes -> Pair(t("إقامة {0}", prayerName(a.prayer)), AlertPrefs.minutesText(a.minutes))
+        is Action.Vibrate -> Pair(t("الاهتزاز"), onOffText(a.on))
+        is Action.End -> Pair(t("قبل خروج وقت الصلاة"), a.minutes?.let { AlertPrefs.minutesText(it) } ?: t("إيقاف"))
+        is Action.Check -> Pair(t("تذكير بتسجيل الصلاة"), a.minutes?.let { AlertPrefs.minutesText(it) } ?: t("إيقاف"))
+        is Action.CityName -> Pair(t("المدينة"), city?.let { listOf(it.name, it.region).filter(String::isNotEmpty).joinToString(if (L.rtl) "، " else ", ") } ?: shown(a.value))
+        is Action.Method -> Pair(t("طريقة الحساب"), a.method?.label ?: t("تلقائي"))
+        is Action.Adjust -> Pair(t("تعديل {0}", prayerName(a.prayer)), signedMinutes(a.minutes))
+        is Action.HijriOffset -> Pair(t("تعديل التاريخ الهجري"),
+            if (a.days == 0) t("بدون تعديل") else "\u2066" + (if (a.days > 0) "+" else "−") + L.digits(kotlin.math.abs(a.days).toString()) + "\u2069")
     }
 
     private fun signedMinutes(m: Int) = when {
@@ -297,36 +294,79 @@ object Commands {
         else -> t("الدليل")
     }
 
-    /** Whether applying [a] turns an adhan off (the confirm warns of it). */
-    fun silencesAdhan(a: Action) = when (a) {
+    /**
+     * What a command comes to on this phone, worked out before anything is shown, so the user is
+     * told exactly what «طبّق» will do: [apply] all of it can be done, [refused] can't (minutes
+     * past what today allows).
+     */
+    class Plan(
+        val apply: List<Action>,
+        val refused: List<Action>,
+        /** The place asked for, when the list has exactly one such. */
+        val city: City?,
+        /**
+         * The name asked for when it is no city of the list, or more than one: then nothing of
+         * [Level.TIMES] is applied, since the method and the minutes were meant for that place.
+         */
+        val unknownCity: String?,
+        /** Today's times now and after it, in [zone]'s clock for the latter; null: they don't move. */
+        val times: Pair<LongArray, LongArray>?,
+        val zone: java.time.ZoneId,
+    ) {
+        /** Whether applying it leaves an adhan unheard that is heard now (the confirm warns of it). */
+        fun silencesAdhan(ctx: Context): Boolean {
+            val main = apply.filterIsInstance<Action.Sound>().lastOrNull { it.slot == AlertPrefs.MAIN }?.type
+                ?: AlertPrefs.sound(ctx, AlertPrefs.MAIN)
+            return apply.any { silences(it, main == AlertPrefs.SOUND_SILENT) }
+        }
+    }
+
+    fun plan(ctx: Context, asked: List<Action>): Plan {
+        val home = AppPrefs.location(ctx)
+        val cityName = asked.filterIsInstance<Action.CityName>().lastOrNull()?.value
+        val city = cityName?.let { Cities.named(ctx, it).singleOrNull() }
+        val unknown = cityName != null && city == null
+        var apply = if (unknown) asked.filter { it.level != Level.TIMES } else asked
+        // One prayer's reminder is heard only with the reminders on: said, not left silent.
+        if (apply.any { it is Action.Reminder && it.minutes != null } && apply.none { it is Action.Reminders } && !AlertPrefs.remindersEnabled(ctx)) {
+            apply = apply + Action.Reminders("on", true)
+        }
+        val zone = city?.let { java.time.ZoneId.of(it.zone) } ?: home.zoneId
+        if (apply.none { it.level == Level.TIMES }) return Plan(apply, emptyList(), city, cityName.takeIf { unknown }, null, zone)
+
+        val lat = city?.lat ?: home.lat
+        val lng = city?.lng ?: home.lng
+        val methodAction = apply.filterIsInstance<Action.Method>().lastOrNull()
+        val chosen = if (methodAction != null) methodAction.method else CalcPrefs.chosen(ctx)
+        val method = chosen ?: CalcMethod.forZone(zone.id)
+        val hijri = apply.filterIsInstance<Action.HijriOffset>().lastOrNull()?.days ?: Hijri.offset
+        val date = java.time.LocalDate.now(zone)
+        fun raw(d: java.time.LocalDate) = PrayerCalculator.compute(
+            d, lat, lng, zone, method, hanafi = CalcPrefs.hanafi(chosen, zone.id),
+            ramadan = Hijri.isRamadan(d, zone, hijri),
+        )
+        // The user's minutes belong to their city: another city starts without them.
+        val moved = city != null && TimeAdjust.distanceKm(home.lat, home.lng, lat, lng) > TimeAdjust.SAME_CITY_KM
+        val minutes = if (moved) IntArray(6) else TimeAdjust.all(ctx).copyOf()
+        val refused = mutableListOf<Action>()
+        apply.filterIsInstance<Action.Adjust>().forEach {
+            // Each time stays a minute short of its neighbours, as in «تعديل الأوقات».
+            if (it.minutes in TimeAdjust.rangeOf(it.prayer, minutes, date, ::raw)) minutes[it.prayer] = it.minutes else refused += it
+        }
+        apply = apply - refused.toSet()
+        val after = TimeAdjust.withMinutes(raw(date), minutes) { raw(date.plusDays(1))[PrayerCalculator.FAJR] }
+        val times = if (apply.any { it.level == Level.TIMES }) PrayerRepo.timesFor(ctx, PrayerRepo.today(ctx)) to after else null
+        return Plan(apply, refused, city, null, times, zone)
+    }
+
+    /** Whether [a] turns an adhan off; [mainSilent]: the sound the other prayers share is «بدون صوت». */
+    fun silences(a: Action, mainSilent: Boolean = false) = when (a) {
         is Action.AdhanAll -> !a.on
         is Action.AdhanPrayer -> !a.on && a.prayer != PrayerCalculator.SUNRISE
-        is Action.Sound -> a.type == AlertPrefs.SOUND_SILENT
+        is Action.Sound -> a.type == AlertPrefs.SOUND_SILENT || a.type == AlertPrefs.SOUND_SAME && mainSilent
         else -> false
     }
 
-    /**
-     * Today's six times as they are, and as they would be after [actions] (the city, the method,
-     * the user's minutes and the Hijri offset), or null when none of them moves the times.
-     */
-    fun timesBeforeAfter(ctx: Context, actions: List<Action>): Pair<LongArray, LongArray>? {
-        if (actions.none { it.level == Level.TIMES }) return null
-        val home = AppPrefs.location(ctx)
-        val city = actions.filterIsInstance<Action.CityName>().lastOrNull()?.let { findCity(it.value) }
-        val loc = city?.let { LocationInfo(it.name, it.lat, it.lng, java.time.ZoneId.of(it.zone)) } ?: home
-        val methodAction = actions.filterIsInstance<Action.Method>().lastOrNull()
-        val chosen = if (methodAction != null) methodAction.method else CalcPrefs.chosen(ctx)
-        val method = chosen ?: CalcMethod.forZone(loc.zoneId.id)
-        val hijri = actions.filterIsInstance<Action.HijriOffset>().lastOrNull()?.days ?: Hijri.offset
-        val date = java.time.LocalDate.now(loc.zoneId)
-        // The user's minutes belong to their city: a new city starts without them.
-        val minutes = if (city != null) IntArray(6) else TimeAdjust.all(ctx).copyOf()
-        actions.filterIsInstance<Action.Adjust>().forEach { minutes[it.prayer] = it.minutes }
-        fun raw(d: java.time.LocalDate) = PrayerCalculator.compute(
-            d, loc.lat, loc.lng, loc.zoneId, method, hanafi = CalcPrefs.hanafi(chosen, loc.zoneId.id),
-            ramadan = Hijri.isRamadan(d, loc.zoneId, hijri),
-        )
-        val after = TimeAdjust.withMinutes(raw(date), minutes) { raw(date.plusDays(1))[PrayerCalculator.FAJR] }
-        return PrayerRepo.timesFor(ctx, PrayerRepo.today(ctx)) to after
-    }
+    /** What the user is shown of a link's own words: on one line, and never long enough to push the rest away. */
+    fun shown(s: String): String = s.replace(Regex("\\s+"), " ").trim().let { if (it.length > 40) it.take(40) + "…" else it }
 }

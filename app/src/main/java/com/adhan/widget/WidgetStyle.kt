@@ -659,7 +659,18 @@ data class WidgetStyle(
 
         /** New widgets follow the phone's light/dark mode, like the system's own widgets. */
         fun default(ctx: Context): WidgetStyle =
-            Presets.MITHANA_LIGHT.copy(followSystem = true).resolveAppearance(ctx)
+            Presets.MITHANA_LIGHT.copy(followSystem = true, digits = appDigits(ctx)).resolveAppearance(ctx)
+
+        /** The app's digits (١٢٣ or 123) as a widget keeps them. */
+        private fun appDigits(ctx: Context) = if (L.digitsChoice(ctx) == L.DIGITS_ARABIC) DIGITS_ARABIC else DIGITS_LATIN
+
+        /** The app's digits were changed: every widget follows, and the design new ones start from. */
+        fun followDigits(ctx: Context) {
+            val digits = appDigits(ctx)
+            // Each keeps its own design: only this is written ([save] would make it the next widget's).
+            PrayerWidgetProvider.ids(ctx).forEach { id -> load(ctx, id).apply { this.digits = digits }.write(ctx, "$id.") }
+            if (prefs(ctx).contains(LAST + "color1")) prefs(ctx).edit().putInt(LAST + "digits", digits).apply()
+        }
     }
 }
 

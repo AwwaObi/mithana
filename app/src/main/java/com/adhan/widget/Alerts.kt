@@ -309,6 +309,15 @@ object AlertPrefs {
     @SuppressLint("ApplySharedPref")  // on disk before the alerts go out, in case the process dies
     fun setDelivered(ctx: Context, keys: Set<String>) { sp(ctx).edit().putStringSet("delivered", keys).commit() }
 
+    /** When the app's city last really changed (ms): an adhan given before that was another city's. */
+    fun placeChangedAt(ctx: Context) = sp(ctx).getLong("place_changed_at", 0L)
+    fun setPlaceChanged(ctx: Context, at: Long = System.currentTimeMillis()) =
+        sp(ctx).edit().putLong("place_changed_at", at).apply()
+
+    /** Whether exact alarms were allowed when the alarm set now was planned ([AlertScheduler.checkPlanned]). */
+    fun plannedExact(ctx: Context) = sp(ctx).getBoolean("planned_exact", true)
+    fun setPlannedExact(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("planned_exact", v).apply()
+
     /** When the alarm set now is due (0: none that delivers anything, or it is being handled). */
     fun alarmAt(ctx: Context) = sp(ctx).getLong("alarm_at", 0L)
     fun setAlarmAt(ctx: Context, at: Long) = sp(ctx).edit().putLong("alarm_at", at).apply()
@@ -394,6 +403,21 @@ object AlertPrefs {
         migrateLegacy(ctx)
         val id = toneUri(ctx, slot) ?: return null
         return libFile(ctx, id).takeIf { it.exists() }
+    }
+
+    /**
+     * Whether every chosen adhan sound can still be opened: a phone tone or an own file may have
+     * been deleted since it was picked. (No sound chosen, and the app's own sounds, always can.)
+     */
+    fun soundReadable(ctx: Context): Boolean = (0..5).filter { prayerOn(ctx, it) }.map { slotFor(ctx, it) }.distinct().all { s ->
+        val slot = if (s != MAIN && sound(ctx, s) == SOUND_SAME) MAIN else s
+        when (sound(ctx, slot)) {
+            SOUND_FILE -> chosenFile(ctx, slot) != null
+            SOUND_TONE -> toneUri(ctx, slot)?.let { uri ->
+                runCatching { ctx.contentResolver.openAssetFileDescriptor(Uri.parse(uri), "r")!!.close() }.isSuccess
+            } ?: false
+            else -> true
+        }
     }
 
     /** Alert volume in percent of the phone's alarm volume. */
@@ -509,8 +533,9 @@ object AlertPrefs {
         @Suppress("NAME_SHADOWING")
         val slot = if (slot != MAIN && sound(ctx, slot) == SOUND_SAME) MAIN else slot
         return when (sound(ctx, slot)) {
-            SOUND_TONE -> toneUri(ctx, slot)?.let(Uri::parse)
-            SOUND_FILE -> chosenFile(ctx, slot)?.let(Uri::fromFile)
+            SOUND_TONE -> toneUri(ctx, slot)?.let(Uri::parse) ?: builtinUri(ctx, BUILTINS[0])
+            // Its file gone (never «no sound», which the user didn't choose): the Makkah adhan.
+            SOUND_FILE -> chosenFile(ctx, slot)?.let(Uri::fromFile) ?: builtinUri(ctx, BUILTINS[0])
             SOUND_BUILTIN -> builtinUri(ctx, builtin(ctx, slot))
             SOUND_SILENT -> null
             else -> chimeUri(ctx)
@@ -536,6 +561,7 @@ object AlertScheduler {
     const val ACTION_ALERT = "com.adhan.widget.ALERT"
     const val ACTION_STOP = "com.adhan.widget.STOP_ADHAN"
     const val ACTION_DUA = "com.adhan.widget.ADHAN_DUA"
+    const val ACTION_PLAN = "com.adhan.widget.PLAN_ALERTS"
 
     /** A separate alarm keeps the dua tied to the delivered adhan, not the recording's length. */
     /**
@@ -654,6 +680,41 @@ object AlertScheduler {
 
     fun nextEvent(ctx: Context, now: Long = System.currentTimeMillis()): Event? = AlertPlan.next(events(ctx), now)
 
+    /**
+     * What counts as settled among [events]: what was delivered, given before unlock after a
+     * reboot, or given a little earlier or later than the time it has now.
+     */
+    fun settled(ctx: Context, events: List<Event>): Set<String> = AlertPlan.withMoved(
+        AlertPlan.withLocked(AlertPrefs.delivered(ctx), events, LockedAlerts.given(ctx)),
+        events, AlertPrefs.placeChangedAt(ctx),
+    )
+
+    /**
+     * The next alert after [at], should its exact alarm vanish: Android drops an app's exact alarms
+     * when the user takes that permission away, and tells it nothing. Inexact, so it survives
+     * that; planned again (moved on) each time the alarm it stands behind goes off.
+     */
+    private fun setBackup(ctx: Context, am: AlarmManager, at: Long?) {
+        if (Build.VERSION.SDK_INT < 31) return
+        val pi = PendingIntent.getBroadcast(
+            ctx, 12, Intent(ctx, AlertReceiver::class.java).setAction(ACTION_PLAN),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        if (at == null) am.cancel(pi) else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at + BACKUP_MS, pi)
+    }
+
+    private const val BACKUP_MS = 60_000L
+
+    /**
+     * Plans again only if the alarm set no longer holds: its time has passed, or the exact-alarm
+     * permission changed since. Cheap; called from the widgets' own updates.
+     */
+    fun checkPlanned(ctx: Context, now: Long = System.currentTimeMillis()) {
+        val at = AlertPrefs.alarmAt(ctx)
+        if (at <= 0L) return
+        if (now - at > BACKUP_MS || AlertPrefs.plannedExact(ctx) != UpdateScheduler.canExact(ctx)) scheduleNext(ctx)
+    }
+
     fun scheduleNext(ctx: Context) {
         WearLink.push(ctx)  // the watch computes the same times from the same settings
         if (!AlertPrefs.enabled(ctx) || !AlertPrefs.duaOn(ctx)) cancelPendingDua(ctx)
@@ -663,12 +724,19 @@ object AlertScheduler {
         if (!Silencer.enabled(ctx)) Silencer.off(ctx)
         val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val now = System.currentTimeMillis()
+        // The clock was ahead and is right again: what was settled under the false time is open again.
+        val delivered = AlertPrefs.delivered(ctx)
+        AlertPlan.withoutFuture(delivered, now).let { if (it.size != delivered.size) AlertPrefs.setDelivered(ctx, it) }
+        val exact = UpdateScheduler.canExact(ctx)
+        AlertPrefs.setPlannedExact(ctx, exact)
         val all = events(ctx)
         // The quiet time follows the plan as it is now (a prayer taken off, a shorter period…).
         Silencer.follow(ctx, AlertPlan.silenceUntil(all, now))
         val e = AlertPlan.next(all, now)
         // The coming adhans, also for a reboot before the phone is unlocked ([LockedAlerts]).
-        runCatching { LockedAlerts.save(ctx, all) }
+        // Not one already given, moved a little later since.
+        val given = settled(ctx, all)
+        runCatching { LockedAlerts.save(ctx, all.filter { AlertPlan.key(it) !in given }) }
         val intent = Intent(ctx, AlertReceiver::class.java).setAction(ACTION_ALERT)
         // The alarm still set, whose time has come but which hasn't arrived (held back by Android, or
         // cleared by a restart): replacing it with the next one would lose what it was set for. It
@@ -676,13 +744,14 @@ object AlertScheduler {
         val pendingAt = AlertPrefs.alarmAt(ctx)
         val overdue = if (pendingAt in 1..now) {
             val since = events(ctx, since = pendingAt)
-            AlertPlan.overdueFrom(since, pendingAt, now, AlertPlan.withLocked(AlertPrefs.delivered(ctx), since, LockedAlerts.given(ctx)))
+            AlertPlan.overdueFrom(since, pendingAt, now, settled(ctx, since))
         } else null
         if (overdue != null) {
             intent.putExtra("at", overdue)
             val pi = PendingIntent.getBroadcast(ctx, 2, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-            if (UpdateScheduler.canExact(ctx)) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, now, pi)
+            if (exact) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, now, pi)
             else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, now, pi)
+            setBackup(ctx, am, now)
             return
         }
         AlertPrefs.setAlarmAt(ctx, e?.at ?: 0L)
@@ -698,6 +767,7 @@ object AlertScheduler {
         )
         if (e == null) {
             am.cancel(pi)
+            setBackup(ctx, am, null)
             // Only weekly or seasonal alerts on (Kahf, fasting, Suhoor…): nothing in these three
             // days, so look again after midnight. This alarm has no «at»: it delivers nothing itself.
             val anyOn = AlertPrefs.enabled(ctx) || AlertPrefs.remindersEnabled(ctx) || Silencer.enabled(ctx) || Nudges.anyOn(ctx)
@@ -709,12 +779,19 @@ object AlertScheduler {
             return
         }
         // Exact alarms also allow starting the adhan player from the background on Android 12+.
-        if (UpdateScheduler.canExact(ctx)) {
-            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, e.at, pi)
-        } else {
-            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, e.at, pi)
+        when {
+            // Android 7–11 let an app wake a dozing phone once in nine minutes: a reminder just
+            // before the adhan would hold it back. An alarm-clock alarm has no such limit (its
+            // clock icon shows only for these last minutes).
+            Build.VERSION.SDK_INT < 31 && AlertPlan.isAdhan(e) && e.at - now < DOZE_GAP_MS ->
+                am.setAlarmClock(AlarmManager.AlarmClockInfo(e.at, Notifier.openApp(ctx)), pi)
+            exact -> am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, e.at, pi)
+            else -> am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, e.at, pi)
         }
+        setBackup(ctx, am, if (exact) e.at else null)
     }
+
+    private const val DOZE_GAP_MS = 10 * 60_000L
 }
 
 /** Notification channels and the notifications themselves. */
@@ -734,8 +811,15 @@ object Notifier {
     /** The vibration chosen for a reminder or iqama on Android 7 (no channels; ignored on 8+). */
     val NO_CHANNEL_VIBRATION = longArrayOf(0, 300, 200, 300)
 
+    /** What the fixed channels were last made with in this process: the app and the language. */
+    @Volatile private var channelsMade: Pair<java.lang.ref.WeakReference<Context>, String>? = null
+
+    /** The fixed channels, made once per process (and again in another language): every notification asks for them. */
     fun ensureChannels(ctx: Context) {
+        val app = ctx.applicationContext ?: ctx
         val nm = NotificationManagerCompat.from(ctx)
+        val language = t("تنبيه دخول وقت الصلاة")
+        channelsMade?.let { (made, words) -> if (made.get() === app && words == language) return }
         OLD_CHANNELS.forEach { nm.deleteNotificationChannel(it) }
         val chime = AlertPrefs.chimeUri(ctx)
         val chimeAttrs = AudioAttributes.Builder()
@@ -769,6 +853,7 @@ object Notifier {
                 .build(),
         )
         nm.deleteNotificationChannel(CH_FALLBACK)  // replaced by one channel per adhan sound
+        channelsMade = java.lang.ref.WeakReference(app) to language
     }
 
     /**
@@ -776,13 +861,13 @@ object Notifier {
      * (or the chime, if that is the choice), so the alert never comes with another sound. A
      * channel's sound is fixed once made, so there is one per sound; unused ones are removed.
      */
-    fun fallbackChannel(ctx: Context, index: Int): String {
+    fun fallbackChannel(ctx: Context, index: Int, bundled: Boolean = false): String {
         ensureChannels(ctx)
         // A file from "my sounds" lives in the app's private storage (file://), which the system's
         // notification service can't read: such a channel would stay silent. For those, and when
         // there is no sound, the app's chime; bundled adhans (android.resource://) and phone tones
         // (content://) are readable and keep their own sound.
-        val uri = fallbackSound(ctx, index)
+        val uri = fallbackSound(ctx, index, bundled)
         val id = "adhan_fb_" + Integer.toHexString(uri.toString().hashCode())
         val nm = NotificationManagerCompat.from(ctx)
         if (Build.VERSION.SDK_INT >= 26) {
@@ -804,9 +889,16 @@ object Notifier {
         return id
     }
 
-    /** The sound of [fallbackChannel] (also set on the notification itself: Android 7 has no channels). */
-    fun fallbackSound(ctx: Context, index: Int): Uri =
-        AlertPrefs.soundUriFor(ctx, index)?.takeIf { it.scheme != "file" } ?: AlertPrefs.chimeUri(ctx)
+    /**
+     * The sound of [fallbackChannel] (also set on the notification itself: Android 7 has no channels).
+     * [bundled]: the chosen sound itself couldn't be played (a phone tone deleted since, a broken
+     * file), so one of the app's own, which always can: the Makkah adhan.
+     */
+    fun fallbackSound(ctx: Context, index: Int, bundled: Boolean = false): Uri {
+        val chosen = AlertPrefs.soundUriFor(ctx, index)
+        return if (bundled) chosen?.takeIf { it.scheme == "android.resource" } ?: AlertPrefs.builtinUri(ctx, AlertPrefs.BUILTINS[0])
+        else chosen?.takeIf { it.scheme != "file" } ?: AlertPrefs.chimeUri(ctx)
+    }
 
     fun canNotify(ctx: Context): Boolean {
         if (Build.VERSION.SDK_INT >= 33 &&
@@ -816,7 +908,7 @@ object Notifier {
         return NotificationManagerCompat.from(ctx).areNotificationsEnabled()
     }
 
-    private fun openApp(ctx: Context) = PendingIntent.getActivity(
+    internal fun openApp(ctx: Context): PendingIntent = PendingIntent.getActivity(
         ctx, 0, Intent(ctx, MainActivity::class.java),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
@@ -975,6 +1067,7 @@ object Notifier {
             .setVibrate(if (AlertPrefs.reminderVibrate(ctx, index)) NO_CHANNEL_VIBRATION else null)
             .setTimeoutAfter(minutes * 60_000L + 60_000L)
             .setAutoCancel(true)
+            .setLocalOnly(WearLink.watchExtras(ctx))
             .build()
         post(ctx, ID_REMINDER, n)
     }
@@ -1044,6 +1137,7 @@ fun Notifier.iqama(ctx: Context, index: Int, iqamaAt: Long, test: Boolean = fals
         .setPriority(NotificationCompat.PRIORITY_HIGH)
         .setSound(AlertPrefs.iqamaSoundUri(ctx, index))  // Android 7 has no channels
         .setVibrate(if (AlertPrefs.iqamaVibrate(ctx)) Notifier.NO_CHANNEL_VIBRATION else null)
+        .setLocalOnly(WearLink.watchExtras(ctx))
         .setAutoCancel(true)
         // Gone an hour after the adhan (the iqama comes its set minutes after it); a test, sooner.
         .setTimeoutAfter(if (test) 15 * 60_000L else Notifier.untilHourAfter(iqamaAt - IqamaPrefs.minutes(ctx, index).coerceAtLeast(0) * 60_000L))
@@ -1059,6 +1153,7 @@ class AlertReceiver : BroadcastReceiver() {
             AlertScheduler.ACTION_DUA -> AlertScheduler.duaAlarm(
                 ctx, intent.getIntExtra("index", -1), intent.getLongExtra("prayerAt", 0L), intent.getBooleanExtra("waitEnd", false),
             )
+            AlertScheduler.ACTION_PLAN -> AlertScheduler.scheduleNext(ctx)
             Ongoing.ACTION_TICK -> Ongoing.update(ctx)
             PrayerCheck.ACTION_ASK -> PrayerCheck.ask(ctx, intent.getIntExtra("index", -1), intent.getLongExtra("day", 0L))
             PrayerCheck.ACTION_END -> PrayerCheck.endSoon(ctx, intent.getIntExtra("index", -1), intent.getLongExtra("day", 0L))
@@ -1099,8 +1194,9 @@ class AlertReceiver : BroadcastReceiver() {
      */
     private fun deliverDue(ctx: Context, at: Long, now: Long, hold: () -> (() -> Unit)) {
         val events = AlertScheduler.events(ctx, since = at)
-        // An adhan already given before unlock (after a reboot) counts as delivered.
-        val done = AlertPlan.withLocked(AlertPrefs.delivered(ctx), events, LockedAlerts.given(ctx))
+        // An adhan already given before unlock (after a reboot), or a few minutes from the time it
+        // has now, counts as delivered.
+        val done = AlertScheduler.settled(ctx, events)
         val due = AlertPlan.due(events, at, now, done)
         if (due.handled.isEmpty()) return
         AlertPrefs.setDelivered(ctx, AlertPlan.markDone(done, due.handled, now))
@@ -1148,7 +1244,7 @@ object Adhan {
             // The cached «connected» may be old (battery gone, app killed): ask now, and if no
             // watch answers, the adhan sounds here after all (it replaces the silent notification).
             val release = hold?.invoke()
-            WearLink.checkReachable(ctx) { reachable ->
+            WearLink.checkReachable(ctx, index) { reachable ->
                 try {
                     if (reachable) note(AdhanLog.WATCH_ONLY)
                     // The dua planned above (no sound) is planned again for the sound now playing
@@ -1171,15 +1267,23 @@ object Adhan {
         AlertPlan.playOrFallback(
             // «SOUND» is logged by the service once the player has really started.
             start = {
+                AdhanService.holdCpu(ctx)  // the phone stays awake from here until the sound has begun
                 ContextCompat.startForegroundService(
                     ctx, AdhanService.intent(ctx, index, prayerAt, uri, short, AlertPrefs.shortStopMsFor(ctx, index), log),
                 )
             },
             // Android may refuse a background start: a notification that plays the same adhan sound.
-            fallback = { notifyOnly(ctx, index, prayerAt, log, ignoreOwnQuiet = phoneAnyway) },
+            fallback = {
+                AdhanService.releaseCpu()
+                notifyOnly(ctx, index, prayerAt, log, ignoreOwnQuiet = phoneAnyway)
+            },
             scheduleDua = ::dua,
         )
     }
+
+    /** The phone is ringing or on a call (a phone call or an internet one). */
+    fun inCall(audio: AudioManager) =
+        audio.mode in setOf(AudioManager.MODE_IN_CALL, AudioManager.MODE_IN_COMMUNICATION, AudioManager.MODE_RINGTONE)
 
     /**
      * Why the adhan must not sound now ([AdhanLog.IN_CALL], [AdhanLog.SILENT_MODE]), or null.
@@ -1189,9 +1293,7 @@ object Adhan {
     private fun quietReason(ctx: Context, ignoreOwnQuiet: Boolean = false): String? {
         val audio = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         // On a call (or while the phone rings) the adhan would sound over it: only the notification.
-        if (audio.mode in setOf(AudioManager.MODE_IN_CALL, AudioManager.MODE_IN_COMMUNICATION, AudioManager.MODE_RINGTONE)) {
-            return AdhanLog.IN_CALL
-        }
+        if (inCall(audio)) return AdhanLog.IN_CALL
         if (AlertPrefs.respectSilent(ctx) && audio.ringerMode != AudioManager.RINGER_MODE_NORMAL &&
             !(ignoreOwnQuiet && Silencer.isOwnQuiet(ctx, audio.ringerMode))
         ) return AdhanLog.SILENT_MODE
@@ -1202,16 +1304,20 @@ object Adhan {
      * The adhan as a notification alone, once: silent on a call or in silent mode ([how] = why,
      * or [AdhanLog.NOTIFICATION] when no sound is chosen), else on the fallback channel that plays
      * the adhan's own sound — used when the player couldn't start. Logged when [log].
+     * [bundled]: the chosen sound itself failed to play, so one of the app's own ([Notifier.fallbackSound]).
      */
-    fun notifyOnly(ctx: Context, index: Int, prayerAt: Long, log: Boolean, how: String? = null, ignoreOwnQuiet: Boolean = false) {
+    fun notifyOnly(
+        ctx: Context, index: Int, prayerAt: Long, log: Boolean, how: String? = null,
+        ignoreOwnQuiet: Boolean = false, bundled: Boolean = false,
+    ) {
         val reason = how ?: quietReason(ctx, ignoreOwnQuiet)
         if (reason == null) {
             if (log) AdhanLog.add(ctx, index, prayerAt, AdhanLog.FALLBACK)
             Notifier.post(
                 ctx, Notifier.ID_ADHAN,
                 Notifier.adhan(
-                    ctx, index, prayerAt, playing = false, channel = Notifier.fallbackChannel(ctx, index),
-                    sound = Notifier.fallbackSound(ctx, index),
+                    ctx, index, prayerAt, playing = false, channel = Notifier.fallbackChannel(ctx, index, bundled),
+                    sound = Notifier.fallbackSound(ctx, index, bundled),
                 ),
             )
             return
@@ -1227,11 +1333,15 @@ object Adhan {
         @Suppress("DEPRECATION")
         val v = ctx.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator ?: return
         val pattern = longArrayOf(0, 500, 300, 500, 300, 800)
-        if (Build.VERSION.SDK_INT >= 26) {
-            v.vibrate(VibrationEffect.createWaveform(pattern, -1))
-        } else {
-            @Suppress("DEPRECATION")
-            v.vibrate(pattern, -1)
+        // Said to be an alarm: Android ignores a vibration without a use from an app in the
+        // background, which is where the adhan's time usually finds it.
+        when {
+            Build.VERSION.SDK_INT >= 33 -> v.vibrate(
+                VibrationEffect.createWaveform(pattern, -1),
+                android.os.VibrationAttributes.createForUsage(android.os.VibrationAttributes.USAGE_ALARM),
+            )
+            Build.VERSION.SDK_INT >= 26 -> @Suppress("DEPRECATION") v.vibrate(VibrationEffect.createWaveform(pattern, -1), AdhanService.ALARM_ATTRS)
+            else -> @Suppress("DEPRECATION") v.vibrate(pattern, -1, AdhanService.ALARM_ATTRS)
         }
     }
 }

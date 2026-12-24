@@ -53,7 +53,7 @@ object AdhkarReset {
  * Adhkar from Hisn al-Muslim (assets/adhkar.json): one tab per occasion, and each dhikr counts
  * down its repetitions as it is tapped (or with the volume buttons). A main tab.
  */
-class AdhkarFragment : Fragment(), KeyHandler {
+class AdhkarFragment : Fragment(), KeyHandler, WidePage {
     private class Dhikr(val text: String, val repeat: Int, var left: Int)
     /** [source]: where the section's texts come from (Hisn al-Muslim unless it says otherwise). */
     /** [key]: the Arabic title, kept for the user's order of the sections. */
@@ -64,6 +64,10 @@ class AdhkarFragment : Fragment(), KeyHandler {
     private lateinit var progress: TextView
     private lateinit var completion: TextView
     private var sectionButton: MaterialButton? = null
+    /** On a tablet: the sections in a panel of their own beside the adhkar, the open one marked. */
+    private var sectionPanel: LinearLayout? = null
+    private val panelShown get() = WideScreen.isWide(requireContext()) && WideScreen.contentDp(requireContext()) >= PANEL_PAGE_DP
+    override val pageDp get() = if (panelShown) PANEL_PAGE_DP else WideScreen.MAX_DP
     /** Index of «أذكار الاستيقاظ» in assets/adhkar.json. */
     private var wakeChapter = -1
     private var current = 0
@@ -135,6 +139,7 @@ class AdhkarFragment : Fragment(), KeyHandler {
         openWake = false
         val sections = MaterialButton(ctx, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply sectionButton@{
             sectionButton = this
+            tag = SECTIONS_TAG
             text = chapters[current].title
             setTextAppearance(R.style.Text_LabelLarge)
             minHeight = dp(48)
@@ -149,11 +154,7 @@ class AdhkarFragment : Fragment(), KeyHandler {
                             isCheckable = true
                             isChecked = index == current
                             setOnMenuItemClickListener {
-                                current = index
-                                this@sectionButton.text = chapter.title
-                                list.adapter?.notifyDataSetChanged()
-                                list.scrollToPosition(0)
-                                updateProgress()
+                                openSection(index)
                                 true
                             }
                         }
@@ -217,7 +218,7 @@ class AdhkarFragment : Fragment(), KeyHandler {
             addView(sectionRow)
             addView(readingTools)
         }
-        val root = readingLayout(ctx, toolbar, header, list)
+        val root = readingLayout(ctx, toolbar, header, if (panelShown) withPanel(list) else list)
         // The frieze 54dp from the top, as under the other tabs' titles.
         toolbar.layoutParams = toolbar.layoutParams.apply { height = dp(54) }
         // The frieze right under the title, in the header card.
@@ -229,6 +230,63 @@ class AdhkarFragment : Fragment(), KeyHandler {
             (activity as? MainActivity)?.toast(t("اضغط على الذكر أو زر الصوت للعد"))
         }
         return root
+    }
+
+    /** Shows section [index] from its start. */
+    private fun openSection(index: Int) {
+        current = index
+        sectionButton?.text = chapters[index].title
+        list.adapter?.notifyDataSetChanged()
+        list.scrollToPosition(0)
+        updateProgress()
+        fillPanel()
+    }
+
+    /** [reading] (the list) with the panel of sections on its start side. */
+    private fun withPanel(reading: View): View {
+        val ctx = requireContext()
+        val d = resources.displayMetrics.density
+        val rows = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, (8 * d).toInt(), 0, (8 * d).toInt())
+        }
+        sectionPanel = rows
+        fillPanel()
+        val panel = androidx.core.widget.NestedScrollView(ctx).apply {
+            background = cutShape(getColor(R.color.surface), 12 * d, d, getColor(R.color.outline))
+            clipToOutline = true
+            addView(rows)
+        }
+        return LinearLayout(ctx).apply {
+            layoutDirection = L.direction
+            addView(panel, LinearLayout.LayoutParams((PANEL_DP * d).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                // Level with the first dhikr, whose card stands 6dp from the list's top.
+                topMargin = (6 * d).toInt()
+                bottomMargin = topMargin
+                marginStart = (16 * d).toInt()
+            })
+            addView(reading, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+        }
+    }
+
+    private fun fillPanel() {
+        val rows = sectionPanel ?: return
+        val ctx = rows.context
+        val d = resources.displayMetrics.density
+        rows.removeAllViews()
+        for (index in sectionOrder()) rows.addView(TextView(ctx).apply {
+            val open = index == current
+            text = chapters[index].title
+            setTextAppearance(if (open) R.style.Text_TitleSmall else R.style.Text_BodyLarge)
+            setTextColor(getColor(if (open) R.color.zellige else R.color.on_surface))
+            gravity = Gravity.CENTER_VERTICAL
+            minHeight = (48 * d).toInt()
+            setPadding((16 * d).toInt(), (8 * d).toInt(), (16 * d).toInt(), (8 * d).toInt())
+            setBackgroundResource(R.drawable.row_ripple)
+            isSelected = open
+            isFocusable = true
+            setOnClickListener { if (index != current) openSection(index) }
+        })
     }
 
     /** The sections' indexes in the menu's order: the user's order, new sections after it in their place. */
@@ -316,8 +374,9 @@ class AdhkarFragment : Fragment(), KeyHandler {
             .setView(rv)
             .setPositiveButton(t("حفظ")) { _, _ ->
                 options().edit().putString(KEY_SECTION_ORDER, order.joinToString("\n") { chapters[it].key }).apply()
+                fillPanel()
             }
-            .setNeutralButton(t("الترتيب الأصلي")) { _, _ -> options().edit().remove(KEY_SECTION_ORDER).apply() }
+            .setNeutralButton(t("الترتيب الأصلي")) { _, _ -> options().edit().remove(KEY_SECTION_ORDER).apply(); fillPanel() }
             .setNegativeButton(t("إلغاء"), null)
             .show()
     }
@@ -532,6 +591,7 @@ class AdhkarFragment : Fragment(), KeyHandler {
         val items = QuranDuas.ALL.map { Dhikr(QuranDuas.text(it), 1, 1) }
         chapters = chapters + Chapter(DUAS_TITLE, t(DUAS_TITLE), items, t("المصحف الشريف"))
         restoreCounts(only = chapters.lastIndex)
+        fillPanel()
     }
 
     /** The counts come back, except a section whose time to start over has come. */
@@ -565,6 +625,7 @@ class AdhkarFragment : Fragment(), KeyHandler {
 
     override fun onDestroyView() {
         if (::list.isInitialized) listState = list.layoutManager?.onSaveInstanceState()
+        sectionPanel = null
         super.onDestroyView()
     }
 
@@ -739,16 +800,17 @@ class AdhkarFragment : Fragment(), KeyHandler {
     /** The wake-up reminder tapped while this screen is already open. */
     fun showWakeChapter() {
         if (view == null || wakeChapter < 0) return
-        current = wakeChapter
-        sectionButton?.text = chapters[current].title
-        list.adapter?.notifyDataSetChanged()
-        list.scrollToPosition(0)
-        updateProgress()
+        openSection(wakeChapter)
     }
 
     companion object {
         const val WAKE_TITLE = "أذكار الاستيقاظ"
+        /** The sections' button, for the tour. */
+        const val SECTIONS_TAG = "sections"
         const val DUAS_TITLE = "أدعية من القرآن"
+        /** A tablet's page: the panel of sections, and the adhkar at their usual width beside it. */
+        private const val PANEL_DP = 280
+        private const val PANEL_PAGE_DP = 900
         /** Set by [MainActivity] before opening this screen from the wake-up reminder. */
         var openWake = false
     }

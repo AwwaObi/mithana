@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The side rail's width (WideScreen.railDp): slimmer on an open fold, where the page needs the room. -->
+    <dimen name="rail_width">80dp</dimen>
+</resources>

@@ -2,10 +2,10 @@
 <com.adhan.widget.TopFadeScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:layoutDirection="locale">
+    android:layout_height="match_parent">
 
-    <LinearLayout
+    <com.adhan.widget.ColumnsLayout
+        android:id="@+id/widgetsPage"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
@@ -51,6 +51,7 @@
 
 
         <com.google.android.material.card.MaterialCardView
+            android:id="@+id/addCard"
             style="@style/GroupCard"
             android:layout_width="match_parent"
             android:layout_height="wrap_content">
@@ -125,7 +126,24 @@
             android:textAppearance="?attr/textAppearanceBodyMedium"
             android:textColor="@color/on_surface_variant" />
 
-        <LinearLayout
+        <!-- Only while a placed widget shows a clock and exact alarms aren't allowed. -->
+        <TextView
+            android:id="@+id/clockLate"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:gravity="center_vertical"
+            android:paddingHorizontal="8dp"
+            android:paddingVertical="8dp"
+            android:drawablePadding="12dp"
+            android:background="@drawable/row_ripple"
+            android:textAppearance="@style/Text.BodyMedium"
+            android:textColor="@color/on_surface"
+            android:visibility="gone"
+            app:drawableStartCompat="@drawable/ic_timer"
+            app:drawableTint="@color/primary" />
+
+        <com.adhan.widget.ColumnsLayout
             android:id="@+id/list"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -215,14 +233,15 @@
         </com.google.android.material.card.MaterialCardView>
 
         <TextView
+            android:id="@+id/tapTitle"
             style="@style/GroupTitle"
             android:gravity="center"
             android:text="@string/ui_tap_opens" />
 
-        <com.google.android.material.button.MaterialButtonToggleGroup
+        <com.adhan.widget.ChoiceBar
             android:id="@+id/cgWidgetTap"
             android:layout_width="match_parent"
-            android:layout_height="72dp"
+            android:layout_height="wrap_content"
             app:selectionRequired="true"
             app:singleSelection="true">
 
@@ -230,7 +249,7 @@
                 android:id="@+id/btnWidgetTapHome"
                 style="@style/Widget.Adhan.Press.Outlined"
                 android:layout_width="0dp"
-                android:layout_height="72dp"
+                android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
@@ -245,7 +264,7 @@
                 android:id="@+id/btnWidgetTapCustomize"
                 style="@style/Widget.Adhan.Press.Outlined"
                 android:layout_width="0dp"
-                android:layout_height="72dp"
+                android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
@@ -260,7 +279,7 @@
                 android:id="@+id/btnWidgetTapNone"
                 style="@style/Widget.Adhan.Press.Outlined"
                 android:layout_width="0dp"
-                android:layout_height="72dp"
+                android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
@@ -270,6 +289,6 @@
                 android:paddingStart="8dp"
                 android:paddingEnd="8dp"
                 android:textAppearance="@style/Text.TitleSmall" />
-        </com.google.android.material.button.MaterialButtonToggleGroup>
-    </LinearLayout>
+        </com.adhan.widget.ChoiceBar>
+    </com.adhan.widget.ColumnsLayout>
 </com.adhan.widget.TopFadeScrollView>

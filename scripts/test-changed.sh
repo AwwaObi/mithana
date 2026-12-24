@@ -9,6 +9,7 @@
 # How a test is picked, for each changed file:
 #   - a changed test file runs itself;
 #   - a changed Kotlin file Foo.kt runs FooTest and every test that mentions Foo;
+#   - a changed file of core/ (the prayer times, shared with the watch) runs every test: all of it rests on them;
 #   - a changed asset (assets/x/y.json) runs every test that mentions its name or folder;
 #   - a changed resource (res/values/themes.xml) runs every test that mentions it;
 #   - any changed Kotlin, strings.xml or i18n file also runs TranslationsTest (new t("…") phrases).
@@ -28,9 +29,19 @@ for a in "$@"; do
   esac
 done
 
-# Edited files, plus new ones (the .gitignore hides untracked files, so ask for those under app/src).
-changed=$( { git diff --name-only "$base" -- app/src; git ls-files --others --ignored --exclude-standard -- app/src; } | sort -u)
+# Edited files, plus new ones, whether the .gitignore hides them or not.
+changed=$( {
+  git diff --name-only "$base" -- app/src core/src
+  git ls-files --others --exclude-standard -- app/src core/src
+  git ls-files --others --ignored --exclude-standard -- app/src core/src
+} | sort -u)
 if [ -z "$changed" ]; then echo "No changes since $base."; exit 0; fi
+
+if grep -q '^core/src/' <<< "$changed"; then
+  echo "core/ changed (the prayer times): every test."
+  [ "$list_only" = 1 ] && exit 0
+  exec ./gradlew :app:testReleaseUnitTest --console=plain
+fi
 
 declare -A pick=()
 add() { [ -f "$TEST_DIR/$1.kt" ] && pick[$1]=1 || true; }

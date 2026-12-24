@@ -31,7 +31,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -54,6 +56,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import android.view.MotionEvent
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
@@ -77,11 +80,18 @@ private const val PAST_ALPHA = 0.45f
  * A share of the screen as a real sp size, so text grows with the watch's font size (WO-V1),
  * never under [min]: 12sp for what the user reads, 10sp for the rest (WO-V14).
  */
-private fun Dp.sp(min: Float = 12f): TextUnit = maxOf(value, min).sp
+internal fun Dp.sp(min: Float = 12f): TextUnit = maxOf(value, min).sp
+
+/** At least 48dp to touch, downwards into the empty tip under the text, which keeps its own height in the column. */
+private fun Modifier.tallTouch() = layout { measurable, constraints ->
+    val text = measurable.minIntrinsicHeight(constraints.maxWidth)
+    val placed = measurable.measure(constraints.copy(minHeight = 48.dp.roundToPx().coerceAtMost(constraints.maxHeight)))
+    layout(placed.width, text.coerceAtMost(placed.height)) { placed.place(0, 0) }
+}
 
 /** The scroll bar, only while there is more to scroll (WO-V8). */
 @Composable
-private fun BoxScope.ScrollBar(state: ScrollState) {
+internal fun BoxScope.ScrollBar(state: ScrollState) {
     // canScroll…, not maxValue: maxValue is Int.MAX_VALUE until the first layout.
     if (state.canScrollForward || state.canScrollBackward) ScrollIndicator(state, Modifier.align(Alignment.CenterEnd))
 }
@@ -91,6 +101,13 @@ private fun BoxScope.ScrollBar(state: ScrollState) {
 fun StarScreen(day: DayTimes, note: Note?, onSwipeClose: () -> Unit) {
     val ctx = LocalContext.current
     val pager = rememberPagerState(initialPage = day.next, pageCount = { 6 })
+    // Left open past a prayer: the screen moves on with it, unless another prayer is being looked at.
+    var shownNext by remember { mutableIntStateOf(day.next) }
+    LaunchedEffect(day.next) {
+        val was = shownNext
+        shownNext = day.next
+        if (was != day.next && pager.currentPage == was) pager.animateScrollToPage(day.next)
+    }
     // Bigger text leaves less room: the icon gives way so nothing reaches the round edge.
     val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
     // A note needs room at the bottom, where the star narrows to its tip: the block moves up into
@@ -214,7 +231,7 @@ fun StarScreen(day: DayTimes, note: Note?, onSwipeClose: () -> Unit) {
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = s * 0.015f).width(s * 0.62f).alpha(if (shown) 1f else 0f)
                     .then(if (shown) Modifier else Modifier.clearAndSetSemantics {})
-                    .then(if (shown && note.onTap != null) Modifier.clickable { note.onTap.invoke() } else Modifier),
+                    .then(if (shown && note.onTap != null) Modifier.tallTouch().clickable { note.onTap.invoke() } else Modifier),
             )
         }
 

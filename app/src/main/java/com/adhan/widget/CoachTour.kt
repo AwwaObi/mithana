@@ -52,11 +52,14 @@ object CoachTour {
     /** A tour is on screen (the screen isn't redrawn under it). */
     fun isRunning() = active?.get() != null
 
-    /** [onDone] is called after the last step or after Skip/Back. */
-    fun start(activity: Activity, steps: List<Step>, onDone: () -> Unit) {
+    /**
+     * [onDone] is called after the last step or after Skip/Back. [single]: one place pointed at, as
+     * an answer of the assistant does, not the tour: no step count, no «skip», no «don't show again».
+     */
+    fun start(activity: Activity, steps: List<Step>, single: Boolean = false, onDone: () -> Unit) {
         if (active?.get() != null || steps.isEmpty()) return
         val content = activity.findViewById<ViewGroup>(android.R.id.content) ?: return
-        val overlay = Overlay(activity, steps, onDone)
+        val overlay = Overlay(activity, steps, single, onDone)
         active = java.lang.ref.WeakReference(overlay)
         content.addView(
             overlay,
@@ -70,6 +73,7 @@ object CoachTour {
     private class Overlay(
         private val activity: Activity,
         private val steps: List<Step>,
+        private val single: Boolean,
         private val onDone: () -> Unit,
     ) : FrameLayout(activity) {
 
@@ -95,6 +99,8 @@ object CoachTour {
         private val stepLabel = TextView(activity)
         private val title = TextView(activity)
         private val body = TextView(activity)
+        /** The text scrolls only when the note would be taller than the screen (large text, a small screen). */
+        private val bodyScroll = android.widget.ScrollView(activity)
         private val previous = TextView(activity)
         private val skip = TextView(activity)
         private val notAgain = com.google.android.material.checkbox.MaterialCheckBox(activity)
@@ -121,7 +127,7 @@ object CoachTour {
             // A FrameLayout skips onDraw unless told otherwise: without this the dimming,
             // spotlight and arrow are never drawn, only the note.
             setWillNotDraw(false)
-            contentDescription = t("جولة تفاعلية في التطبيق")
+            contentDescription = if (single) steps[0].title else t("جولة تفاعلية في التطبيق")
             setOnClickListener { }
             buildBubble()
             (activity as? ComponentActivity)?.let { owner ->
@@ -138,7 +144,7 @@ object CoachTour {
                         active = null
                         // Gone with a recreated activity (rotation, the Qibla step's portrait lock):
                         // count it as seen, so it doesn't start over on the next launch.
-                        if (activity.isChangingConfigurations) GuideFragment.seen(activity)
+                        if (activity.isChangingConfigurations && !single) GuideFragment.seen(activity)
                     }
                 }
             })
@@ -169,7 +175,6 @@ object CoachTour {
                 setTextAppearance(R.style.Text_BodyMedium)
                 setTextColor(color(R.color.on_surface_variant))
                 setLineSpacing(dpf(2f), 1.15f)
-                maxLines = 9
             }
             val row = LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -195,7 +200,10 @@ object CoachTour {
             }
             next.apply {
                 text = t("التالي")
+                // The style's own colour is for text on the page: the button keeps the one it is read in.
+                val onGold = textColors
                 setTextAppearance(R.style.Text_LabelLarge)
+                setTextColor(onGold)
                 cornerRadius = (Shapes.SMALL * resources.displayMetrics.density).toInt()
                 setOnClickListener { if (index == steps.lastIndex) finish() else go(index + 1) }
             }
@@ -213,9 +221,14 @@ object CoachTour {
                 isChecked = !GuideFragment.showOnUpdates(activity)
                 setOnCheckedChangeListener { _, v -> GuideFragment.setShowOnUpdates(activity, !v) }
             }
+            if (single) {
+                stepLabel.visibility = View.GONE
+                skip.visibility = View.GONE
+            }
             box.addView(stepLabel)
             box.addView(title)
-            box.addView(body)
+            bodyScroll.addView(body)
+            box.addView(bodyScroll)
             box.addView(notAgain)
             box.addView(row)
             bubble.addView(box)
@@ -235,7 +248,7 @@ object CoachTour {
             body.text = step.body
             previous.visibility = if (index > 0) View.VISIBLE else View.GONE
             // Only on the first card, where one decides whether to go through it at all.
-            notAgain.visibility = if (index == 0) View.VISIBLE else View.GONE
+            notAgain.visibility = if (index == 0 && !single) View.VISIBLE else View.GONE
             next.text = if (index == steps.lastIndex) t("تم") else t("التالي")
             val navigate = step.navigate
                 // Back from the first step of a section: reopen the screen of the previous one.
@@ -260,15 +273,27 @@ object CoachTour {
             val bubbleParams = bubble.layoutParams as FrameLayout.LayoutParams
             bubbleParams.width = width
             bubble.layoutParams = bubbleParams
-            bubble.measure(
-                MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
-                MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
-            )
-            val bubbleHeight = bubble.measuredHeight
             val safeTop = dp(28f)
             val safeBottom = height - dp(20f)
+            fun measured(): Int {
+                bubble.measure(
+                    MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
+                )
+                return bubble.measuredHeight
+            }
+            fun textHeight(h: Int) { bodyScroll.layoutParams = bodyScroll.layoutParams.apply { height = h } }
+            textHeight(ViewGroup.LayoutParams.WRAP_CONTENT)
+            bodyScroll.scrollTo(0, 0)
+            var bubbleHeight = measured()
+            val over = bubbleHeight - (safeBottom - safeTop)
+            if (over > 0) {
+                textHeight((bodyScroll.measuredHeight - over).coerceAtLeast(dp(72f)))
+                bubbleHeight = measured()
+            }
             val targetRect = target?.let {
-                runCatching { it.requestRectangleOnScreen(Rect(0, 0, it.width, it.height), true) }
+                // With room above it for the header that stays on top of a scrolled page.
+                runCatching { it.requestRectangleOnScreen(Rect(0, -dp(96f), it.width, it.height), true) }
                 RectF(rectOf(it)).apply {
                     inset(-dpf(8f), -dpf(8f))
                     // A tall target is lit only where it shows on screen.

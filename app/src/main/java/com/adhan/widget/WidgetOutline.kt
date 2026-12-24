@@ -124,13 +124,22 @@ object WidgetOutline {
         bake: Boolean = true,
         /** The widget's background, held back from [rv] ([maskOrnament] with apply = false): set here. */
         background: Bitmap? = null,
-    ) {
-        val drawn = (bake || style.textOutline > 0) && drawBehind(ctx, rv, style, wDp, hDp, bake, background)
+    ): Whole? {
+        var whole: Whole? = null
+        val drawn = (bake || style.textOutline > 0) && drawBehind(ctx, rv, style, wDp, hDp, bake, background) { whole = it }
         if (!drawn && background != null) rv.setImageViewBitmap(R.id.bg, background)
+        return whole
     }
 
+    /**
+     * The widget as one picture, with the words on it. [addBehind] gives it for text with a shadow:
+     * made clear, live text still drops its shadow, a second dark copy of every word in the home
+     * screen's own font and place. The widget is then this picture alone, with no text over it.
+     */
+    class Whole(val picture: Bitmap, val spoken: String)
+
     /** [addBehind]'s picture; false when none was set on [rv]. */
-    private fun drawBehind(ctx: Context, rv: RemoteViews, style: WidgetStyle, wDp: Int, hDp: Int, bake: Boolean, background: Bitmap?): Boolean =
+    private fun drawBehind(ctx: Context, rv: RemoteViews, style: WidgetStyle, wDp: Int, hDp: Int, bake: Boolean, background: Bitmap?, onWhole: (Whole) -> Unit): Boolean =
         runCatching {
             val density = ctx.resources.displayMetrics.density
             val wPx = (wDp * density).toInt().coerceAtLeast(1)
@@ -190,6 +199,7 @@ object WidgetOutline {
                 texts.forEach { p -> drawText(p.tv, canvas, p.x, p.y, width, style.outlineColorFor(p.part ?: ""), refill = false) }
             }
             owned.forEach { p -> fillText(p.tv, canvas, p.x, p.y) }
+            if (owned.any { it.tv.shadowRadius > 0f }) onWhole(Whole(bmp, WidgetRenderer.spoken(root).take(400)))
             owned.forEach { p ->
                 rv.setTextColor(p.tv.id, android.graphics.Color.TRANSPARENT)
                 if (p.tv.background != null) rv.setInt(p.tv.id, "setBackgroundResource", 0)
@@ -257,7 +267,9 @@ object WidgetOutline {
         canvas.save()
         canvas.translate(x, y)
         // As TextView clips its letters (sides at the padding, top and bottom at its own edges).
-        canvas.clipRect(tv.compoundPaddingLeft, 0, tv.width - tv.compoundPaddingRight, tv.height)
+        // A shadow reaches a little past the letters on every side.
+        val soft = tv.shadowRadius
+        canvas.clipRect(tv.compoundPaddingLeft - soft, -soft, tv.width - tv.compoundPaddingRight + soft, tv.height + soft)
         canvas.translate(tv.compoundPaddingLeft.toFloat() - tv.scrollX, (top + dy).toFloat() - tv.scrollY)
         paint.color = tv.currentTextColor
         layout.draw(canvas)

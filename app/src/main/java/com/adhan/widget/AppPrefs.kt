@@ -60,7 +60,13 @@ object Cities {
 
     /** The Saudi list, then the cities of the other countries (read on first use, [loadWorld]). */
     val list: List<City>
-        get() = full ?: (saudi + world()).also { if (worldCities != null) full = it }
+        get() = full ?: (saudi + byCountry(world())).also { if (worldCities != null) full = it }
+
+    /** By country, the biggest first: only the picker and the search need the order, so the app's start doesn't wait for it. */
+    private fun byCountry(cities: List<City>): List<City> {
+        val collator = java.text.Collator.getInstance(L.locale)
+        return cities.sortedWith(compareBy<City, String>(collator) { it.region }.thenByDescending { it.pop })
+    }
 
     @Volatile
     private var full: List<City>? = null
@@ -97,7 +103,7 @@ object Cities {
      * country as the region, by country.
      */
     private fun readWorld(ctx: Context): List<City> {
-        val cities = runCatching {
+        return runCatching {
             val arr = org.json.JSONArray(ctx.assets.open("places/world.json").bufferedReader(Charsets.UTF_8).use { it.readText() })
             fun label(o: org.json.JSONObject) = o.optString(L.lang).ifEmpty { o.optString("en") }
             List(arr.length()) { i ->
@@ -106,8 +112,6 @@ object Cities {
                     label(o.getJSONObject("country")), o.optInt("pop"))
             }
         }.getOrDefault(emptyList()).filter { c -> runCatching { ZoneId.of(c.zone) }.isSuccess }
-        val collator = java.text.Collator.getInstance(L.locale)
-        return cities.sortedWith(compareBy<City, String>(collator) { it.region }.thenByDescending { it.pop })
     }
 
     /**
@@ -118,7 +122,7 @@ object Cities {
     /** The list with the cities of the phone's country first (outside Saudi Arabia). */
     fun forPicker(zone: String = java.time.ZoneId.systemDefault().id): List<City> {
         val country = startCity(zone)?.region ?: return list
-        val home = world().filter { it.region == country }
+        val home = list.filter { it.region == country }
         return home + list.filter { it.region != country }
     }
 
@@ -133,6 +137,58 @@ object Cities {
 
     /** Letters that are often typed either way (أ/ا, ة/ه, ى/ي), for search. */
     fun normalize(t: String) = t.replace(Regex("[أإآٱ]"), "ا").replace('ة', 'ه').replace('ى', 'ي').trim().lowercase()
+
+    /** [t] for comparing whole names: no accents or vowel marks, spaces, hyphens or apostrophes. */
+    private fun nameKey(t: String) = normalize(
+        java.text.Normalizer.normalize(t, java.text.Normalizer.Form.NFD).replace(Regex("\\p{Mn}"), ""),
+    ).replace(Regex("[\\s\\-'’‘ʻʼ.ـ]"), "")
+
+    /** Names people write that no list has, by [nameKey], with the Arabic name they mean. */
+    private val otherNames = mapOf(
+        "مكه" to "مكة المكرمة", "mecca" to "مكة المكرمة", "makkahalmukarramah" to "مكة المكرمة",
+        "المدينه" to "المدينة المنورة", "medina" to "المدينة المنورة", "almadinah" to "المدينة المنورة",
+        "almadinahalmunawwarah" to "المدينة المنورة",
+    )
+
+    /**
+     * The listed cities whose whole name is [query], in Arabic, English or the app's language,
+     * whichever it runs in: never a part of a name. «name, country» keeps to that country. One
+     * city listed twice (its centre and its metropolis) is given once, the bigger; several means
+     * really different places.
+     */
+    fun named(ctx: Context, query: String): List<City> {
+        val parts = query.split(',', '،', limit = 2)
+        val name = nameKey(parts[0])
+        val country = parts.getOrNull(1)?.let(::nameKey).orEmpty()
+        if (name.isEmpty()) return emptyList()
+        fun read(path: String) = ctx.assets.open(path).bufferedReader(Charsets.UTF_8).use { it.readText() }
+        // The Saudi names are written in Arabic in the code; English has every one of them.
+        val phrases = runCatching {
+            val en = org.json.JSONObject(read("i18n/en.json"))
+            en.keys().asSequence().associateWith { en.getString(it) }
+        }.getOrDefault(emptyMap())
+        fun said(key: String) = phrases.filter { (ar, en) -> nameKey(ar) == key || nameKey(en) == key }.keys.map { nameKey(t(it)) } + key
+        val names = said(name) + listOfNotNull(otherNames[name]?.let { nameKey(t(it)) })
+        val regions = if (country.isEmpty()) emptyList() else said(country)
+        val kingdom = country in listOf("السعوديه", "المملكهالعربيهالسعوديه", "saudiarabia", "ksa", "sa")
+        val home = saudi.filter { nameKey(it.name) in names && (country.isEmpty() || kingdom || nameKey(it.region) in regions) }
+        val abroad = runCatching {
+            val arr = org.json.JSONArray(read("places/world.json"))
+            fun has(o: org.json.JSONObject, key: String) = listOf("ar", "en", L.lang).any { nameKey(o.optString(it)) == key }
+            fun label(o: org.json.JSONObject) = o.optString(L.lang).ifEmpty { o.optString("en") }
+            (0 until arr.length()).map(arr::getJSONObject)
+                .filter { has(it.getJSONObject("name"), name) && (country.isEmpty() || has(it.getJSONObject("country"), country)) }
+                .map {
+                    City(label(it.getJSONObject("name")), it.getDouble("lat"), it.getDouble("lng"), it.getString("zone"),
+                        label(it.getJSONObject("country")), it.optInt("pop"))
+                }
+        }.getOrDefault(emptyList())
+        val out = mutableListOf<City>()
+        for (c in home + abroad.sortedByDescending { it.pop }) {
+            if (out.none { TimeAdjust.distanceKm(it.lat, it.lng, c.lat, c.lng) < 100 }) out += c
+        }
+        return out
+    }
 
     /** Cities whose name or region contains [query]. */
     fun search(query: String): List<City> {
@@ -180,6 +236,9 @@ object AppPrefs {
 
     /** [zone] null = follow the phone's time zone (used for GPS locations). */
     fun setLocation(ctx: Context, name: String, lat: Double, lng: Double, zone: String?) {
+        // Another city, not the same one moved a little: its adhan is a new one ([AlertPlan.withMoved]).
+        val before = location(ctx)
+        if (TimeAdjust.distanceKm(before.lat, before.lng, lat, lng) > OTHER_CITY_KM) AlertPrefs.setPlaceChanged(ctx)
         sp(ctx).edit()
             .putString("city", name)
             .putString("lat", lat.toString())
@@ -188,6 +247,8 @@ object AppPrefs {
             .apply()
         WearLink.push(ctx)
     }
+
+    private const val OTHER_CITY_KM = 50.0
 
     // ---- second, travel city (multi-city and travel-mode widgets) ----
 

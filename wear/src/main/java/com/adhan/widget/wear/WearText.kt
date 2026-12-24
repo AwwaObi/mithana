@@ -2,6 +2,7 @@ package com.adhan.widget.wear
 
 import android.content.Context
 import com.adhan.widget.PrayerCalculator
+import com.adhan.widget.WatchPlan
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
@@ -31,6 +32,44 @@ object WearText {
     }
 
     fun timeLine(ctx: Context, ms: Long, zone: ZoneId): String = time(ctx, ms, zone).let { (n, s) -> if (s == null) n else "$n $s" }
+
+    /** «10 دقائق» */
+    fun minutes(ctx: Context, m: Int): String = digits(ctx, ctx.resources.getQuantityString(R.plurals.minutes, m, m))
+
+    fun nudgeName(ctx: Context, kind: Int): String = ctx.getString(
+        when (kind) {
+            WatchPlan.MORNING -> R.string.morning_adhkar
+            WatchPlan.EVENING -> R.string.evening_adhkar
+            WatchPlan.DUHA -> R.string.duha
+            WatchPlan.WITR -> R.string.witr
+            WatchPlan.LAST_THIRD -> R.string.last_third
+            WatchPlan.KAHF -> R.string.kahf
+            else -> R.string.friday_hour
+        },
+    )
+
+    /** An alert's title; a reminder says the minutes really left at [now]. */
+    fun alertTitle(ctx: Context, e: WatchPlan.Event, now: Long): String = when (e.type) {
+        WatchPlan.Type.ADHAN ->
+            if (e.id == PrayerCalculator.SUNRISE) ctx.getString(R.string.sunrise_title)
+            else ctx.getString(R.string.adhan_title, name(ctx, e.id, e.date))
+        WatchPlan.Type.REMINDER -> {
+            val left = ((e.prayerAt - now + 30_000L) / 60_000L).toInt().coerceAtLeast(1)
+            ctx.getString(R.string.reminder_title, minutes(ctx, left), name(ctx, e.id, e.date))
+        }
+        WatchPlan.Type.IQAMA -> ctx.getString(R.string.iqama_title, name(ctx, e.id, e.date))
+        WatchPlan.Type.NUDGE -> nudgeName(ctx, e.id)
+    }
+
+    /** The line under it; null = the time. */
+    fun alertText(ctx: Context, e: WatchPlan.Event): String? = if (e.type != WatchPlan.Type.NUDGE) null else when (e.id) {
+        WatchPlan.DUHA -> ctx.getString(R.string.duha_text)
+        WatchPlan.WITR -> ctx.getString(R.string.witr_text)
+        WatchPlan.LAST_THIRD -> ctx.getString(R.string.last_third_text)
+        WatchPlan.KAHF -> ctx.getString(R.string.kahf_text)
+        WatchPlan.FRIDAY_HOUR -> ctx.getString(R.string.friday_hour_text)
+        else -> null
+    }
 
     /** [s] with Arabic-Indic digits when that is the phone's choice. */
     fun digits(ctx: Context, s: String): String {

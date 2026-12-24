@@ -45,6 +45,24 @@ object L {
 
     /** Called from the Application before anything is shown or drawn. */
     fun init(ctx: Context) {
+        lang = resolve(ctx)
+        digits = sp(ctx).getInt("digits", DIGITS_LATIN)
+        fun table(code: String): Map<String, String> = runCatching {
+            val o = JSONObject(ctx.assets.open("i18n/$code.json").bufferedReader().readText())
+            o.keys().asSequence().associateWith { o.getString(it) }
+        }.getOrDefault(emptyMap())
+        en = when (lang) {
+            "ar" -> emptyMap()
+            "en" -> table("en")
+            else -> table("en") + table(lang)
+        }
+    }
+
+    /** The language changed in the phone's settings since the app started: it shows after a new start. */
+    fun outdated(ctx: Context) = resolve(ctx) != lang
+
+    /** The language the app should be in now. */
+    private fun resolve(ctx: Context): String {
         // The app's own choice, else the phone's language (the system's, not this process's,
         // which older Android versions don't switch for one app).
         val choice = sp(ctx).getInt("lang", LANG_AUTO)
@@ -55,19 +73,9 @@ object L {
         val perApp = perAppLanguage(ctx)
         // On Android 13+ «System default» there means following the phone, whatever was chosen here.
         val own = if (android.os.Build.VERSION.SDK_INT >= 33) null else LANGS.getOrNull(choice - 1)
-        lang = perApp ?: own ?: run {
+        return perApp ?: own ?: run {
             val phone = code(android.content.res.Resources.getSystem().configuration.locales[0].language)
             if (phone in LANGS) phone else "en"
-        }
-        digits = sp(ctx).getInt("digits", DIGITS_LATIN)
-        fun table(code: String): Map<String, String> = runCatching {
-            val o = JSONObject(ctx.assets.open("i18n/$code.json").bufferedReader().readText())
-            o.keys().asSequence().associateWith { o.getString(it) }
-        }.getOrDefault(emptyMap())
-        en = when (lang) {
-            "ar" -> emptyMap()
-            "en" -> table("en")
-            else -> table("en") + table(lang)
         }
     }
 
@@ -148,6 +156,15 @@ object L {
 
     /** Right to left in Arabic and Urdu, left to right in the others. */
     val direction: Int get() = if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+
+    /**
+     * Lays [window] out in the app's direction, before it is shown. Its layouts take it from here,
+     * never from the device ("locale" in a layout reads the process's own locale, which some
+     * tablets leave in English while the app is in Arabic: Arabic words, arranged left to right).
+     */
+    fun direct(window: android.view.Window) {
+        window.decorView.layoutDirection = direction
+    }
 
     /** The locale dates and times are written in (with Latin digits; [digits] converts them). */
     val locale: Locale get() = Locale.forLanguageTag((if (lang == "in") "id" else lang) + "-u-nu-latn")

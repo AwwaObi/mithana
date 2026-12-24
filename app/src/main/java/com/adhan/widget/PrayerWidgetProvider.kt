@@ -24,6 +24,8 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
                 ids.forEach { updateSafely(ctx, mgr, it) }
             } finally {
                 UpdateScheduler.scheduleNext(ctx)
+                // Every half hour: the alerts' alarm too, should it have been dropped meanwhile.
+                runCatching { AlertScheduler.checkPlanned(ctx) }
             }
         }
     }
@@ -274,33 +276,13 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
             style.widgetId = id
             if (style.showTimeColors) style.applyTimeColors(ctx)
             val image = WidgetStyle.imageFile(ctx, id)
-            val (sizes, exact) = sizesOf(ctx, mgr, id)
+            val sizes = sizesOf(ctx, mgr, id).first
             // Only when the weather is really on the widget (a bottom line set to it counts).
             if (sizes.any {
                     val (w, h) = WidgetRenderer.innerSize(ctx, style, it.width.toInt(), it.height.toInt())
                     WidgetRenderer.showsWeather(style, w, h)
-                }) WeatherRepo.refreshIfNeeded(ctx)
-            // One drawing per exact size, so a widget drawn as a picture keeps its live countdown
-            // exactly in place instead of being stretched to a guessed size.
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                exact && WidgetRenderer.supportsExactWidgetSizes(AppPrefs.legacyWidgetCompatibility(ctx), Build.VERSION.SDK_INT)
-            ) {
-                val views = sizes.associateWith { s ->
-                    WidgetRenderer.build(ctx, style, s.width.toInt(), s.height.toInt(), image)
-                }
-                try {
-                    mgr.updateAppWidget(id, RemoteViews(views))
-                } catch (e: IllegalArgumentException) {
-                    // The sizes' pictures together passed the launcher's memory limit: one drawing
-                    // (the first size) still keeps the widget up to date instead of frozen.
-                    if (views.size <= 1) throw e
-                    mgr.updateAppWidget(id, views.getValue(sizes[0]))
-                }
-                return
-            }
-            val s = sizes[0]
-            // One drawing for every shape the launcher gives it: the text stays live ([WidgetOutline.addBehind]).
-            mgr.updateAppWidget(id, WidgetRenderer.build(ctx, style, s.width.toInt(), s.height.toInt(), image, exactSize = false))
+                }) WeatherRepo.refreshFromWidget(ctx)
+            WidgetFit.send(ctx, mgr, id) { w, h, real -> WidgetRenderer.build(ctx, style, w, h, image, exactSize = real) }
         }
 
         /** Whether any placed widget shows what [shows] asks about, at any size it is shown at. */

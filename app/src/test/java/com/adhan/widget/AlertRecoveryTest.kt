@@ -114,6 +114,50 @@ class AlertRecoveryTest {
         assertFalse(Silencer.settled(ringer = null, set = 1) { true })
     }
 
+    // ---- A clock set forward and then corrected ----
+
+    @Test fun aClockThatWasAheadDoesntLoseTheAdhansBetween() {
+        // At 10:00 the date jumps a day ahead: the pending Dhuhr alarm goes off and settles the day.
+        val ahead = dhuhr + 24 * 60 * min
+        val settled = AlertPlan.markDone(emptySet(), AlertPlan.due(adhans(), dhuhr, ahead, emptySet()).handled, ahead)
+        assertTrue(settled.isNotEmpty())
+        // The clock is right again, two hours before Dhuhr: every adhan ahead is open again.
+        val now = dhuhr - 120 * min
+        val open = AlertPlan.withoutFuture(settled, now)
+        val due = AlertPlan.due(adhans(), dhuhr, dhuhr, open)
+        assertEquals(listOf(dhuhr), due.deliver.map { it.at })
+    }
+
+    @Test fun aSmallClockCorrectionDoesntRepeatAnAdhan() {
+        val done = setOf(AlertPlan.key(adhans().first { it.at == dhuhr }))
+        assertEquals(done, AlertPlan.withoutFuture(done, dhuhr - 5 * min))
+    }
+
+    // ---- An adhan moved just after it sounded ----
+
+    private fun moved(by: Long) = AlertPlan.events(
+        listOf(day to times.copyOf().also { it[PrayerCalculator.DHUHR] += by }),
+        adhan = { true }, iqama = true, reminderMinutes = { 0 },
+    )
+
+    @Test fun adhanMovedRightAfterItSoundedIsNotGivenTwice() {
+        val done = setOf(AlertPlan.key(adhans().first { it.at == dhuhr }))
+        val events = moved(3 * min)
+        val at = dhuhr + 3 * min
+        val due = AlertPlan.due(events, at, at, AlertPlan.withMoved(done, events))
+        assertTrue(due.deliver.none { it.index == PrayerCalculator.DHUHR && AlertPlan.isAdhan(it) })
+        // Its iqama, and the other prayers, are still to come.
+        val rest = events.filter { AlertPlan.key(it) !in AlertPlan.withMoved(done, events) }
+        assertTrue(rest.any { it.iqama && it.index == PrayerCalculator.DHUHR })
+        assertTrue(rest.any { AlertPlan.isAdhan(it) && it.index == PrayerCalculator.ASR })
+    }
+
+    @Test fun adhanMovedFarOrOfAnotherCityStillSounds() {
+        val done = setOf(AlertPlan.key(adhans().first { it.at == dhuhr }))
+        assertEquals(done, AlertPlan.withMoved(done, moved(45 * min)))
+        assertEquals(done, AlertPlan.withMoved(done, moved(3 * min), placeChangedAt = dhuhr + min))
+    }
+
     // ---- R1: an adhan given before unlock is never sounded again ----
 
     @Test fun adhanGivenBeforeUnlockCountsAsDelivered() {

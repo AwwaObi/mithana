@@ -1,9 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <com.google.android.material.chip.Chip xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    style="@style/Widget.Material3.Chip.Filter"
+    style="@style/Widget.Adhan.Choice"
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
     android:textAppearance="@style/Text.LabelLarge"
-    app:chipCornerRadius="8dp"
-    app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.Adhan.Cut" />
+    android:textColor="@color/on_surface" />

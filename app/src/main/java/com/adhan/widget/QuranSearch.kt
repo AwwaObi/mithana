@@ -28,6 +28,10 @@ import kotlin.concurrent.thread
  * diacritics, Quranic marks, hamza forms or alifs, on both sides: the Uthmani spelling (e.g.
  * «ٱلْكِتَٰبُ») then matches what people type («الكتاب»). [Folded.map] leads each folded
  * letter back to its place in the original text, so the matches can be highlighted there.
+ *
+ * Where the Uthmani spelling writes other letters than people do, it is read as they write it:
+ * «ٱلصَّلَوٰة» الصلاة, «ٱلتَّوْرَىٰة» التوراة, «ٱلَّيْل» الليل, «ٱلنَّبِيِّـۧن» النبيين. A و or ي doubled
+ * counts once on both sides (داود and داوود, إسرائيل whose hamza sits on a ي or on none).
  */
 object QuranMatch {
     class Folded(val text: String, val map: IntArray)
@@ -45,17 +49,39 @@ object QuranMatch {
         else -> c
     }
 
+    private const val DAGGER = 'ٰ'
+
+    /** «ٱلَّيْل», «ٱلَّذَان», «ٱلَّذَيْن», «ٱلَّٰتى», «ٱلَّٰٓـِٔى»: one ل in the Mushaf, two as people write them. */
+    private val ONE_LAM = Regex("ل[\u064B-\u0652]*\u0651[\u064B-\u0652]*(?:يْل|ذَان|ذَيْن|ٰتِى|ٰٓـ)")
+
+    /** What the letter at [i] of [s] is compared as: usually one letter, none, or two. */
+    private fun read(s: String, i: Int): String {
+        val c = s[i]
+        when {
+            c == '\u06E7' -> return "ي"  // the small ي of «ٱلنَّبِيِّـۧن»
+            c == '\u06E8' -> return "ن"  // the small ن of «نُـۨجِى»
+            c == 'و' && s.getOrNull(i + 1) == DAGGER -> return ""
+            c == 'ى' && (s.getOrNull(i + 1) == DAGGER || s.getOrNull(i + 2) == DAGGER) -> {
+                // An alif inside a word; at its end people write the ى too («موسى»).
+                var j = i + 1
+                while (j < s.length && isMark(s[j])) j++
+                if (j < s.length && !s[j].isWhitespace()) return ""
+            }
+            c == 'ل' && s.getOrNull(i - 1) == 'ٱ' && ONE_LAM.matchesAt(s, i) -> return "لل"
+        }
+        return letter(c)?.lowercaseChar()?.toString().orEmpty()
+    }
+
     fun fold(s: String): Folded {
         val sb = StringBuilder(s.length)
-        val map = IntArray(s.length)
-        var n = 0
-        for ((i, c) in s.withIndex()) {
-            val l = letter(c) ?: continue
+        val map = IntArray(s.length * 2)
+        for (i in s.indices) for (l in read(s, i)) {
             if (l == ' ' && (sb.isEmpty() || sb.last() == ' ')) continue
-            sb.append(l.lowercaseChar())
-            map[n++] = i
+            if ((l == 'و' || l == 'ي') && sb.isNotEmpty() && sb.last() == l) continue
+            map[sb.length] = i
+            sb.append(l)
         }
-        return Folded(sb.toString(), map.copyOf(n))
+        return Folded(sb.toString(), map.copyOf(sb.length))
     }
 
     /** The query's words, folded. */
@@ -169,16 +195,12 @@ object QuranSearchSheet {
 
         // 0 all, 1 surahs, 2 ayahs, 3 bookmarks.
         var filter = 0
-        val chips = ChipGroup(ctx).apply {
+        val chips = ChoiceChips(ctx).apply {
             isSingleSelection = true
             isSelectionRequired = true
             setPadding(0, dp(12), 0, dp(4))
         }
-        val chipScroll = android.widget.HorizontalScrollView(ctx).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(chips)
-        }
-        root.addView(chipScroll)
+        root.addView(chips)
 
         val results = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
@@ -376,10 +398,7 @@ object QuranSearchSheet {
         }
 
         (if (withMarks) listOf(t("الكل"), t("السور"), t("الآيات"), t("الفواصل")) else listOf(t("الكل"), t("السور"), t("الآيات"))).forEachIndexed { i, label ->
-            chips.addView(Chip(ctx, null, com.google.android.material.R.attr.chipStyle).apply {
-                id = View.generateViewId()
-                text = label
-                isCheckable = true
+            chips.addView(ChoiceChips.make(chips, label).apply {
                 isChecked = i == 0
                 setOnClickListener {
                     filter = i

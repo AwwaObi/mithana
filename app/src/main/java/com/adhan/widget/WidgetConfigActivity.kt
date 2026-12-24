@@ -161,12 +161,13 @@ class WidgetConfigActivity : AppCompatActivity() {
             finish()
             return
         }
+        L.direct(window)
         setContentView(R.layout.activity_widget_config)
         AppFonts.enlargeTexts(window.decorView)
         // «تخصيص نقش» from the app opens straight on Naqsh's settings.
         if (intent.getBooleanExtra(EXTRA_OPEN_NAQSH, false)) window.decorView.post { openNaqshSection() }
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.root)) { v, insets ->
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime())
             v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
             insets
         }
@@ -252,10 +253,40 @@ class WidgetConfigActivity : AppCompatActivity() {
         }
     }
 
+    /** A tablet or a wide open fold: the preview stays beside the settings instead of over them. */
+    private val sideBySide get() = resources.configuration.screenWidthDp >= SPLIT_DP
+
+    /** The preview, its sizes and wallpaper on the start side; the tabs and their settings beside them. */
+    private fun splitEditor(appBar: AppBarLayout) {
+        val coordinator = appBar.parent as CoordinatorLayout
+        val root = coordinator.parent as LinearLayout
+        val header = appBar.getChildAt(0) as LinearLayout
+        // Nothing folds away: the preview is always on screen.
+        (header.layoutParams as AppBarLayout.LayoutParams).scrollFlags = AppBarLayout.LayoutParams.SCROLL_FLAG_NO_SCROLL
+        val pane = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val tabs = findViewById<View>(R.id.tabs)
+        while (header.getChildAt(0) !== tabs) header.getChildAt(0).let { header.removeView(it); pane.addView(it) }
+        val at = root.indexOfChild(coordinator)
+        val params = coordinator.layoutParams
+        root.removeView(coordinator)
+        root.addView(LinearLayout(this).apply {
+            layoutDirection = L.direction
+            addView(androidx.core.widget.NestedScrollView(this@WidgetConfigActivity).apply { addView(pane) },
+                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f))
+            addView(coordinator, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f))
+        }, at, params)
+        // The whole editor held to a page's width on a large tablet, its buttons too.
+        val side = (resources.configuration.screenWidthDp - PAGE_DP).coerceAtLeast(0) / 2
+        for (i in 0 until root.childCount) (root.getChildAt(i).layoutParams as LinearLayout.LayoutParams).apply {
+            marginStart = dp(side)
+            marginEnd = dp(side)
+        }
+    }
+
     private fun bindViews() {
         val appBar = findViewById<AppBarLayout>(R.id.widgetConfigAppBar)
         appBar.setBackgroundColor(getColor(R.color.bg))
-        appBar.addHeaderToggle(findViewById<MaterialToolbar>(R.id.toolbar))
+        if (sideBySide) splitEditor(appBar) else appBar.addHeaderToggle(findViewById<MaterialToolbar>(R.id.toolbar))
         (appBar.layoutParams as CoordinatorLayout.LayoutParams).behavior = PreviewScrollBehavior()
         previewArea = findViewById(R.id.previewArea)
         val previewWall = findViewById<View>(R.id.previewWall)
@@ -347,7 +378,7 @@ class WidgetConfigActivity : AppCompatActivity() {
     /** Re-checks every corner-shape toggle after the style changes as a whole (reset, preset). */
     private val shapeSyncs = mutableListOf<() -> Unit>()
 
-    private fun cornerShapeChoice(): View = com.google.android.material.button.MaterialButtonToggleGroup(this).apply {
+    private fun cornerShapeChoice(): View = ChoiceBar(this).apply {
         isSingleSelection = true
         isSelectionRequired = true
         val round = MaterialButton(this@WidgetConfigActivity, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
@@ -1072,7 +1103,8 @@ class WidgetConfigActivity : AppCompatActivity() {
         WidgetRenderer.applyMithanaFont(this, view, style)
         // Render at the real size (so the layout matches the home screen), then shrink to fit the box.
         val density = resources.displayMetrics.density
-        val boxW = boxWidth ?: (resources.displayMetrics.widthPixels / density - 32 - 24)
+        val room = resources.displayMetrics.widthPixels / density
+        val boxW = boxWidth ?: ((if (sideBySide) room.coerceAtMost(PAGE_DP.toFloat()) / 2 else room) - 32 - 24)
         // The floating copy gives its exact box (which may be bigger than the widget): fill it.
         val scale = if (boxWidth != null) minOf(boxW / w, boxHeight.toFloat() / h) else minOf(1f, boxW / w, boxHeight.toFloat() / h)
         // In a frame that draws the text outline over the live views (taps still find the views).
@@ -1134,7 +1166,7 @@ class WidgetConfigActivity : AppCompatActivity() {
             rows.forEach { (button, row) -> findViewById<View>(row).visibility = if (button == id) View.VISIBLE else View.GONE }
             hint.text = hints[id]
         }
-        findViewById<com.google.android.material.button.MaterialButtonToggleGroup>(R.id.tgColor)
+        findViewById<ChoiceBar>(R.id.tgColor)
             .addOnButtonCheckedListener { _, id, checked -> if (checked) show(id) }
         show(R.id.btnColorText)
 
@@ -1537,7 +1569,7 @@ class WidgetConfigActivity : AppCompatActivity() {
                 setTextColor(getColor(R.color.on_surface_variant))
                 setPadding(0, dp(12), 0, dp(4))
             })
-            val group = ChipGroup(this).apply {
+            val group = ChoiceChips(this).apply {
                 isSingleSelection = true
                 layoutDirection = L.direction
             }
@@ -2200,6 +2232,7 @@ class WidgetConfigActivity : AppCompatActivity() {
     /** Ready designs as small tiles drawn in their own colours, with the name under each. */
     private fun buildPresetTiles() {
         val row = findViewById<LinearLayout>(R.id.presets)
+        row.isBaselineAligned = false
         Presets.all.forEach { (name, preset) ->
             val sample = FrameLayout(this).apply {
                 background = if (preset.cut) cutShape(
@@ -2250,9 +2283,10 @@ class WidgetConfigActivity : AppCompatActivity() {
                     text = name
                     setTextAppearance(R.style.Text_LabelMedium)
                     setTextColor(getColor(R.color.on_surface))
-                    gravity = Gravity.CENTER
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    maxLines = 2
                     setPadding(0, dp(8), 0, 0)
-                })
+                }, LinearLayout.LayoutParams(dp(66), LinearLayout.LayoutParams.WRAP_CONTENT))
                 setOnClickListener {
                     it.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
                     custom()
@@ -2484,6 +2518,10 @@ class WidgetConfigActivity : AppCompatActivity() {
     private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
 
     companion object {
+        /** From this width the preview stands beside the settings; the page grows to [PAGE_DP]. */
+        private const val SPLIT_DP = 800
+        private const val PAGE_DP = 1160
+
         const val EXTRA_OPEN_NAQSH = "open_naqsh"
         private const val COMPACT_KEY = "widget_preview"
         private const val STATE_DRAFT = "draft"

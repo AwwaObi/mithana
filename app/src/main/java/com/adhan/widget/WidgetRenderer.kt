@@ -137,7 +137,27 @@ object WidgetRenderer {
         Kind.STRIP -> 0
     }
 
-    /** Whether a widget of this style and size shows a dhikr (so it needs the 3-minute refresh). */
+    /** [dhikrHeight] for a design: the seal's two rows of times come first, a dhikr only where they leave room. */
+    fun dhikrHeight(layout: Int, kind: Kind, wDp: Int, hDp: Int): Int =
+        if (layout == WidgetStyle.LAYOUT_M_SEAL && hDp < SEAL_DHIKR_MIN) 0 else dhikrHeight(kind, wDp, hDp)
+
+    /** The seal's height (dp) from which a dhikr fits under its times at a readable size. */
+    private const val SEAL_DHIKR_MIN = 190
+
+    /** The design really drawn at this size: a special one that doesn't suit it gives way to the automatic one. */
+    private fun drawnLayout(style: WidgetStyle, wDp: Int, hDp: Int): Int =
+        style.layout.takeIf { extraLayoutSuits(it, wDp, hDp) } ?: WidgetStyle.LAYOUT_AUTO
+
+    /** The arrangement really drawn at this size: some designs are always one of them ([kindFor] only goes by the size). */
+    fun drawnKind(style: WidgetStyle, wDp: Int, hDp: Int): Kind = when (drawnLayout(style, wDp, hDp)) {
+        // The timeline is a vertical composition even when the available widget is very large.
+        WidgetStyle.LAYOUT_TIMELINE -> Kind.LIST
+        WidgetStyle.LAYOUT_FOCUS, WidgetStyle.LAYOUT_CARDS, WidgetStyle.LAYOUT_SPLIT, WidgetStyle.LAYOUT_DHIKR -> Kind.LARGE
+        WidgetStyle.LAYOUT_MINIMAL, WidgetStyle.LAYOUT_SUN, in WidgetStyle.MITHANA -> Kind.ROW
+        else -> kindFor(style, wDp, hDp)
+    }
+
+    /** Designs with no dhikr, bottom line or iqama bar of their own. */
     private val NO_EXTRAS = setOf(
         WidgetStyle.LAYOUT_RAMADAN,
         WidgetStyle.LAYOUT_FRIDAY, WidgetStyle.LAYOUT_QIBLA,
@@ -154,11 +174,10 @@ object WidgetRenderer {
         WidgetStyle.LAYOUT_NAQSH,
     )
 
+    /** Whether a widget of this style and size shows a dhikr (so it needs the 3-minute refresh). */
     fun showsDhikr(style: WidgetStyle, wDp: Int, hDp: Int): Boolean {
-        if (style.layout in NO_EXTRAS) return false
         // «ذكر الوقت» is a dhikr whatever its other settings.
-        if (style.layout == WidgetStyle.LAYOUT_M_DHIKR) return extraLayoutSuits(style.layout, wDp, hDp)
-        if (style.layout == WidgetStyle.LAYOUT_M_FRIEZE) return false
+        if (drawnLayout(style, wDp, hDp) == WidgetStyle.LAYOUT_M_DHIKR) return true
         // A bottom line set to the Hijri date, the next prayer or the weather is no dhikr: it
         // needs no 3-minute redraw.
         val isDhikr = style.footer == WidgetStyle.FOOTER_DHIKR || (style.footer == WidgetStyle.FOOTER_NONE && style.showDhikr)
@@ -166,10 +185,12 @@ object WidgetRenderer {
     }
 
     /** Whether the widget has its bottom line (a dhikr or what replaces it) at this size. */
-    fun showsBottomLine(style: WidgetStyle, wDp: Int, hDp: Int): Boolean =
-        style.layout !in NO_EXTRAS && style.layout != WidgetStyle.LAYOUT_M_DHIKR && style.layout != WidgetStyle.LAYOUT_M_FRIEZE &&
+    fun showsBottomLine(style: WidgetStyle, wDp: Int, hDp: Int): Boolean {
+        val layout = drawnLayout(style, wDp, hDp)
+        return layout !in NO_EXTRAS && layout != WidgetStyle.LAYOUT_M_DHIKR && layout != WidgetStyle.LAYOUT_M_FRIEZE &&
             (style.showDhikr || style.footer != WidgetStyle.FOOTER_NONE) &&
-            dhikrHeight(kindFor(style, wDp, hDp), wDp, hDp) > 0
+            dhikrHeight(layout, drawnKind(style, wDp, hDp), wDp, hDp) > 0
+    }
 
     /**
      * Whether the bottom line is the bar between the prayer that passed and the next one, at
@@ -177,15 +198,15 @@ object WidgetRenderer {
      */
     fun showsProgress(style: WidgetStyle, wDp: Int, hDp: Int): Boolean {
         if (style.footer != WidgetStyle.FOOTER_PROGRESS || !showsBottomLine(style, wDp, hDp)) return false
-        val kind = kindFor(style, wDp, hDp)
+        val kind = drawnKind(style, wDp, hDp)
         return kind != Kind.STRIP && (kind != Kind.SMALL || hDp >= 150)
     }
 
     /** Whether a widget of this style and size shows the bar between an adhan and its iqama. */
     fun showsIqamaBar(style: WidgetStyle, wDp: Int, hDp: Int): Boolean {
-        if (style.layout in NO_EXTRAS) return false
+        if (drawnLayout(style, wDp, hDp) in NO_EXTRAS) return false
         if (!style.showIqamaBar) return false
-        val kind = kindFor(style, wDp, hDp)
+        val kind = drawnKind(style, wDp, hDp)
         return kind != Kind.STRIP && (kind != Kind.SMALL || hDp >= 150)
     }
 
@@ -328,12 +349,7 @@ object WidgetRenderer {
             layout == WidgetStyle.LAYOUT_WEATHER || layout == WidgetStyle.LAYOUT_MOSQUE ||
             layout == WidgetStyle.LAYOUT_HORIZONTAL || layout == WidgetStyle.LAYOUT_NAQSH
         ) return emptySet()
-        val kind = when (layout) {
-            WidgetStyle.LAYOUT_TIMELINE -> Kind.LIST
-            WidgetStyle.LAYOUT_FOCUS, WidgetStyle.LAYOUT_CARDS, WidgetStyle.LAYOUT_SPLIT, WidgetStyle.LAYOUT_DHIKR -> Kind.LARGE
-            WidgetStyle.LAYOUT_MINIMAL, WidgetStyle.LAYOUT_SUN, in WidgetStyle.MITHANA -> Kind.ROW
-            else -> kindFor(style, wDp, hDp)
-        }
+        val kind = drawnKind(style, wDp, hDp)
         // «ذكر الوقت» is the dhikr and the next prayer: no row of times. The frieze is the row of
         // times alone (its tiles mark the next prayer; no countdown).
         val result = when (layout) {
@@ -354,7 +370,7 @@ object WidgetRenderer {
         if (!noHeader && headerFits && ((style.showCity && !dateOnly) || style.showHijri || style.showGregorian)) result += SizeTarget.HEADER
         // «شريط التقدم» writes its prayer names at the iqama's size, and has no dhikr.
         if (showsIqamaBar(style, wDp, hDp) || showsProgress(style, wDp, hDp)) result += SizeTarget.IQAMA
-        if (style.showDhikr && style.footer != WidgetStyle.FOOTER_PROGRESS && dhikrHeight(kind, wDp, hDp) > 0) result += SizeTarget.DHIKR
+        if (style.showDhikr && style.footer != WidgetStyle.FOOTER_PROGRESS && dhikrHeight(layout, kind, wDp, hDp) > 0) result += SizeTarget.DHIKR
         return result
     }
 
@@ -588,8 +604,27 @@ object WidgetRenderer {
             if (suits && style.layout in FIXED_TEXT) WidgetText.applySizeAndWeight(ctx, this, style, innerW, innerH)
             if (behind && layoutId != R.layout.widget_bitmap) {
                 // The letters go into the stretched picture only where its size is exact.
-                WidgetOutline.addBehind(ctx, this, style, innerW, innerH, bake = exactSize, background = background)
+                val whole = WidgetOutline.addBehind(ctx, this, style, innerW, innerH, bake = exactSize, background = background)
+                // Only the Haram photo's text has a shadow, and only the widget's own tap: a picture says it all.
+                if (whole != null && style.layout == WidgetStyle.LAYOUT_MOSQUE) return framed(ctx, picture(ctx, whole, homeTap(ctx, style)), inset)
             }
+            framed(ctx, this, inset)
+        }
+    }
+
+    /** The widget as [whole]'s picture alone, opened by [open]. */
+    private fun picture(ctx: Context, whole: WidgetOutline.Whole, open: PendingIntent) =
+        RemoteViews(ctx.packageName, R.layout.widget_bitmap).apply {
+            setViewVisibility(R.id.countdown, View.GONE)
+            setViewVisibility(R.id.dhikrTap, View.GONE)
+            setImageViewBitmap(R.id.image, whole.picture)
+            setContentDescription(R.id.image, whole.spoken)
+            setOnClickPendingIntent(android.R.id.background, open)
+        }
+
+    /** [rv] in the app's direction, [inset] dp clear of the widget's edges. */
+    private fun framed(ctx: Context, rv: RemoteViews, inset: Int): RemoteViews {
+        return rv.apply {
             setInt(android.R.id.background, "setLayoutDirection", L.direction)
             if (inset > 0) {
                 val px = (inset * ctx.resources.displayMetrics.density).roundToInt()
@@ -631,13 +666,7 @@ object WidgetRenderer {
         if (visualLayout == WidgetStyle.LAYOUT_MOSQUE) return buildMosque(ctx, style, wDp, hDp, imageFile)
         if (visualLayout == WidgetStyle.LAYOUT_HORIZONTAL) return buildHorizontal(ctx, style, wDp, hDp, imageFile)
         if (visualLayout == WidgetStyle.LAYOUT_NAQSH) return buildNaqsh(ctx, style, wDp, hDp, imageFile)
-        // The timeline is a vertical composition even when the available widget is very large.
-        val renderKind = when (visualLayout) {
-            WidgetStyle.LAYOUT_TIMELINE -> Kind.LIST
-            WidgetStyle.LAYOUT_FOCUS, WidgetStyle.LAYOUT_CARDS, WidgetStyle.LAYOUT_SPLIT, WidgetStyle.LAYOUT_DHIKR -> Kind.LARGE
-            WidgetStyle.LAYOUT_MINIMAL, WidgetStyle.LAYOUT_SUN, in WidgetStyle.MITHANA -> Kind.ROW
-            else -> kind
-        }
+        val renderKind = drawnKind(style, wDp, hDp)
         val mithana = visualLayout in WidgetStyle.MITHANA
         val systemFont = when (renderKind) {
             Kind.STRIP -> R.layout.widget_strip
@@ -723,7 +752,7 @@ object WidgetRenderer {
         var dhikrH = when {
             visualLayout == WidgetStyle.LAYOUT_M_DHIKR -> hDp
             visualLayout == WidgetStyle.LAYOUT_M_FRIEZE -> 0
-            style.showDhikr || style.footer != WidgetStyle.FOOTER_NONE -> dhikrHeight(renderKind, wDp, hDp)
+            style.showDhikr || style.footer != WidgetStyle.FOOTER_NONE -> dhikrHeight(visualLayout, renderKind, wDp, hDp)
             else -> 0
         }
         // The optional bottom line can be a dhikr, the Hijri date, or the next prayer.
@@ -803,7 +832,7 @@ object WidgetRenderer {
         var dhikrTap: PendingIntent? = null
         if (dhikr != null) {
             setText(R.id.dhikr, dhikr.text)
-            rv.setInt(R.id.dhikr, "setMaxLines", if (visualLayout == WidgetStyle.LAYOUT_M_DHIKR) 6 else if (dhikrH == DHIKR_LINE) 1 else 4)
+            rv.setInt(R.id.dhikr, "setMaxLines", if (visualLayout == WidgetStyle.LAYOUT_M_DHIKR) 6 else if (dhikrH == DHIKR_LINE && wDp >= WIDE_DP) 1 else 4)
             rv.setTextColor(R.id.dhikr, text)
             rv.setTextViewTextSize(R.id.dhikr, TypedValue.COMPLEX_UNIT_SP, 14f * style.sizeDhikr / 100f)
             val nextDua = PendingIntent.getBroadcast(
@@ -827,7 +856,10 @@ object WidgetRenderer {
          */
         fun applyScale(base: Map<Int, Float>, natural: Float, fitH: Float, fitW: Float) {
             val scale = min(natural * userScale, min(fitH, fitW)).coerceAtLeast(0.4f)
-            base.forEach { (id, sp) -> sizes[id] = sp * scale }
+            // A row of times narrows every size with it; its names and small lines are shorter than
+            // the times and stay readable (the fitting passes below still guard the edges).
+            val floor = if (renderKind == Kind.ROW) READABLE * min(1f, userScale) else 0f
+            base.forEach { (id, sp) -> sizes[id] = if (id == TIME[0]) sp * scale else maxOf(sp * scale, min(sp, floor)) }
         }
 
         when (renderKind) {
@@ -874,7 +906,11 @@ object WidgetRenderer {
                 setText(R.id.next_time, time(next.millis))
                 rv.setTextColor(R.id.next_name, text)
                 rv.setTextColor(R.id.next_time, numbers)
-                val lineW = 16f * 3.6f + 8f + 14f * tw + if (style.showCountdown) 12f + 14f * 4.4f else 0f
+                val pairW = 16f * 3.6f + 8f + 14f * tw
+                // Too narrow for all three to be read: the name and the time alone.
+                val counts = style.showCountdown && (wDp - 28f) / (pairW + 12f + 14f * 4.4f) >= 0.55f
+                if (!counts) visible(R.id.next_countdown, false)
+                val lineW = pairW + if (counts) 12f + 14f * 4.4f else 0f
                 applyScale(
                     mapOf(R.id.next_name to 16f, R.id.next_time to 14f, R.id.next_countdown to 14f),
                     natural = min(hT / 70f, wDp / 220f).coerceIn(0.6f, 1.3f),
@@ -938,6 +974,12 @@ object WidgetRenderer {
                 // A 1-row-high widget only has room for the times.
                 val showHeader = list || hDp >= ROW_HEADER_MIN
                 if (!list) visible(R.id.header, showHeader)
+                // One home-screen row high: the cells' own margins give way to the times.
+                val tight = !list && !mithana && hDp < 75
+                if (tight) {
+                    val pad = (2 * ctx.resources.displayMetrics.density).toInt()
+                    CELL.forEach { rv.setViewPadding(it, 0, pad, 0, pad) }
+                }
 
                 val nameSp = if (list) 14f else 12f
                 val timeSp = if (list) 15f else 14f
@@ -953,7 +995,7 @@ object WidgetRenderer {
                 val fitH = if (list) {
                     (hT - 24f) / ((headerH + cellCount * timeSp) * LINE)
                 } else {
-                    (hT - 20f - 12f - if (showHeader) 6f else 0f) / ((headerH + nameSp + timeSp) * LINE)
+                    (hT - 20f - (if (tight) 3f else 12f) - if (showHeader) 6f else 0f) / ((headerH + nameSp + timeSp) * LINE)
                 }
                 val fitW = if (list) {
                     (wDp - 44f) / (nameSp * 3.6f + 12f + timeSp * tw)
@@ -967,8 +1009,7 @@ object WidgetRenderer {
                     fitH = fitH,
                     fitW = fitW,
                 )
-                val s = sizes.getValue(NAME[0]) / nameSp
-                fillCells(ctx, rv, style, today, next, sizes, nameSp * s, timeSp * s, ::setText, ::time, visualLayout)
+                fillCells(ctx, rv, style, today, next, sizes, sizes.getValue(NAME[0]), sizes.getValue(TIME[0]), ::setText, ::time, visualLayout)
             }
         }
         // A focused sun row: keep only sunrise and sunset from the six cells.
@@ -1014,7 +1055,11 @@ object WidgetRenderer {
         fitWidths(
             ctx, rv, wDp, hDp,
             sameLine = (renderKind == Kind.LARGE && visualLayout != WidgetStyle.LAYOUT_SPLIT) || renderKind == Kind.STRIP,
+            dates = if (renderKind == Kind.SMALL || renderKind == Kind.STRIP) emptyList() else
+                shorterDates(style, loc, today, fastNote(ctx, loc, today)?.let { (evening, _) -> if (evening) t("صيام غدًا") else t("صيام اليوم") })
+                    .map { styled(convertDigits(it, style.digits), style, false, phoneFont = font == null) },
         )
+        WidgetText.keepWhole(ctx, rv, style, wDp, hDp)
         // Drawn as a picture, the dhikr keeps its tap through an invisible area laid over it; that
         // needs Android 12 to place it, so older phones keep the live views (and the phone's font).
         if (dhikrTap != null && Build.VERSION.SDK_INT < 31) return rv
@@ -1054,7 +1099,8 @@ object WidgetRenderer {
         }
         // The tiles take some of each cell's width: their text a little smaller, so «11:38 ص» fits.
         if (layout == WidgetStyle.LAYOUT_M_BOARD || layout == WidgetStyle.LAYOUT_M_FRIEZE) {
-            (NAME + TIME).forEach { id -> sizes[id]?.let { sizes[id] = it * 0.86f } }
+            TIME.forEach { id -> sizes[id]?.let { sizes[id] = it * 0.86f } }
+            NAME.forEach { id -> sizes[id]?.let { sizes[id] = maxOf(it * 0.86f, min(it, READABLE)) } }
         }
         if (layout == WidgetStyle.LAYOUT_M_FRIEZE) {
             val joint = ColorUtils.setAlphaComponent(style.numbersColor(), 0x8C)
@@ -1146,6 +1192,17 @@ object WidgetRenderer {
         val show = BackgroundRenderer.drawsOrnament(style) && hDp >= minH
         if (show) rv.setImageViewBitmap(R.id.orn_strip, starStrip(ctx, wDp - 32, ColorUtils.setAlphaComponent(style.accentColor, 0x99)))
         rv.setViewVisibility(R.id.orn_strip, if (show) View.VISIBLE else View.GONE)
+    }
+
+    /** A progress bar in the widget's own colours (Android 12+; older home screens keep the app's gold). */
+    private fun bar(rv: RemoteViews, id: Int, permille: Int, style: WidgetStyle) {
+        rv.setProgressBar(id, 1000, permille, false)
+        if (Build.VERSION.SDK_INT < 31) return
+        rv.setColorStateList(id, "setProgressTintList", android.content.res.ColorStateList.valueOf(style.numbersColor()))
+        rv.setColorStateList(
+            id, "setProgressBackgroundTintList",
+            android.content.res.ColorStateList.valueOf(ColorUtils.setAlphaComponent(style.textColor, 0x33)),
+        )
     }
 
     /** The thin line between the columns of a wide layout, in the text colour. */
@@ -1275,6 +1332,9 @@ object WidgetRenderer {
     /** Height (dp) the wide layout needs to show its header line, with the countdown. */
     private const val ROW_HEADER_MIN = 105
 
+    /** The smallest size (sp) the small lines are drawn at, where they fit. */
+    private const val READABLE = 9f
+
     /**
      * The wait from adhan to iqama as a thin rounded bar: [done] (0..1) filled in [fill] from the
      * start side (the right, in Arabic), the rest a faint track of [ink].
@@ -1372,10 +1432,20 @@ object WidgetRenderer {
             )
             most = maxOf(most, child.measuredHeight + root.paddingTop + root.paddingBottom)
         }
-        if (dhikrShown) {
-            dhikr.visibility = View.VISIBLE
-            most += ((DHIKR_MIN + 6) * density).toInt()
+        val dhikrRoom = if (dhikrShown) ((DHIKR_MIN + 6) * density).toInt() else 0
+        val seal = root.findViewById<View>(R.id.m_seal)
+        if (seal == null || dhikr == null) most += dhikrRoom else {
+            // Beside the star: the column of text is as tall as the widget, so its own need is
+            // measured by itself (a row leaves a full-height child out of its height).
+            val column = dhikr.parent as View
+            column.measure(
+                View.MeasureSpec.makeMeasureSpec(column.measuredWidth, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+            )
+            val around = column.parent as View
+            most = maxOf(seal.measuredHeight, column.measuredHeight + dhikrRoom) + around.paddingTop + around.paddingBottom
         }
+        if (dhikrShown) dhikr!!.visibility = View.VISIBLE
         return most
     }
 
@@ -1418,13 +1488,19 @@ object WidgetRenderer {
      * Lays the widget out at its real size and shrinks any text wider than its place: the next
      * prayer's line as one when [sameLine], every other text on its own. The dhikr fits itself.
      */
-    private fun fitWidths(ctx: Context, rv: RemoteViews, wDp: Int, hDp: Int, sameLine: Boolean) = runCatching {
+    private fun fitWidths(
+        ctx: Context, rv: RemoteViews, wDp: Int, hDp: Int, sameLine: Boolean,
+        /** [text] as this widget writes it (its digits and weight), and the date line's shorter forms. */
+        dates: List<CharSequence> = emptyList(),
+        /** For the designs whose font is only set where they are laid out ([FONT_PASS]). */
+        style: WidgetStyle? = null,
+    ) = runCatching {
         val density = ctx.resources.displayMetrics.density
         val wPx = (wDp * density).toInt().coerceAtLeast(1)
         val hPx = (hDp * density).toInt().coerceAtLeast(1)
         // Laid out in the app's language, like the home screen will show it (see [build]).
         val root = rv.apply(ctx.applicationContext, android.widget.FrameLayout(ctx.applicationContext)).also { it.layoutDirection = L.direction }
-        applyMithanaFont(ctx, root)
+        applyMithanaFont(ctx, root, style)
         root.measure(
             View.MeasureSpec.makeMeasureSpec(wPx, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(hPx, View.MeasureSpec.EXACTLY),
@@ -1440,7 +1516,8 @@ object WidgetRenderer {
             return true
         }
         fun need(t: android.widget.TextView) =
-            t.paint.measureText(t.text.toString()) + t.totalPaddingLeft + t.totalPaddingRight
+            // As it is drawn, bold words included.
+            android.text.Layout.getDesiredWidth(t.text, t.paint) + t.totalPaddingLeft + t.totalPaddingRight
         // The next prayer's line (large and strip layouts): name, time and countdown share the width.
         val line = SAME_LINE.toList().mapNotNull { root.findViewById<android.widget.TextView>(it) }.filter(::shown)
         if (sameLine && line.size > 1) {
@@ -1460,9 +1537,34 @@ object WidgetRenderer {
         collect(root)
         for (t in all) {
             if (t.id == R.id.dhikr || t.id in SAME_LINE || t.id == View.NO_ID || !shown(t) || t.width <= 0) continue
-            val n = need(t)
-            if (n > t.width + 1) {
-                rv.setTextViewTextSize(t.id, TypedValue.COMPLEX_UNIT_PX, t.textSize * (t.width / n) * 0.98f)
+            var n = need(t)
+            var width = t.width
+            // The board writes the date on the countdown's line: only what the others leave is its room.
+            val row = t.parent as? android.widget.LinearLayout
+            if (t.id == R.id.header_date && row != null && row.orientation == android.widget.LinearLayout.HORIZONTAL &&
+                (0 until row.childCount).any { row.getChildAt(it).id == R.id.next_countdown }
+            ) {
+                val others = (0 until row.childCount).map { row.getChildAt(it) }
+                    .filter { it !== t && it is android.widget.TextView && it.visibility == View.VISIBLE }
+                    .sumOf { need(it as android.widget.TextView).toDouble() }.toInt()
+                width = (row.width - row.paddingLeft - row.paddingRight - others - (18 * density).toInt()).coerceAtLeast(1)
+            }
+            if (t.id == R.id.header_date && n * READABLE * density > t.textSize * (width + 1) && n > width + 1) {
+                // Too long to be read at this width: a shorter date instead of a tiny one.
+                for (d in dates) {
+                    t.text = d
+                    rv.setTextViewText(t.id, d)
+                    n = need(t)
+                    if (n * READABLE * density <= t.textSize * (width + 1)) break
+                }
+            }
+            // A line a hair too wide for its place wraps, and its last word is lost.
+            val lost = t.maxLines == 1 && t.layout?.let { it.lineCount > 1 || it.getLineEnd(it.lineCount - 1) < t.text.length } == true
+            if (n > width + 1 || lost) {
+                // Only the letters shrink, not the padding: counted in, the last word («PM») still wrapped away.
+                val padding = t.totalPaddingLeft + t.totalPaddingRight
+                val k = (width - padding) / (n - padding).coerceAtLeast(1f)
+                if (k > 0f) rv.setTextViewTextSize(t.id, TypedValue.COMPLEX_UNIT_PX, t.textSize * min(1f, k) * 0.96f)
             }
         }
     }
@@ -1473,7 +1575,7 @@ object WidgetRenderer {
      * over it live (in the phone's font) at the same place.
      */
     /** The visible words of a laid-out widget, in reading order, for a screen reader. */
-    private fun spoken(v: View): String {
+    internal fun spoken(v: View): String {
         if (v.visibility != View.VISIBLE) return ""
         if (v is android.widget.TextView) return v.text?.toString()?.trim().orEmpty()
         if (v !is android.view.ViewGroup) return ""
@@ -1711,7 +1813,7 @@ object WidgetRenderer {
         rv.setTextViewText(R.id.ramadan_suhoor, convertDigits(PrayerRepo.formatTime(ctx, suhoor, style.showAmPm), style.digits))
         rv.setTextViewText(R.id.ramadan_iftar, convertDigits(PrayerRepo.formatTime(ctx, iftar, style.showAmPm), style.digits))
         rv.setTextViewText(R.id.ramadan_label, label)
-        rv.setTextViewText(R.id.ramadan_hint, Hijri.format(today, loc.zoneId, withYear = false))
+        rv.setTextViewText(R.id.ramadan_hint, convertDigits(Hijri.format(today, loc.zoneId, withYear = false), style.digits))
         rv.setTextColor(R.id.ramadan_title, style.textColor)
         rv.setInt(R.id.ramadan_moon, "setColorFilter", style.accentColor)
         rv.setTextColor(R.id.ramadan_city, style.textColor)
@@ -1721,7 +1823,9 @@ object WidgetRenderer {
         rv.setTextColor(R.id.ramadan_suhoor, style.accentColor)
         rv.setTextColor(R.id.ramadan_iftar, style.accentColor)
         rv.setTextColor(R.id.ramadan_hint, style.textColor)
-        rv.setProgressBar(R.id.ramadan_progress, 1000, progress, false)
+        bar(rv, R.id.ramadan_progress, progress, style)
+        rv.setTextColor(R.id.ramadan_suhoor_label, style.textColor)
+        rv.setTextColor(R.id.ramadan_iftar_label, style.textColor)
         // Side by side, everything fits from a lower height; the countdown has its own column.
         rv.setViewVisibility(R.id.ramadan_city, if (hDp >= (if (wide) 100 else 135)) View.VISIBLE else View.GONE)
         rv.setViewVisibility(R.id.ramadan_progress, if (wide || hDp >= 130) View.VISIBLE else View.GONE)
@@ -1756,7 +1860,7 @@ object WidgetRenderer {
         val live = target - now <= 24 * 3_600_000L
         val fridayTitle = if (days == 0) t("الجمعة") else t("الجمعة القادمة")
         rv.setTextViewText(R.id.friday_title, fridayTitle + weatherSuffix(ctx, style))
-        rv.setTextViewText(R.id.friday_date, Hijri.format(targetDate, loc.zoneId, withYear = false))
+        rv.setTextViewText(R.id.friday_date, convertDigits(Hijri.format(targetDate, loc.zoneId, withYear = false), style.digits))
         rv.setTextViewText(R.id.friday_label, t("باقي للجمعة"))
         rv.setTextViewText(
             R.id.friday_days,
@@ -1849,9 +1953,9 @@ object WidgetRenderer {
         val km = QiblaFragment.distanceKm(loc.lat, loc.lng, QiblaFragment.KAABA_LAT, QiblaFragment.KAABA_LNG)
         val next = PrayerRepo.next(ctx)
         val open = homeTap(ctx, style)
-        rv.setTextViewText(R.id.qibla_bearing, "\u2066${Math.round(bearing)}°\u2069")
+        rv.setTextViewText(R.id.qibla_bearing, "\u2066${convertDigits(Math.round(bearing).toString(), style.digits)}°\u2069")
         rv.setTextViewText(R.id.qibla_city, loc.name + weatherSuffix(ctx, style))
-        rv.setTextViewText(R.id.qibla_distance, t("{0} كم إلى مكة", convertDigits("%,d".format(Math.round(km)), style.digits)))
+        rv.setTextViewText(R.id.qibla_distance, t("{0} كم إلى مكة", convertDigits(grouped(Math.round(km).toInt()), style.digits)))
         rv.setTextViewText(
             R.id.qibla_next,
             "${PrayerRepo.name(next.index, next.date)} ${convertDigits(PrayerRepo.formatTime(ctx, next.millis, style.showAmPm), style.digits)}",
@@ -1952,7 +2056,7 @@ object WidgetRenderer {
         rv.setTextColor(R.id.day_city, style.textColor)
         rv.setChronometer(R.id.day_countdown, SystemClock.elapsedRealtime() + (target - now), null, true)
         rv.setChronometerCountDown(R.id.day_countdown, true)
-        rv.setProgressBar(R.id.day_progress, 1000, progress, false)
+        bar(rv, R.id.day_progress, progress, style)
         rv.setOnClickPendingIntent(android.R.id.background, open)
         return rv
     }
@@ -2031,7 +2135,7 @@ object WidgetRenderer {
             body = adhkar[Math.floorMod(today.toEpochDay() + tapped - 1, adhkar.size.toLong()).toInt()].text
         }
         rv.setTextViewText(R.id.season_body, body)
-        rv.setTextViewText(R.id.season_hint, hint)
+        rv.setTextViewText(R.id.season_hint, convertDigits(hint, style.digits))
         rv.setTextColor(R.id.season_title, style.accentColor)
         rv.setTextColor(R.id.season_sub, style.textColor)
         rv.setTextColor(R.id.season_body, style.textColor)
@@ -2084,12 +2188,12 @@ object WidgetRenderer {
                 R.id.quran_sura,
                 if (left == 0) t("تم ورد اليوم · تقبّل الله") else convertDigits(t("باقي {0} صفحة · اضغط لتكمل", left), style.digits),
             )
-            rv.setProgressBar(R.id.quran_progress, 1000, (done * 1000 / Khatma.PAGES), false)
+            bar(rv, R.id.quran_progress, done * 1000 / Khatma.PAGES, style)
         } else {
             rv.setTextViewText(R.id.quran_title, t("الختمة") + weatherSuffix(ctx, style))
             rv.setTextViewText(R.id.quran_percent, convertDigits("$percent٪", style.digits))
             rv.setTextViewText(R.id.quran_sura, sura?.let { t("وصلت إلى {0}", it) } ?: t("لم تبدأ بعد"))
-            rv.setProgressBar(R.id.quran_progress, 1000, permille, false)
+            bar(rv, R.id.quran_progress, permille, style)
         }
         rv.setTextColor(R.id.quran_title, style.accentColor)
         rv.setTextColor(R.id.quran_percent, style.numbersColor())
@@ -2114,6 +2218,11 @@ object WidgetRenderer {
         rv.setTextColor(R.id.counter_title, style.accentColor)
         rv.setTextColor(R.id.counter_count, style.numbersColor())
         rv.setTextColor(R.id.counter_hint, style.textColor)
+        // The button takes the widget's corner shape (Android 12+, where it can be coloured).
+        if (style.cut && Build.VERSION.SDK_INT >= 31) {
+            rv.setInt(R.id.counter_inc, "setBackgroundResource", R.drawable.widget_button_cut)
+            rv.setColorStateList(R.id.counter_inc, "setBackgroundTintList", android.content.res.ColorStateList.valueOf(ctx.getColor(R.color.base_primary)))
+        }
         val intent = Intent(ctx, PrayerWidgetProvider::class.java)
             .setAction(PrayerWidgetProvider.ACTION_DHIKR_COUNT)
             .putExtra(PrayerWidgetProvider.EXTRA_ID, style.widgetId)
@@ -2141,7 +2250,7 @@ object WidgetRenderer {
         )
         rv.setTextViewText(R.id.plog_title, t("سجل الصلوات"))
         rv.setTextColor(R.id.plog_title, style.accentColor)
-        rv.setTextViewText(R.id.plog_date, Hijri.format(today, AppPrefs.location(ctx).zoneId, withYear = false))
+        rv.setTextViewText(R.id.plog_date, convertDigits(Hijri.format(today, AppPrefs.location(ctx).zoneId, withYear = false), style.digits))
         rv.setTextColor(R.id.plog_date, style.textColor)
         rv.setTextViewText(R.id.plog_hint, t("اضغط على الصلاة لتسجيلها") + weatherSuffix(ctx, style))
         rv.setTextColor(R.id.plog_hint, style.textColor)
@@ -2269,7 +2378,7 @@ object WidgetRenderer {
         rv.setTextColor(R.id.stats_title, style.accentColor)
         rv.setTextColor(R.id.stats_count, style.numbersColor())
         rv.setTextColor(R.id.stats_hint, style.textColor)
-        rv.setProgressBar(R.id.stats_progress, 1000, (count * 1000 / total).coerceIn(0, 1000), false)
+        bar(rv, R.id.stats_progress, (count * 1000 / total).coerceIn(0, 1000), style)
         rv.setOnClickPendingIntent(
             android.R.id.background,
             homeTap(ctx, style),
@@ -2314,6 +2423,24 @@ object WidgetRenderer {
     fun showsHaramPhoto(ctx: Context, style: WidgetStyle, wDp: Int, hDp: Int): Boolean =
         style.layout == WidgetStyle.LAYOUT_MOSQUE && extraLayoutSuits(style.layout, wDp, hDp) &&
             Imams.haramOf(AppPrefs.mosqueName(ctx)) != null
+
+    /** The season card, whose text follows the hour of the day ([seasonChange]). */
+    fun showsSeason(style: WidgetStyle, wDp: Int, hDp: Int): Boolean = drawnLayout(style, wDp, hDp) == WidgetStyle.LAYOUT_SEASON
+
+    /** The rawatib card, which names the sunnah of now ([Sunnah.nextChange]). */
+    fun showsSunnah(style: WidgetStyle, wDp: Int, hDp: Int): Boolean = drawnLayout(style, wDp, hDp) == WidgetStyle.LAYOUT_SUNNAH
+
+    /** When the season card next changes between two prayers: the last third of the night, or an hour before Maghrib. */
+    fun seasonChange(ctx: Context, now: Long): Long {
+        val today = LocalDate.now(AppPrefs.location(ctx).zoneId)
+        val times = PrayerRepo.timesFor(ctx, today)
+        fun third(maghrib: Long, fajr: Long) = fajr - (fajr - maghrib) / 3
+        return listOf(
+            third(PrayerRepo.timesFor(ctx, today.minusDays(1))[PrayerCalculator.MAGHRIB], times[PrayerCalculator.FAJR]),
+            times[PrayerCalculator.MAGHRIB] - 3_600_000L,
+            third(times[PrayerCalculator.MAGHRIB], PrayerRepo.timesFor(ctx, today.plusDays(1))[PrayerCalculator.FAJR]),
+        ).filter { it > now }.minOrNull() ?: Long.MAX_VALUE
+    }
 
     fun showsWorldClock(style: WidgetStyle, wDp: Int, hDp: Int): Boolean =
         style.layout == WidgetStyle.LAYOUT_WORLD && extraLayoutSuits(style.layout, wDp, hDp)
@@ -2488,7 +2615,7 @@ object WidgetRenderer {
                     ?: t("لا إقامة لهذه الصلاة"),
             )
         }
-        if (haram != null) Imams.refreshIfNeeded(ctx)  // the widget and its previews alike
+        if (haram != null) Imams.refreshFromWidget(ctx)  // the widget and its previews alike
         val imam = haram?.let { Imams.imam(ctx, it, next.date, next.index) }
         rv.setTextViewText(
             R.id.mosque_hint,
@@ -2539,7 +2666,7 @@ object WidgetRenderer {
         val now = System.currentTimeMillis()
         val nameIds = intArrayOf(R.id.h0_name, R.id.h1_name, R.id.h2_name, R.id.h3_name, R.id.h4_name, R.id.h5_name)
         val timeIds = intArrayOf(R.id.h0_time, R.id.h1_time, R.id.h2_time, R.id.h3_time, R.id.h4_time, R.id.h5_time)
-        rv.setTextViewText(R.id.h_title, t("اليوم · {0}", Hijri.format(today, loc.zoneId, withYear = false)) + weatherSuffix(ctx, style))
+        rv.setTextViewText(R.id.h_title, convertDigits(t("اليوم · {0}", Hijri.format(today, loc.zoneId, withYear = false)), style.digits) + weatherSuffix(ctx, style))
         rv.setTextColor(R.id.h_title, style.accentColor)
         for (i in 0..5) {
             val (millis, highlight) = dayCell(i, times, next, today, style.highlight)
@@ -2551,7 +2678,7 @@ object WidgetRenderer {
         val from = times[PrayerCalculator.FAJR]
         val to = times[PrayerCalculator.ISHA]
         val progress = (((now - from).toDouble() / (to - from).coerceAtLeast(1)) * 1000).toInt().coerceIn(0, 1000)
-        rv.setProgressBar(R.id.h_progress, 1000, progress, false)
+        bar(rv, R.id.h_progress, progress, style)
         rv.setOnClickPendingIntent(
             android.R.id.background,
             homeTap(ctx, style),
@@ -2595,6 +2722,8 @@ object WidgetRenderer {
         val scale = min(style.textScale / 100f, min((wDp - 24f) / 280f, (hDp - 30f) / 90f))
             .coerceIn(0.68f, 1.25f)
         val calendarScale = scale * style.sizeCalendar / 100f
+        // A taller widget: the day and the month grow into it (the row of days is as wide as it gets).
+        val tall = (min(hDp / (if (style.layout == WidgetStyle.LAYOUT_CALENDAR_SUMMARY) 260f else 170f), wDp / 260f)).coerceIn(1f, 1.5f)
 
         fun setText(id: Int, value: String, emphasis: Boolean = false) = rv.setTextViewText(
             id, styled(convertDigits(value, style.digits), style, emphasis, phoneFont = font == null),
@@ -2605,8 +2734,8 @@ object WidgetRenderer {
         setText(R.id.hijri_month, monthName, emphasis = true)
         rv.setTextColor(R.id.hijri_weekday, style.textColor)
         rv.setTextColor(R.id.hijri_month, style.textColor)
-        textSize(R.id.hijri_weekday, 24f)
-        textSize(R.id.hijri_month, 19f)
+        textSize(R.id.hijri_weekday, 24f * tall)
+        textSize(R.id.hijri_month, 19f * tall)
 
         val showGregorian = style.showGregorian && style.showHijri
         rv.setViewVisibility(R.id.hijri_gregorian, if (showGregorian) View.VISIBLE else View.GONE)
@@ -2636,12 +2765,14 @@ object WidgetRenderer {
                 setText(timeIds[i], PrayerRepo.formatTime(ctx, millis, style.showAmPm))
                 rv.setTextColor(id, if (active) style.accentColor else style.textColor)
                 rv.setTextColor(timeIds[i], if (active) style.accentColor else style.numbersColor())
-                rv.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, 10f * style.sizeNames / 100f)
-                rv.setTextViewTextSize(timeIds[i], TypedValue.COMPLEX_UNIT_SP, 11f * style.sizeTimes / 100f)
+                rv.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, 10f * tall * 1.1f * style.sizeNames / 100f)
+                rv.setTextViewTextSize(timeIds[i], TypedValue.COMPLEX_UNIT_SP, 11f * tall * 1.1f * style.sizeTimes / 100f)
             }
         }
         // A tap opens the app, or this widget's settings (as every other design).
         rv.setOnClickPendingIntent(android.R.id.background, homeTap(ctx, style))
+        fitWidths(ctx, rv, wDp, hDp, sameLine = false, style = style)
+        WidgetText.keepWhole(ctx, rv, style, wDp, hDp)
         return rv
     }
 
@@ -2748,6 +2879,20 @@ object WidgetRenderer {
         }
         visible(R.id.header_date, dateParts.isNotEmpty())
         setText(R.id.header_date, (listOf(PrayerRepo.dayName(today)) + dateParts).joinToString(" · "), false)
+    }
+
+    /**
+     * Shorter forms of the header's date line, longest first, for a widget too narrow for all of it:
+     * the names of the fast go first, then the Hijri year, the weekday, and last the fast itself.
+     */
+    private fun shorterDates(style: WidgetStyle, loc: LocationInfo, today: LocalDate, fast: String?): List<String> {
+        val day = PrayerRepo.dayName(today)
+        val hijri = if (style.showHijri) Hijri.format(today, loc.zoneId, withYear = false) else null
+        val greg = if (style.showGregorian) PrayerRepo.gregorian(today) else null
+        val short = fast?.takeIf { style.showHijri }?.substringBefore(":")
+        return listOf(
+            listOf(day, hijri, greg, short), listOf(hijri, greg, short), listOf(day, hijri, greg), listOf(hijri, greg), listOf(hijri ?: greg),
+        ).map { it.filterNotNull().joinToString(" · ") }.distinct().filter { it.isNotEmpty() }
     }
 
     /** The six prayer cells (same ids in the row, list and large layouts). */

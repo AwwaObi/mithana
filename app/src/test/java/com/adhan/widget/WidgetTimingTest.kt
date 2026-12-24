@@ -69,6 +69,38 @@ class WidgetTimingTest {
         assertTrue(WidgetRenderer.showsDhikr(dhikr, big.first, big.second))
     }
 
+    /** The redraw timing goes by the arrangement that is drawn, at every size, not by the size alone. */
+    @Test fun theBottomLineIsDecidedByTheArrangementDrawn() {
+        for (layout in listOf(
+            WidgetStyle.LAYOUT_M_SEAL, WidgetStyle.LAYOUT_M_BOARD, WidgetStyle.LAYOUT_SUN, WidgetStyle.LAYOUT_MINIMAL,
+            WidgetStyle.LAYOUT_TIMELINE, WidgetStyle.LAYOUT_SPLIT, WidgetStyle.LAYOUT_QIBLA,
+        )) for (w in 140..420 step 10) for (h in 110..420 step 10) {
+            val s = WidgetStyle(layout = layout, footer = WidgetStyle.FOOTER_DHIKR)
+            val qibla = layout == WidgetStyle.LAYOUT_QIBLA && WidgetRenderer.extraLayoutSuits(layout, w, h)
+            // «المختمة» gives a short widget to its times: a dhikr only where they leave room.
+            val own = if (WidgetRenderer.extraLayoutSuits(layout, w, h)) layout else WidgetStyle.LAYOUT_AUTO
+            val drawn = !qibla && WidgetRenderer.dhikrHeight(own, WidgetRenderer.drawnKind(s, w, h), w, h) > 0
+            assertEquals("$layout ${w}x$h", drawn, WidgetRenderer.showsDhikr(s, w, h))
+        }
+        // At 4x4 «المختمة» is the wide arrangement, though the size alone says the large one.
+        val seal = WidgetStyle(layout = WidgetStyle.LAYOUT_M_SEAL)
+        assertEquals(WidgetRenderer.Kind.LARGE, WidgetRenderer.kindFor(seal, 300, 300))
+        assertEquals(WidgetRenderer.Kind.ROW, WidgetRenderer.drawnKind(seal, 300, 300))
+    }
+
+    @Test fun aCardThatFollowsTheHourIsRedrawnWhenItChanges() {
+        val now = at(day, 12, 0)
+        val midnight = at(day.plusDays(1), 0, 0)
+        val plain = UpdateScheduler.nextAt(now, at(day, 15, 0), midnight, false, null)
+        val card = UpdateScheduler.nextAt(now, at(day, 15, 0), midnight, false, null, cardAt = at(day, 14, 0))
+        assertEquals(3_600_000L, plain - card)
+        // A change that has passed holds nothing.
+        assertEquals(plain, UpdateScheduler.nextAt(now, at(day, 15, 0), midnight, false, null, cardAt = now))
+    }
+
+    /** The widgets look at the weather every half hour: it must be due each time, not a moment too fresh. */
+    @Test fun theWeatherIsDueAtEveryHalfHour() = assertTrue(WeatherRepo.TTL < 30 * 60_000L)
+
     @Test fun bottomLineWeatherKeepsTheWeatherFresh() {
         val style = WidgetStyle(layout = WidgetStyle.LAYOUT_LARGE, footer = WidgetStyle.FOOTER_WEATHER, showWeather = false)
         assertTrue(WidgetRenderer.showsWeather(style, 300, 300))

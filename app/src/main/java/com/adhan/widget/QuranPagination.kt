@@ -165,7 +165,57 @@ internal class QuranPagination(
     fun pageScale(
         page: QuranReaderPage, usual: Float,
         paragraphAt: (Int) -> QuranReadingParagraph, surahOf: (Int) -> Int,
-        minScale: Float, maxGrowth: Float = 1.6f,
+        minScale: Float, maxGrowth: Float = 1.6f, even: Boolean = false,
+    ): Float {
+        val s = fillScale(page, usual, paragraphAt, surahOf, minScale, maxGrowth)
+        return if (even) evenScale(page, s, paragraphAt, surahOf, minScale) else s
+    }
+
+    /**
+     * Lines are stretched to both edges by widening their spaces, so in a narrow column (half of an
+     * open fold) a long word that moves to the next line leaves wide holes behind it. A slightly
+     * smaller size breaks the lines elsewhere: the largest one from [fill] down without such holes,
+     * or the one with the smallest.
+     */
+    private fun evenScale(
+        page: QuranReaderPage, fill: Float,
+        paragraphAt: (Int) -> QuranReadingParagraph, surahOf: (Int) -> Int, minScale: Float,
+    ): Float {
+        var best = fill
+        var bestGap = Float.MAX_VALUE
+        for (step in 0..EVEN_STEPS) {
+            val s = fill * (1f - step * 0.03f)
+            if (step > 0 && s < minScale) break
+            val gap = widestGap(page, s, paragraphAt, surahOf)
+            if (gap <= EVEN_GAP) return s
+            if (gap < bestGap - 0.05f) { bestGap = gap; best = s }
+        }
+        return best
+    }
+
+    /** The most a space on [page] is widened by at [scale], as a share of the text size. */
+    private fun widestGap(page: QuranReaderPage, scale: Float, paragraphAt: (Int) -> QuranReadingParagraph, surahOf: (Int) -> Int): Float {
+        val p = TextPaint(paint).apply { textSize = paint.textSize * scale }
+        var widest = 0f
+        for (slice in page.slices) {
+            val par = paragraphs.getOrPut(surahOf(slice.start.ayah)) { paragraphAt(surahOf(slice.start.ayah)) }
+            val lay = layout(par.text, par.startOf(slice.start.ayah), par.startOf(slice.lastAyah + 1), p)
+            // The last line stays as it is, centred.
+            for (line in 0 until lay.lineCount - 1) {
+                var end = lay.getLineEnd(line)
+                val start = lay.getLineStart(line)
+                while (end > start && lay.text[end - 1] == ' ') end--
+                val spaces = (start until end).count { lay.text[it] == ' ' }
+                if (spaces > 0) widest = maxOf(widest, (width - lay.getLineMax(line)) / spaces / p.textSize)
+            }
+        }
+        return widest
+    }
+
+    private fun fillScale(
+        page: QuranReaderPage, usual: Float,
+        paragraphAt: (Int) -> QuranReadingParagraph, surahOf: (Int) -> Int,
+        minScale: Float, maxGrowth: Float,
     ): Float {
         val cap = usual * maxGrowth
         var s = minOf(estimate(page, paragraphAt, surahOf), cap).coerceAtLeast(minScale)
@@ -228,6 +278,10 @@ internal class QuranPagination(
 }
 
 internal const val QURAN_PAGE_LINE_SPACING = 1.18f
+
+/** [QuranPagination.pageScale] with even lines: how many sizes it tries, and the widening it accepts. */
+private const val EVEN_STEPS = 6
+private const val EVEN_GAP = 0.45f
 
 /** A slice's end that takes in its last ayah whole. */
 internal const val WHOLE_AYAH = Int.MAX_VALUE

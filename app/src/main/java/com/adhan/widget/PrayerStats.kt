@@ -53,7 +53,9 @@ object PrayerStats {
 }
 
 /** «صلواتي»: today's prayers to log, the last week, the streak and each prayer's month. */
-class PrayerStatsFragment : Fragment() {
+class PrayerStatsFragment : Fragment(), WidePage {
+    override val pageDp get() = 1040
+
     private lateinit var box: LinearLayout
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
@@ -65,7 +67,8 @@ class PrayerStatsFragment : Fragment() {
         }
         backOnToolbar(toolbar)
         val d = resources.displayMetrics.density
-        box = LinearLayout(ctx).apply {
+        box = ColumnsLayout(ctx).apply {
+            grid = true
             orientation = LinearLayout.VERTICAL
             setPadding((16 * d).toInt(), (4 * d).toInt(), (16 * d).toInt(), (24 * d).toInt())
         }
@@ -109,6 +112,7 @@ class PrayerStatsFragment : Fragment() {
 
         // Today: a button per prayer.
         box.addView(card().apply {
+            ColumnsLayout.span(this)
             addView(label(t("صلوات اليوم")))
             addView(LinearLayout(ctx).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -170,7 +174,7 @@ class PrayerStatsFragment : Fragment() {
         })
 
         // The streak and the month in two numbers.
-        box.addView(card().apply {
+        val numbers = card().apply {
             addView(LinearLayout(ctx).apply {
                 orientation = LinearLayout.HORIZONTAL
                 fun stat(value: String, caption: String) = LinearLayout(ctx).apply {
@@ -180,6 +184,7 @@ class PrayerStatsFragment : Fragment() {
                         text = value
                         setTextAppearance(R.style.Text_TitleLarge)
                         textSize = 30f
+                        gravity = Gravity.CENTER
                         setTextColor(ctx.getColor(R.color.primary))
                     })
                     addView(label(caption, R.style.Text_BodySmall, R.color.on_surface_variant).apply { gravity = Gravity.CENTER })
@@ -187,10 +192,10 @@ class PrayerStatsFragment : Fragment() {
                 addView(stat(L.digits(s.streak.toString()) + PrayerStats.more(s.streak), t("أيام متتالية بالصلوات الخمس")), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 addView(stat(L.digits("${s.total}/${s.days * 5}"), t("صلاة مسجّلة في آخر {0} يوماً", s.days)), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             })
-        })
+        }
 
         // The last 7 days as bars.
-        box.addView(card().apply {
+        val week = card().apply {
             addView(label(t("آخر سبعة أيام")))
             addView(LinearLayout(ctx).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -202,17 +207,27 @@ class PrayerStatsFragment : Fragment() {
                         orientation = LinearLayout.VERTICAL
                         gravity = Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM
                         contentDescription = t("{0}: {1} من 5", PrayerRepo.dayName(date), n)
-                        addView(label(L.digits(n.toString()), R.style.Text_BodySmall, R.color.on_surface_variant))
+                        addView(label(L.digits(n.toString()), R.style.Text_BodySmall, R.color.on_surface_variant).apply { gravity = Gravity.CENTER })
                         addView(View(ctx).apply {
                             background = Shapes.cut(ctx, Shapes.SMALL, ctx.getColor(if (n == 5) R.color.primary else R.color.outline))
                         }, LinearLayout.LayoutParams(dp(18), dp(8 + n * 18)).apply { topMargin = dp(4) })
                         addView(label(java.time.format.DateTimeFormatter.ofPattern("EEE", L.locale).format(date), R.style.Text_BodySmall, if (i == 6) R.color.primary else R.color.on_surface_variant).apply {
                             setPadding(0, dp(4), 0, 0)
+                            gravity = Gravity.CENTER
                         })
                     }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 }
             })
-        })
+        }
+
+        // In two columns the week keeps the full width (its day names need it), over the two cards.
+        if (WideScreen.twoColumns(ctx)) {
+            box.addView(ColumnsLayout.span(week))
+            box.addView(numbers)
+        } else {
+            box.addView(numbers)
+            box.addView(week)
+        }
 
         // Each prayer over the month.
         box.addView(card().apply {

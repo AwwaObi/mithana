@@ -8,13 +8,14 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Live weather on Home and weather-enabled widgets. Prayer times stay offline; the weather asks
- * Open-Meteo for the current temperature and condition, caches it for half an hour, and redraws
+ * Open-Meteo for the current temperature and condition, renews it every half hour, and redraws
  * the widgets when it arrives. Network failure simply leaves the card showing «—°».
  */
 object WeatherRepo {
     data class Report(val temp: Int, val code: Int, val label: String, val lat: Double, val lng: Double, val at: Long)
 
-    private const val TTL = 30 * 60_000L
+    /** Under the half hour between the widgets' redraws, so each of them finds it due (and not only every other one). */
+    internal const val TTL = 25 * 60_000L
     private const val RETRY = 10 * 60_000L
     private val inFlight = AtomicBoolean(false)
 
@@ -45,7 +46,8 @@ object WeatherRepo {
         val near = Math.abs(lat - loc.lat) <= 0.02 && Math.abs(lng - loc.lng) <= 0.02
         if (!sameCell && !near) return null
         return Report(
-            p.getInt("temp", 0), p.getInt("code", 0), p.getString("label", null) ?: "—",
+            p.getInt("temp", 0), p.getInt("code", 0),
+            label(p.getInt("code", 0)),  // from the code: it follows the app's language
             lat, lng, at,
         )
     }
@@ -65,36 +67,49 @@ object WeatherRepo {
      * between tries is for the same place only: a new city asks for its weather at once.
      */
     fun refreshIfNeeded(ctx: Context) {
+        if (due(ctx) == null) return
+        val app = ctx.applicationContext
+        Thread { fetchIfNeeded(app) }.apply { isDaemon = true }.start()
+    }
+
+    /** The same from a widget's redraw, where the app may have no network of its own ([WidgetDataJob]). */
+    fun refreshFromWidget(ctx: Context) {
+        if (due(ctx) != null) WidgetDataJob.schedule(ctx)
+    }
+
+    /** The place whose weather is to be asked for now, or null when what is kept is fresh or was just asked for. */
+    private fun due(ctx: Context): LocationInfo? {
         val p = sp(ctx)
         val now = System.currentTimeMillis()
-        val cachedAt = p.getLong("at", 0)
-        val triedAt = p.getLong("tried", 0)
-        if (now - cachedAt < TTL && cached(ctx) != null) return
-        val app = ctx.applicationContext
-        val loc = AppPrefs.location(app)
-        if (now - triedAt < RETRY && p.getString("tried_place", null) == placeKey(loc)) return
+        if (now - p.getLong("at", 0) < TTL && cached(ctx) != null) return null
+        val loc = AppPrefs.location(ctx)
+        // A try «in the future» was made while the clock was ahead: it holds nothing back.
+        if (now - p.getLong("tried", 0) in 0 until RETRY && p.getString("tried_place", null) == placeKey(loc)) return null
+        return loc
+    }
+
+    /** Blocking (off the main thread): asks for the weather when it is due, and redraws with it. */
+    fun fetchIfNeeded(app: Context) {
+        val loc = due(app) ?: return
         if (!inFlight.compareAndSet(false, true)) return
-        p.edit().putLong("tried", now).putString("tried_place", placeKey(loc)).apply()
-        Thread {
-            try {
-                fetch(loc)?.let { report ->
-                    sp(app).edit()
-                        .putInt("temp", report.temp)
-                        .putInt("code", report.code)
-                        .putString("label", report.label)
-                        .putString("lat", loc.lat.toString())
-                        .putString("lng", loc.lng.toString())
-                        .putLong("at", report.at)
-                        .apply()
-                    PrayerWidgetProvider.updateAll(app)
-                    runCatching { onUpdate?.invoke() }
-                }
-            } finally {
-                inFlight.set(false)
+        try {
+            sp(app).edit().putLong("tried", System.currentTimeMillis()).putString("tried_place", placeKey(loc)).apply()
+            fetch(loc)?.let { report ->
+                sp(app).edit()
+                    .putInt("temp", report.temp)
+                    .putInt("code", report.code)
+                    .putString("lat", loc.lat.toString())
+                    .putString("lng", loc.lng.toString())
+                    .putLong("at", report.at)
+                    .apply()
+                PrayerWidgetProvider.updateAll(app)
+                runCatching { onUpdate?.invoke() }
             }
-            // The city changed while this request ran (it was held back by it): ask for the new one now.
-            if (placeKey(AppPrefs.location(app)) != placeKey(loc)) refreshIfNeeded(app)
-        }.apply { isDaemon = true }.start()
+        } finally {
+            inFlight.set(false)
+        }
+        // The city changed while this request ran (it was held back by it): ask for the new one now.
+        if (placeKey(AppPrefs.location(app)) != placeKey(loc)) fetchIfNeeded(app)
     }
 
     /** The request for [loc]'s weather: only [coord]-rounded coordinates go in it (WeatherRepoTest). */

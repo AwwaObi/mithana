@@ -37,8 +37,8 @@ object Backup {
      */
     val DEVICE_STATE = mapOf(
         "silence" to setOf("prev", "set", "until", "index"),
-        "alerts" to setOf("delivered", "dua_pending", "dua_pending_at", "alarm_at", "check_shown", "end_shown"),
-        "wear" to setOf("last_sent", "has_watch", "watch_ready", "watch_reachable"),
+        "alerts" to setOf("delivered", "dua_pending", "dua_pending_at", "alarm_at", "check_shown", "end_shown", "place_changed_at", "planned_exact"),
+        "wear" to setOf("last_sent", "has_watch", "watch_ready", "watch_reachable", "nodes", "ready_nodes", "asks_nodes", "extras_nodes", "times_at", "times_changed"),
     )
 
     /** The most a backup file may be: far above a real one, so a wrong file is refused before it fills the memory. */

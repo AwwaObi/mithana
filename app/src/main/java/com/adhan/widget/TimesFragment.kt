@@ -97,15 +97,11 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
      * star where the four shortcut cards meet. (The lattice behind is the activity's, on every screen.)
      */
     /**
-     * A wide screen: the day card keeps the full width (its sky edge to edge), while the text in it
-     * and the rest of the page sit in the middle at [WideScreen.MAX_DP], as on every other screen.
-     */
-    /**
-     * Wide screens (design system, 2026-11-25). From 600 dp the page simply takes the whole width
-     * (no column held to the middle). From [WideScreen.TWO_COLUMNS_DP] it splits in two, on the
-     * 12-column grid: the day card and «أوقات اليوم» in five columns on the start side, the other
-     * blocks in seven ([applyHomeLayout] keeps them there); the day card becomes a panel with the
-     * large cut instead of running edge to edge.
+     * Wide screens (design system, 2026-11-25; an open fold too since 2026-12-23): from
+     * [WideScreen.twoColumns] the page splits in two: the day card and «أوقات اليوم» on the start
+     * side, the other blocks beside them ([applyHomeLayout] keeps them there). On a tablet they
+     * take five and seven of the 12 columns; on an open fold, half each. The day card becomes a
+     * panel with the large cut instead of running edge to edge.
      */
     private fun widenHome(view: View) {
         val ctx = view.context
@@ -119,8 +115,9 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
         }
         val start = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         val end = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-        row.addView(start, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 5f))
-        row.addView(end, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 7f).apply {
+        val fold = WideScreen.contentDp(ctx) < WideScreen.EXPANDED_DP
+        row.addView(start, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, if (fold) 1f else 5f))
+        row.addView(end, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, if (fold) 1f else 7f).apply {
             marginStart = (WideScreen.GUTTER_DP * d).toInt()
         })
         val heroParams = hero.layoutParams as ViewGroup.MarginLayoutParams
@@ -136,6 +133,15 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
         (hero as? FadeEdgesFrameLayout)?.apply {
             fadeEdges = false
             cutCorners = Shapes.LARGE * d
+        }
+        // Half a fold is narrower than a phone: the card's own margins shrink, its sky still edge to edge.
+        if (fold) (view.findViewById<View>(R.id.skyBanner).parent as View).let { inner ->
+            val side = (20 * d).toInt()
+            inner.setPaddingRelative(side, inner.paddingTop, side, inner.paddingBottom)
+            (view.findViewById<View>(R.id.skyBanner).layoutParams as ViewGroup.MarginLayoutParams).apply {
+                marginStart = -side
+                marginEnd = -side
+            }
         }
         columns = start to end
     }
@@ -926,17 +932,14 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
         })
         box.addView(head)
 
-        fun chipGroup() = com.google.android.material.chip.ChipGroup(ctx).apply {
-            chipSpacingHorizontal = (6 * d).toInt()
-            chipSpacingVertical = 0
-        }
+        fun chipGroup() = ChoiceChips(ctx)
         val chips = chipGroup()
         val others = chipGroup()
         (Sunnah.items(today) + Sunnah.extras).forEach { item ->
             val done = Sunnah.isDone(ctx, today, item)
             val due = current?.now == true && current.item === item
-            (if (item.extra != 0) others else chips).addView(com.google.android.material.chip.Chip(ctx).apply {
-                text = (if (done) "✓ " else "") + Sunnah.short(item, today)
+            val into = if (item.extra != 0) others else chips
+            into.addView(ChoiceChips.make(into, (if (done) "✓ " else "") + Sunnah.short(item, today)).apply {
                 isCheckable = false
                 chipBackgroundColor = ColorStateList.valueOf(if (done) ctx.getColor(R.color.primary_container) else ctx.getColor(R.color.surface_variant))
                 setTextColor(if (done) ctx.getColor(R.color.on_primary_container) else ctx.getColor(R.color.on_surface))

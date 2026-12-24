@@ -71,7 +71,7 @@ class CommandsTest {
         val adhan = p.actions[0] as Action.AdhanPrayer
         assertEquals(PrayerCalculator.FAJR, adhan.prayer)
         assertFalse(adhan.on)
-        assertTrue(Commands.silencesAdhan(adhan))
+        assertTrue(Commands.silences(adhan))
         val sound = p.actions[1] as Action.Sound
         assertEquals(AlertPrefs.SOUND_BUILTIN, sound.type)
         assertEquals("madina", sound.builtin)
@@ -87,9 +87,9 @@ class CommandsTest {
     }
 
     @Test fun turningAnAdhanOnIsNoWarning() {
-        assertFalse(Commands.silencesAdhan(parse("v=1&adhan=on").actions.single()))
-        assertFalse(Commands.silencesAdhan(parse("v=1&adhan.sunrise=off").actions.single()))
-        assertTrue(Commands.silencesAdhan(parse("v=1&sound=silent").actions.single()))
+        assertFalse(Commands.silences(parse("v=1&adhan=on").actions.single()))
+        assertFalse(Commands.silences(parse("v=1&adhan.sunrise=off").actions.single()))
+        assertTrue(Commands.silences(parse("v=1&sound=silent").actions.single()))
     }
 
     @Test fun timesAreTheStrictestLevel() {

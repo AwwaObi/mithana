@@ -120,9 +120,13 @@ object BackgroundRenderer {
         val dm = ctx.resources.displayMetrics
         val most = dm.widthPixels.toLong() * dm.heightPixels / 3
         val pixels = w.toLong() * h
-        if (most <= 0 || pixels <= most) return 1f
-        return Math.sqrt(most.toDouble() / pixels).toFloat()
+        val less = detail.get() ?: 1f
+        if (most <= 0 || pixels <= most) return less
+        return minOf(less, Math.sqrt(most.toDouble() / pixels).toFloat())
     }
+
+    /** How finely this thread draws the pictures (1 = fully): less where a widget needs many ([WidgetFit]). */
+    internal val detail = ThreadLocal<Float?>()
 
     fun render(
         ctx: Context,

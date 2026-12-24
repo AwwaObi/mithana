@@ -16,7 +16,6 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.NestedScrollView
 import com.google.android.material.button.MaterialButton
-import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
 
@@ -44,7 +43,7 @@ object KhatmaWidgetLook {
             setPadding(0, dp(16), 0, dp(8))
         }
         fun toggles(choices: List<Pair<Int, String>>, selected: Int, onPick: (Int) -> Unit) =
-            MaterialButtonToggleGroup(ctx).apply {
+            ChoiceBar(ctx).apply {
                 isSingleSelection = true
                 isSelectionRequired = true
                 choices.forEach { (v, label) ->
@@ -81,15 +80,12 @@ object KhatmaWidgetLook {
         }
 
         root.addView(heading(t("الخلفية")))
-        val papers = ChipGroup(ctx).apply {
+        val papers = ChoiceChips(ctx).apply {
             isSingleSelection = true
             isSelectionRequired = true
         }
         KhatmaPageWidget.PAPERS.forEach { p ->
-            papers.addView(Chip(ctx).apply {
-                id = View.generateViewId()
-                text = p.label
-                isCheckable = true
+            papers.addView(ChoiceChips.make(papers, p.label).apply {
                 isChecked = KhatmaPageWidget.paperKey(ctx) == p.key
                 if (p.paper != 0) {
                     chipIcon = GradientDrawable().apply {
@@ -197,6 +193,7 @@ class KhatmaWidgetConfigActivity : AppCompatActivity() {
             setBackgroundColor(ContextCompat.getColor(context, R.color.bg))
             addView(content)
         }
+        L.direct(window)
         setContentView(scroll)
         ViewCompat.setOnApplyWindowInsetsListener(scroll) { v, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())

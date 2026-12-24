@@ -110,7 +110,9 @@ object Mosques {
 }
 
 /** «أقرب المساجد»: a list around the city, each opening in the phone's maps. */
-class MosquesFragment : Fragment() {
+class MosquesFragment : Fragment(), WidePage {
+    override val pageDp get() = 1040
+
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         val ctx = requireContext()
         val d = resources.displayMetrics.density
@@ -122,8 +124,9 @@ class MosquesFragment : Fragment() {
             setTitleTextAppearance(ctx, R.style.Text_TitleLarge)
         }
         backOnToolbar(toolbar)
-        val box = LinearLayout(ctx).apply {
+        val box = ColumnsLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
+            grid = true
             setPadding(dp(16), dp(4), dp(16), dp(24))
         }
         val status = TextView(ctx).apply {
@@ -148,6 +151,7 @@ class MosquesFragment : Fragment() {
                 list == null -> {
                     status.text = t("تعذّر الاتصال — تأكد من الإنترنت ثم ارجع لهذه الصفحة")
                     box.addView(com.google.android.material.button.MaterialButton(ctx).apply {
+                        ColumnsLayout.span(this)
                         text = t("حاول مرة ثانية")
                         setOnClickListener {
                             box.removeAllViews()

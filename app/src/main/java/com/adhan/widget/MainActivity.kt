@@ -16,6 +16,7 @@ import android.os.CancellationSignal
 import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
@@ -72,10 +73,13 @@ class MainActivity : AppCompatActivity() {
     override fun onStart() {
         super.onStart()
         inAppUpdate.onStart()
+        // The method or the minutes changed on the watch while the app is open.
+        WearLink.onTimesTaken = { (supportFragmentManager.findFragmentById(R.id.content) as? Refreshable)?.refresh() }
     }
 
     override fun onStop() {
         inAppUpdate.onStop()
+        WearLink.onTimesTaken = null
         super.onStop()
     }
 
@@ -156,13 +160,19 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         AppFonts.applyTo(this)
         super.onCreate(savedInstanceState)
+        // The phone's language changed since the app started: its texts are read once, so it starts again.
+        if (savedInstanceState != null && L.outdated(this) && !busyWork() && !QuranPlaybackService.loaded) {
+            restartApp()
+            return
+        }
         AdhanApp.applyDarkAccent(this)
         enableEdgeToEdge()
         // A wide screen has the rail on the side, or a bar along the bottom if the user moved it there.
         // Too short for the rail's tabs (a phone turned sideways): always the bar, with no switch.
         val railFits = resources.configuration.screenHeightDp >= WideScreen.RAIL_MIN_HEIGHT_DP
         val barOnWide = WideScreen.isWide(this) && (WideScreen.navAtBottom(this) || !railFits)
-        WideScreen.railShown = WideScreen.isWide(this) && !barOnWide
+        WideScreen.railShown = WideScreen.isWide(this) && !barOnWide && !WideScreen.railTucked(this)
+        L.direct(window)
         setContentView(if (barOnWide) R.layout.activity_main_bar else R.layout.activity_main)
         AppFonts.enlargeTexts(window.decorView)
 
@@ -175,35 +185,46 @@ class MainActivity : AppCompatActivity() {
             androidx.appcompat.widget.TooltipCompat.setTooltipText(this, contentDescription)
             setOnClickListener {
                 WideScreen.setNavAtBottom(this@MainActivity, !barOnWide)
+                WideScreen.setRailTucked(this@MainActivity, false)
                 recreate()
             }
         }
         // The faint zellige lattice behind every screen but the Quran's (taken off below while one shows).
         val lattice = ZelligeLatticeDrawable.of(this)
-        content.background = lattice
+        // With the rail, behind it too: the page shows above and below its panel.
+        val page = if (nav is NavigationRailView) findViewById<View>(R.id.root) else content
+        page.background = lattice
         ViewCompat.setOnApplyWindowInsetsListener(content) { v, insets ->
             // The camera cutout too: full-screen reading hides the status bar, and its buttons must stay clear of the camera.
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             // Beside the rail, its side's bars are the rail's (unless full-screen reading hides it).
-            val rail = nav is NavigationRailView && navHolder().visibility == View.VISIBLE
+            val side = nav is NavigationRailView && navHolder().visibility == View.VISIBLE
+            val rail = side && railTuck?.tucked != true
             val railLeft = rail && v.layoutDirection == View.LAYOUT_DIRECTION_LTR
             val railRight = rail && !railLeft
-            v.setPadding(if (railLeft) 0 else bars.left, bars.top, if (railRight) 0 else bars.right, 0)
+            // Along the bottom: the tabs' bar is there, and clears the phone's own. With the rail on the
+            // side nothing is, so the page ends above the phone's bar; and above the keyboard while it
+            // is open, so what a search finds can all be reached.
+            val under = if (side) maxOf(bars.bottom, insets.getInsets(WindowInsetsCompat.Type.tappableElement()).bottom) else 0
+            val keyboard = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            val tabs = if (nav !is NavigationRailView && navHolder().visibility == View.VISIBLE) navHolder().height else 0
+            v.setPadding(if (railLeft) 0 else bars.left, bars.top, if (railRight) 0 else bars.right, maxOf(under, keyboard - tabs))
             insets
         }
 
         supportFragmentManager.registerFragmentLifecycleCallbacks(object : FragmentManager.FragmentLifecycleCallbacks() {
             override fun onFragmentStarted(fm: FragmentManager, fragment: Fragment) {
                 if (fm.findFragmentById(R.id.content) !== fragment) return
-                content.background = if (fragment is QuranThemedFragment) null else lattice
+                page.background = if (fragment !is QuranThemedFragment) lattice
+                    else fragment.view?.background?.constantState?.newDrawable()  // its own paper, round the rail too
             }
 
-            // On a wide screen each screen keeps its arrangement, held to the middle; home and the
+            // On a wide screen each screen takes the width it uses, held to the middle; home and the
             // Quran reader lay themselves out (the day card and the two-page spread).
             override fun onFragmentViewCreated(fm: FragmentManager, fragment: Fragment, v: View, saved: Bundle?) {
                 if (fragment is TimesFragment || fragment is QuranFragment) return
                 if (fragment.id != R.id.content) return  // the screens themselves, not their inner parts
-                WideScreen.center(v)
+                WideScreen.center(v, (fragment as? WidePage)?.pageDp ?: WideScreen.MAX_DP)
             }
         }, false)
         // Back on another main destination returns to today's prayer times.
@@ -218,48 +239,57 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         })
-        // The rail as in the user's picture (2026-11-25): the tabs share the height between its
-        // two arch ornaments, and the open one stands on a teal tile, cut and edged in gold.
+        // The rail's tabs stand together in a short panel ([RailBackground]) in the middle of the
+        // side; the open one is on a teal tile, cut and edged in gold.
         (nav as? NavigationRailView)?.let { rail ->
             val d = resources.displayMetrics.density
-            rail.menuGravity = android.view.Gravity.CENTER
             rail.isItemActiveIndicatorEnabled = false
             rail.itemBackground = android.graphics.drawable.StateListDrawable().apply {
-                addState(intArrayOf(android.R.attr.state_checked), android.graphics.drawable.InsetDrawable(
-                    Shapes.cut(this@MainActivity, Shapes.MEDIUM, getColor(R.color.zellige), getColor(R.color.quran_gold), 1f),
-                    ((RailBackground.MARGIN_DP + 4) * d).toInt(), (14 * d).toInt(), ((RailBackground.MARGIN_DP + 4) * d).toInt(), (14 * d).toInt(),
-                ))
+                // Set in from the item's edges by a layer, not an inset drawable: that one counts as
+                // padding and squeezes the names.
+                val tile = Shapes.cut(this@MainActivity, Shapes.MEDIUM, getColor(R.color.zellige), getColor(R.color.quran_gold), 1f)
+                addState(intArrayOf(android.R.attr.state_checked), android.graphics.drawable.LayerDrawable(arrayOf(tile)).apply {
+                    setLayerInset(0, (6 * d).toInt(), (2 * d).toInt(), (6 * d).toInt(), (2 * d).toInt())
+                })
                 addState(intArrayOf(), android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
             }
-            rail.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
-                val count = rail.menu.size()
-                if (count == 0) return@addOnLayoutChangeListener
-                // Between the ornaments (and clear of the status and navigation bars), with room
-                // kept at the foot for the side/bottom button (and as much at the head, centred).
-                val room = v.height - v.paddingTop - v.paddingBottom - (2 * (RailBackground.ORNAMENT_DP + 18 + 52) * d).toInt()
-                val each = (room / count).coerceAtLeast((RAIL_ITEM_DP * d).toInt())
-                if (rail.itemMinimumHeight != each) v.post { rail.itemMinimumHeight = each }
+            // Tabs of one height, taller for large text; together they are the rail's height.
+            val each = ((RAIL_ITEM_DP + 14 * (resources.configuration.fontScale - 1).coerceIn(0f, 1f)) * d).toInt()
+            rail.itemMinimumHeight = each
+            rail.layoutParams.height = each * rail.menu.size()
+            findViewById<View>(R.id.navPanel).apply {
+                background = RailBackground(d, getColor(R.color.rail_navy), getColor(R.color.quran_gold))
+                val room = (RailBackground.ORNAMENT_DP * d).toInt()
+                setPadding(0, room, 0, room)
+            }
+            findViewById<ImageView>(R.id.navHandle).setImageDrawable(
+                RailHandleDrawable(d, getColor(R.color.rail_navy), getColor(R.color.quran_gold), resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL),
+            )
+            var before = WideScreen.arrangement(this)
+            val tuck = RailTuck(navHolder(), content) { ended -> if (!ended) refitScreen() else {
+                val now = WideScreen.arrangement(this)
+                rebuildScreen(changed = now != before)
+                before = now
+            } }
+            railTuck = tuck
+            if (WideScreen.railTucked(this)) tuck.set(true, animate = false)
+            findViewById<View>(R.id.navHide).apply {
+                contentDescription = t("أخفِ شريط التنقل")
+                androidx.appcompat.widget.TooltipCompat.setTooltipText(this, contentDescription)
+                setOnClickListener { tuck.set(true, animate = true) }
             }
         }
         ViewCompat.setOnApplyWindowInsetsListener(nav) { v, insets ->
             if (v is NavigationRailView) {
-                // The rail runs the screen's height on its own side: clear of the bars there.
-                val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+                // The panel stands in the middle of what the bars leave on its side.
+                val bars = insets.getInsets(
+                    WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.tappableElement(),
+                )
                 val ltr = v.layoutDirection == View.LAYOUT_DIRECTION_LTR
-                v.setPadding(if (ltr) bars.left else 0, bars.top, if (ltr) 0 else bars.right, bars.bottom)
-                // Navy starts under the status bar, whose dark icons stay on the page colour; a
-                // column of small gold stars runs down the edge facing the content.
-                v.background = RailBackground(resources.displayMetrics.density, getColor(R.color.rail_navy),
-                    getColor(R.color.quran_gold), bars.top, contentOnRight = ltr)
-                // The side/bottom button: between the last tab and the bottom ornament.
-                findViewById<View>(R.id.navSwitch)?.let { b ->
-                    (b.layoutParams as ViewGroup.MarginLayoutParams).apply {
-                        bottomMargin = bars.bottom + ((RailBackground.MARGIN_DP + RailBackground.ORNAMENT_DP + 12) * resources.displayMetrics.density).toInt()
-                        b.layoutParams = this
-                    }
-                }
+                navHolder().setPadding(if (ltr) bars.left else 0, bars.top, if (ltr) 0 else bars.right, bars.bottom)
             } else {
-                val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+                // The phone's bars, and a tablet's own dock over the app where it is reported.
+                val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.tappableElement())
                 // The bottom bar on a wide screen: its holder (with the button) clears the bars.
                 val holder = findViewById<View>(R.id.navHolder)
                 if (holder != null) holder.setPadding(holder.paddingLeft, holder.paddingTop, holder.paddingRight, bars.bottom)
@@ -287,7 +317,9 @@ class MainActivity : AppCompatActivity() {
         // Prayer times is always the first screen; the Quran player's notification opens the Quran.
         if (savedInstanceState == null) {
             show(TimesFragment())
-            val command = intent?.getStringExtra(EXTRA_COMMAND)
+            // Opened again from the recent apps, Android repeats the first intent: not its command.
+            val again = (intent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+            val command = intent?.getStringExtra(EXTRA_COMMAND)?.takeIf { !again }
             if (command != null) {
                 // A command from the user's assistant ([CommandActivity]) comes before the tour.
                 intent.removeExtra(EXTRA_COMMAND)
@@ -301,7 +333,7 @@ class MainActivity : AppCompatActivity() {
         }
         AlertScheduler.scheduleNext(this)
         // A look just applied from a command made the screen again: its undo shows now.
-        content.post { CommandRunner.offerUndo(this) }
+        content.post { CommandRunner.afterNewLook(this) }
         if (savedInstanceState == null) {
             val whatsNew = AppUpdates.showWhatsNew(this)
             showSoundLostNotice()
@@ -315,6 +347,27 @@ class MainActivity : AppCompatActivity() {
 
     /** What full-screen reading hides: the bar with its side/bottom button (or the bar alone on a phone). */
     private fun navHolder(): View = findViewById(R.id.navHolder) ?: nav
+
+    /** The side rail's hiding in the edge; null where there is no rail. */
+    private var railTuck: RailTuck? = null
+
+    /** The rail went or came back: the open screen takes the page's new width. */
+    private fun refitScreen() {
+        findViewById<View>(R.id.content).let(ViewCompat::requestApplyInsets)
+        val shown = supportFragmentManager.findFragmentById(R.id.content) ?: return
+        if (shown is TimesFragment || shown is QuranFragment) return
+        shown.view?.let { WideScreen.center(it, (shown as? WidePage)?.pageDp ?: WideScreen.MAX_DP) }
+    }
+
+    /** A screen that chose its columns or its previews' size by the width is made again, where it was. */
+    private fun rebuildScreen(changed: Boolean) {
+        val fm = supportFragmentManager
+        val shown = fm.findFragmentById(R.id.content) ?: return
+        if (shown is QuranFragment || fm.isStateSaved || shown.view == null) return
+        if (!changed && shown !is WidgetsFragment && shown !is WidgetShowcaseFragment) return
+        fm.beginTransaction().detach(shown).commitNow()
+        fm.beginTransaction().attach(shown).commitNow()
+    }
 
     /** After a restore whose adhan sound stayed on the old phone: say so once, and offer to pick it. */
     fun showSoundLostNotice() {
@@ -480,10 +533,23 @@ class MainActivity : AppCompatActivity() {
 
     /** Called at launch (new install/update) and from Settings. */
     fun startTour() {
+        val first = GuideFragment.shouldShow(this)
+        railTuck?.set(false, animate = false)  // the tour points at the tabs
         CoachTour.start(this, tourSteps()) {
             GuideFragment.seen(this)
             tourOpenTab(R.id.nav_times)
+            // The adhan starts switched off: said plainly once, whether the tour was finished or skipped.
+            if (first && !AlertPrefs.enabled(this)) offerAdhan()
         }
+    }
+
+    fun offerAdhan() {
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle(t("تشغّل الأذان؟"))
+            .setMessage(t("تنبيه الأذان موقوف الآن، فلن يؤذّن الجوال حتى تشغّله."))
+            .setPositiveButton(t("شغّل الأذان")) { _, _ -> turnOnAdhan() }
+            .setNegativeButton(t("لاحقاً"), null)
+            .show()
     }
 
     private fun tourSteps(): List<CoachTour.Step> {
@@ -531,7 +597,7 @@ class MainActivity : AppCompatActivity() {
             ) { home(R.id.sunTrack) },
             CoachTour.Step(
                 t("اختصارات سريعة"),
-                t("بطاقات تفتح بضغطة: المصحف مع التلاوة والتفسير، والأذكار بعدّاد، والقبلة ببوصلة، والأحاديث، ومحفوظاتي، والمناسبات."),
+                t("بطاقات تفتح بضغطة: القبلة ببوصلة، والأحاديث، ومحفوظاتي، والمناسبات."),
             ) { home(R.id.quranPill)?.parent as? View },
             CoachTour.Step(
                 t("حديث اليوم"),
@@ -564,13 +630,9 @@ class MainActivity : AppCompatActivity() {
             // ---- Widgets ----
             CoachTour.Step(
                 t("أضف ويدجت"),
-                t("يضيف ويدجت المواقيت لشاشة جوالك الرئيسية مباشرة، فتشوف الصلاة القادمة والعداد بدون ما تفتح التطبيق. بعد الإضافة يفتح لك التخصيص."),
+                t("هنا كل تصاميم الويدجت بمعاينة حيّة: المواقيت والهجري والقبلة والطقس وغيرها. اختر تصميماً ومقاساً فيُضاف لشاشة جوالك الرئيسية، وتشوف الصلاة القادمة بدون ما تفتح التطبيق."),
                 navigate = { tourOpenTab(R.id.nav_widgets) },
             ) { current(R.id.btnAdd) },
-            CoachTour.Step(
-                t("معرض التصاميم"),
-                t("كل تصاميم الويدجت بمعاينة حيّة: الأساسية (شريط، صغير، عريض، قائمة، كبير) والإضافية مثل الهجري، ورمضان، والجمعة، والقبلة، وآية اليوم، والطقس، والمسجد."),
-            ) { current(R.id.btnGallery) },
             CoachTour.Step(
                 t("ويدجتاتك"),
                 t("كل ويدجت على شاشتك يظهر هنا بمعاينة حيّة، وتحته زر «تخصيص» لتغيير الألوان والخلفية والخط والحجم وما يظهر فيه. اضغط على أي جزء في المعاينة لتعديله."),
@@ -586,9 +648,9 @@ class MainActivity : AppCompatActivity() {
             // ---- Alerts ----
             CoachTour.Step(
                 t("حالة التنبيهات"),
-                t("موعد التنبيه القادم (أذان أو تذكير أو إقامة). وإذا فيه شيء يمنع وصول الأذان، مثل الإشعارات الموقوفة أو تحسين البطارية، يظهر هنا مع زر لإصلاحه."),
+                t("إذا فيه شيء يمنع وصول الأذان، مثل الإشعارات الموقوفة أو تحسين البطارية، يظهر هنا مع زر لإصلاحه. و«فحص التنبيهات» يتأكد لك من كل شيء ويعرض آخر الأذانات."),
                 navigate = { tourOpenTab(R.id.nav_alerts) },
-            ) { cardTitled(t("التنبيه القادم")) },
+            ) { cardTitled(t("فحص التنبيهات")) },
             CoachTour.Step(
                 t("تنبيه الأذان"),
                 t("المفتاح يشغّل الأذان عند دخول الوقت. لما تفعّله تظهر تحته: الصلوات اللي لها أذان، وصوت الأذان وصوت الفجر (الحرم، النبوي، الأقصى، أو صوت من جوالك، قصير أو كامل)، وزر لتجربته."),
@@ -630,12 +692,12 @@ class MainActivity : AppCompatActivity() {
             // ---- Quran ----
             CoachTour.Step(
                 t("البحث في المصحف"),
-                t("اضغط العدسة واكتب اسم السورة (أو جزءاً منه) للانتقال لها مباشرة."),
+                t("اضغط العدسة واكتب اسم السورة أو كلمات من الآية للانتقال لها مباشرة."),
                 navigate = { openQuran() },
             ) { current(R.id.btnSearch) },
             CoachTour.Step(
                 t("حجم الخط"),
-                t("كبّر أو صغّر خط المصحف بضغطة، والرقم في الوسط هو الحجم الحالي. ومن زر الإعدادات: ألوان التجويد، والصفحة الورقية، ووضع الحفظ، وخطة الختمة."),
+                t("كبّر أو صغّر خط المصحف بضغطة، والرقم في الوسط هو الحجم الحالي. ومن «خيارات القراءة»: ألوان التجويد، والصفحة الورقية، ووضع الحفظ، وخطة الختمة."),
             ) { current(R.id.lblQuickFontSize)?.parent as? View },
             CoachTour.Step(
                 t("شريط السور"),
@@ -643,34 +705,34 @@ class MainActivity : AppCompatActivity() {
             ) { current(R.id.tabs) },
             CoachTour.Step(
                 t("التنقّل"),
-                t("الصفحة والجزء الحاليين، ثم: قائمة السور، والأجزاء، والانتقال لآية برقمها، والعلامة ترجعك لآخر موضع حفظته، وآخر زر لطريقة العرض (تمرير أو صفحات) وحجم الخط."),
+                t("الصفحة والجزء الحاليان، ثم قائمة السور، والأجزاء، والانتقال لآية برقمها. والسهم يطوي الأدوات العلوية فتتسع الصفحة."),
             ) { current(R.id.btnSuras)?.parent as? View },
             CoachTour.Step(
                 t("التنقّل السريع"),
                 t("اسحب الشريط على طرف الشاشة لتتنقّل بين صفحات المصحف بسرعة، ويظهر لك رقم الصفحة. وتطفيه من إعدادات المصحف."),
             ) { current(R.id.scrubber) },
             CoachTour.Step(
-                t("الاستماع للسورة"),
-                t("«استماع للسورة» يشغّل التلاوة آية آية بصوت القارئ اللي تختاره، وتكمل حتى والتطبيق مغلق مع أزرار في الإشعار. حمّل القارئ كاملاً للاستماع بدون إنترنت."),
-            ) { listItem(current(R.id.list), 0) },
-            CoachTour.Step(
                 t("أدوات الآية"),
                 t("اضغط على أي آية فيظهر شريط فيه: تشغيلها، وتفسيرها (الميسر وابن كثير والسعدي والطبري والقرطبي)، ونسخها، وحفظ علامة عندها، والانتقال للآية السابقة والتالية."),
             ) { listItem(current(R.id.list), 1) ?: listItem(current(R.id.list), 0) },
             // ---- Adhkar ----
             CoachTour.Step(
+                t("الاستماع"),
+                t("اضغط الآية ثم «استماع» فتبدأ التلاوة منها بصوت القارئ اللي تختاره، ومع «متواصل» تكمل ما بعدها حتى والتطبيق مغلق، مع أزرار في الإشعار. حمّل القارئ كاملاً للاستماع بدون إنترنت."),
+            ) { listItem(current(R.id.list), 1) ?: listItem(current(R.id.list), 0) },
+            CoachTour.Step(
                 t("أقسام الأذكار"),
                 t("من حصن المسلم: الصباح والمساء، وبعد الصلاة، والنوم، والاستيقاظ وغيرها، وقسم «أدعية جامعة». القسم المناسب لوقتك يُفتح تلقائياً."),
                 navigate = { openAdhkar() },
-            ) { first(com.google.android.material.tabs.TabLayout::class.java) },
+            ) { screen()?.findViewWithTag(AdhkarFragment.SECTIONS_TAG) },
+            CoachTour.Step(
+                t("إعادة العد"),
+                t("من قائمة الأقسام نفسها: «إعادة العد» يرجّع كل أذكار القسم من البداية."),
+            ) { screen()?.findViewWithTag(AdhkarFragment.SECTIONS_TAG) },
             CoachTour.Step(
                 t("العدّاد"),
                 t("اضغط على الذكر كل ما قلته والرقم ينقص، وتقدر تعدّ بأزرار الصوت في جانب الجوال بدون ما تنظر للشاشة. لما يكتمل يتحوّل لـ«تم»، وأزرار الصوت تنتقل للذكر اللي بعده."),
             ) { listItem(first(androidx.recyclerview.widget.RecyclerView::class.java), 0) },
-            CoachTour.Step(
-                t("إعادة العد"),
-                t("من القائمة أعلى الشاشة: «إعادة العد» يرجّع كل أذكار القسم من البداية."),
-            ) { first(com.google.android.material.appbar.MaterialToolbar::class.java) },
             CoachTour.Step(
                 t("المسبحة"),
                 t("من أعلى الشاشة نفسها افتح «المسبحة»: عدّاد حر تضغط عليه أو تعدّ بأزرار الصوت."),
@@ -727,6 +789,9 @@ class MainActivity : AppCompatActivity() {
         nav.selectedItemId = id
     }
 
+    /** The button the screen took last ([onKeyDown]). */
+    private var heldKey = 0
+
     /** The screen on show may use the volume buttons (the adhkar counter). */
     override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean {
         // While the adhan sounds, a volume button stops it first (the adhkar counter included).
@@ -737,7 +802,10 @@ class MainActivity : AppCompatActivity() {
             return true
         }
         val handler = supportFragmentManager.findFragmentById(R.id.content) as? KeyHandler
-        if (handler != null && handler.onKey(keyCode)) return true
+        // A held button is one press for the screen (a count, a page), not one with every repeat.
+        if (event.repeatCount > 0 && keyCode == heldKey) return true
+        heldKey = if (handler != null && handler.onKey(keyCode)) keyCode else 0
+        if (heldKey != 0) return true
         if (keyboardShortcut(keyCode, event, handler)) return true
         return super.onKeyDown(keyCode, event)
     }
@@ -823,6 +891,75 @@ class MainActivity : AppCompatActivity() {
         AlertScheduler.scheduleNext(this)  // new city → new times
     }
 
+    /** What waits for the place ([withCity]), and until when: an abandoned search never acts later. */
+    private var afterPlace: (() -> Unit)? = null
+    private var afterPlaceUntil = 0L
+
+    /** Runs [then] with the user's own city: now if one was chosen, else once one is ([title]: the picker's). */
+    fun withCity(title: String, then: () -> Unit) {
+        if (AppPrefs.hasChosenLocation(this)) return then()
+        CityPicker.show(this, title) {
+            afterPlace = then
+            afterPlaceUntil = android.os.SystemClock.elapsedRealtime() + 2 * 60_000L
+        }
+    }
+
+    private fun placeReady() {
+        val then = afterPlace ?: return
+        afterPlace = null
+        if (android.os.SystemClock.elapsedRealtime() < afterPlaceUntil) then()
+    }
+
+    /**
+     * Switches the adhan on, with everything it needs, in order: a city, the notification
+     * permission, then exact alarms. The one way to do it (the alerts tab, the first run, the
+     * assistant's commands), so it is never «on» without being able to sound.
+     */
+    fun turnOnAdhan() = turnOnAlert { AlertPrefs.setEnabled(this, true) }
+
+    /** Saves an alert that follows the times switched on ([save]), once all that is there. */
+    fun turnOnAlert(save: () -> Unit) = withCity(t("اختر مدينتك لتأتي التنبيهات في أوقاتها")) { notifyThen(save) }
+
+    private fun notifyThen(save: () -> Unit) = requestNotifications { granted ->
+        // Before Android 13 there is nothing to ask, but they can still be off in the phone's settings.
+        if (granted && Notifier.canNotify(this)) {
+            save()
+            askExactAlarms()
+        } else {
+            toast(t("لازم تسمح للتطبيق بالإشعارات"))
+            openNotificationSettings()
+        }
+        AlertScheduler.scheduleNext(this)
+        refreshShown()
+    }
+
+    fun openNotificationSettings() {
+        val intent = if (Build.VERSION.SDK_INT >= 26) {
+            Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
+        } else Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+        runCatching { startActivity(intent) }.onFailure { toast(t("تعذّر فتح الإعدادات")) }
+    }
+
+    /** Alerts on time need «exact alarms», which Android 14+ leaves to the user: asked once here. */
+    fun askExactAlarms() {
+        if (UpdateScheduler.canExact(this)) return
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle(t("حتى يجي الأذان في وقته بالضبط"))
+            .setMessage(exactAlarmWarning())
+            .setPositiveButton(t("السماح")) { _, _ -> openExactAlarmSettings() }
+            .setNegativeButton(t("لاحقاً"), null)
+            .show()
+    }
+
+    fun openExactAlarmSettings() {
+        runCatching {
+            startActivity(Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName")))
+        }.onFailure { toast(t("تعذّر فتح الإعدادات")) }
+    }
+
+    fun exactAlarmWarning() =
+        t("قد تتأخر التنبيهات حتى ساعة في الظروف العادية، وقد يزيد التأخير مع توفير البطارية.")
+
     fun setCity(city: City) {
         // A location still being found (e.g. the quiet check on opening) must not replace the
         // city just chosen: its request ends here, and a name looked up for it is dropped.
@@ -831,6 +968,7 @@ class MainActivity : AppCompatActivity() {
         locationGen++
         AppPrefs.setLocation(this, city.name, city.lat, city.lng, city.zone)
         onSettingsChanged()
+        placeReady()
     }
 
     // ---- current location ----
@@ -950,6 +1088,7 @@ class MainActivity : AppCompatActivity() {
         // The times follow the new place at once; the place's name (looked up online) comes after.
         AppPrefs.setLocation(this, t("موقعي"), loc.latitude, loc.longitude, null)
         onSettingsChanged()
+        placeReady()
         thread {
             val name = cityName(loc)
             runOnUiThread {
@@ -981,12 +1120,13 @@ class MainActivity : AppCompatActivity() {
      * A new language needs the app started again (texts are read once at start). Over a running
      * recitation or download the user chooses: now (it stops), or later (once it has ended).
      */
-    fun changeLanguage(choice: Int) {
+    /** [then]: a command to carry out once it is open again ([CommandRunner]). */
+    fun changeLanguage(choice: Int, then: String? = null) {
         // A recitation paused long ago is asked about too (a restart would end it).
         if (!busyWork() && !QuranPlaybackService.loaded) {
             L.setPendingLanguage(this, null)
             L.setLanguage(this, choice)
-            restartApp()
+            restartApp(then)
             return
         }
         com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
@@ -995,19 +1135,21 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton(t("أعد الفتح الآن")) { _, _ ->
                 L.setPendingLanguage(this, null)
                 L.setLanguage(this, choice)
-                restartApp()
+                restartApp(then)
             }
             .setNegativeButton(t("لاحقًا")) { _, _ ->
                 L.setPendingLanguage(this, choice)
                 // Just answered: coming back over the same paused recitation doesn't ask again.
                 pausedLanguageAsked = true
+                then?.let { CommandRunner.handle(this, it) }
             }
             .show()
     }
 
     /** Starts the app again from scratch, so every text is read again in the new language. */
-    fun restartApp() {
+    fun restartApp(command: String? = null) {
         val intent = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        if (command != null) intent.putExtra(EXTRA_COMMAND, command)
         startActivity(intent)
         PrayerWidgetProvider.updateAllNow(this)  // drawn before the process ends
         Runtime.getRuntime().exit(0)
@@ -1104,10 +1246,12 @@ fun View.findFirst(type: Class<out View>): View? {
 }
 
 /** Each tab's height in the navigation rail on wide screens. */
-private const val RAIL_ITEM_DP = 56
 
 /** The keyboard keys that count one on the adhkar and tasbih counters. */
 val COUNT_KEYS = intArrayOf(android.view.KeyEvent.KEYCODE_SPACE, android.view.KeyEvent.KEYCODE_ENTER, android.view.KeyEvent.KEYCODE_NUMPAD_ENTER)
+
+/** The height of one tab on the side rail. */
+private const val RAIL_ITEM_DP = 62
 
 /** The counters' group in the shortcuts list, under [title]. */
 fun countShortcuts(title: String) = android.view.KeyboardShortcutGroup(title, listOf(

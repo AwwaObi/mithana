@@ -38,6 +38,9 @@ class SettingsFragment : GroupedFragment() {
     override val screenTitle = t("الإعدادات")
     private var searchQuery = ""
     private var noResults: TextView? = null
+    /** What the search offers to do, above the settings it finds ([CommandSearch]). */
+    private var commands: LinearLayout? = null
+    private var commandIndex: CommandSearch.Index? = null
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
@@ -51,19 +54,24 @@ class SettingsFragment : GroupedFragment() {
             }
         }
         groups.addView(TextInputLayout(requireContext()).apply {
-            hint = t("ابحث في الإعدادات")
+            hint = t("ابحث أو اكتب أمرًا")
             boxBackgroundMode = TextInputLayout.BOX_BACKGROUND_OUTLINE
             setStartIconDrawable(R.drawable.ic_search)
             addView(search)
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             bottomMargin = dp(8)
         })
+        ColumnsLayout.span(groups.getChildAt(groups.childCount - 1))
+        commands = LinearLayout(requireContext()).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+        }.also { groups.addView(ColumnsLayout.span(it)) }
         noResults = TextView(requireContext()).apply {
-            text = t("ما فيه إعدادات تطابق البحث")
+            text = t("لا نتائج")
             setTextAppearance(R.style.Text_BodyMedium)
             setPadding(dp(8), dp(20), dp(8), dp(20))
             visibility = View.GONE
-        }.also { groups.addView(it) }
+        }.also { groups.addView(ColumnsLayout.span(it)) }
         keepHeaderControls()
     }
 
@@ -72,6 +80,7 @@ class SettingsFragment : GroupedFragment() {
         val query = searchQuery.lowercase()
         if (query.isEmpty()) {
             noResults?.visibility = View.GONE
+            commands?.visibility = View.GONE
             return
         }
         fun matches(view: View): Boolean {
@@ -107,7 +116,39 @@ class SettingsFragment : GroupedFragment() {
             card.visibility = if (visible) View.VISIBLE else View.GONE
             if (visible) visibleGroups++
         }
-        noResults?.visibility = if (visibleGroups == 0) View.VISIBLE else View.GONE
+        val offered = showCommands()
+        noResults?.visibility = if (visibleGroups == 0 && !offered) View.VISIBLE else View.GONE
+    }
+
+    /** The commands the typed words may mean; false when there are none. */
+    private fun showCommands(): Boolean {
+        val box = commands ?: return false
+        val ctx = requireContext()
+        val index = commandIndex ?: CommandSearch.index(ctx).also { commandIndex = it }
+        // A setting whose own row is found below isn't offered a second time to be opened.
+        val shown = visibleTitles()
+        val hits = CommandSearch.find(index, searchQuery).filterNot { hit ->
+            val a = hit.options.first()
+            (hit.options.size > 1 || a is Commands.Action.Open) && Commands.titled(ctx, a).first in shown
+        }
+        box.removeAllViews()
+        box.visibility = if (hits.isEmpty()) View.GONE else View.VISIBLE
+        if (hits.isEmpty()) return false
+        group(t("أوامر"), into = box) { commandRows(hits) }
+        return true
+    }
+
+    /** The titles of the rows the search leaves on the page. */
+    private fun visibleTitles(): Set<String> {
+        val out = mutableSetOf<String>()
+        for (i in 0 until groups.childCount) {
+            val card = groups.getChildAt(i) as? MaterialCardView ?: continue
+            val inner = card.getChildAt(0) as? LinearLayout ?: continue
+            if (card.visibility != View.VISIBLE) continue
+            for (j in 0 until inner.childCount) inner.getChildAt(j).takeIf { it.visibility == View.VISIBLE }
+                ?.findViewById<TextView>(R.id.title)?.let { out += it.text.toString() }
+        }
+        return out
     }
 
     private val saveBackup = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -159,8 +200,22 @@ class SettingsFragment : GroupedFragment() {
         // What stops the adhan (only when something does), then language and looks, then the times.
         val exact = UpdateScheduler.canExact(ctx)
         val battery = UpdateScheduler.batteryRestricted(ctx)
-        if (!exact || battery) {
+        val alertsOn = AlertPrefs.enabled(ctx) || AlertPrefs.remindersEnabled(ctx) || Nudges.anyOn(ctx)
+        val blocked = alertsOn && !Notifier.canNotify(ctx)
+        val restricted = android.os.Build.VERSION.SDK_INT >= 28 &&
+            ctx.getSystemService(android.app.ActivityManager::class.java).isBackgroundRestricted
+        if (!exact || battery || blocked || restricted) {
             group(t("حتى تصل التنبيهات في وقتها")) {
+                if (blocked) {
+                    row(R.drawable.ic_bell_off, t("السماح بالإشعارات"), t("الإشعارات موقوفة للتطبيق، فلن يصلك شيء")) {
+                        main.openNotificationSettings()
+                    }
+                }
+                if (restricted) {
+                    row(R.drawable.ic_shield, t("تقييد العمل في الخلفية"), t("الجوال يمنع التطبيق من العمل في الخلفية، فلن يؤذّن")) {
+                        open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")))
+                    }
+                }
                 if (!exact) {
                     row(R.drawable.ic_timer, t("التنبيهات الدقيقة"), t("غير مسموحة — اضغط للسماح")) {
                         open(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${ctx.packageName}")))
@@ -205,8 +260,7 @@ class SettingsFragment : GroupedFragment() {
                 choose(t("الأرقام"), digitChoices, digits) {
                     L.setDigits(ctx, it)
                     // Every widget follows the choice too (each can still be changed in its editor).
-                    val w = if (it == L.DIGITS_ARABIC) WidgetStyle.DIGITS_ARABIC else WidgetStyle.DIGITS_LATIN
-                    PrayerWidgetProvider.ids(ctx).forEach { id -> WidgetStyle.load(ctx, id).apply { this.digits = w }.save(ctx, id) }
+                    WidgetStyle.followDigits(ctx)
                     PrayerWidgetProvider.updateAll(ctx)
                     main.recreate()
                 }
@@ -302,10 +356,10 @@ class SettingsFragment : GroupedFragment() {
                         setPadding(dp(24), dp(8), dp(24), 0)
                         addView(input)
                         // Either Haram: its photo and its imams in the mosque widget.
-                        addView(com.google.android.material.chip.ChipGroup(ctx).apply {
+                        addView(ChoiceChips(ctx).apply {
                             listOf(t("المسجد الحرام"), t("المسجد النبوي")).forEach { n ->
-                                addView(com.google.android.material.chip.Chip(ctx).apply {
-                                    text = n
+                                addView(ChoiceChips.make(this, n).apply {
+                                    isCheckable = false
                                     setOnClickListener { input.setText(n); input.setSelection(n.length) }
                                 })
                             }

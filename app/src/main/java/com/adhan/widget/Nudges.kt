@@ -177,6 +177,7 @@ object Nudges {
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setTimeoutAfter(3 * 3_600_000L)
             .setAutoCancel(true)
+            .setLocalOnly(kind in WatchPlan.NUDGES && WearLink.watchExtras(ctx))
             .build()
         Notifier.post(ctx, ID, n)
     }

@@ -13,12 +13,14 @@ import com.google.android.material.textfield.TextInputEditText
 
 /** Searchable city list. The first row uses the phone's location instead. */
 object CityPicker {
-    fun show(activity: MainActivity, title: String = t("اختر المدينة")) {
+    /** [onChosen] runs just before the choice is applied (or the location asked for); never when cancelled. */
+    fun show(activity: MainActivity, title: String = t("اختر المدينة"), onChosen: () -> Unit = {}) {
         pick(
             activity,
             title = title,
             selected = AppPrefs.location(activity).name.takeIf { AppPrefs.hasChosenLocation(activity) },
         ) { city ->
+            onChosen()
             if (city == null) activity.useCurrentLocation() else activity.setCity(city)
         }
     }
@@ -35,6 +37,7 @@ object CityPicker {
         onPick: (City?) -> Unit,
     ) {
         val view = activity.layoutInflater.inflate(R.layout.dialog_city_picker, null)
+        view.layoutDirection = L.direction
         val search = view.findViewById<TextInputEditText>(R.id.search)
         val list = view.findViewById<ListView>(R.id.list)
 

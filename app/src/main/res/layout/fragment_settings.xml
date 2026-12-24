@@ -2,10 +2,9 @@
 <com.adhan.widget.TopFadeScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:layoutDirection="locale">
+    android:layout_height="match_parent">
 
-    <LinearLayout
+    <com.adhan.widget.ColumnsLayout
         android:id="@+id/groups"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -50,5 +49,5 @@
             android:layout_height="16dp"
             android:layout_marginTop="6dp"
             android:layout_marginBottom="8dp" />
-    </LinearLayout>
+    </com.adhan.widget.ColumnsLayout>
 </com.adhan.widget.TopFadeScrollView>

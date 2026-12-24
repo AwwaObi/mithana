@@ -3,6 +3,7 @@ package com.adhan.widget
 import android.app.WallpaperManager
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -40,6 +41,12 @@ object NaqshRenderer {
     private const val LINE_Y = 239f
     private const val LINE_SIZE = 34f
 
+    /** The two small lines are never smaller than this (dp) at their usual size, however small the widget. */
+    private const val LINE_MIN_DP = 11f
+
+    /** What is left of the clock's ink at its foot, over a wallpaper or a photo (on a plain card it fades to a twelfth). */
+    private const val FOOT_ON_PICTURE = 0.4f
+
     /**
      * The colour everything follows unless given its own: the wallpaper's main colour (as the
      * preset's «dynamic» switch), else the widget's text colour.
@@ -60,6 +67,40 @@ object NaqshRenderer {
         return style.textColor
     }
 
+    /** Whether the wallpaper or a photo shows behind the text: light in one place, dark in the next. */
+    internal fun onPicture(style: WidgetStyle) = style.bgType == WidgetStyle.BG_IMAGE || style.opacity < 50
+
+    /** A dark edge for light [ink], a light one for dark: the text stands out wherever the picture is like it. */
+    internal fun halo(ink: Int, alpha: Int): Int =
+        ColorUtils.setAlphaComponent(if (ColorUtils.calculateLuminance(ink or 0xFF000000.toInt()) > 0.3) Color.BLACK else Color.WHITE, alpha)
+
+    /** Over a picture, with no shadow of the user's own: the clock and the day take a soft edge. */
+    private fun edged(style: WidgetStyle) = onPicture(style) && style.naqshGlow <= 0
+
+    /** Paints [halo] round the letters only, never behind them: a part that fades still has its shape. */
+    private fun edgePaint(from: Paint, ink: Int, weight: Float, reach: Float) = Paint(from).apply {
+        shader = null
+        style = Paint.Style.FILL_AND_STROKE
+        strokeWidth = weight
+        color = halo(ink, 0xA0)
+        maskFilter = BlurMaskFilter(reach, BlurMaskFilter.Blur.OUTER)
+    }
+
+    /**
+     * The soft shape in [color] of what [draw] draws inside [box]: a blur does nothing to a picture
+     * drawn straight on a canvas, so its shape is taken first.
+     */
+    private fun softShape(canvas: Canvas, box: RectF, reach: Float, color: Int, draw: (Canvas, RectF) -> Unit) {
+        val w = kotlin.math.ceil(box.width()).toInt()
+        val h = kotlin.math.ceil(box.height()).toInt()
+        if (w <= 0 || h <= 0 || reach <= 0f) return
+        val shape = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        Canvas(shape).let { c -> c.translate(-box.left, -box.top); draw(c, box) }
+        val at = IntArray(2)
+        val soft = shape.extractAlpha(Paint().apply { maskFilter = BlurMaskFilter(reach, BlurMaskFilter.Blur.NORMAL) }, at)
+        canvas.drawBitmap(soft, box.left + at[0], box.top + at[1], Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color })
+    }
+
     private fun withAlpha(color: Int, percent: Int) =
         ColorUtils.setAlphaComponent(color, Color.alpha(color) * percent.coerceIn(0, 100) / 100)
 
@@ -73,7 +114,7 @@ object NaqshRenderer {
 
     private fun frame(ctx: Context, style: WidgetStyle, wDp: Int, hDp: Int): Frame {
         // Drawn at up to twice the dp size: sharp on any screen, and light enough for a widget.
-        val density = min(ctx.resources.displayMetrics.density, 2.5f)
+        val density = min(ctx.resources.displayMetrics.density, 2.5f) * (BackgroundRenderer.detail.get() ?: 1f)
         val w = (wDp * density).toInt().coerceAtLeast(1)
         val h = (hDp * density).toInt().coerceAtLeast(1)
         // Everything stays inside the widget's border with a little room, clear of its corners.
@@ -113,7 +154,7 @@ object NaqshRenderer {
         // The day lies over the clock (or under it); whichever is on top is cut out of the other.
         if (style.naqshDayOnTop) { drawClock(false); drawDay(style.naqshKnockout) } else { drawDay(false); drawClock(style.naqshKnockout) }
 
-        val lineSize = LINE_SIZE * unit * style.naqshLinesSize.coerceIn(40, 250) / 100f
+        val lineSize = maxOf(LINE_SIZE * unit, LINE_MIN_DP * density) * style.naqshLinesSize.coerceIn(40, 250) / 100f
         val font = FontCatalog.byKey(WidgetRenderer.fontKey(ctx, style))
             ?.let { runCatching { ResourcesCompat.getFont(ctx, it.font) }.getOrNull() }
         val lineFace = Typeface.create(font ?: Typeface.DEFAULT, Typeface.BOLD)
@@ -157,9 +198,10 @@ object NaqshRenderer {
         val top = baseline + fm.ascent * 0.72f  // digits sit below the font's full ascent
         val bottom = baseline + fm.descent * 0.2f
         val fade = style.naqshClockFade.coerceIn(0, 100) / 100f
+        val foot = if (onPicture(style)) (Color.alpha(color) * FOOT_ON_PICTURE).toInt() else Color.alpha(color) / 12
         paint.shader = if (fade <= 0f) null else LinearGradient(
             0f, top, 0f, bottom,
-            intArrayOf(color, color, ColorUtils.setAlphaComponent(color, Color.alpha(color) / 12)),
+            intArrayOf(color, color, ColorUtils.setAlphaComponent(color, foot)),
             floatArrayOf(0f, (1f - fade).coerceIn(0f, 0.95f), 1f),
             Shader.TileMode.CLAMP,
         )
@@ -167,6 +209,7 @@ object NaqshRenderer {
         val weight = weightPx(paint, style.naqshClockWeight)
         if (knockout) knockOut(canvas, text, cx, baseline, paint, style.naqshKnockGap, weight)
         glow(canvas, text, cx, baseline, paint, style.naqshGlow, weight)
+        if (edged(style)) canvas.drawText(text, cx, baseline, edgePaint(paint, color, weight, paint.textSize * 0.045f))
         outlineText(canvas, text, cx, baseline, paint, weight + inkStroke(paint, style.naqshClockInk, style.naqshClockStroke), outline, style.outlineColorFor(WidgetStyle.OUTLINE_CLOCK), hollow = style.naqshClockInk == WidgetStyle.INK_STROKE)
         ink(canvas, text, cx, baseline, paint, style.naqshClockInk, style.naqshClockStroke, weight)
     }
@@ -197,6 +240,7 @@ object NaqshRenderer {
         val weight = weightPx(paint, style.naqshDayWeight)
         if (knockout) knockOut(canvas, text, cx, baseline, paint, style.naqshKnockGap, weight)
         glow(canvas, text, cx, baseline, paint, style.naqshGlow, weight)
+        if (edged(style)) canvas.drawText(text, cx, baseline, edgePaint(paint, color, weight, paint.textSize * 0.06f))
         outlineText(canvas, text, cx, baseline, paint, weight + inkStroke(paint, style.naqshDayInk, style.naqshDayStroke), outline, style.outlineColorFor(WidgetStyle.OUTLINE_DAY), hollow = style.naqshDayInk == WidgetStyle.INK_STROKE)
         ink(canvas, text, cx, baseline, paint, style.naqshDayInk, style.naqshDayStroke, weight)
     }
@@ -234,12 +278,11 @@ object NaqshRenderer {
             canvas.drawBitmap(bmp, null, dst, cut)
         }
         if (style.naqshGlow > 0) {
-            val shadow = Paint(paint).apply {
-                colorFilter = android.graphics.PorterDuffColorFilter(Color.argb(style.naqshGlow.coerceIn(0, 100) * 150 / 100, 0, 0, 0), PorterDuff.Mode.SRC_IN)
-                maskFilter = android.graphics.BlurMaskFilter(h * 0.05f, android.graphics.BlurMaskFilter.Blur.NORMAL)
-            }
-            val r = android.graphics.RectF(dst).apply { offset(0f, h * 0.025f) }
-            canvas.drawBitmap(bmp, null, r, shadow)
+            val r = RectF(dst).apply { offset(0f, h * 0.025f) }
+            softShape(canvas, r, h * 0.05f, Color.argb(style.naqshGlow.coerceIn(0, 100) * 150 / 100, 0, 0, 0)) { c, b -> c.drawBitmap(bmp, null, b, paint) }
+        }
+        if (edged(style)) {
+            softShape(canvas, dst, h * 0.05f, halo(color, 0xA0)) { c, b -> c.drawBitmap(bmp, null, b, paint) }
         }
         // The outline: the picture stamped round its edge in the outline colour, under the letters.
         if (outline > 0f) {
@@ -317,6 +360,7 @@ object NaqshRenderer {
                     maskFilter = android.graphics.BlurMaskFilter(h * 0.03f, android.graphics.BlurMaskFilter.Blur.NORMAL)
                 })
             }
+            if (edged(style)) canvas.drawPath(shape, edgePaint(ink, color, weight * 2, h * 0.03f))
             if (outline > 0f) {
                 canvas.drawPath(shape, Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     this.style = Paint.Style.FILL_AND_STROKE
@@ -438,7 +482,7 @@ object NaqshRenderer {
         val name = PrayerRepo.name(next.index, next.date)
         val text = if (style.naqshNextMode == WidgetStyle.NAQSH_NEXT_LEFT) {
             val minutes = ((next.millis - now) / 60_000L).coerceAtLeast(0)
-            val left = if (minutes >= 60) "%d:%02d".format(minutes / 60, minutes % 60) else t("{0} د", minutes)
+            val left = if (minutes >= 60) "%d:%02d".format(java.util.Locale.ENGLISH, minutes / 60, minutes % 60) else t("{0} د", minutes)
             t("{0} بعد {1}", name, left)
         } else {
             "${name} ${PrayerRepo.formatTime(ctx, next.millis, withAmPm = true)}"
@@ -490,11 +534,22 @@ object NaqshRenderer {
             style.cut -> into
             else -> corner - kotlin.math.sqrt((corner * corner - (corner - edge).let { it * it }).coerceAtLeast(0f))
         }
+        val onPicture = onPicture(style)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = face
             textSize = size
             this.color = color
-            if (style.naqshShadow) setShadowLayer(size * 0.45f, 0f, size * 0.06f, 0x6B000000)
+        }
+        fun shade() {
+            if (!style.naqshShadow) return
+            if (onPicture) paint.setShadowLayer(paint.textSize * 0.32f, 0f, 0f, halo(color, 0xE6))
+            else paint.setShadowLayer(paint.textSize * 0.45f, 0f, paint.textSize * 0.06f, 0x6B000000)
+        }
+        shade()
+        /** The same edge behind an icon as behind the words. */
+        fun edge(d: android.graphics.drawable.Drawable, ink: Int) {
+            if (!style.naqshShadow || !onPicture) return
+            softShape(canvas, RectF(d.bounds), paint.textSize * 0.3f, halo(ink, 0xB4)) { c, _ -> d.draw(c) }
         }
         val gap = size * 0.28f
         fun widthOf(p: Piece) = when (p) {
@@ -509,7 +564,7 @@ object NaqshRenderer {
         if (total > maxWidth) {
             val k = maxWidth / total
             paint.textSize *= k
-            if (style.naqshShadow) paint.setShadowLayer(paint.textSize * 0.45f, 0f, paint.textSize * 0.06f, 0x6B000000)
+            shade()
             total = pieces.sumOf { widthOf(it).toDouble() }.toFloat() + gap * k * (pieces.size - 1)
         }
         val k = paint.textSize / size
@@ -525,6 +580,7 @@ object NaqshRenderer {
                 }
                 is Piece.Image -> ContextCompat.getDrawable(ctx, p.res)?.let { d ->
                     d.setBounds((right - pw).toInt(), (cy - pw / 2).toInt(), right.toInt(), (cy + pw / 2).toInt())
+                    edge(d, color)
                     d.draw(canvas)
                 }
                 Piece.Bar -> {
@@ -536,6 +592,7 @@ object NaqshRenderer {
                     val s = pw
                     d.setBounds((right - s).toInt(), (cy - s / 2).toInt(), right.toInt(), (cy + s / 2).toInt())
                     d.setTint(iconColor)
+                    edge(d, iconColor)
                     d.draw(canvas)
                 }
             }

@@ -12,7 +12,6 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import com.google.android.material.button.MaterialButton
-import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
 import java.time.Instant
@@ -77,7 +76,7 @@ class AlertsFragment : GroupedFragment() {
                 }
             }
             if (hasScheduledAlerts && approximate) {
-                row(R.drawable.ic_timer, t("السماح بالتنبيهات الدقيقة"), exactAlarmWarning()) { openExactAlarmSettings() }
+                row(R.drawable.ic_timer, t("السماح بالتنبيهات الدقيقة"), main.exactAlarmWarning()) { openExactAlarmSettings() }
             }
             if ((on || remOn) && allowed && UpdateScheduler.batteryRestricted(ctx)) {
                 row(R.drawable.ic_battery, t("إيقاف تحسين البطارية"), t("قد يؤخّر الجوال الأذان أو يتخطاه لتوفير البطارية")) {
@@ -87,8 +86,9 @@ class AlertsFragment : GroupedFragment() {
             val problems = AlertsCheckFragment.problems(ctx)
             row(
                 R.drawable.ic_list_check, t("فحص التنبيهات"),
-                if (problems == 0) t("تأكد أن لا شيء يمنع الأذان، وشاهد آخر الأذانات")
-                else t("وجدنا {0} قد يمنع الأذان أو يؤخّره", L.digits(problems.toString())),
+                if (!on) t("تنبيه الأذان موقوف، فلن يؤذّن")
+                else if (problems == 0) t("تأكد أن لا شيء يمنع الأذان، وشاهد آخر الأذانات")
+                else t("أشياء قد تمنع الأذان أو تؤخّره: {0}", L.digits(problems.toString())),
             ) { main.push(AlertsCheckFragment()) }
         }
 
@@ -100,11 +100,11 @@ class AlertsFragment : GroupedFragment() {
                 R.drawable.ic_nav_alerts, t("تنبيه الأذان"), on && allowed,
                 summary = t("يؤذّن عند دخول وقت كل صلاة"),
             ) { checked ->
-                if (checked && !AppPrefs.hasChosenLocation(ctx)) {
-                    refresh()
-                    CityPicker.show(main, t("اختر مدينتك أولاً، ثم فعّل الأذان"))
+                if (checked) {
+                    refresh()  // the switch shows «on» only once it really is
+                    main.turnOnAdhan()
                 } else {
-                    setEnabled(checked) { AlertPrefs.setEnabled(ctx, it) }
+                    setEnabled(false) { AlertPrefs.setEnabled(ctx, it) }
                 }
             }
             // Everything about the adhan folds open under the switch, like the sound options.
@@ -170,6 +170,7 @@ class AlertsFragment : GroupedFragment() {
                         summary = t("إذا كان جوالك صامتاً أو هزازاً: إشعار بدون صوت"),
                     ) {
                         AlertPrefs.setRespectSilent(ctx, it)
+                        AlertScheduler.scheduleNext(ctx)  // the copy for a reboot before unlock follows it
                     }
                     switchRow(
                         R.drawable.ic_volume, t("زر الصوت يوقف الأذان"), AlertPrefs.volumeStops(ctx),
@@ -510,7 +511,7 @@ class AlertsFragment : GroupedFragment() {
             slider.alpha = if (timed) 1f else 0.4f
         }
         slider.addOnChangeListener { _, v, fromUser -> if (fromUser) { minutes = v.toInt(); show() } }
-        val modes = MaterialButtonToggleGroup(ctx).apply {
+        val modes = ChoiceBar(ctx).apply {
             isSingleSelection = true
             isSelectionRequired = true
         }
@@ -813,32 +814,8 @@ class AlertsFragment : GroupedFragment() {
             reschedule()
             return
         }
-        main.requestNotifications { granted ->
-            if (granted) {
-                save(true)
-                askExactAlarms()
-            } else {
-                main.toast(t("لازم تسمح للتطبيق بالإشعارات"))
-                openNotificationSettings()
-            }
-            reschedule()
-        }
+        main.turnOnAlert { save(true) }
     }
-
-    /** Alerts on time need «exact alarms», which Android 14+ leaves to the user: asked once here. */
-    private fun askExactAlarms() {
-        val ctx = requireContext()
-        if (UpdateScheduler.canExact(ctx)) return
-        MaterialAlertDialogBuilder(ctx)
-            .setTitle(t("حتى يجي الأذان في وقته بالضبط"))
-            .setMessage(exactAlarmWarning())
-            .setPositiveButton(t("السماح")) { _, _ -> openExactAlarmSettings() }
-            .setNegativeButton(t("لاحقاً"), null)
-            .show()
-    }
-
-    private fun exactAlarmWarning() =
-        t("قد تتأخر التنبيهات حتى ساعة في الظروف العادية، وقد يزيد التأخير مع توفير البطارية.")
 
     private fun openExactAlarmSettings() {
         open(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${requireContext().packageName}")))
@@ -1167,7 +1144,7 @@ class AlertsFragment : GroupedFragment() {
                 o.previewUri?.let { togglePreview(it, play, if (shortPreview) manualStop.takeIf { s -> s > 0 } ?: -1L else null) }
             }
             if (o.lengthChoice) {
-                val group = row.findViewById<MaterialButtonToggleGroup>(R.id.length)
+                val group = row.findViewById<ChoiceBar>(R.id.length)
                 group.visibility = View.VISIBLE
                 if (isCurrent(o)) {
                     group.check(if (currentLength == AlertPrefs.LENGTH_SHORT) R.id.lengthShort else R.id.lengthFull)
@@ -1220,21 +1197,21 @@ class AlertsFragment : GroupedFragment() {
             AlertPrefs.SOUND_TONE -> main.pickTone(AlertPrefs.toneUri(ctx, slot)?.let(Uri::parse)) { uri, name ->
                 if (uri != null) {
                     AlertPrefs.setSound(ctx, slot, o.type, uri.toString(), name)
-                    refresh()
+                    reschedule()
                 }
             }
             AlertPrefs.SOUND_FILE -> {
                 AlertPrefs.setSound(ctx, slot, o.type, o.libId, o.label)
-                refresh()
+                reschedule()
             }
             AlertPrefs.SOUND_BUILTIN -> {
                 AlertPrefs.setSound(ctx, slot, o.type, o.builtinKey, o.label)
-                refresh()
+                reschedule()
             }
             ADD -> main.pickAudioFiles { uris -> if (uris.isNotEmpty()) importAudio(uris, slot) }
             else -> {
                 AlertPrefs.setSound(ctx, slot, o.type)
-                refresh()
+                reschedule()
             }
         }
     }

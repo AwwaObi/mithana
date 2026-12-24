@@ -17,7 +17,9 @@ import kotlin.math.min
  * A visual hall of every widget composition, so a new user can see the designs before choosing
  * one. Each card is a real [WidgetRenderer] preview, scaled to fit; the card opens a short note.
  */
-class WidgetShowcaseFragment : Fragment(R.layout.fragment_widget_showcase) {
+class WidgetShowcaseFragment : Fragment(R.layout.fragment_widget_showcase), WidePage {
+    override val pageDp get() = 1160
+
 
     private data class Design(val title: String, val subtitle: String, val layout: Int, val w: Int, val h: Int, val featured: Boolean = false, val mithana: Boolean = false)
 
@@ -68,7 +70,7 @@ class WidgetShowcaseFragment : Fragment(R.layout.fragment_widget_showcase) {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         backOnToolbar(view.findViewById(R.id.toolbar))
-        val gallery = view.findViewById<LinearLayout>(R.id.gallery)
+        val gallery = view.findViewById<ColumnsLayout>(R.id.gallery).apply { grid = true; maxColumns = MAX_COLUMNS }
         val intro = view.findViewById<TextView>(R.id.showcaseIntro)
         val title = view.findViewById<TextView>(R.id.galleryTitle)
         // Adding a widget starts with a choice: by size or by design.
@@ -107,6 +109,7 @@ class WidgetShowcaseFragment : Fragment(R.layout.fragment_widget_showcase) {
                     topMargin = dp(4)
                     bottomMargin = dp(12)
                 }
+                ColumnsLayout.span(this)
             }
             button.setOnClickListener {
                 gallery.removeView(button)
@@ -289,7 +292,7 @@ class WidgetShowcaseFragment : Fragment(R.layout.fragment_widget_showcase) {
             clipToOutline = true
             background = cutShape(ContextCompat.getColor(ctx, R.color.surface_variant), dp(12).toFloat())
         }
-        val availDp = resources.displayMetrics.widthPixels / density - 64
+        val availDp = WideScreen.columnDp(ctx, pageDp, most = MAX_COLUMNS) - 32
         val scale = min(1f, min(availDp / design.w, 210f / design.h))
         preview.layoutParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
@@ -298,7 +301,7 @@ class WidgetShowcaseFragment : Fragment(R.layout.fragment_widget_showcase) {
         try {
             if (design.layout == KHATMA) {
                 preview.addView(android.widget.ImageView(ctx).apply {
-                    setImageBitmap(KhatmaPageWidget.preview(ctx, design.w, design.h))
+                    KhatmaPageWidget.previewInto(this, design.w, design.h)
                     scaleX = scale
                     scaleY = scale
                 }, FrameLayout.LayoutParams(dp(design.w), dp(design.h), Gravity.CENTER))
@@ -355,7 +358,7 @@ class WidgetShowcaseFragment : Fragment(R.layout.fragment_widget_showcase) {
             // The khatma page opens its look first; «إضافة» at the bottom of it pins the widget.
             if (design.layout == KHATMA) customizeKhatma {
                 (preview.getChildAt(0) as? android.widget.ImageView)
-                    ?.setImageBitmap(KhatmaPageWidget.preview(ctx, design.w, design.h))
+                    ?.let { KhatmaPageWidget.previewInto(it, design.w, design.h) }
             }
             else if (size != null) pinAt(size, design.layout)
             else if (pick) WidgetPin.chooseSize(requireActivity() as MainActivity, design.layout, design.title) else details(design)
@@ -468,6 +471,9 @@ class WidgetShowcaseFragment : Fragment(R.layout.fragment_widget_showcase) {
     }
 
     companion object {
+        /** The gallery's columns on a tablet on its side. */
+        private const val MAX_COLUMNS = 3
+
         /** Not a [WidgetStyle] layout: the separate khatma widget. */
         private const val KHATMA = -100
         /** Opened to add a widget: tapping a design goes on to its sizes. */

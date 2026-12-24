@@ -24,6 +24,21 @@ class AdhanApp : Application() {
         applyTheme(AppPrefs.theme(this))
         night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
         ready = true
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            override fun onActivityCreated(a: Activity, state: android.os.Bundle?) { activities++ }
+            override fun onActivityDestroyed(a: Activity) { activities-- }
+            override fun onActivityStarted(a: Activity) = Unit
+            override fun onActivityResumed(a: Activity) = Unit
+            override fun onActivityPaused(a: Activity) = Unit
+            override fun onActivityStopped(a: Activity) = Unit
+            override fun onActivitySaveInstanceState(a: Activity, state: android.os.Bundle) = Unit
+        })
+        // Started in another language than the widgets were last drawn in: they follow at once.
+        val drawn = getSharedPreferences("widgets_drawn", Context.MODE_PRIVATE)
+        if (drawn.getString("lang", null) != L.lang) {
+            drawn.edit().putString("lang", L.lang).apply()
+            PrayerWidgetProvider.timesChanged(this)
+        }
     }
 
     private var night = 0
@@ -40,10 +55,31 @@ class AdhanApp : Application() {
         if (now != night) {
             night = now
             PrayerWidgetProvider.updateAll(this)
+            KhatmaPageWidget.refresh(this)
         }
+        // The app's language changed in Android's own settings: no broadcast reaches the manifest's
+        // receivers for that, only this. With something of the app open, its screens do the restart.
+        if (idle && L.outdated(this)) Thread { startAgain(this) }.start()
     }
 
     companion object {
+        /**
+         * Ends the app (nothing of it is open or playing, see [idle]) so it starts again in the new
+         * language, with the alerts' alarms (which live outside it) and a widgets' redraw set first.
+         */
+        fun startAgain(ctx: Context) {
+            runCatching { AlertScheduler.scheduleNext(ctx) }
+            UpdateScheduler.soon(ctx)
+            Runtime.getRuntime().exit(0)
+        }
+
+        /** Screens of the app that exist now, open or behind other apps. */
+        private var activities = 0
+
+        /** Nothing of the app is open, sounding or playing. */
+        val idle: Boolean get() = activities == 0 && !AdhanService.playing && !QuranPlaybackService.loaded && !QuranPlaybackService.busy &&
+                ReciterDownloads.state?.running != true
+
         fun applyDarkAccent(activity: Activity) {
             val overlay = if (activity.isDarkAppearance()) {
                 when (AppPrefs.darkStyle(activity)) {

@@ -17,7 +17,9 @@ import com.google.android.material.materialswitch.MaterialSwitch
  * A screen made of grouped rounded cards with rows, like modern Android settings.
  * Subclasses rebuild their groups in [refresh].
  */
-abstract class GroupedFragment : Fragment(R.layout.fragment_settings), Refreshable {
+abstract class GroupedFragment : Fragment(R.layout.fragment_settings), Refreshable, WidePage {
+    override val pageDp get() = 1040
+
     /** The title row and frieze stay on top while the page scrolls (see [pinHeader]). */
     override fun onCreateView(inflater: android.view.LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
         pinHeader(super.onCreateView(inflater, container, savedInstanceState) as android.widget.ScrollView, 2)
@@ -72,7 +74,7 @@ abstract class GroupedFragment : Fragment(R.layout.fragment_settings), Refreshab
                 setOnClickListener { main.openSettings() }
             }
         }
-        // «اطلب من مساعدك» beside the cog: on the alerts tab and in the settings themselves.
+        // «المساعد» beside the cog: on the alerts tab and in the settings themselves.
         if (this is AlertsFragment || this is SettingsFragment) {
             view.findViewById<View>(R.id.btnAssistant).apply {
                 visibility = View.VISIBLE
@@ -98,9 +100,10 @@ abstract class GroupedFragment : Fragment(R.layout.fragment_settings), Refreshab
         firstGroupIndex = groups.childCount
     }
 
-    protected fun group(title: String, rows: LinearLayout.() -> Unit) {
+    /** [into]: the page itself, or a part of it kept above the groups. */
+    protected fun group(title: String, into: LinearLayout = groups, rows: LinearLayout.() -> Unit) {
         val ctx = requireContext()
-        groups.addView(TextView(ctx).apply {
+        into.addView(TextView(ctx).apply {
             text = title
             setTextAppearance(R.style.Text_LabelLarge)
             setTextColor(ContextCompat.getColor(ctx, R.color.primary))
@@ -117,7 +120,7 @@ abstract class GroupedFragment : Fragment(R.layout.fragment_settings), Refreshab
         val inner = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         inner.rows()
         card.addView(inner)
-        groups.addView(card, LinearLayout.LayoutParams(
+        into.addView(card, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             LinearLayout.LayoutParams.WRAP_CONTENT,
         ).apply { bottomMargin = dp(4) })
@@ -133,6 +136,7 @@ abstract class GroupedFragment : Fragment(R.layout.fragment_settings), Refreshab
         if (childCount > 0) addDivider()
         val row = layoutInflater.inflate(R.layout.item_setting_row, this, false)
         row.findViewById<ImageView>(R.id.icon).setImageResource(icon)
+        if (narrowColumns) tighten(row)
         row.findViewById<TextView>(R.id.title).text = title
         val bare = title in bareTitles || summary in quietSummaries
         val hidden = summariesInInfo && !summary.isNullOrEmpty() && title in infoTitles
@@ -145,6 +149,7 @@ abstract class GroupedFragment : Fragment(R.layout.fragment_settings), Refreshab
                 visibility = View.VISIBLE
                 contentDescription = "$title · ${t("معلومات")}"
                 setOnClickListener { showInfo(title, summary!!) }
+                growTouch(row as ViewGroup, this)
             }
             // A screen reader still says it with the row.
             row.contentDescription = "$title، $summary"
@@ -210,6 +215,7 @@ abstract class GroupedFragment : Fragment(R.layout.fragment_settings), Refreshab
         val toggle = row.findViewById<MaterialSwitch>(R.id.toggle)
         toggle.visibility = View.VISIBLE
         toggle.isChecked = checked
+        spokenAsSwitch(row, toggle)
         row.isEnabled = enabled
         row.alpha = if (enabled) 1f else 0.45f
         row.setOnClickListener {
@@ -242,6 +248,7 @@ abstract class GroupedFragment : Fragment(R.layout.fragment_settings), Refreshab
         toggle.isClickable = enabled
         toggle.isFocusable = enabled
         toggle.contentDescription = title
+        spokenAsSwitch(row, toggle)
         toggle.setOnCheckedChangeListener { _, v -> onToggle(v) }
         row.isEnabled = enabled
         row.setOnClickListener { if (enabled) toggle.isChecked = !toggle.isChecked }
@@ -258,6 +265,31 @@ abstract class GroupedFragment : Fragment(R.layout.fragment_settings), Refreshab
             setOnClickListener { if (enabled) onClick() }
         }
         row.alpha = if (enabled) 1f else 0.45f
+    }
+
+    /** Two columns on an open fold: each is narrower than a phone's page. */
+    private val narrowColumns: Boolean get() {
+        val ctx = requireContext()
+        return WideScreen.isWide(ctx) && WideScreen.columnDp(ctx, pageDp) < 320
+    }
+
+    /** Less room round the icon, so the title keeps its line in a narrow column. */
+    private fun tighten(row: View) {
+        row.setPaddingRelative(dp(12), row.paddingTop, dp(12), row.paddingBottom)
+        ((row.findViewById<View>(R.id.icon).parent as View).layoutParams as ViewGroup.MarginLayoutParams).marginEnd = dp(12)
+    }
+
+    /** A screen reader says the row as one switch: its title, what is under it, and on or off. */
+    private fun spokenAsSwitch(row: View, toggle: MaterialSwitch) {
+        toggle.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        androidx.core.view.ViewCompat.setAccessibilityDelegate(row, object : androidx.core.view.AccessibilityDelegateCompat() {
+            override fun onInitializeAccessibilityNodeInfo(host: View, info: androidx.core.view.accessibility.AccessibilityNodeInfoCompat) {
+                super.onInitializeAccessibilityNodeInfo(host, info)
+                info.className = android.widget.Switch::class.java.name
+                info.isCheckable = true
+                info.isChecked = toggle.isChecked
+            }
+        })
     }
 
     private fun compactRow(row: View) {
@@ -292,6 +324,33 @@ abstract class GroupedFragment : Fragment(R.layout.fragment_settings), Refreshab
         addView(row)
     }
 
+    /** Commands found for what the user wrote ([CommandSearch]): one runs, several values of one setting are chosen from. */
+    protected fun LinearLayout.commandRows(hits: List<CommandSearch.Hit>) = hits.forEach { hit ->
+        val first = hit.options.first()
+        val (title, value) = Commands.titled(context, first)
+        row(CommandSearch.icon(first), title, value.takeIf { hit.options.size == 1 }) {
+            if (hit.options.size == 1) runCommand(first)
+            else MaterialAlertDialogBuilder(requireContext())
+                .setTitle(title)
+                .setItems(hit.options.map { Commands.titled(requireContext(), it).second }.toTypedArray()) { _, i ->
+                    if (isAdded) runCommand(hit.options[i])
+                }
+                .setNegativeButton(t("إلغاء"), null)
+                .show()
+        }
+    }
+
+    private fun runCommand(a: Commands.Action) {
+        hideKeyboard()
+        CommandRunner.handle(main, CommandSearch.fragment(a), t("تطبيق الأمر؟"))
+    }
+
+    protected fun hideKeyboard() {
+        val field = view?.findFocus() ?: return
+        context?.getSystemService(android.view.inputmethod.InputMethodManager::class.java)?.hideSoftInputFromWindow(field.windowToken, 0)
+        field.clearFocus()
+    }
+
     protected fun LinearLayout.addDivider() {
         addView(
             View(context).apply {
@@ -313,6 +372,7 @@ abstract class GroupedFragment : Fragment(R.layout.fragment_settings), Refreshab
             setTextAppearance(R.style.Text_BodySmall)
             setTextColor(ContextCompat.getColor(context, R.color.on_surface_variant))
             setPadding(dp(8), dp(24), dp(8), dp(12))
+            ColumnsLayout.span(this)
         })
     }
 

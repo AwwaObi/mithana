@@ -38,10 +38,13 @@ object WearLink {
     fun hasWatch(ctx: Context) = sp(ctx).getBoolean("has_watch", false)
 
     /**
-     * The watch said it can alert on time (notifications allowed, exact alarms allowed); until
-     * then the phone's notification keeps going to the watch as before.
+     * A watch that is paired now said it can alert on time (notifications allowed, exact alarms
+     * allowed); until then the phone's notification keeps going to the watch as before. What a
+     * watch since replaced, or without Mithana any more, once said doesn't count.
      */
-    fun watchReady(ctx: Context) = sp(ctx).getBoolean("watch_ready", false)
+    fun watchReady(ctx: Context) = nodes(ctx, "ready_nodes").any { it in nodes(ctx, "nodes") }
+
+    private fun nodes(ctx: Context, key: String): Set<String> = sp(ctx).getStringSet(key, null).orEmpty()
 
     /** A watch with Mithana is connected now (last known from [WearListener] / [push]). */
     fun watchReachable(ctx: Context) = sp(ctx).getBoolean("watch_reachable", false)
@@ -49,30 +52,38 @@ object WearLink {
     /** The watch makes its own alert, so the phone's adhan notification stays on the phone. */
     fun watchAlerts(ctx: Context) = hasWatch(ctx) && watchReady(ctx) && mode(ctx) != MODE_PHONE
 
+    /**
+     * The watch also gives the reminders before the adhan, the iqama alert and the [WatchPlan.NUDGES]
+     * itself, as chosen on it: the phone's notifications of those stay on the phone.
+     */
+    fun watchExtras(ctx: Context) = watchAlerts(ctx) && nodes(ctx, "ready_nodes").any { it in nodes(ctx, "nodes") && it in nodes(ctx, "extras_nodes") }
+
     /** Only the watch alerts: the phone's adhan is a silent notification — only while the watch can do it. */
     fun phoneSilent(ctx: Context) = watchAlerts(ctx) && watchReachable(ctx) && mode(ctx) == MODE_WATCH
 
-    /** [paired]: every node with Mithana (FILTER_ALL), connected or not. Returns whether it changed. */
-    internal fun savePaired(ctx: Context, paired: Boolean): Boolean {
-        if (paired == hasWatch(ctx)) return false
-        sp(ctx).edit().putBoolean("has_watch", paired).apply()
-        return true
+    /** [paired]: every node with Mithana (FILTER_ALL), connected or not. Returns whether having one changed. */
+    internal fun savePaired(ctx: Context, paired: Set<String>): Boolean {
+        val had = hasWatch(ctx)
+        sp(ctx).edit().putBoolean("has_watch", paired.isNotEmpty()).putStringSet("nodes", paired).apply()
+        return had != paired.isNotEmpty()
     }
 
-    /** [reachable]: a node with Mithana is connected now (FILTER_REACHABLE / the listener). */
-    internal fun saveReachable(ctx: Context, reachable: Boolean) {
-        val e = sp(ctx).edit().putBoolean("watch_reachable", reachable)
-        if (reachable) e.putBoolean("has_watch", true)  // connected implies paired
+    /** [reachable]: the nodes with Mithana connected now (FILTER_REACHABLE / the listener). */
+    internal fun saveReachable(ctx: Context, reachable: Set<String>) {
+        val e = sp(ctx).edit().putBoolean("watch_reachable", reachable.isNotEmpty())
+        // Connected implies paired.
+        if (reachable.isNotEmpty()) e.putBoolean("has_watch", true).putStringSet("nodes", nodes(ctx, "nodes") + reachable)
         e.apply()
     }
 
     /**
-     * Asks now whether a watch with Mithana is connected; [done] gets the answer on the main
+     * Asks now whether a watch with Mithana is connected and will vibrate for prayer [index] (not
+     * on its charger, not in do-not-disturb, its alert still allowed); [done] gets the answer on the main
      * thread (false also when Play services can't tell, so the phone alerts rather than no one),
      * once, and within [REACH_TIMEOUT_MS]: an answer that never comes counts as no watch, so the
      * adhan isn't held back past the time Android lets an alarm start its sound.
      */
-    fun checkReachable(ctx: Context, done: (Boolean) -> Unit) {
+    fun checkReachable(ctx: Context, index: Int, done: (Boolean) -> Unit) {
         val app = ctx.applicationContext
         val answered = java.util.concurrent.atomic.AtomicBoolean(false)
         fun answer(reachable: Boolean) { if (answered.compareAndSet(false, true)) done(reachable) }
@@ -80,9 +91,19 @@ object WearLink {
         runCatching {
             Wearable.getCapabilityClient(app).getCapability(CAPABILITY, CapabilityClient.FILTER_REACHABLE)
                 .addOnSuccessListener { info ->
-                    val reachable = info.nodes.isNotEmpty()
+                    val reachable = info.nodes.map { it.id }.toSet()
                     saveReachable(app, reachable)
-                    answer(reachable)
+                    val ready = reachable.filter { it in nodes(app, "ready_nodes") }
+                    when {
+                        ready.isEmpty() -> answer(false)
+                        // An older watch app doesn't answer: connected and ready is all it can say.
+                        ready.any { it !in nodes(app, "asks_nodes") } -> answer(true)
+                        else -> ready.forEach { node ->
+                            Wearable.getMessageClient(app).sendRequest(node, ASK_PATH, byteArrayOf(index.toByte()))
+                                .addOnSuccessListener { if (it?.firstOrNull() == 1.toByte()) answer(true) else if (ready.size == 1) answer(false) }
+                                .addOnFailureListener { if (ready.size == 1) answer(false) }
+                        }
+                    }
                 }
                 .addOnFailureListener { answer(false) }
         }.onFailure { answer(false) }
@@ -91,9 +112,57 @@ object WearLink {
     /** Well inside the seconds Android gives an alarm's receiver and its background start. */
     private const val REACH_TIMEOUT_MS = 4_000L
 
-    internal fun saveReady(ctx: Context, ready: Boolean) = sp(ctx).edit().putBoolean("watch_ready", ready).apply()
+    /** What the watch [node] says of itself: [ready] to alert on time, [asks] answers [ASK_PATH], [extras] see [watchExtras]. */
+    internal fun saveReady(ctx: Context, node: String, ready: Boolean, asks: Boolean, extras: Boolean = false) {
+        fun with(key: String, on: Boolean) = nodes(ctx, key).let { if (on) it + node else it - node }
+        sp(ctx).edit().putStringSet("ready_nodes", with("ready_nodes", ready)).putStringSet("asks_nodes", with("asks_nodes", asks))
+            .putStringSet("extras_nodes", with("extras_nodes", extras)).apply()
+    }
+
+    internal fun saveReady(ctx: Context, item: com.google.android.gms.wearable.DataItem) {
+        val map = com.google.android.gms.wearable.DataMapItem.fromDataItem(item).dataMap
+        saveReady(ctx, item.uri.host ?: return, map.getBoolean("ready"), map.getBoolean("asks"), map.getBoolean("extras"))
+    }
+
+    // ---- The calculation method and minutes, one setting with the watch ([SharedTimes]) ----
+
+    /** The method or the minutes were changed on the phone now. */
+    fun timesChanged(ctx: Context) = sp(ctx).edit().putLong("times_changed", System.currentTimeMillis()).apply()
+
+    /** The open app, to show times changed on the watch. */
+    var onTimesTaken: (() -> Unit)? = null
+
+    internal fun takeTimes(ctx: Context, item: com.google.android.gms.wearable.DataItem) {
+        val m = com.google.android.gms.wearable.DataMapItem.fromDataItem(item).dataMap
+        takeTimes(
+            ctx,
+            SharedTimes.Change(
+                m.getLong("at"), m.getString("method") ?: "", m.getIntegerArrayList("adjust").orEmpty(), m.getDouble("lat"), m.getDouble("lng"),
+            ),
+        )
+    }
+
+    /** A change made on the watch: taken once, unless the phone's own is later; the watch hears either way. */
+    @Synchronized
+    internal fun takeTimes(ctx: Context, c: SharedTimes.Change) {
+        val p = sp(ctx)
+        if (!SharedTimes.waiting(c.at, p.getLong(SharedTimes.SEEN, 0L))) return
+        p.edit().putLong(SharedTimes.SEEN, c.at).apply()
+        if (!SharedTimes.watchWins(c.at, p.getLong("times_changed", 0L), System.currentTimeMillis())) return push(ctx)
+        val method = CalcMethod.entries.firstOrNull { it.name == c.method }
+        // A name this version doesn't know leaves the method as it is.
+        if (method != null || c.method.isEmpty()) CalcPrefs.setChosen(ctx, method)
+        TimeAdjust.take(ctx, c.minutes, c.lat, c.lng)
+        p.edit().putLong("times_changed", c.at).apply()
+        PrayerWidgetProvider.timesChanged(ctx)
+        AlertScheduler.scheduleNext(ctx)  // tells the watch too
+        android.os.Handler(android.os.Looper.getMainLooper()).post { onTimesTaken?.invoke() }
+    }
 
     const val READY_PATH = "/mithana/watch"
+
+    /** Asked of the watch at an adhan that is the watch's alone: one byte, the prayer; it answers 1 if it will vibrate. */
+    private const val ASK_PATH = "/mithana/ask"
 
     /**
      * Sends the current settings to the watch (the Data Layer keeps them until it connects) and
@@ -115,9 +184,18 @@ object WearLink {
                 putBoolean("alerts", AlertPrefs.enabled(app))
                 putString("prayers", (0..5).joinToString("") { if (AlertPrefs.prayerOn(app, it)) "1" else "0" })
                 putInt("mode", mode(app))
+                // The alerts besides the adhan, for a watch to give the same ones ([WatchPlan]).
+                val reminders = AlertPrefs.remindersEnabled(app)
+                putString("reminders", (0..5).joinToString(",") { "${if (reminders && AlertPrefs.reminderOn(app, it)) AlertPrefs.reminderMinutes(app, it) else 0}" })
+                putBoolean("iqama_alert", AlertPrefs.iqamaAlert(app))
+                putString("iqama_minutes", PrayerRepo.iqamaMinutes(app).joinToString(","))
+                putString("nudges", WatchPlan.NUDGES.filter { Nudges.on(app, it) }.joinToString(","))
+                putString("nudge_minutes", WatchPlan.NUDGES.joinToString(",") { "${Nudges.minutes(app, it)}" })
                 putBoolean("h24", AppPrefs.use24h(app))
                 putBoolean("arabic_digits", L.digits("0") != "0")
                 putString("lang", L.lang)
+                // The method and minutes can be changed on the watch too: how far its changes were seen.
+                putLong(SharedTimes.SEEN, sp(app).getLong(SharedTimes.SEEN, 0L))
             }
             // A stamp only when something changed, so the watch isn't woken for nothing.
             val sig = req.dataMap.toString()
@@ -128,14 +206,13 @@ object WearLink {
                     .addOnSuccessListener { p.edit().putString("last_sent", sig).apply() }
             }
             Wearable.getCapabilityClient(app).getCapability(CAPABILITY, CapabilityClient.FILTER_ALL)
-                .addOnSuccessListener { info -> if (savePaired(app, info.nodes.isNotEmpty())) onWatchChange?.invoke() }
+                .addOnSuccessListener { info -> if (savePaired(app, info.nodes.map { it.id }.toSet())) onWatchChange?.invoke() }
             Wearable.getCapabilityClient(app).getCapability(CAPABILITY, CapabilityClient.FILTER_REACHABLE)
-                .addOnSuccessListener { info -> saveReachable(app, info.nodes.isNotEmpty()) }
+                .addOnSuccessListener { info -> saveReachable(app, info.nodes.map { it.id }.toSet()) }
             // What the watch last said about itself (it also arrives through [WearListener]).
             Wearable.getDataClient(app).dataItems.addOnSuccessListener { items ->
-                items.firstOrNull { it.uri.path == READY_PATH }?.let {
-                    saveReady(app, com.google.android.gms.wearable.DataMapItem.fromDataItem(it).dataMap.getBoolean("ready"))
-                }
+                items.filter { it.uri.path == READY_PATH }.forEach { saveReady(app, it) }
+                items.filter { it.uri.path == SharedTimes.PATH }.forEach { takeTimes(app, it) }
                 items.release()
             }
         }
@@ -144,19 +221,23 @@ object WearLink {
 
 /**
  * Keeps [WearLink]'s view of the watch current: a watch with Mithana appearing, connecting or
- * leaving, and the watch saying whether it can alert on time.
+ * leaving, the watch saying whether it can alert on time, and times changed on it.
  */
 class WearListener : com.google.android.gms.wearable.WearableListenerService() {
     override fun onCapabilityChanged(info: com.google.android.gms.wearable.CapabilityInfo) {
         // Reports the reachable nodes: being out of range is not «no watch» (the row stays).
-        WearLink.saveReachable(this, info.nodes.isNotEmpty())
+        WearLink.saveReachable(this, info.nodes.map { it.id }.toSet())
     }
 
     override fun onDataChanged(events: com.google.android.gms.wearable.DataEventBuffer) {
         for (e in events) {
-            if (e.type == com.google.android.gms.wearable.DataEvent.TYPE_CHANGED && e.dataItem.uri.path == WearLink.READY_PATH) {
-                WearLink.saveReady(this, com.google.android.gms.wearable.DataMapItem.fromDataItem(e.dataItem).dataMap.getBoolean("ready"))
+            if (e.dataItem.uri.path == SharedTimes.PATH && e.type == com.google.android.gms.wearable.DataEvent.TYPE_CHANGED) {
+                WearLink.takeTimes(this, e.dataItem)
             }
+            if (e.dataItem.uri.path != WearLink.READY_PATH) continue
+            if (e.type == com.google.android.gms.wearable.DataEvent.TYPE_CHANGED) WearLink.saveReady(this, e.dataItem)
+            // Deleted: Mithana was removed from that watch.
+            else WearLink.saveReady(this, e.dataItem.uri.host ?: continue, ready = false, asks = false)
         }
     }
 }

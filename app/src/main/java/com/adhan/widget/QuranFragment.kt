@@ -40,7 +40,6 @@ import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.appbar.AppBarLayout
 import com.google.android.material.button.MaterialButton
-import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
@@ -126,7 +125,9 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
     private var itemOfAyah = IntArray(6236)
     /** First item of each mushaf page, plus the end. */
     private var pageFirst = IntArray(605)
-    private data class ReaderLayout(val width: Int, val height: Int, val size: Float, val marker: String, val tajweed: Boolean)
+    private data class ReaderLayout(
+        val width: Int, val height: Int, val size: Float, val marker: String, val tajweed: Boolean, val spacing: Float,
+    )
     private var readerPages: List<QuranReaderPage> = emptyList()
     private var readerLayout: ReaderLayout? = null
     private val recentLayouts = LinkedHashMap<ReaderLayout, List<QuranReaderPage>>()
@@ -147,7 +148,7 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         val page = readerPages.getOrNull(p) ?: return f.base
         if (!page.whole) return f.base
         if (f.sizes[p].isNaN()) {
-            val scale = f.algorithm.pageScale(page, f.usual, { readerParagraph(it, f.style, f.colours) }, QuranData::suraOf, f.min / f.base, f.maxGrowth)
+            val scale = f.algorithm.pageScale(page, f.usual, { readerParagraph(it, f.style, f.colours) }, QuranData::suraOf, f.min / f.base, f.maxGrowth, even = spread)
             f.sizes[p] = (f.base * scale).coerceIn(f.min, 44f)
         }
         return f.sizes[p]
@@ -157,7 +158,18 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
     private var readerJob: Thread? = null
     private var readerRequest = 0
     private var pendingReaderPoint: QuranReadingPoint? = null
+    /** The same for the continuous scroll: the line to come back to. */
+    private var pendingScroll: ScrollPoint? = null
+
+    /**
+     * A line of the continuous scroll, whatever the text's size, spacing or width: the character
+     * [char] of item [pos], and how far its line's top is from the screen's ([char] -1: the item's own top).
+     */
+    private class ScrollPoint(val pos: Int, val char: Int, val top: Int)
     private var readerFocus: QuranReadingPoint? = null
+
+    /** The pager was sent to [readerFocus]'s page and hasn't laid it out yet: its position is still an old one. */
+    private var focusMoving = false
     private var quranFont: Typeface? = null
     private var pendingSimilarJump = -1
     private var syncingTabs = false
@@ -220,9 +232,9 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
 
     /**
      * Takes a new line spacing: the views made with the old one are dropped (rows and pages are
-     * recycled) and the page boundaries worked out again, staying on [keepAyah].
+     * recycled) and the page boundaries worked out again, staying on [keep].
      */
-    private fun applyLineGap(keepAyah: Int) {
+    private fun applyLineGap(keep: QuranReadingPoint, line: ScrollPoint?) {
         for (rv in listOf(list, pager)) {
             val adapter = rv.adapter
             rv.adapter = null
@@ -232,7 +244,8 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         recentLayouts.clear()
         readerFitters.clear()
         readerLayout = null
-        applyMode(keepAyah)
+        pendingScroll = line
+        applyMode(keep)
     }
 
     private var pagesRtl: Boolean
@@ -291,6 +304,8 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         val paperEnabled = paper
         val bg = if (paperEnabled) pageColor else ctx.getColor(R.color.bg)
         reader.setBackgroundColor(bg)
+        // The page goes on round the side rail's panel.
+        if (activity?.findViewById<View>(R.id.navScroll) != null) activity?.findViewById<View>(R.id.root)?.setBackgroundColor(bg)
         reader.findViewById<View>(R.id.readingAppBar).setBackgroundColor(bg)
         val accent = if (paperEnabled) paperAccent else ctx.getColor(R.color.primary)
         val divider = if (paperEnabled) ColorUtils.setAlphaComponent(accent, 64) else ctx.getColor(R.color.outline)
@@ -334,6 +349,8 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         saved?.let {
             val ayah = it.getInt("readerAyah", -1)
             if (ayah >= 0) pendingReaderPoint = QuranReadingPoint(ayah, it.getInt("readerCharacter"))
+            val pos = it.getInt("scrollPos", -1)
+            if (pos >= 0) pendingScroll = ScrollPoint(pos, it.getInt("scrollChar", -1), it.getInt("scrollTop"))
         }
         // Tabletop: the reading area grown or shrunk (full screen, the header) is measured against
         // the hinge again, so the text still ends at it.
@@ -593,9 +610,9 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
     }
 
     /** Shows the scroll or the pages, keeping the place. */
-    private fun applyMode(keepAyah: Int = -1) {
-        val point = if (keepAyah >= 0) QuranReadingPoint(keepAyah)
-            else if (pageMode) currentReaderPoint() else QuranReadingPoint(currentAyah().coerceAtLeast(0))
+    private fun applyMode(keep: QuranReadingPoint? = null) {
+        // Opened again (turned, unfolded, back from another screen): the place it was left at, in either mode.
+        val point = keep ?: pendingReaderPoint ?: readingPoint()
         updateHeaderScroll()
         list.visibility = if (pageMode) View.GONE else View.VISIBLE
         pager.visibility = if (pageMode) View.VISIBLE else View.GONE
@@ -606,6 +623,7 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         scrubber.setPageCount(if (pageMode) readerPages.size else QuranData.pages.size)
         placeScrubber()
         if (pageMode) {
+            pendingScroll = null
             pendingReaderPoint = point
             if (readerPages.isEmpty()) progress.visibility = View.VISIBLE
             updateReaderPages()
@@ -613,7 +631,9 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
             cancelReaderRequest()
             pendingReaderPoint = null
             progress.visibility = View.GONE
-            if (point.ayah > 0) goToAyah(point.ayah, flash = false) else syncPosition()
+            val line = pendingScroll
+            if (line != null) goToLine(line)
+            else if (point.ayah > 0) goToAyah(point.ayah, flash = false) else syncPosition()
         }
     }
 
@@ -844,10 +864,17 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        if (pageMode && items.isNotEmpty()) {
-            val point = currentReaderPoint()
+        // Before the text is ready (or with its view gone), what it was to open at.
+        val point = if (items.isEmpty()) pendingReaderPoint else readingPoint()
+        if (point != null) {
             outState.putInt("readerAyah", point.ayah)
             outState.putInt("readerCharacter", point.character)
+        }
+        val line = if (items.isEmpty()) pendingScroll else if (pageMode) null else scrollPoint()
+        if (line != null) {
+            outState.putInt("scrollPos", line.pos)
+            outState.putInt("scrollChar", line.char)
+            outState.putInt("scrollTop", line.top)
         }
     }
 
@@ -871,7 +898,10 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         curlAnim = null
         curl?.clear()
         curl = null
-        if (pageMode && items.isNotEmpty()) pendingReaderPoint = currentReaderPoint()
+        if (items.isNotEmpty()) {
+            if (!pageMode) pendingScroll = scrollPoint()
+            pendingReaderPoint = readingPoint()
+        }
         cancelReaderRequest()
         readerPages = emptyList()
         readerLayout = null
@@ -882,6 +912,7 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         pageBottomSpace = -1
         headerMeasurement = null
         readerFocus = null
+        focusMoving = false
         quickFontSizeLabels = emptyList()
         items = emptyList()
         similarSheet?.dismiss()
@@ -889,8 +920,8 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         notice?.animate()?.cancel()
         notice = null
         wirdWasDone = null
-        // Leaving the reader ends counting the wird.
-        Khatma.stopCounting()
+        // Leaving the reader ends counting the wird; the screen made again (turned, unfolded, a new theme) doesn't.
+        if (activity?.isChangingConfigurations != true) Khatma.stopCounting()
         // The same fragment returns from Settings with a new view. RecyclerView layout managers
         // cannot remain attached to the old view when onViewCreated attaches them again.
         list.layoutManager = null
@@ -914,7 +945,7 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
             }
             return
         }
-        val pos = manager.findFirstVisibleItemPosition().coerceAtLeast(0)
+        val pos = topItem().coerceAtLeast(0)
         // The tab opens at the start; leaving it there keeps the last real reading place.
         if (pos == 0) return
         val offset = manager.findViewByPosition(pos)?.top ?: 0
@@ -938,6 +969,8 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
 
     private fun currentReaderPoint(): QuranReadingPoint {
         pendingReaderPoint?.let { return it }
+        // Split again meanwhile (turned, a bar shown): the old position means another ayah in the new pages.
+        if (focusMoving) readerFocus?.let { return it }
         val page = currentPage()
         return readerFocus?.takeIf { posOf(pageFor(it)) == posOf(page) } ?: readerPages.getOrNull(page)?.start ?: QuranReadingPoint(0)
     }
@@ -950,8 +983,82 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
     /** The first ayah on screen, or -1 before the text is ready. */
     private fun currentAyah(): Int {
         if (items.isEmpty()) return -1
-        return if (pageMode) currentReaderPoint().ayah
-        else firstAyah(manager.findFirstVisibleItemPosition().coerceIn(0, items.lastIndex))
+        if (pageMode) return currentReaderPoint().ayah
+        val pos = topItem().coerceIn(0, items.lastIndex)
+        val from = firstAyah(pos)
+        // Of the item's ayahs (up to a page of them), the one its first whole line begins or goes on with.
+        val tv = manager.findViewByPosition(pos) as? TextView ?: return from
+        val lay = tv.layout ?: return from
+        val starts = tv.getTag(R.id.tag_starts) as? Map<*, *> ?: return from
+        val line = firstLine(tv, lay) ?: return from
+        val begin = lay.getLineStart(line)
+        val end = lay.getLineEnd(line)
+        var held = from
+        for ((ayah, at) in starts) {
+            if (ayah !is Int || at !is Int || at >= end) continue
+            if (at >= begin) return maxOf(from, starts.entries.filter { (it.value as? Int ?: -1) >= begin }.minOf { it.key as Int })
+            held = maxOf(held, ayah)
+        }
+        return held
+    }
+
+    /** Where the reader is: a page's first character, or the scroll's topmost ayah. */
+    private fun readingPoint(): QuranReadingPoint =
+        if (pageMode) currentReaderPoint() else QuranReadingPoint(currentAyah().coerceAtLeast(0))
+
+    /**
+     * The item being read at the list's top: not the end of a page (its number) nor a text whose
+     * last whole line has gone up, though a strip of them still shows. Taken as the place, they
+     * sent the reader back a page each time the phone was turned.
+     */
+    private fun topItem(): Int {
+        var pos = manager.findFirstVisibleItemPosition()
+        while (pos in 0 until items.lastIndex) {
+            val v = manager.findViewByPosition(pos) ?: break
+            val past = when (items[pos]) {
+                is Item.PageEnd -> true
+                is Item.Text -> (v as? TextView)?.layout?.let { firstLine(v, it) == null } == true
+                else -> false
+            }
+            if (!past) break
+            pos++
+        }
+        return pos
+    }
+
+    /** The first line of [tv] shown whole at the list's top (a couple of points above it still counts), or null past its end. */
+    private fun firstLine(tv: TextView, lay: android.text.Layout): Int? {
+        val y = -tv.top - tv.totalPaddingTop
+        var line = lay.getLineForVertical(y.coerceAtLeast(0))
+        if (lay.getLineTop(line) < y - 4 * resources.displayMetrics.density) line++
+        return line.takeIf { it < lay.lineCount }
+    }
+
+    private fun scrollPoint(): ScrollPoint? {
+        val pos = topItem()
+        val v = manager.findViewByPosition(pos) ?: return null
+        val lay = (v as? TextView)?.layout ?: return ScrollPoint(pos, -1, v.top)
+        val line = firstLine(v, lay) ?: return ScrollPoint(pos, -1, v.top)
+        // A character well inside the line, so that going there and back never drifts by a line.
+        val char = (lay.getLineStart(line) + lay.getLineEnd(line)) / 2
+        return ScrollPoint(pos, char, v.top + v.totalPaddingTop + lay.getLineTop(line))
+    }
+
+    private fun goToLine(p: ScrollPoint) {
+        // Kept until the list has been laid out there: a second change meanwhile starts from it.
+        pendingScroll = p
+        manager.scrollToPositionWithOffset(p.pos, if (p.char < 0) p.top else 0)
+        list.post {
+            if (view == null || pendingScroll !== p) return@post
+            pendingScroll = null
+            val tv = manager.findViewByPosition(p.pos) as? TextView
+            val lay = tv?.layout
+            if (p.char >= 0 && tv != null && lay != null) {
+                val at = tv.top + tv.totalPaddingTop + lay.getLineTop(lay.getLineForOffset(p.char.coerceAtMost(lay.text.length)))
+                list.scrollBy(0, at - p.top)
+            }
+            syncPosition()
+        }
     }
 
     private fun syncPosition() {
@@ -964,13 +1071,16 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         val sura = QuranData.suraOf(a)
         val mushafPage = QuranData.pageOf(a)
         val displayPage = if (pageMode) currentPage() else mushafPage
-        if (pageMode && readerFocus?.let { posOf(pageFor(it)) != posOf(displayPage) } == true) readerFocus = null
+        if (pageMode && !focusMoving && readerFocus?.let { posOf(pageFor(it)) != posOf(displayPage) } == true) readerFocus = null
         lblPos.text = t("صفحة {0} · الجزء {1}", QuranData.arabicDigits(displayPage + 1), QuranData.arabicDigits(QuranData.juzOf(a) + 1))
         scrubber.setPage(displayPage)
         if (pageMode) updatePageBar()
         // With two pages showing, the reading reaches the end of the left one.
         val lastShown = if (spread) (displayPage + 1).coerceAtMost(readerPages.lastIndex) else displayPage
-        val lastVisibleAyah = if (pageMode) readerPages.getOrNull(lastShown)?.lastAyah ?: a else a
+        // At the end of the scroll nothing goes further up: what is on screen to the last ayah is reached.
+        val atEnd = !pageMode && list.childCount > 0 && manager.findLastVisibleItemPosition() == items.lastIndex &&
+            !list.canScrollVertically(1)
+        val lastVisibleAyah = if (pageMode) readerPages.getOrNull(lastShown)?.lastAyah ?: a else if (atEnd) 6235 else a
         val firstShownPage = QuranData.pageOf(a).coerceAtMost(QuranData.pageOf(lastVisibleAyah))
         Khatma.onPages(requireContext(), firstShownPage, QuranData.pageOf(lastVisibleAyah))
         ReadingLog.onPage(requireContext(), firstShownPage, QuranData.pageOf(lastVisibleAyah), PrayerRepo.today(requireContext()))
@@ -989,12 +1099,11 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
             toast(t("حجم الخط ثابت مع صفحات مصحف الملك فهد"))
             return
         }
-        val a = currentAyah()
+        val line = if (pageMode || items.isEmpty()) null else pendingScroll ?: scrollPoint()
         textSize = size.coerceIn(16f, 44f)
         updateQuickFontSize()
         list.adapter?.notifyDataSetChanged()
-        if (pageMode) updateReaderPages()
-        else if (a > 0) goToAyah(a, flash = false)
+        if (pageMode) updateReaderPages() else line?.let(::goToLine)
     }
 
     /**
@@ -1167,6 +1276,20 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
      * Where the wird starts: a search (a surah by name or number, an ayah by its words or as
      * «٢:٢٥٥»), or a surah and ayah, a page or a juz. [onPick] gets the start's 0-based page.
      */
+    /** Before a plan begins again, which clears the pages read in the one now ([onNo]: it goes on as it was). */
+    private fun confirmNewKhatma(onNo: () -> Unit = {}, onYes: () -> Unit) {
+        val ctx = requireContext()
+        val read = if (Khatma.active(ctx)) Khatma.readCount(ctx) else 0
+        if (read == 0) return onYes()
+        MaterialAlertDialogBuilder(ctx)
+            .setTitle(t("تبدأ الختمة من جديد؟"))
+            .setMessage(t("هذا التغيير يبدأ خطة جديدة من اليوم، ويمسح ما سُجّل من ختمتك الحالية (الصفحات المقروءة: {0}).", QuranData.arabicDigits(read)))
+            .setPositiveButton(t("ابدأ من جديد")) { _, _ -> onYes() }
+            .setNegativeButton(t("إلغاء")) { _, _ -> onNo() }
+            .setOnCancelListener { onNo() }
+            .show()
+    }
+
     private fun askWirdStart(onPick: (Int) -> Unit) {
         val ctx = requireContext()
         val d = resources.displayMetrics.density
@@ -1466,7 +1589,9 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
                 val box = com.google.android.material.checkbox.MaterialCheckBox(ctx).apply {
                     text = name
                     isChecked = marks[i]
-                    minHeight = dp(44)
+                    minHeight = dp(48)
+                    // Beside its box in every language (an Arabic name in a left-to-right list too).
+                    textAlignment = View.TEXT_ALIGNMENT_VIEW_START
                     setOnCheckedChangeListener { _, v -> marks[i] = v; refresh() }
                 }
                 boxes += box
@@ -1487,7 +1612,7 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
             override fun afterTextChanged(s: android.text.Editable?) = filter()
         })
 
-        val mode = MaterialButtonToggleGroup(ctx).apply {
+        val mode = ChoiceBar(ctx).apply {
             isSingleSelection = true
             isSelectionRequired = true
             listOf(t("السور"), t("الأجزاء")).forEachIndexed { i, l ->
@@ -1877,9 +2002,9 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
     }
 
     /** Two or three choices side by side; [onPick] gets the index. */
-    private fun toggleGroup(ctx: Context, labels: List<String>, selected: Int, onPick: (Int) -> Unit): MaterialButtonToggleGroup {
+    private fun toggleGroup(ctx: Context, labels: List<String>, selected: Int, onPick: (Int) -> Unit): ChoiceBar {
         val d = ctx.resources.displayMetrics.density
-        val group = MaterialButtonToggleGroup(ctx).apply {
+        val group = ChoiceBar(ctx).apply {
             isSingleSelection = true
             isSelectionRequired = true
         }
@@ -2020,8 +2145,8 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
             setPadding(0, dp(4), 0, 0)
         }
         /** Two or three choices side by side; [onPick] gets the index. */
-        fun toggles(labels: List<String>, selected: Int, onPick: (Int) -> Unit): MaterialButtonToggleGroup {
-            val group = MaterialButtonToggleGroup(ctx).apply {
+        fun toggles(labels: List<String>, selected: Int, onPick: (Int) -> Unit): ChoiceBar {
+            val group = ChoiceBar(ctx).apply {
                 isSingleSelection = true
                 isSelectionRequired = true
             }
@@ -2133,13 +2258,13 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
             visibility = if (pageMode) View.VISIBLE else View.GONE
         }
         root.addView(toggles(listOf(t("تمرير متصل"), t("صفحة صفحة")), if (pageMode) 1 else 0) { i ->
-            val keepAyah = currentAyah()
+            val keep = readingPoint()
             pageMode = i == 1
             sizeSlider.isEnabled = !fixedSize
             updateQuickFontSize()
             TransitionManager.beginDelayedTransition(root, android.transition.AutoTransition().apply { duration = 220 })
             dirBox.visibility = if (pageMode) View.VISIBLE else View.GONE
-            applyMode(keepAyah)
+            applyMode(keep)
         })
         dirBox.addView(heading(t("اتجاه تقليب الصفحات")))
         dirBox.addView(toggles(listOf(t("من اليمين إلى اليسار"), t("من اليسار إلى اليمين")), if (pagesRtl) 0 else 1) { i ->
@@ -2150,19 +2275,22 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
 
         root.addView(heading(t("تقسيم الصفحات")))
         val splitGroup = toggles(listOf(t("مصحف الملك فهد"), t("حسب الشاشة")), if (madaniPages) 0 else 1) { i ->
-            val keepAyah = currentAyah()
+            val keep = readingPoint()
+            val line = if (pageMode) null else scrollPoint()
             madaniPages = i == 0
             sizeSlider.isEnabled = !fixedSize
             updateQuickFontSize()
-            applyMode(keepAyah)
+            pendingScroll = line
+            applyMode(keep)
         }
         root.addView(splitGroup)
 
         root.addView(heading(t("تباعد الأسطر")))
         root.addView(toggles(listOf(t("متقارب"), t("عادي"), t("واسع")), lineGap.coerceIn(0, 2)) { i ->
-            val keepAyah = currentAyah()
+            val keep = readingPoint()
+            val line = if (pageMode) null else scrollPoint()
             lineGap = i
-            applyLineGap(keepAyah)
+            applyLineGap(keep, line)
         })
 
         root.addView(LinearLayout(ctx).apply {
@@ -2330,12 +2458,14 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
             ) {
                 // Over the options: saving keeps them open, cancelling leaves everything as it was.
                 askWirdStart { page ->
-                    Khatma.setFrom(ctx, page, today)
-                    AlertScheduler.scheduleNext(ctx)
-                    updateWird()
-                    startButton.text = t("بداية الورد: {0}", startLabel(page))
-                    afterChange()
-                    toast(t("يبدأ الورد من {0}", startLabel(page)))
+                    confirmNewKhatma {
+                        Khatma.setFrom(ctx, page, today)
+                        AlertScheduler.scheduleNext(ctx)
+                        updateWird()
+                        startButton.text = t("بداية الورد: {0}", startLabel(page))
+                        afterChange()
+                        toast(t("يبدأ الورد من {0}", startLabel(page)))
+                    }
                 }
             }
             addView(startButton)
@@ -2344,7 +2474,8 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
             val per = Khatma.perDay(ctx)
             val active = Khatma.active(ctx)
             val quick = listOf(7 to t("أسبوع"), 30 to t("شهر"))
-            val quickIndex = if (active && per == 0) quick.indexOfFirst { it.first == Khatma.days(ctx) } else -1
+            fun quickNow() = if (Khatma.active(ctx) && Khatma.perDay(ctx) == 0) quick.indexOfFirst { it.first == Khatma.days(ctx) } else -1
+            val quickIndex = quickNow()
             val custom = active && quickIndex < 0
             // Days or pages a day, the number, and what it comes to: shown only with «مخصص».
             val customBox = LinearLayout(ctx).apply {
@@ -2360,13 +2491,22 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
                 afterChange()
                 toast(t("بدأت ختمة في {0}: من {1}", label, startLabel(Khatma.from(ctx))))
             }
-            val lengthGroup = toggles(quick.map { it.second } + t("مخصص"), if (custom) 2 else quickIndex) { i ->
+            lateinit var lengthGroup: ChoiceBar
+            var reverting = false
+            lengthGroup = toggles(quick.map { it.second } + t("مخصص"), if (custom) 2 else quickIndex) { i ->
                 customBox.visibility = if (i == 2) View.VISIBLE else View.GONE
                 startPlan.visibility = customBox.visibility
-                if (i < 2) startQuick(i)
+                if (i < 2 && !reverting) confirmNewKhatma(onNo = {
+                    // Back to the plan as it is.
+                    reverting = true
+                    lengthGroup.check(lengthGroup.getChildAt(quickNow().takeIf { it >= 0 } ?: 2).id)
+                    reverting = false
+                }) { startQuick(i) }
             }.apply {
                 // Nothing chosen while there is no plan; a chosen length can be tapped again to restart.
-                if (quickIndex >= 0) getChildAt(quickIndex)?.setOnClickListener { startQuick(quickIndex) }
+                if (quickIndex >= 0) getChildAt(quickIndex)?.setOnClickListener {
+                    if (quickNow() == quickIndex) confirmNewKhatma { startQuick(quickIndex) }
+                }
             }
             addView(lengthGroup)
             addView(customBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -2413,15 +2553,17 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
                 text = if (custom) t("حفظ التعديل") else t("ابدأ الختمة")
                 minHeight = dp(48)
                 setOnClickListener {
-                    val n = step.value
-                    if (byPages) Khatma.startPerDay(ctx, n, today) else Khatma.start(ctx, n, today)
-                    AlertScheduler.scheduleNext(ctx)
-                    updateWird()
-                    afterChange()
-                    text = t("حفظ التعديل")
-                    toast(t("بدأت ختمة: {0} صفحة يومياً من {1}، تنتهي في {2} يوم",
-                        Khatma.perDay(ctx).takeIf { it > 0 } ?: kotlin.math.ceil(remaining() / n.toDouble()).toInt(),
-                        startLabel(Khatma.from(ctx)), Khatma.days(ctx)))
+                    confirmNewKhatma {
+                        val n = step.value
+                        if (byPages) Khatma.startPerDay(ctx, n, today) else Khatma.start(ctx, n, today)
+                        AlertScheduler.scheduleNext(ctx)
+                        updateWird()
+                        afterChange()
+                        text = t("حفظ التعديل")
+                        toast(t("بدأت ختمة: {0} صفحة يومياً من {1}، تنتهي في {2} يوم",
+                            Khatma.perDay(ctx).takeIf { it > 0 } ?: kotlin.math.ceil(remaining() / n.toDouble()).toInt(),
+                            startLabel(Khatma.from(ctx)), Khatma.days(ctx)))
+                    }
                 }
             }
             addView(startPlan, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -2886,6 +3028,7 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
     /** Scrolls so ayah [a] is near the top, and flashes it. */
     private fun goToAyah(a: Int, flash: Boolean = true) {
         if (items.isEmpty()) return
+        pendingScroll = null  // another place now
         if (flash) {
             flashAyah = a
             refreshAyah(a)
@@ -3296,12 +3439,10 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
     /** Scroll mode's text takes the new width (scrubber tucked or out), keeping the ayah on screen. */
     private fun refitScrollText() {
         if (pageMode || items.isEmpty()) return
-        // Stay on the same line: the first row on screen and how far it is scrolled.
-        val pos = manager.findFirstVisibleItemPosition()
-        val top = manager.findViewByPosition(pos)?.top ?: 0
+        val line = pendingScroll ?: scrollPoint()
         for (i in 0 until list.childCount) (list.getChildAt(i) as? QuranTextView)?.let(::fitScrollSides)
         list.adapter?.notifyDataSetChanged()
-        if (pos >= 0) manager.scrollToPositionWithOffset(pos, top)
+        line?.let(::goToLine)
     }
 
     /** Scroll mode's text: clear of the scrubber while it shows, edge to edge once tucked in or off. */
@@ -3487,8 +3628,8 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
             val a = currentAyah()
             return Triple(itemOfAyah[a], 0, a)
         }
-        val pos = manager.findFirstVisibleItemPosition().coerceAtLeast(0)
-        return Triple(pos, manager.findViewByPosition(pos)?.top ?: 0, firstAyah(pos))
+        val pos = topItem().coerceAtLeast(0)
+        return Triple(pos, manager.findViewByPosition(pos)?.top ?: 0, currentAyah())
     }
 
     private fun where(ayah: Int): String {
@@ -3965,6 +4106,11 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
 
     private fun cycleRepeat() {
         val ctx = requireContext()
+        // A memorisation repeat is its own queue, with its own counts: it is left as it is.
+        if (controller?.let { it.mediaItemCount > 0 && HifzQueue.planOf(it.currentMediaItem) != null } == true) {
+            toast(t("تكرار مقطع الحفظ يعمل الآن"))
+            return
+        }
         val next = (QuranAudio.repeat(ctx) + 1) % 3
         QuranAudio.setRepeat(ctx, next)
         updateRepeatButton()
@@ -4446,7 +4592,7 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         val style = marks ?: return
         val madani = madaniPages
         // With the King Fahd mushaf's pages the size is fitted to them, not chosen.
-        val geometry = ReaderLayout(width, height, if (madani) MADANI_SIZE else textSize, style.key, tajweed)
+        val geometry = ReaderLayout(width, height, if (madani) MADANI_SIZE else textSize, style.key, tajweed, readerLineSpacing)
         if (requestedLayout == geometry) return
         if (readerLayout == geometry) {
             if (requestedLayout != null) cancelReaderRequest()
@@ -4547,9 +4693,12 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
             return
         }
         readerFocus = point
+        focusMoving = true
         pendingReaderPoint = null
         pageManager.scrollToPositionWithOffset(posOf(pageFor(point)), 0)
         pager.doOnNextLayout {
+            // The next one, when it was sent on to another place meanwhile.
+            if (readerFocus === point) focusMoving = false
             if (view != null && pageMode) {
                 syncPosition()
                 if (selectedAyah >= 0) pager.post { placePanelAwayFrom(selectedAyah) }

@@ -37,7 +37,7 @@
     <string name="nav_widgets">الويدجت</string>
     <string name="nav_alerts">التنبيهات</string>
     <string name="nav_settings">الإعدادات</string>
-    <string name="ask_assistant">اطلب من مساعدك</string>
+    <string name="ask_assistant">المساعد</string>
 
     <!-- Layout text (moved from the layouts). -->
     <string name="ui_001">اتجاه القبلة</string>

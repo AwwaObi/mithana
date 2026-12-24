@@ -6,6 +6,7 @@ import androidx.wear.watchface.complications.data.ComplicationData
 import androidx.wear.watchface.complications.data.ComplicationType
 import androidx.wear.watchface.complications.data.CountDownTimeReference
 import androidx.wear.watchface.complications.data.LongTextComplicationData
+import androidx.wear.watchface.complications.data.NoDataComplicationData
 import androidx.wear.watchface.complications.data.PlainComplicationText
 import androidx.wear.watchface.complications.data.ShortTextComplicationData
 import androidx.wear.watchface.complications.data.TimeDifferenceComplicationText
@@ -27,6 +28,8 @@ class NextPrayerComplication : SuspendingTimelineComplicationDataSourceService()
     override suspend fun onComplicationRequest(request: ComplicationRequest): ComplicationDataTimeline? {
         val type = request.complicationType
         if (type != ComplicationType.SHORT_TEXT && type != ComplicationType.LONG_TEXT) return null
+        // No place from the phone yet: nothing, rather than Makkah's times as if they were the user's.
+        if (!WearSettings.synced(this)) return ComplicationDataTimeline(NoDataComplicationData(), emptyList())
         val now = System.currentTimeMillis()
         val coming = DayTimes.upcoming(now, WearSettings.place(this))
         if (coming.isEmpty()) return null

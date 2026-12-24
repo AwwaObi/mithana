@@ -13,8 +13,10 @@ object CalcPrefs {
     fun chosen(ctx: Context): CalcMethod? =
         sp(ctx).getString("method", null)?.let { n -> CalcMethod.entries.firstOrNull { it.name == n } }
 
-    fun setChosen(ctx: Context, m: CalcMethod?) =
+    fun setChosen(ctx: Context, m: CalcMethod?) {
         sp(ctx).edit().apply { if (m == null) remove("method") else putString("method", m.name) }.apply()
+        WearLink.timesChanged(ctx)
+    }
 
     fun method(ctx: Context, loc: LocationInfo): CalcMethod = chosen(ctx) ?: CalcMethod.forZone(loc.zoneId.id)
 

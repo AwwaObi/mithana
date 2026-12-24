@@ -40,6 +40,14 @@ class NextPrayerTile : TileService() {
         }
 
     private fun tile(): TileBuilders.Tile {
+        // No place from the phone yet: what to do, rather than Makkah's times as if they were the
+        // user's. The times come with the first settings (they ask for the tile again).
+        if (!WearSettings.synced(this)) {
+            return TileBuilders.Tile.Builder()
+                .setResourcesVersion(version)
+                .setTileTimeline(TimelineBuilders.Timeline.fromLayoutElement(frame(message(getString(R.string.open_phone)))))
+                .build()
+        }
         val now = System.currentTimeMillis()
         val place = WearSettings.place(this)
         val coming = DayTimes.upcoming(now, place)
@@ -122,6 +130,24 @@ class NextPrayerTile : TileService() {
             .addContent(LayoutElementBuilders.Spacer.Builder().setHeight(dp(4f)).build())
             .addContent(countdown(at))
             .build()
+        return frame(column)
+    }
+
+    /** A sentence, wrapped inside the round edge. */
+    private fun message(s: String) = LayoutElementBuilders.Text.Builder()
+        .setText(s)
+        .setMaxLines(4)
+        .setMultilineAlignment(LayoutElementBuilders.TEXT_ALIGN_CENTER)
+        .setFontStyle(LayoutElementBuilders.FontStyle.Builder().setSize(sp(16f)).setColor(argb(IVORY)).build())
+        .setModifiers(
+            ModifiersBuilders.Modifiers.Builder().setPadding(
+                ModifiersBuilders.Padding.Builder().setStart(dp(28f)).setEnd(dp(28f)).build(),
+            ).build(),
+        )
+        .build()
+
+    /** The tile's black ground, with [content] in the middle; a tap opens the app. */
+    private fun frame(content: LayoutElementBuilders.LayoutElement): LayoutElementBuilders.LayoutElement {
         val open = ModifiersBuilders.Clickable.Builder()
             .setId("open")
             .setOnClick(
@@ -146,7 +172,7 @@ class NextPrayerTile : TileService() {
                     .setBackground(ModifiersBuilders.Background.Builder().setColor(argb(BLACK)).build())
                     .build(),
             )
-            .addContent(column)
+            .addContent(content)
             .build()
     }
 

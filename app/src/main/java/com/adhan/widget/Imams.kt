@@ -85,7 +85,19 @@ object Imams {
 
     /** Fetches today's and tomorrow's schedule of the mosque set in the settings, if it is a Haram. */
     fun refreshIfNeeded(ctx: Context) {
-        val h = haramOf(AppPrefs.mosqueName(ctx)) ?: return
+        if (due(ctx) == null) return
+        val app = ctx.applicationContext
+        Thread { fetchIfNeeded(app) }.apply { isDaemon = true }.start()
+    }
+
+    /** The same from a widget's redraw, where the app may have no network of its own ([WidgetDataJob]). */
+    fun refreshFromWidget(ctx: Context) {
+        if (due(ctx) != null) WidgetDataJob.schedule(ctx)
+    }
+
+    /** The mosque whose schedule is to be read again now, or null. */
+    private fun due(ctx: Context): Haram? {
+        val h = haramOf(AppPrefs.mosqueName(ctx)) ?: return null
         val p = sp(ctx)
         val now = System.currentTimeMillis()
         val today = LocalDate.now(RIYADH)
@@ -95,26 +107,30 @@ object Imams {
         }.getOrDefault(false)
         val nearPrayer = runCatching { PrayerRepo.next(ctx).millis - now in 0..NEAR }.getOrDefault(false)
         val fresh = if (nearPrayer) TTL_NEAR else TTL
-        if (hasToday && now - p.getLong("at", 0) < fresh) return
-        if (now - p.getLong("tried", 0) < minOf(RETRY, fresh)) return
+        if (hasToday && now - p.getLong("at", 0) in 0 until fresh) return null
+        if (now - p.getLong("tried", 0) in 0 until minOf(RETRY, fresh)) return null
+        return h
+    }
+
+    /** Blocking (off the main thread): reads the schedule when it is due, and redraws with it. */
+    fun fetchIfNeeded(app: Context) {
+        val h = due(app) ?: return
         if (!inFlight.compareAndSet(false, true)) return
-        p.edit().putLong("tried", now).apply()
-        val app = ctx.applicationContext
-        Thread {
-            try {
-                val days = listOfNotNull(fetchDay(h, today), fetchDay(h, today.plusDays(1)))
-                if (days.isNotEmpty()) {
-                    val byDate = JSONObject()
-                    days.forEach { d -> d.keys().forEach { k -> byDate.put(k, d.getJSONObject(k)) } }
-                    val all = runCatching { JSONObject(sp(app).getString("json", null) ?: "{}") }.getOrDefault(JSONObject())
-                    all.put(h.key, byDate)
-                    sp(app).edit().putString("json", all.toString()).putLong("at", System.currentTimeMillis()).apply()
-                    PrayerWidgetProvider.updateAll(app)
-                }
-            } finally {
-                inFlight.set(false)
+        try {
+            sp(app).edit().putLong("tried", System.currentTimeMillis()).apply()
+            val today = LocalDate.now(RIYADH)
+            val days = listOfNotNull(fetchDay(h, today), fetchDay(h, today.plusDays(1)))
+            if (days.isNotEmpty()) {
+                val byDate = JSONObject()
+                days.forEach { d -> d.keys().forEach { k -> byDate.put(k, d.getJSONObject(k)) } }
+                val all = runCatching { JSONObject(sp(app).getString("json", null) ?: "{}") }.getOrDefault(JSONObject())
+                all.put(h.key, byDate)
+                sp(app).edit().putString("json", all.toString()).putLong("at", System.currentTimeMillis()).apply()
+                PrayerWidgetProvider.updateAll(app)
             }
-        }.apply { isDaemon = true }.start()
+        } finally {
+            inFlight.set(false)
+        }
     }
 
     /** One Hijri day of the Presidency's schedule, as {date: {prayer: imam}}; null if unreachable. */

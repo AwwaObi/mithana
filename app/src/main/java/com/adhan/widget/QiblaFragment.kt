@@ -43,6 +43,9 @@ class QiblaFragment : Fragment(R.layout.activity_qibla), SensorEventListener, Re
     private var declination = 0f
     private var heading = Float.NaN
     private var aligned = false
+    /** The user's own city is known, so there is a direction to give. */
+    private var placed = true
+    private var chooseCity: View? = null
     private val rotation = FloatArray(9)
     /** [rotation] turned to the screen's own up, when the screen isn't upright. */
     private val remapped = FloatArray(9)
@@ -73,6 +76,21 @@ class QiblaFragment : Fragment(R.layout.activity_qibla), SensorEventListener, Re
         lblAccuracy = view.findViewById(R.id.lblAccuracy)
         showAccuracy(-1)
 
+        // Shown only until a city is chosen ([showPlace]).
+        (view as? android.widget.LinearLayout)?.let { root ->
+            val d = resources.displayMetrics.density
+            chooseCity = com.google.android.material.button.MaterialButton(requireContext()).apply {
+                text = t("اختر المدينة")
+                setIconResource(R.drawable.ic_location)
+                setOnClickListener { (activity as? MainActivity)?.let { CityPicker.show(it) } }
+            }
+            root.addView(chooseCity, root.indexOfChild(lblStatus) + 1, android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                gravity = android.view.Gravity.CENTER_HORIZONTAL
+                topMargin = (8 * d).toInt()
+            })
+        }
         showPlace(view)
         // The mosques around, above the calibration hint.
         (view as? android.widget.LinearLayout)?.let { root ->
@@ -100,13 +118,28 @@ class QiblaFragment : Fragment(R.layout.activity_qibla), SensorEventListener, Re
      */
     private fun showPlace(view: View) {
         val loc = AppPrefs.location(requireContext())
+        // Before a city is chosen the app's times start from a default one; a direction from
+        // there would be wrong anywhere else, so none is given.
+        placed = AppPrefs.hasChosenLocation(requireContext())
+        compass.placed = placed
+        chooseCity?.visibility = if (placed) View.GONE else View.VISIBLE
+        if (!placed) {
+            aligned = false
+            compass.aligned = false
+            lblStatus.text = t("اختر مدينتك لمعرفة القبلة")
+            lblStatus.setTextColor(getColor(R.color.on_surface))
+            view.findViewById<TextView>(R.id.lblBearing).text = "—"
+            view.findViewById<TextView>(R.id.lblCity).text = t("المسافة إلى الكعبة")
+            view.findViewById<TextView>(R.id.lblDistance).text = "—"
+            return
+        }
         bearing = bearingTo(loc.lat, loc.lng, KAABA_LAT, KAABA_LNG)
         declination = GeomagneticField(loc.lat.toFloat(), loc.lng.toFloat(), 0f, System.currentTimeMillis()).declination
         compass.qibla = bearing
         val km = distanceKm(loc.lat, loc.lng, KAABA_LAT, KAABA_LNG)
         view.findViewById<TextView>(R.id.lblBearing).text = degrees(bearing.roundToInt())
         view.findViewById<TextView>(R.id.lblCity).text = t("المسافة من {0}", loc.name)
-        view.findViewById<TextView>(R.id.lblDistance).text = t("{0} كم", "%,d".format(km.roundToInt()))
+        view.findViewById<TextView>(R.id.lblDistance).text = t("{0} كم", grouped(km.roundToInt()))
     }
 
     override fun refresh() {
@@ -133,7 +166,7 @@ class QiblaFragment : Fragment(R.layout.activity_qibla), SensorEventListener, Re
                 sensors.registerListener(this, mag, SensorManager.SENSOR_DELAY_GAME)
             }
             else -> {
-                lblStatus.text = t("جوالك ما فيه بوصلة. استخدم الزاوية المكتوبة مع بوصلة أخرى.")
+                if (placed) lblStatus.text = t("جوالك ما فيه بوصلة. استخدم الزاوية المكتوبة مع بوصلة أخرى.")
                 return
             }
         }
@@ -184,6 +217,7 @@ class QiblaFragment : Fragment(R.layout.activity_qibla), SensorEventListener, Re
         }
         compass.heading = heading
         val off = ((bearing - heading + 540f) % 360f) - 180f
+        if (!placed) return
         val now = abs(off) <= 3f
         if (now && !aligned) compass.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         aligned = now
@@ -251,6 +285,9 @@ class QiblaCompassView @JvmOverloads constructor(ctx: Context, attrs: AttributeS
     var qibla = 0f
         set(v) { field = v; invalidate() }
     var aligned = false
+        set(v) { field = v; invalidate() }
+    /** False: no city yet, so the dial is a plain compass without the qibla on it. */
+    var placed = true
         set(v) { field = v; invalidate() }
 
     private val d = resources.displayMetrics.density
@@ -352,6 +389,14 @@ class QiblaCompassView @JvmOverloads constructor(ctx: Context, attrs: AttributeS
             canvas.restore()
         }
 
+        if (placed) drawQibla(canvas, cx, cy, r, bezel, accent)
+        canvas.restore()
+
+        drawCentre(canvas, cx, cy, r)
+    }
+
+    /** In the dial's turned frame. */
+    private fun drawQibla(canvas: Canvas, cx: Float, cy: Float, r: Float, bezel: Float, accent: Int) {
         // How far to turn: the arc from the index to the qibla, on the inner edge of the bezel.
         val off = ((qibla - heading + 540f) % 360f) - 180f
         val ir = r - bezel + 5 * d
@@ -380,9 +425,10 @@ class QiblaCompassView @JvmOverloads constructor(ctx: Context, attrs: AttributeS
         fill.color = 0xFFE0B84F.toInt()
         canvas.drawRect(kx - k, ky - k * 0.5f, kx + k, ky - k * 0.22f, fill)
         canvas.restore()
-        canvas.restore()
+    }
 
-        // Centre: the heading in degrees and its direction.
+    /** Centre: the heading in degrees and its direction. */
+    private fun drawCentre(canvas: Canvas, cx: Float, cy: Float, r: Float) {
         fill.color = surface
         canvas.drawCircle(cx, cy, r * 0.3f, fill)
         stroke.color = (dim and 0x00FFFFFF) or 0x33000000
@@ -413,6 +459,9 @@ class QiblaCompassView @JvmOverloads constructor(ctx: Context, attrs: AttributeS
         return names[(((h + 22.5f) % 360f) / 45f).toInt().coerceIn(0, 7)]
     }
 }
+
+/** «12,345» in the user's digits (always grouped the same, whatever the phone's own language does). */
+fun grouped(n: Int): String = L.digits("%,d".format(java.util.Locale.ENGLISH, n))
 
 /** «٢٤٤°» with the degree sign small and raised: full size beside Arabic digits it reads like «٥». */
 fun degrees(n: Int): CharSequence {

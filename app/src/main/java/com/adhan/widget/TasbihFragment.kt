@@ -22,7 +22,9 @@ import com.google.android.material.chip.Chip
  * «المسبحة»: a free tasbih. Tap the big circle (or a volume button) to count; with a target the
  * phone gives a firmer buzz on reaching it. The phrase, target and count are kept between visits.
  */
-class TasbihFragment : Fragment(), KeyHandler {
+class TasbihFragment : Fragment(), KeyHandler, WidePage {
+    override val pageDp get() = 900
+
     private val phrases = listOf("سبحان الله", "الحمد لله", "الله أكبر", "لا إله إلا الله", "أستغفر الله", "اللهم صلِّ على محمد")
     private val targets = listOf(33, 100, 0)
     private lateinit var countView: TextView
@@ -55,40 +57,18 @@ class TasbihFragment : Fragment(), KeyHandler {
             }
         }
         backOnToolbar(toolbar)
+        // On a wide screen the circle stands beside the choices, not under them.
+        val sideBySide = WideScreen.twoColumns(ctx)
         fun label(value: String) = TextView(ctx).apply {
             text = value
             setTextAppearance(R.style.Text_LabelLarge)
             setTextColor(ctx.getColor(R.color.on_surface_variant))
         }
 
-        fun choices(labels: List<String>, selected: Int, columns: Int, onPick: (Int) -> Unit): LinearLayout {
-            val group = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-            val chips = labels.mapIndexed { index, value ->
-                (inflater.inflate(R.layout.item_choice_chip, group, false) as Chip).apply {
-                    text = value
-                    isCheckable = true
-                    isChecked = index == selected
-                    isCheckedIconVisible = false
-                    minHeight = dp(46)
-                }
-            }
-            chips.forEachIndexed { index, chip ->
-                chip.setOnClickListener {
-                    chips.forEachIndexed { i, choice -> choice.isChecked = i == index }
-                    onPick(index)
-                }
-            }
-            chips.chunked(columns).forEach { row ->
-                group.addView(LinearLayout(ctx).apply {
-                    gravity = Gravity.CENTER_VERTICAL
-                    row.forEachIndexed { index, chip ->
-                        addView(chip, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                            if (index < row.lastIndex) marginEnd = dp(8)
-                        })
-                    }
-                })
-            }
-            return group
+        fun choices(labels: List<String>, selected: Int, onPick: (Int) -> Unit) = ChoiceChips(ctx).apply {
+            isSingleSelection = true
+            isSelectionRequired = true
+            labels.forEachIndexed { i, label -> add(label, checked = i == selected) { onPick(i) } }
         }
 
         val controls = MaterialCardView(ctx).apply {
@@ -101,14 +81,14 @@ class TasbihFragment : Fragment(), KeyHandler {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(12), dp(12), dp(12), dp(12))
                 addView(label(t("الذكر")))
-                addView(choices(phrases, phrase, columns = 2) { index ->
+                addView(choices(phrases, phrase) { index ->
                     phrase = index
                     count = 0
                     show()
                 })
                 addView(label(t("هدف العد")).apply { setPadding(0, dp(8), 0, 0) })
                 val labels = targets.map { if (it == 0) t("بلا حد") else L.digits(it.toString()) }
-                addView(choices(labels, targets.indexOf(target), columns = 3) { index ->
+                addView(choices(labels, targets.indexOf(target)) { index ->
                     target = targets[index]
                     count = 0
                     show()
@@ -158,17 +138,23 @@ class TasbihFragment : Fragment(), KeyHandler {
                 gravity = Gravity.CENTER
                 setPadding(0, 0, 0, dp(12))
             })
-            addView(controls, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-            addView(FrameLayout(ctx).apply {
+            if (!sideBySide) addView(controls, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            val stage = FrameLayout(ctx).apply {
                 minimumHeight = dp(204)
                 addView(circle, FrameLayout.LayoutParams(dp(188), dp(188), Gravity.CENTER))
                 addOnLayoutChangeListener { _, left, top, right, bottom, _, _, _, _ ->
-                    val size = minOf(dp(280), right - left, bottom - top - dp(16))
+                    val size = minOf(dp(if (sideBySide) 340 else 280), right - left, bottom - top - dp(16))
                     if (size > 0 && circle.layoutParams.width != size) {
                         circle.layoutParams = FrameLayout.LayoutParams(size, size, Gravity.CENTER)
                     }
                 }
+            }
+            if (sideBySide) addView(LinearLayout(ctx).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(controls, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(stage, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { marginStart = dp(WideScreen.GUTTER_DP) })
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            else addView(stage, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         }
         return LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL

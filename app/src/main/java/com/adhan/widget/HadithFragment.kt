@@ -27,7 +27,9 @@ import com.google.android.material.textfield.TextInputLayout
  * Hadiths from Sahih al-Bukhari and Sahih Muslim only, by topic, each with its narrator and
  * number; and «محفوظاتي», the hadiths and adhkar the user starred.
  */
-class HadithFragment : Fragment() {
+class HadithFragment : Fragment(), WidePage {
+    override val pageDp get() = 1040
+
     /** One row: a hadith, or a saved dhikr (which has no narrator). */
     private class Row(val key: String, val narrator: String?, val text: String, val ref: String)
 
@@ -77,7 +79,7 @@ class HadithFragment : Fragment() {
                 })
             })
         }
-        val modes = com.google.android.material.button.MaterialButtonToggleGroup(ctx).apply {
+        val modes = ChoiceBar(ctx).apply {
             isSingleSelection = true
             isSelectionRequired = true
             listOf(t("مختارات"), t("البخاري"), t("مسلم")).forEachIndexed { i, label ->
@@ -119,10 +121,14 @@ class HadithFragment : Fragment() {
             })
         }
         list = RecyclerView(ctx).apply {
-            layoutManager = LinearLayoutManager(ctx)
+            // Two columns where a wide screen has the room for them.
+            val columns = if (WideScreen.twoColumns(ctx)) 2 else 1
+            layoutManager = if (columns == 1) LinearLayoutManager(ctx)
+            else androidx.recyclerview.widget.StaggeredGridLayoutManager(columns, RecyclerView.VERTICAL)
             adapter = Adapter()
             clipToPadding = false
-            setPadding(0, dp(4), 0, dp(24))
+            // Two columns: the same 12dp gutter between them as on the other pages.
+            if (columns > 1) setPadding(dp(10), dp(4), dp(10), dp(24)) else setPadding(0, dp(4), 0, dp(24))
         }
         empty = TextView(ctx).apply {
             gravity = Gravity.CENTER
@@ -175,7 +181,7 @@ class HadithFragment : Fragment() {
     }
 
     /** A whole book: one kitab, or with a search the whole book (the first 300 found). */
-    private fun reloadBook() {
+    private fun reloadBook(run: Int) {
         val ctx = context ?: return
         val c = collection
         val book = Sahih.loaded(c)
@@ -187,8 +193,11 @@ class HadithFragment : Fragment() {
             bookButton.text = ""
             val app = ctx.applicationContext
             Thread {
-                Sahih.load(app, c)
-                activity?.runOnUiThread { if (isAdded) reload() }
+                val read = runCatching { Sahih.load(app, c) }.isSuccess
+                activity?.runOnUiThread {
+                    if (!isAdded || run != searchRun) return@runOnUiThread  // the list moved on meanwhile
+                    if (read) reload() else empty.text = t("تعذّر فتح {0}", Sahih.name(c))
+                }
             }.apply { isDaemon = true }.start()
             return
         }
@@ -201,7 +210,6 @@ class HadithFragment : Fragment() {
             empty.visibility = View.GONE
             return
         }
-        val run = ++searchRun
         empty.visibility = View.VISIBLE
         empty.text = t("جارٍ البحث…")
         Thread {
@@ -231,8 +239,10 @@ class HadithFragment : Fragment() {
 
     private fun reload() {
         val ctx = context ?: return
+        // Whatever an older search still finds is no longer for this list.
+        val run = ++searchRun
         if (mode != 0) {
-            reloadBook()
+            reloadBook(run)
             return
         }
         val q = Cities.normalize(stripMarks(query))
@@ -314,7 +324,8 @@ class HadithFragment : Fragment() {
                 }
             }
             view.layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                if (type == 0) setMargins(dp(14), dp(6), dp(14), dp(6))
+                val side = if (WideScreen.twoColumns(ctx)) dp(6) else dp(14)
+                if (type == 0) setMargins(side, dp(6), side, dp(6))
             }
             return object : RecyclerView.ViewHolder(view) {}
         }

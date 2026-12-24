@@ -438,11 +438,13 @@ class SunTrackView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? 
         label.textAlign = Paint.Align.CENTER
         label.typeface = typeface
         label.textSize = minOf(12.5f * resources.displayMetrics.scaledDensity, 15 * d)
-        // Centred on its column: a longer name (other languages) shrinks to stay inside the card.
+        // Centred on its column: a longer name (other languages) shrinks to stay inside the card,
+        // and one still too long moves in from the card's side.
         val room = 2 * minOf(colX, width - colX) - 8 * d
-        while (label.measureText(name) > room && label.textSize > 9 * d) label.textSize -= 0.5f * d
+        while (label.measureText(name) > room && label.textSize > 10 * d) label.textSize -= 0.5f * d
+        val half = label.measureText(name) / 2 + 8 * d
         label.color = if (next) gold else passed
-        canvas.drawText(name, colX, base + 16 * d, label)
+        canvas.drawText(name, colX.coerceIn(minOf(half, width / 2f), maxOf(width - half, width / 2f)), base + 16 * d, label)
         label.textSize = minOf(16f * resources.displayMetrics.scaledDensity, 19 * d)
         label.typeface = Typeface.create(typeface, Typeface.BOLD)
         label.color = if (next) text else passed

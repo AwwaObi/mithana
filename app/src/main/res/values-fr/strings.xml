@@ -38,7 +38,7 @@
     <string name="nav_widgets">Widgets</string>
     <string name="nav_alerts">Alertes</string>
     <string name="nav_settings">Réglages</string>
-    <string name="ask_assistant">Demander à votre assistant</string>
+    <string name="ask_assistant">Assistant</string>
     <string name="ui_001">Direction de la qibla</string>
     <string name="ui_002">Lecture de la boussole…</string>
     <string name="ui_003">La boussole doit être calibrée : faites décrire un 8 au téléphone</string>

@@ -21,6 +21,28 @@ class TranslationsTest {
         }
     }
 
+    /** Every phrase the code asks for is in the tables, or it would show in Arabic in every language. */
+    @Test fun everyPhraseInTheCodeIsTranslated() {
+        val en = table("en")
+        // Said in Arabic in every language: the season card's adhkar, and the sample a font is shown with.
+        val arabicOnly = setOf(
+            "اللهم أعني على ذكرك وشكرك وحسن عبادتك",
+            "الله أكبر الله أكبر، لا إله إلا الله، والله أكبر الله أكبر، ولله الحمد",
+            "اللهم إنك عفو تحب العفو فاعف عنا",
+            "اللهم أنت ربي لا إله إلا أنت، خلقتني وأنا عبدك",
+            "المغرب ٥:١٩ · بسم الله",
+        )
+        fun text(literal: String) = Regex("\\\\u([0-9a-fA-F]{4})").replace(literal) { it.groupValues[1].toInt(16).toChar().toString() }
+            .replace("\\n", "\n").replace("\\\"", "\"")
+        val call = Regex("\\bt\\(\\s*\"((?:[^\"\\\\]|\\\\.)*)\"")
+        val missing = File("src/main/java/com/adhan/widget").walk().filter { it.extension == "kt" }.flatMap { f ->
+            call.findAll(f.readText()).map { text(it.groupValues[1]) }
+                .filter { p -> p.any { it in 'ء'..'ي' } && !p.contains('$') && !en.has(p) && p !in arabicOnly }
+                .map { "${f.name}: $it" }
+        }.toList()
+        assertTrue("${missing.size} not in en.json: ${missing.take(5)}", missing.isEmpty())
+    }
+
     @Test fun everyLanguageHasItsLayoutStrings() {
         val names = Regex("<string name=\"([^\"]+)\"").findAll(File("src/main/res/values/strings.xml").readText())
             .map { it.groupValues[1] }.toSet()

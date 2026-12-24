@@ -38,7 +38,7 @@
     <string name="nav_widgets">Widget</string>
     <string name="nav_alerts">Pengingat</string>
     <string name="nav_settings">Pengaturan</string>
-    <string name="ask_assistant">Tanya asisten Anda</string>
+    <string name="ask_assistant">Asisten</string>
     <string name="ui_001">Arah kiblat</string>
     <string name="ui_002">Membaca kompas…</string>
     <string name="ui_003">Kompas perlu dikalibrasi: gerakkan ponsel membentuk angka 8</string>

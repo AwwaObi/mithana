@@ -112,7 +112,7 @@
 <h3>Prayer times (the user confirms, seeing today's times before and after)</h3>
 <table>
 <tr><th>key</th><th>values</th><th>meaning</th></tr>
-<tr><td><code>city</code></td><td>a city name, in Arabic or the app's language</td><td>The city the times are for (looked up in the app's list)</td></tr>
+<tr><td><code>city</code></td><td>the city's full name in Arabic or English; when countries share it, add the country: <code>Hyderabad, Pakistan</code></td><td>The city the times are for. A name not in the app's list (or shared) leaves the city, <code>method</code>, <code>adjust</code> and <code>hijri</code> unchanged</td></tr>
 <tr><td><code>method</code></td><td><code>auto</code> <code>umm_al_qura</code> <code>mwl</code> <code>egypt</code> <code>karachi</code> <code>isna</code> <code>gulf</code> <code>kuwait</code> <code>qatar</code> <code>singapore</code> <code>morocco</code> <code>france</code> <code>russia</code></td><td>Calculation method (<code>auto</code> picks it from the country)</td></tr>
 <tr><td><code>adjust.&lt;prayer&gt;</code></td><td><code>-180</code>–<code>180</code> (minutes; + later, − earlier)</td><td>Move one time to match the user's mosque. A time stays at least a minute from its neighbours; a value past that is not applied.</td></tr>
 <tr><td><code>hijri</code></td><td><code>-2</code>–<code>2</code> (days)</td><td>Hijri date correction</td></tr>

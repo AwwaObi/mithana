@@ -52,10 +52,12 @@ fun headerCard(ctx: Context): LinearLayout {
             ScreenBackdrop(this, Shapes.LARGE * d),
             InsetDrawable(shape, 0, -(2 * d).toInt(), 0, 0),
         ))
+        // A shape of its own: resizing the one in the background asks for the outline again, without end.
+        val edge = MaterialShapeDrawable(shape.shapeAppearanceModel)
         outlineProvider = object : android.view.ViewOutlineProvider() {
             override fun getOutline(view: View, outline: android.graphics.Outline) {
-                shape.setBounds(0, -(2 * d).toInt(), view.width, view.height)
-                shape.getOutline(outline)
+                edge.setBounds(0, -(2 * d).toInt(), view.width, view.height)
+                edge.getOutline(outline)
             }
         }
         // A clear shadow under it, following its cut corners (the user, 2026-12-03).

@@ -22,7 +22,8 @@ object Sahih {
     fun loaded(c: Collection): Book? = synchronized(books) { books[c] }
 
     /** Blocking: call it off the main thread. */
-    fun load(ctx: Context, c: Collection): Book {
+    fun load(ctx: Context, c: Collection): Book = synchronized(c) {
+        // Once per book, however many ask while it is being read.
         loaded(c)?.let { return it }
         var kitabs = emptyList<String>()
         val items = ArrayList<Item>(7600)

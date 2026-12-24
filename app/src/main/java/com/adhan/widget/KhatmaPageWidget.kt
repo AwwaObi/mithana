@@ -83,6 +83,9 @@ class KhatmaPageWidget : AppWidgetProvider() {
             try {
                 if (progress) PrayerWidgetProvider.refreshLayoutNow(app, WidgetStyle.LAYOUT_QURAN_PROGRESS)
                 if (ids.isNotEmpty()) render(app, ids)
+            } catch (e: Exception) {
+                // A page that can't be drawn never ends the app: the widget keeps what it shows.
+                android.util.Log.w("KhatmaWidget", "not drawn", e)
             } finally {
                 pending.finish()
             }
@@ -239,46 +242,46 @@ class KhatmaPageWidget : AppWidgetProvider() {
             val show = show(ctx, today, now)
             val manager = AppWidgetManager.getInstance(ctx)
             for (id in ids) {
-                val o = manager.getAppWidgetOptions(id)
-                val portrait = ctx.resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE
-                val fullW = (if (portrait) o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH) else o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH)).takeIf { it > 0 } ?: 320
-                val fullH = (if (portrait) o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT) else o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)).takeIf { it > 0 } ?: 300
-                val rv = RemoteViews(ctx.packageName, R.layout.widget_khatma_page)
-                // A small clear margin so the launcher's corner rounding misses the cut corners and border.
-                val inset = BackgroundRenderer.clipInsetDp(ctx, CORNER_DP, true)
-                val px = (inset * ctx.resources.displayMetrics.density).roundToInt()
-                rv.setViewPadding(R.id.khatma_root, px, px, px, px)
-                val wDp = (fullW - 2 * inset).coerceAtLeast(1)
-                val hDp = (fullH - 2 * inset).coerceAtLeast(1)
-                val part = if (show is Show.Page) partOf(ctx, id, show.page) else 0
-                val drawn = draw(ctx, show, wDp, hDp, part)
-                rv.setImageViewBitmap(R.id.khatma_image, drawn.bitmap)
-                rv.setContentDescription(R.id.khatma_image, listOf(describe(show), drawn.spoken.take(1500)).filter { it.isNotBlank() }.joinToString("\n"))
-                val tap = when (show) {
-                    is Show.Page -> PendingIntent.getBroadcast(
-                        ctx, 70 + id,
-                        Intent(ctx, KhatmaPageWidget::class.java).setAction(ACTION_NEXT).putExtra(EXTRA_PAGE, show.page)
-                            .putExtra(EXTRA_ID, id).putExtra(EXTRA_LAST, drawn.part >= drawn.parts - 1),
-                        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-                    )
-                    else -> openApp(ctx, id, plan = show == Show.NoPlan)
+                WidgetFit.send(ctx, manager, id) { fullW, fullH, _ ->
+                    val rv = RemoteViews(ctx.packageName, R.layout.widget_khatma_page)
+                    // A small clear margin so the launcher's corner rounding misses the cut corners and border.
+                    val inset = BackgroundRenderer.clipInsetDp(ctx, CORNER_DP, true)
+                    val px = (inset * ctx.resources.displayMetrics.density).roundToInt()
+                    rv.setViewPadding(R.id.khatma_root, px, px, px, px)
+                    val wDp = (fullW - 2 * inset).coerceAtLeast(1)
+                    val hDp = (fullH - 2 * inset).coerceAtLeast(1)
+                    val part = if (show is Show.Page) partOf(ctx, id, show.page) else 0
+                    val drawn = draw(ctx, show, wDp, hDp, part)
+                    rv.setImageViewBitmap(R.id.khatma_image, drawn.bitmap)
+                    rv.setContentDescription(R.id.khatma_image, listOf(describe(show), drawn.spoken.take(1500)).filter { it.isNotBlank() }.joinToString("\n"))
+                    val tap = when (show) {
+                        is Show.Page -> PendingIntent.getBroadcast(
+                            ctx, 70 + id,
+                            Intent(ctx, KhatmaPageWidget::class.java).setAction(ACTION_NEXT).putExtra(EXTRA_PAGE, show.page)
+                                // A tap of its own for each size: a page may take more parts at one than at another.
+                                .setData(android.net.Uri.parse("mithana:khatma/$id/${fullW}x$fullH"))
+                                .putExtra(EXTRA_ID, id).putExtra(EXTRA_LAST, drawn.part >= drawn.parts - 1),
+                            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                        )
+                        else -> openApp(ctx, id, plan = show == Show.NoPlan)
+                    }
+                    rv.setOnClickPendingIntent(R.id.khatma_image, tap)
+                    rv.setOnClickPendingIntent(R.id.khatma_open, openApp(ctx, id, plan = show == Show.NoPlan))
+                    rv.setInt(R.id.khatma_open, "setColorFilter", colours(ctx).accent)
+                    if (show is Show.Done && hasLesson(ctx, show)) {
+                        rv.setViewVisibility(R.id.khatma_more, View.VISIBLE)
+                        rv.setTextViewText(R.id.khatma_more,
+                            if (lessonPrefs(ctx).getBoolean("more", false)) t("جاري جلب فائدة…") else t("فائدة أخرى ↻"))
+                        rv.setTextColor(R.id.khatma_more, colours(ctx).accent)
+                        rv.setOnClickPendingIntent(R.id.khatma_more, PendingIntent.getBroadcast(
+                            ctx, 68, Intent(ctx, KhatmaPageWidget::class.java).setAction(ACTION_LESSON),
+                            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                        ))
+                    } else {
+                        rv.setViewVisibility(R.id.khatma_more, View.GONE)
+                    }
+                    rv
                 }
-                rv.setOnClickPendingIntent(R.id.khatma_image, tap)
-                rv.setOnClickPendingIntent(R.id.khatma_open, openApp(ctx, id, plan = show == Show.NoPlan))
-                rv.setInt(R.id.khatma_open, "setColorFilter", colours(ctx).accent)
-                if (show is Show.Done && hasLesson(ctx, show)) {
-                    rv.setViewVisibility(R.id.khatma_more, View.VISIBLE)
-                    rv.setTextViewText(R.id.khatma_more,
-                        if (lessonPrefs(ctx).getBoolean("more", false)) t("جاري جلب فائدة…") else t("فائدة أخرى ↻"))
-                    rv.setTextColor(R.id.khatma_more, colours(ctx).accent)
-                    rv.setOnClickPendingIntent(R.id.khatma_more, PendingIntent.getBroadcast(
-                        ctx, 68, Intent(ctx, KhatmaPageWidget::class.java).setAction(ACTION_LESSON),
-                        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-                    ))
-                } else {
-                    rv.setViewVisibility(R.id.khatma_more, View.GONE)
-                }
-                manager.updateAppWidget(id, rv)
             }
             // The benefit comes from the internet: never here (a widget broadcast in the background has
             // no network and a few seconds only), but in a job the phone runs when it allows the network.
@@ -298,8 +301,17 @@ class KhatmaPageWidget : AppWidgetProvider() {
         /** Whether the khatma page fits a widget of [wDp]×[hDp] (its smallest size, khatma_widget_info). */
         fun fits(wDp: Int, hDp: Int): Boolean = wDp >= 250 && hDp >= 180
 
+        /** [preview] into [view], drawn off the main thread (the Mushaf's text may still have to be read). */
+        fun previewInto(view: android.widget.ImageView, wDp: Int, hDp: Int) {
+            val app = view.context
+            thread(name = "KhatmaPreview") {
+                val bitmap = runCatching { preview(app, wDp, hDp) }.getOrNull() ?: return@thread
+                view.post { view.setImageBitmap(bitmap) }
+            }
+        }
+
         /** The widget as it would look now, for the gallery. */
-        fun preview(ctx: Context, wDp: Int, hDp: Int): Bitmap {
+        private fun preview(ctx: Context, wDp: Int, hDp: Int): Bitmap {
             QuranData.load(ctx)
             return draw(ctx, show(ctx, PrayerRepo.today(ctx), System.currentTimeMillis()), wDp, hDp, 0).bitmap
         }
@@ -420,7 +432,7 @@ class KhatmaPageWidget : AppWidgetProvider() {
 
         private fun draw(ctx: Context, show: Show, wDp: Int, hDp: Int, part: Int): Drawn {
             val density = ctx.resources.displayMetrics.density
-            val scale = min(density, MAX_SIDE / max(wDp, hDp))
+            val scale = min(density, MAX_SIDE / max(wDp, hDp)) * (BackgroundRenderer.detail.get() ?: 1f)
             val w = max(1, (wDp * scale).roundToInt())
             val h = max(1, (hDp * scale).roundToInt())
             val colours = colours(ctx)
@@ -450,14 +462,20 @@ class KhatmaPageWidget : AppWidgetProvider() {
                 typeface = if (bold) Typeface.create(ui, Typeface.BOLD) else ui
                 textAlign = Paint.Align.CENTER
             }
+            /** One centred line, smaller when it is wider than [room]. */
+            fun line(text: String, y: Float, p: TextPaint, room: Float = w - 2 * pad) {
+                val wide = p.measureText(text)
+                if (wide > room) p.textSize = p.textSize * room / wide
+                c.drawText(text, w / 2f, y, p)
+            }
             // The header line; the corner (top-left) holds the button that opens the app.
             val header = when (show) {
                 is Show.Page -> show.title
                 else -> t("ورد الختمة")
             }
             val hp = small(accent, 13f, bold = true)
-            c.drawText(header, w / 2f, pad + hp.textSize * 0.9f, hp)
             val top = pad + hp.textSize * 1.6f
+            line(header, pad + hp.textSize * 0.9f, hp, w - 2 * 44 * scale)
 
             when (show) {
                 is Show.Page -> {
@@ -484,16 +502,17 @@ class KhatmaPageWidget : AppWidgetProvider() {
                     }
                     val footer = t("صفحة {0} · باقي {1} · اضغط للتالية",
                         QuranData.arabicDigits(show.page + 1), QuranData.arabicDigits(show.left)) + footerPart
-                    c.drawText(footer, w / 2f, h - pad, fp)
+                    line(footer, h - pad, fp)
                 }
                 is Show.Done -> {
                     val title = small(accent, 18f, bold = true)
-                    c.drawText(show.title + " ✓", w / 2f, top + title.textSize, title)
                     var y = top + title.textSize * 1.6f
+                    line(show.title + " ✓", top + title.textSize, title)
                     if (show.next != null) {
                         val np = small(dim, 12f)
-                        c.drawText(t("ورد {0} يبدأ عند الأذان", show.next), w / 2f, y + np.textSize, np)
-                        y += np.textSize * 1.8f
+                        val below = y + np.textSize * 1.8f
+                        line(t("ورد {0} يبدأ عند الأذان", show.next), y + np.textSize, np)
+                        y = below
                     }
                     val p = lessonPrefs(ctx)
                     val text = p.getString("text", null)?.takeIf { p.getString("key", null) == show.lessonKey }

@@ -5,8 +5,7 @@
     android:id="@+id/timesRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:clipToPadding="false"
-    android:layoutDirection="locale">
+    android:clipToPadding="false">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -314,6 +313,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="8dp"
+            android:baselineAligned="false"
             android:orientation="horizontal">
 
             <com.google.android.material.button.MaterialButton
@@ -322,7 +322,7 @@
                 app:cornerRadius="5dp"
                 app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.Adhan.Cut"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
+                android:layout_height="match_parent"
                 android:layout_marginEnd="8dp"
                 android:layout_weight="1" />
 
@@ -332,7 +332,7 @@
                 app:cornerRadius="5dp"
                 app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.Adhan.Cut"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
+                android:layout_height="match_parent"
                 android:layout_weight="1" />
         </LinearLayout>
 

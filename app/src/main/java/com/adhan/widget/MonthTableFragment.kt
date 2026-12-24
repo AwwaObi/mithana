@@ -37,7 +37,9 @@ object HijriMonth {
  * «جدول الشهر»: the prayer times of a whole Hijri month, one row a day, today marked; in Ramadan
  * it is the imsakiya. Shared as an image of the table.
  */
-class MonthTableFragment : Fragment() {
+class MonthTableFragment : Fragment(), WidePage {
+    override val pageDp get() = 800
+
     private lateinit var box: LinearLayout
     private lateinit var toolbar: MaterialToolbar
     /** Any day of the month on show. */
@@ -96,6 +98,7 @@ class MonthTableFragment : Fragment() {
             fun step(back: Boolean) = MaterialButton(ctx, null, com.google.android.material.R.attr.materialIconButtonStyle).apply {
                 setIconResource(R.drawable.ic_arrow_back)
                 if (!back) rotation = 180f
+                tag = STEP
                 contentDescription = if (back) t("الشهر السابق") else t("الشهر التالي")
                 setOnClickListener {
                     anchor = if (back) days.first().minusDays(1) else days.last().plusDays(1)
@@ -135,6 +138,9 @@ class MonthTableFragment : Fragment() {
         })
     }
 
+    /** The table's usual text size: larger where the page is wide. */
+    private val cellSp get() = if (WideScreen.isWide(requireContext())) 15f else CELL_SP
+
     /** The table itself: also what is drawn into the shared image. */
     private fun table(days: List<LocalDate>, today: LocalDate): LinearLayout {
         val ctx = requireContext()
@@ -142,7 +148,7 @@ class MonthTableFragment : Fragment() {
         val cols = listOf(1.25f, 1.1f, 1f, 1f, 1f, 1f, 1f, 1f)
         fun cell(text: String, weight: Float, bold: Boolean = false, color: Int = R.color.on_surface) = TextView(ctx).apply {
             this.text = text
-            textSize = 12.5f
+            textSize = cellSp
             gravity = Gravity.CENTER
             maxLines = 1
             setTextColor(ctx.getColor(color))
@@ -158,6 +164,11 @@ class MonthTableFragment : Fragment() {
         return LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(ctx.getColor(R.color.bg))
+            // Once the width is known: with large text (or long day names) the whole table is set
+            // a little smaller, one size for all of it, so no time is ever cut off.
+            addOnLayoutChangeListener { v, left, _, right, _, oldLeft, _, oldRight, _ ->
+                if (right - left != oldRight - oldLeft) v.post { fitCells(this, cols) }
+            }
             // The column names of an ordinary day: on a Friday name() calls Dhuhr «الجمعة».
             val plainDay = today.with(java.time.temporal.TemporalAdjusters.nextOrSame(DayOfWeek.MONDAY))
             val head = listOf(t("الهجري"), t("الميلادي")) + (0..5).map { PrayerRepo.name(it, plainDay) }
@@ -181,12 +192,50 @@ class MonthTableFragment : Fragment() {
         }
     }
 
-    /** The month as a picture: the heading, the table and where it is for, shared through the chooser. */
+    /** Sets the [table]'s text at the size where every cell fits its column (never above the usual one). */
+    private fun fitCells(table: LinearLayout, cols: List<Float>) {
+        val rows = (0 until table.childCount).map { table.getChildAt(it) as LinearLayout }
+        val first = rows.firstOrNull() ?: return
+        val room = table.width - first.paddingLeft - first.paddingRight
+        if (room <= 0) return
+        val full = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, cellSp, resources.displayMetrics)
+        var fit = 1f
+        for (row in rows) for (i in 0 until row.childCount) {
+            val cell = row.getChildAt(i) as TextView
+            val paint = android.text.TextPaint(cell.paint).apply { textSize = full }
+            val wide = paint.measureText(cell.text.toString())
+            val space = room * cols[i] / cols.sum() - dp(3)
+            if (wide > space) fit = minOf(fit, space / wide)
+        }
+        for (row in rows) for (i in 0 until row.childCount) {
+            (row.getChildAt(i) as TextView).setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, full * fit)
+        }
+    }
+
+    /** The month as a picture: its title, the table and where it is for, shared through the chooser. */
     private fun share() {
         val ctx = requireContext()
         val width = box.width.takeIf { it > 0 } ?: return
-        val bitmap = Bitmap.createBitmap(width, box.height, Bitmap.Config.ARGB_8888)
-        Canvas(bitmap).also { box.draw(it) }
+        val title = TextView(ctx).apply {
+            text = toolbar.title
+            setTextAppearance(R.style.Text_TitleLarge)
+            setTextColor(ctx.getColor(R.color.primary))
+            gravity = Gravity.CENTER
+            setPadding(dp(12), dp(16), dp(12), dp(4))
+            measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            layout(0, 0, width, measuredHeight)
+        }
+        val bitmap = Bitmap.createBitmap(width, title.height + box.height, Bitmap.Config.ARGB_8888)
+        // The arrows to the other months are for the screen only.
+        val steps = listOfNotNull((box.getChildAt(0) as? ViewGroup)).flatMap { h -> (0 until h.childCount).map(h::getChildAt) }.filter { it.tag == STEP }
+        steps.forEach { it.visibility = View.INVISIBLE }
+        Canvas(bitmap).also {
+            it.drawColor(ctx.getColor(R.color.bg))
+            title.draw(it)
+            it.translate(0f, title.height.toFloat())
+            box.draw(it)
+        }
+        steps.forEach { it.visibility = View.VISIBLE }
         val dir = File(ctx.cacheDir, "share").apply { mkdirs() }
         val file = File(dir, "mithana-month.png")
         file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
@@ -199,5 +248,10 @@ class MonthTableFragment : Fragment() {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         startActivity(Intent.createChooser(send, t("مشاركة الجدول")))
+    }
+
+    private companion object {
+        const val CELL_SP = 12.5f
+        const val STEP = "step"
     }
 }

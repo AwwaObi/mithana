@@ -44,18 +44,8 @@ open class QuranSimilarFragment : QuranThemedFragment() {
         const val RESULT_JUMP = "similar_jump"
         const val KEY_TARGET = "target"
 
-        /** Letters only: no harakat or Quranic marks, one form of alif / ya / ta marbuta. */
-        fun plain(text: String): String = buildString {
-            for (c in text) {
-                if (c in '\u064B'..'\u065F' || c == '\u0670' || c in '\u06D6'..'\u06ED' || c == '\u0640') continue
-                append(when (c) {
-                    'أ', 'إ', 'آ', 'ٱ' -> 'ا'
-                    'ى' -> 'ي'
-                    'ة' -> 'ه'
-                    else -> c
-                })
-            }
-        }
+        /** Letters as the Quran's search compares them ([QuranMatch]). */
+        fun plain(text: String): String = QuranMatch.fold(text).text
     }
 
     private lateinit var content: LinearLayout

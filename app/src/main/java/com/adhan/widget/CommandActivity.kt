@@ -12,7 +12,9 @@ import android.os.Bundle
 class CommandActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val command = Commands.fragmentOf(intent?.data)
+        // Opened again from the recent apps, Android repeats the first link: its command was already dealt with.
+        val again = (intent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        val command = if (again) null else Commands.fragmentOf(intent?.data)
         val open = Intent(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         // A link to the page with no command opens the app as it is.

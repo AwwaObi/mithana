@@ -8,7 +8,8 @@ import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 
 /**
- * «اطلب من مساعدك» (the button beside the settings cog): the user writes what they want, and it
+ * The button beside the settings cog opens the app's own assistant ([AssistantFragment]). From there,
+ * «اطلب من مساعدك» is for what it doesn't know: the user writes what they want, and it
  * goes through the share sheet to the assistant they pick (Claude, Gemini, ChatGPT…) with a
  * note telling it how to answer with a [Commands] link. No AI runs in the app itself.
  */
@@ -24,11 +25,18 @@ object AskAssistant {
     }
 
     fun show(main: MainActivity) {
+        if (main.supportFragmentManager.findFragmentById(R.id.content) !is AssistantFragment) main.push(AssistantFragment())
+    }
+
+    /** [text]: what was already written in the app's assistant. */
+    fun send(main: MainActivity, text: String) {
         val d = main.resources.displayMetrics.density
         val input = TextInputEditText(main).apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             minLines = 3
             maxLines = 6
+            setText(text)
+            setSelection(length())
         }
         val field = TextInputLayout(main).apply {
             hint = t("مثال: المظهر داكن، وأذان الفجر بصوت المسجد النبوي")
@@ -48,10 +56,15 @@ object AskAssistant {
             .show()
         // Kept open on an empty request (the button does nothing until something is written).
         dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-            val text = input.text?.toString().orEmpty()
-            if (text.isBlank()) return@setOnClickListener
+            val request = input.text?.toString().orEmpty()
+            if (request.isBlank()) return@setOnClickListener
+            // Only for the app's settings: a question of religion isn't sent to an AI from here.
+            if (HelpSearch.index(main).religious(request)) {
+                field.error = t("هذا سؤال شرعي لا يجيب عنه المساعد. اسأل عنه أهل العلم.")
+                return@setOnClickListener
+            }
             dialog.dismiss()
-            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, prompt(text))
+            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, prompt(request))
             runCatching { main.startActivity(Intent.createChooser(send, t("اختر مساعدك"))) }
                 .onFailure { main.toast(t("ما فيه تطبيق يستقبل الطلب")) }
         }

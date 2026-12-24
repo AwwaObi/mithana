@@ -71,7 +71,7 @@ Mishary Alafasy, `abdelbaset` Abdul Basit, `minshawi` al-Minshawi, `maghribi` Mo
 
 | key | values |
 |---|---|
-| `city` | a city name in Arabic or the app's language |
+| `city` | the city's full name in Arabic or English; when countries share it, add the country: `Hyderabad, Pakistan`. A name not in the app's list (or shared) leaves the city, `method`, `adjust` and `hijri` unchanged |
 | `method` | `auto` `umm_al_qura` `mwl` `egypt` `karachi` `isna` `gulf` `kuwait` `qatar` `singapore` `morocco` `france` `russia` |
 | `adjust.<prayer>` | `-180`–`180` minutes (+ later, − earlier); each time stays a minute from its neighbours |
 | `hijri` | `-2`–`2` days |

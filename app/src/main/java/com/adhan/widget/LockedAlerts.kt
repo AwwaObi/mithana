@@ -46,7 +46,9 @@ object LockedAlerts {
      * alarms count them as given ([AlertPlan.withLocked]): an adhan is never sounded twice.
      */
     fun given(ctx: Context): Set<Long> = runCatching {
-        store(ctx).getStringSet(GIVEN, null)?.mapNotNull { it.toLongOrNull() }?.toSet()
+        // Not one still ahead: the clock was forward when it was given, and is right again.
+        val limit = System.currentTimeMillis() + AlertPlan.LATE_MS
+        store(ctx).getStringSet(GIVEN, null)?.mapNotNull { it.toLongOrNull() }?.filter { it <= limit }?.toSet()
     }.getOrNull().orEmpty()
 
     @android.annotation.SuppressLint("ApplySharedPref")  // on disk at once: this process may end right after
@@ -71,10 +73,13 @@ object LockedAlerts {
         val silentPhone = WearLink.phoneSilent(ctx)
         val used = HashSet<String>()
         val arr = JSONArray()
-        events.filter { !it.reminder && !it.iqama && it.silence == 0 && it.nudge == 0 && it.at > now && it.at < now + WINDOW_MS }
+        // Each prayer's channel once, not once an adhan (every one is several calls to the system).
+        if (!silentPhone) Notifier.ensureChannels(ctx)
+        val channels = HashMap<Int, String>()
+        events.filter { AlertPlan.isAdhan(it) && it.at > now && it.at < now + WINDOW_MS }
             .forEach { e ->
                 val date = java.time.Instant.ofEpochMilli(e.at).atZone(zone).toLocalDate()
-                val channel = if (silentPhone) Notifier.CH_ADHAN else soundChannel(ctx, e.index)
+                val channel = if (silentPhone) Notifier.CH_ADHAN else channels.getOrPut(e.index) { soundChannel(ctx, e.index) }
                 used += channel
                 val o = JSONObject()
                     .put("at", e.at)
@@ -101,7 +106,6 @@ object LockedAlerts {
      * the chime), or the silent adhan channel when no sound is chosen.
      */
     private fun soundChannel(ctx: Context, index: Int): String {
-        Notifier.ensureChannels(ctx)
         val uri = soundUri(ctx, index) ?: return Notifier.CH_ADHAN
         val id = CHANNEL_PREFIX + Integer.toHexString(uri.toString().hashCode())
         NotificationManagerCompat.from(ctx).createNotificationChannel(

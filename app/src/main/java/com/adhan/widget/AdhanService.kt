@@ -45,11 +45,18 @@ class AdhanService : Service() {
         prayerAt = intent.getLongExtra("prayerAt", System.currentTimeMillis())
         val uri = intent.getStringExtra("uri")?.let(Uri::parse)
 
-        showForeground()
+        val refused = runCatching { showForeground() }.exceptionOrNull()
 
         handler.removeCallbacksAndMessages(null)
         player?.release()
         player = null
+        if (refused != null) {
+            // Android 15+ may refuse this service right after a restart: the notification that
+            // plays the adhan's own sound instead, never nothing (nor a crash).
+            android.util.Log.w("AdhanService", "foreground refused", refused)
+            soundFailed(log, bundled = false)
+            return START_NOT_STICKY
+        }
         playing = false
         playingPrayerAt = 0L
         playingReal = false
@@ -95,6 +102,7 @@ class AdhanService : Service() {
             failed(p, log)
             return
         }
+        releaseCpu()  // the player keeps the phone awake itself from here
         if (log) AdhanLog.add(this, index, prayerAt, AdhanLog.SOUND)
         try {
             playing = true
@@ -161,10 +169,25 @@ class AdhanService : Service() {
 
     private var focus: AudioFocusRequest? = null
 
+    private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
+        if (change < 0) player?.let { stopForCall(it, CALL_CHECKS) }
+    }
+
+    /**
+     * The sound was taken by something: the phone ringing or a call stops the adhan (its
+     * notification stays), as one that begins during a call never sounds. The phone's mode can
+     * change a moment after the sound is taken, so it is looked at a few times.
+     */
+    private fun stopForCall(p: MediaPlayer, checks: Int) {
+        if (player !== p || !playing) return
+        if (Adhan.inCall(getSystemService(AUDIO_SERVICE) as AudioManager)) return finish()
+        if (checks > 1) handler.postDelayed({ stopForCall(p, checks - 1) }, 400)
+    }
+
     /**
      * Others stop while the adhan plays: for good (YouTube, music and video players stop and
-     * don't carry on by themselves), or, with that option off, only until it ends. Nothing here
-     * reacts to losing focus.
+     * don't carry on by themselves), or, with that option off, only until it ends. Losing it to
+     * another app changes nothing, except to a call: the adhan stops then ([stopForCall]).
      */
     private fun requestFocus() {
         val am = getSystemService(AUDIO_SERVICE) as AudioManager
@@ -172,13 +195,13 @@ class AdhanService : Service() {
         if (Build.VERSION.SDK_INT >= 26) {
             val r = AudioFocusRequest.Builder(gain)
                 .setAudioAttributes(ALARM_ATTRS)
-                .setOnAudioFocusChangeListener { }
+                .setOnAudioFocusChangeListener(focusListener, handler)
                 .build()
             focus = r
             am.requestAudioFocus(r)
         } else {
             @Suppress("DEPRECATION")
-            am.requestAudioFocus(null, AudioManager.STREAM_ALARM, gain)
+            am.requestAudioFocus(focusListener, AudioManager.STREAM_ALARM, gain)
         }
     }
 
@@ -189,7 +212,7 @@ class AdhanService : Service() {
             focus = null
         } else {
             @Suppress("DEPRECATION")
-            am.abandonAudioFocus(null)
+            am.abandonAudioFocus(focusListener)
         }
     }
 
@@ -223,7 +246,7 @@ class AdhanService : Service() {
     }
 
     /** The player failed before any sound: the service goes and [Adhan.notifyOnly] takes over. */
-    private fun soundFailed(log: Boolean) {
+    private fun soundFailed(log: Boolean, bundled: Boolean = true) {
         handler.removeCallbacksAndMessages(null)
         playing = false
         playingPrayerAt = 0L
@@ -231,7 +254,10 @@ class AdhanService : Service() {
         abandonFocus()
         @Suppress("DEPRECATION")
         stopForeground(true)
-        Adhan.notifyOnly(this, index, prayerAt, log)
+        // The app may have quieted the phone for this very prayer by now: that is not the user's
+        // silent mode. [bundled]: the chosen sound is what failed, so the app's own plays instead.
+        Adhan.notifyOnly(this, index, prayerAt, log, ignoreOwnQuiet = true, bundled = bundled)
+        releaseCpu()
         // No sound to wait for: a dua waiting for its end comes now.
         AlertScheduler.adhanEnded(this, index, prayerAt)
         stopSelf()
@@ -253,6 +279,7 @@ class AdhanService : Service() {
         if (keepNotification && prayerAt > 0) {
             Notifier.post(this, Notifier.ID_ADHAN, Notifier.adhan(this, index, prayerAt, playing = false))
         }
+        releaseCpu()
         // «The dua as soon as the adhan ends»: it ends now (played through or stopped).
         AlertScheduler.adhanEnded(this, index, prayerAt)
         stopSelf()
@@ -291,7 +318,31 @@ class AdhanService : Service() {
         /** The longest any adhan sound plays (a whole adhan is about 4 minutes). */
         private const val MAX_PLAY_MS = 10 * 60_000L
 
-        private val ALARM_ATTRS: AudioAttributes = AudioAttributes.Builder()
+        /** How many times (400 ms apart) the phone's mode is looked at after the sound is taken. */
+        private const val CALL_CHECKS = 6
+
+        private var cpu: PowerManager.WakeLock? = null
+
+        /**
+         * Keeps the phone awake from the alarm until the adhan sounds: the alarm's own hold ends
+         * with its receiver, and the file is still being made ready then. At most half a minute.
+         */
+        @Synchronized
+        fun holdCpu(ctx: Context) {
+            runCatching {
+                val lock = cpu ?: ctx.applicationContext.getSystemService(PowerManager::class.java)
+                    .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "mithana:adhan")
+                    .apply { setReferenceCounted(false) }.also { cpu = it }
+                lock.acquire(30_000L)
+            }
+        }
+
+        @Synchronized
+        fun releaseCpu() {
+            runCatching { cpu?.takeIf { it.isHeld }?.release() }
+        }
+
+        internal val ALARM_ATTRS: AudioAttributes = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_ALARM)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build()

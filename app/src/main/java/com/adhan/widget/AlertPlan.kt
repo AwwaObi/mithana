@@ -159,9 +159,41 @@ object AlertPlan {
      */
     fun withLocked(done: Set<String>, events: List<AlertScheduler.Event>, lockedAts: Set<Long>): Set<String> =
         if (lockedAts.isEmpty()) done
-        else done + events.filter {
-            it.at in lockedAts && !it.reminder && !it.iqama && it.silence == 0 && it.nudge == 0
+        else done + events.filter { it.at in lockedAts && isAdhan(it) }.map(::key)
+
+    /** An adhan itself (not a reminder, iqama, quiet time or nudge). */
+    fun isAdhan(e: AlertScheduler.Event) = !e.reminder && !e.iqama && e.silence == 0 && e.nudge == 0
+
+    /** An adhan whose time moves by no more than this after it was given is the same one. */
+    const val MOVED_MS = 30 * 60_000L
+
+    /**
+     * [done] plus the adhans of [events] already given at a slightly different time: the user's
+     * minutes or the calculation changed right after the adhan (12:00, now 12:03), so it isn't
+     * given twice. Adhans given up to [placeChangedAt] were for another city: they don't count.
+     */
+    fun withMoved(done: Set<String>, events: List<AlertScheduler.Event>, placeChangedAt: Long = 0L): Set<String> {
+        val given = done.mapNotNull(::adhanOf).filter { it.second > placeChangedAt }
+        if (given.isEmpty()) return done
+        return done + events.filter { e ->
+            isAdhan(e) && given.any { (i, at) -> i == e.index && kotlin.math.abs(e.at - at) <= MOVED_MS }
         }.map(::key)
+    }
+
+    /** The prayer and time of an adhan's [key]; null for any other event's. */
+    private fun adhanOf(key: String): Pair<Int, Long>? {
+        val p = key.split('|')
+        if (p.size != 6 || p[2] != "false" || p[3] != "false" || p[4] != "0" || p[5] != "0") return null
+        return (p[1].toIntOrNull() ?: return null) to (p[0].toLongOrNull() ?: return null)
+    }
+
+    /**
+     * [done] without events still ahead of [now]: the clock was set forward and then corrected, so
+     * what was settled under the false time still has to be given at its real one. The last
+     * [LATE_MS] stay (a small correction right after an adhan must not repeat it).
+     */
+    fun withoutFuture(done: Set<String>, now: Long): Set<String> =
+        done.filterTo(HashSet()) { keyAt(it) <= now + LATE_MS }
 
     /** [done] without keys older than two days, plus [handled]. */
     fun markDone(done: Set<String>, handled: List<AlertScheduler.Event>, now: Long): Set<String> =

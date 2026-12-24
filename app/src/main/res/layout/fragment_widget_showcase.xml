@@ -3,7 +3,6 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:layoutDirection="locale"
     android:orientation="vertical">
 
     <com.google.android.material.appbar.MaterialToolbar
@@ -50,7 +49,7 @@
                 style="@style/GroupTitle"
                 android:text="@string/ui_093" />
 
-            <LinearLayout
+            <com.adhan.widget.ColumnsLayout
                 android:id="@+id/gallery"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

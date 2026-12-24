@@ -80,9 +80,16 @@ class WidgetRefreshTest {
             WidgetStyle.LAYOUT_NAQSH,
         ).forEach { layout ->
             val s = style.copy(layout = layout, showDhikr = true, showIqamaBar = true)
-            assertFalse("$layout dhikr", WidgetRenderer.showsDhikr(s, 300, 160))
-            assertFalse("$layout iqama", WidgetRenderer.showsIqamaBar(s, 300, 160))
+            // The week needs a little more height; the others are drawn at 300x160 already.
+            val h = if (WidgetRenderer.extraLayoutSuits(layout, 300, 160)) 160 else 180
+            assertTrue("$layout", WidgetRenderer.extraLayoutSuits(layout, 300, h))
+            assertFalse("$layout dhikr", WidgetRenderer.showsDhikr(s, 300, h))
+            assertFalse("$layout iqama", WidgetRenderer.showsIqamaBar(s, 300, h))
         }
+        // Too small for the week, the automatic design is drawn in its place, with its dhikr and iqama bar.
+        val small = style.copy(layout = WidgetStyle.LAYOUT_WEEK, showDhikr = true, showIqamaBar = true)
+        assertTrue(WidgetRenderer.showsDhikr(small, 300, 160))
+        assertTrue(WidgetRenderer.showsIqamaBar(small, 300, 160))
     }
 
     @Test fun theAthanWordmarkLayoutIsRetired() {

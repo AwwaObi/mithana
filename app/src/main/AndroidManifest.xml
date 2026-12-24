@@ -91,6 +91,7 @@
         <activity
             android:name=".CommandActivity"
             android:exported="true"
+            android:taskAffinity=""
             android:excludeFromRecents="true"
             android:noHistory="true"
             android:theme="@android:style/Theme.NoDisplay">
@@ -140,6 +141,12 @@
         <!-- Fetches the khatma widget's benefit when the phone allows the network. -->
         <service
             android:name=".KhatmaLessonJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <!-- Fetches the widgets' weather and the Harams' imams when the phone allows the network. -->
+        <service
+            android:name=".WidgetDataJob"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
 
@@ -354,7 +361,7 @@
             android:directBootAware="true"
             android:exported="false"
             android:process=":locked" />
-        <!-- Mithana on a paired watch: it appearing / connecting, and whether it can alert on time. -->
+        <!-- Mithana on a paired watch: it appearing / connecting, and whether it can alert on time, and times changed on it. -->
         <service
             android:name=".WearListener"
             android:exported="true">
@@ -365,6 +372,7 @@
             <intent-filter>
                 <action android:name="com.google.android.gms.wearable.DATA_CHANGED" />
                 <data android:scheme="wear" android:host="*" android:path="/mithana/watch" />
+                <data android:scheme="wear" android:host="*" android:path="/mithana/times" />
             </intent-filter>
         </service>
     </application>

@@ -15,16 +15,23 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.wear.tiles.TileService
 import androidx.wear.watchface.complications.datasource.ComplicationDataSourceUpdateRequester
-import com.adhan.widget.PrayerCalculator
+import com.adhan.widget.WatchPlan
 
 /**
- * One alarm at each coming prayer: it vibrates the adhan alert when the watch alerts for that
- * prayer, then refreshes the tile and complication and sets the next one.
+ * One alarm at the next moment that matters, a prayer or another alert ([WatchPlan]): it gives the
+ * alerts due then, refreshes the tile and complication and sets the next one.
  */
 object WearAlerts {
-    private const val CHANNEL = "adhan_vibrate"
+    /** A channel's vibration is fixed once made, so each strength has its own (the regular one is the first's). */
+    private val ADHAN_CHANNELS = listOf("adhan_vibrate_light", "adhan_vibrate", "adhan_vibrate_strong")
+    private val EXTRA_CHANNELS = listOf("extra_vibrate_light", "extra_vibrate", "extra_vibrate_strong")
     private const val ACTION = "com.adhan.widget.wear.PRAYER"
-    private val PATTERN = longArrayOf(0, 500, 300, 500, 300, 800)
+    private val ADHAN_PATTERNS = listOf(
+        longArrayOf(0, 200, 200, 200),
+        longArrayOf(0, 500, 300, 500, 300, 800),
+        longArrayOf(0, 1000, 250, 1000, 250, 1000, 250, 1500),
+    )
+    private val EXTRA_PATTERNS = listOf(longArrayOf(0, 150), longArrayOf(0, 300, 200, 300), longArrayOf(0, 600, 200, 600, 200, 600))
 
     /** Everything that follows the times: the next alarm, the tile and the complication. */
     fun refreshAll(ctx: Context) {
@@ -42,106 +49,191 @@ object WearAlerts {
      * Until it can, the phone keeps sending its own adhan notification here.
      */
     fun reportReady(ctx: Context) {
-        val ready = canNotify(ctx) && canExact(ctx) && WearSettings.synced(ctx) && channelOn(ctx)
+        val ready = canAlert(ctx) && canExact(ctx) && WearSettings.synced(ctx)
         val sp = WearSettings.sp(ctx)
-        if (sp.contains("ready_sent") && sp.getBoolean("ready_sent", false) == ready) return
+        val told = "$ready,extras"
+        if (sp.getString("told", null) == told) return
         runCatching {
             val req = com.google.android.gms.wearable.PutDataMapRequest.create("/mithana/watch")
             req.dataMap.putBoolean("ready", ready)
+            req.dataMap.putBoolean("asks", true)  // this version answers the phone's question ([willAlert])
+            req.dataMap.putBoolean("extras", true)  // and gives the reminders and iqama alerts itself
             com.google.android.gms.wearable.Wearable.getDataClient(ctx).putDataItem(req.asPutDataRequest().setUrgent())
-                .addOnSuccessListener { sp.edit().putBoolean("ready_sent", ready).apply() }
+                .addOnSuccessListener { sp.edit().putString("told", told).apply() }
         }
+    }
+
+    /** The alert would show here: notifications allowed and not turned off. */
+    fun canAlert(ctx: Context) = canNotify(ctx) && channelOn(ctx)
+
+    /**
+     * Whether the adhan of prayer [index] will be felt here now, asked by the phone when the alert
+     * is the watch's alone: not while the watch is on its charger or in do-not-disturb.
+     */
+    fun willAlert(ctx: Context, index: Int): Boolean {
+        if (!WearSettings.alertOn(ctx, index) || !canAlert(ctx) || !canExact(ctx)) return false
+        val filter = ctx.getSystemService(NotificationManager::class.java).currentInterruptionFilter
+        if (filter != NotificationManager.INTERRUPTION_FILTER_ALL && filter != NotificationManager.INTERRUPTION_FILTER_UNKNOWN) return false
+        return !ctx.getSystemService(android.os.BatteryManager::class.java).isCharging
     }
 
     /** Notifications not turned off for the app, nor the adhan's channel (not made yet: it starts on). */
     private fun channelOn(ctx: Context): Boolean {
         val nm = ctx.getSystemService(NotificationManager::class.java)
         if (!nm.areNotificationsEnabled()) return false
-        return (nm.getNotificationChannel(CHANNEL)?.importance ?: NotificationManager.IMPORTANCE_HIGH) != NotificationManager.IMPORTANCE_NONE
+        return (nm.getNotificationChannel(ADHAN_CHANNELS[WearSettings.strength(ctx)])?.importance ?: NotificationManager.IMPORTANCE_HIGH) != NotificationManager.IMPORTANCE_NONE
     }
 
     fun canExact(ctx: Context): Boolean =
         Build.VERSION.SDK_INT < 31 || (ctx.getSystemService(AlarmManager::class.java)).canScheduleExactAlarms()
 
+    /** Every alert from yesterday's to tomorrow's, as chosen now. */
+    fun events(ctx: Context, now: Long): List<WatchPlan.Event> =
+        WatchPlan.events(DayTimes.days(now, WearSettings.place(ctx)), WearSettings.choices(ctx))
+
     fun scheduleNext(ctx: Context) {
         val am = ctx.getSystemService(AlarmManager::class.java)
-        // Sunrise has an alarm only when its alert is on (it is never «next» on the tile).
-        val withSunrise = WearSettings.alertOn(ctx, PrayerCalculator.SUNRISE)
-        val upcoming = DayTimes.upcoming(System.currentTimeMillis(), WearSettings.place(ctx), withSunrise)
-        val next = upcoming.firstOrNull()
+        val now = System.currentTimeMillis()
+        // Every prayer (the tile and complication move on at it), and the other alerts between them.
+        val prayer = DayTimes.upcoming(now, WearSettings.place(ctx)).firstOrNull()?.second
+        val alert = events(ctx, now).firstOrNull { it.at > now }?.at
+        val next = listOfNotNull(prayer, alert).minOrNull()
         val intent = Intent(ctx, PrayerAlarmReceiver::class.java).setAction(ACTION)
-        if (next != null) {
-            intent.putExtra("index", next.first).putExtra("at", next.second).putExtra("date", next.third.toEpochDay())
-                // Far north two times can round to the same minute (Dhuhr and Asr): all of them.
-                .putExtra("indices", sameMoment(upcoming))
+        if (next != null) intent.putExtra("at", next)
+        fun pending(code: Int) =
+            PendingIntent.getBroadcast(ctx, code, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val pi = pending(1)
+        val backup = pending(2)
+        if (next == null) {
+            am.cancel(pi)
+            return am.cancel(backup)
         }
-        val pi = PendingIntent.getBroadcast(ctx, 1, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        if (next == null) return am.cancel(pi)
+        // Taking the exact-alarm permission away also removes its alarms, and tells no one. This
+        // inexact one stays: it alerts for the prayer, tells the phone and sets the next. Normally
+        // the exact one comes first and moves it on.
+        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next + BACKUP_MS, backup)
         // Exact only when an alert depends on it; the tile and complication have their own timelines.
         if (WearSettings.anyAlert(ctx) && canExact(ctx)) {
-            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.second, pi)
+            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, pi)
         } else {
-            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.second, pi)
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, pi)
         }
     }
 
-    /** The prayers due at the first moment of [upcoming] (in time order), each once. */
-    internal fun sameMoment(upcoming: List<Triple<Int, Long, java.time.LocalDate>>): IntArray {
-        val at = upcoming.firstOrNull()?.second ?: return IntArray(0)
-        return upcoming.takeWhile { it.second == at }.map { it.first }.distinct().toIntArray()
+    private const val BACKUP_MS = 60_000L
+
+    /**
+     * The alerts due now for an alarm set for [at], each given once: the exact alarm and its
+     * backup, or one that comes late, never repeat it.
+     */
+    fun takeDue(ctx: Context, at: Long): List<WatchPlan.Event> {
+        val now = System.currentTimeMillis()
+        val sp = WearSettings.sp(ctx)
+        val done = sp.getStringSet("given", null).orEmpty()
+        // An alarm can come a moment before its own time by the clock.
+        val due = WatchPlan.due(events(ctx, now), at, maxOf(now, at), done)
+        if (due.isNotEmpty()) {
+            val kept = done.filter { kotlin.math.abs(now - (it.substringAfterLast('|').toLongOrNull() ?: 0L)) < 2 * 86_400_000L }
+            sp.edit().putStringSet("given", kept.toSet() + due.map { it.key }).apply()
+        }
+        return due
     }
 
-    fun ensureChannel(ctx: Context) {
-        val ch = NotificationChannel(CHANNEL, ctx.getString(R.string.channel_adhan), NotificationManager.IMPORTANCE_HIGH).apply {
-            description = ctx.getString(R.string.channel_adhan_desc)
+    /** The channel for the strength chosen now; the other strengths' are removed. */
+    private fun channel(ctx: Context, extra: Boolean): String {
+        val nm = ctx.getSystemService(NotificationManager::class.java)
+        val strength = WearSettings.strength(ctx)
+        val ids = if (extra) EXTRA_CHANNELS else ADHAN_CHANNELS
+        val ch = NotificationChannel(
+            ids[strength], ctx.getString(if (extra) R.string.channel_extra else R.string.channel_adhan), NotificationManager.IMPORTANCE_HIGH,
+        ).apply {
+            if (!extra) description = ctx.getString(R.string.channel_adhan_desc)
             setSound(null, null)
             enableVibration(true)
-            vibrationPattern = PATTERN
+            vibrationPattern = pattern(strength, extra)
         }
-        ctx.getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
+        nm.createNotificationChannel(ch)
+        ids.filter { it != ids[strength] && nm.getNotificationChannel(it) != null }.forEach { nm.deleteNotificationChannel(it) }
+        return ids[strength]
+    }
+
+    private fun pattern(strength: Int, extra: Boolean) = (if (extra) EXTRA_PATTERNS else ADHAN_PATTERNS)[strength]
+
+    /** The adhan's vibration once, to feel a strength being chosen. */
+    fun feel(ctx: Context) {
+        channel(ctx, extra = false)
+        ctx.getSystemService(android.os.Vibrator::class.java)
+            ?.vibrate(android.os.VibrationEffect.createWaveform(pattern(WearSettings.strength(ctx), extra = false), -1))
     }
 
     fun canNotify(ctx: Context) = Build.VERSION.SDK_INT < 33 ||
         ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
-    fun notify(ctx: Context, index: Int, at: Long, date: java.time.LocalDate) {
-        if (!canNotify(ctx)) return
-        ensureChannel(ctx)
-        val title = if (index == PrayerCalculator.SUNRISE) ctx.getString(R.string.sunrise_title)
-        else ctx.getString(R.string.adhan_title, WearText.name(ctx, index, date))
+    /** The adhan alert as it will come, marked as a test. */
+    fun test(ctx: Context) {
+        val day = DayTimes.at(System.currentTimeMillis(), WearSettings.place(ctx))
+        notify(ctx, WatchPlan.Event(day.times[day.next], WatchPlan.Type.ADHAN, day.next, day.times[day.next], day.date), test = true)
+    }
+
+    fun notify(ctx: Context, e: WatchPlan.Event, test: Boolean = false) {
+        if (!canAlert(ctx)) return
+        val now = System.currentTimeMillis()
+        val zone = WearSettings.place(ctx).zone
+        val adhan = e.type == WatchPlan.Type.ADHAN
+        val title = WearText.alertTitle(ctx, e, now)
         val open = PendingIntent.getActivity(ctx, 0, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        val n = NotificationCompat.Builder(ctx, CHANNEL)
+        // A reminder shows the adhan's time; it goes when the adhan comes.
+        val shownAt = if (e.type == WatchPlan.Type.REMINDER) e.prayerAt else e.at
+        val n = NotificationCompat.Builder(ctx, channel(ctx, extra = !adhan))
             .setSmallIcon(R.drawable.ic_stat_athan)
             .setColor(0xFFE0B84F.toInt())
-            .setContentTitle(title)
-            .setContentText(WearText.timeLine(ctx, at, WearSettings.place(ctx).zone))
+            .setContentTitle(if (test) ctx.getString(R.string.test_fmt, title) else title)
+            .setContentText(WearText.alertText(ctx, e) ?: WearText.timeLine(ctx, shownAt, zone))
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setVibrate(PATTERN)
-            .setWhen(at)
+            .setVibrate(pattern(WearSettings.strength(ctx), extra = !adhan))
+            .setWhen(if (test) now else e.at)
             .setShowWhen(true)
             .setAutoCancel(true)
             .setContentIntent(open)
-            .setTimeoutAfter(3_600_000L)
+            .setTimeoutAfter(
+                when {
+                    test -> 5 * 60_000L
+                    e.type == WatchPlan.Type.REMINDER -> (e.prayerAt - now).coerceAtLeast(60_000L)
+                    else -> 3_600_000L
+                },
+            )
             .build()
-        ctx.getSystemService(NotificationManager::class.java).notify(1001, n)
+        ctx.getSystemService(NotificationManager::class.java).notify(1001 + e.type.ordinal, n)
     }
 }
 
 class PrayerAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         val at = intent.getLongExtra("at", 0L)
-        // Every prayer due at this minute (an alarm set by an older version: its one prayer); the
-        // first whose alert is on gives the alert, so one switched off never hides another.
-        val due = intent.getIntArrayExtra("indices")?.takeIf { it.isNotEmpty() } ?: intArrayOf(intent.getIntExtra("index", -1))
-        val index = due.firstOrNull { it >= 0 && WearSettings.alertOn(ctx, it) } ?: -1
-        // An inexact alarm in doze can come minutes late: still alert, unless it is over half an
-        // hour late (watch off, clock changed), when the alert would only confuse.
-        val fresh = at > 0 && System.currentTimeMillis() - at < 30 * 60_000L
-        // Only once the watch can alert on time (as it told the phone): until then the phone's
-        // own notification still comes to the watch, and a second one here would double it.
-        if (index >= 0 && fresh && WearAlerts.canExact(ctx)) {
-            WearAlerts.notify(ctx, index, at, java.time.LocalDate.ofEpochDay(intent.getLongExtra("date", 0L)))
+        val due = if (at > 0) WearAlerts.takeDue(ctx, at) else emptyList()
+        if (due.isNotEmpty()) {
+            if (WearAlerts.canExact(ctx)) due.forEach { WearAlerts.notify(ctx, it) }
+            else {
+                // Not on time here (as the phone was told): its own notification comes to the
+                // watch while it is near, and one from here would double it. Away from the phone,
+                // a late alert is better than none; so is one that only the watch gives.
+                val pending = goAsync()
+                val app = ctx.applicationContext
+                val done = java.util.concurrent.atomic.AtomicBoolean(false)
+                fun finish(phoneNear: Boolean) {
+                    if (!done.compareAndSet(false, true)) return
+                    try {
+                        due.filter { !phoneNear || !WearSettings.phoneGives(app, it) }.forEach { WearAlerts.notify(app, it) }
+                    } finally { pending.finish() }
+                }
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ finish(false) }, 4_000)
+                runCatching {
+                    com.google.android.gms.wearable.Wearable.getNodeClient(app).connectedNodes
+                        .addOnSuccessListener { nodes -> finish(nodes.any { it.isNearby }) }
+                        .addOnFailureListener { finish(false) }
+                }.onFailure { finish(false) }
+            }
         }
         WearAlerts.refreshAll(ctx)
     }

@@ -79,6 +79,14 @@
                     android:pathPrefix="/mithana"
                     android:scheme="wear" />
             </intent-filter>
+            <!-- The phone's question: will the alert be felt on the watch? -->
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.REQUEST_RECEIVED" />
+                <data
+                    android:host="*"
+                    android:path="/mithana/ask"
+                    android:scheme="wear" />
+            </intent-filter>
         </service>
 
         <receiver

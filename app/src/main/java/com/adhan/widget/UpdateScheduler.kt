@@ -54,7 +54,11 @@ object UpdateScheduler {
         val weather = PrayerWidgetProvider.anyShows(ctx, WidgetRenderer::showsWeather)
         val naqsh = PrayerWidgetProvider.anyShows(ctx, WidgetRenderer::showsNaqshClock)
         val haram = PrayerWidgetProvider.anyShows(ctx) { s, w, h -> WidgetRenderer.showsHaramPhoto(ctx, s, w, h) }
-        val at = nextAt(now, nextPrayer, midnight, dhikr, waiting?.iqama, world, weather, naqsh, haram)
+        val card = min(
+            if (PrayerWidgetProvider.anyShows(ctx, WidgetRenderer::showsSunnah)) Sunnah.nextChange(ctx, now) else Long.MAX_VALUE,
+            if (PrayerWidgetProvider.anyShows(ctx, WidgetRenderer::showsSeason)) WidgetRenderer.seasonChange(ctx, now) else Long.MAX_VALUE,
+        )
+        val at = nextAt(now, nextPrayer, midnight, dhikr, waiting?.iqama, world, weather, naqsh, haram, card)
 
         val am = ctx.getSystemService(AlarmManager::class.java)
         if (canExact(ctx)) {
@@ -67,7 +71,8 @@ object UpdateScheduler {
     /**
      * When the widgets are next redrawn: at the next prayer or midnight; every 3 minutes when a
      * widget shows a dhikr; every minute until [iqamaAt] while a widget shows the wait for an iqama;
-     * on the hour while a mosque widget shows a Haram photo (it changes every hour).
+     * on the hour while a mosque widget shows a Haram photo (it changes every hour); at [cardAt],
+     * when a card that follows the hour of the day (the sunan, the season) says something else.
      */
     fun nextAt(
         now: Long,
@@ -79,8 +84,10 @@ object UpdateScheduler {
         weather: Boolean = false,
         naqshClock: Boolean = false,
         haramPhoto: Boolean = false,
+        cardAt: Long = Long.MAX_VALUE,
     ): Long {
         var at = min(nextPrayer, midnight)
+        if (cardAt > now) at = min(at, cardAt)
         if (dhikr) at = min(at, WidgetDhikr.nextChange(now))
         if (iqamaAt != null && iqamaAt > now) at = min(at, min((now / 60_000 + 1) * 60_000, iqamaAt))
         if (worldClock) at = min(at, (now / 60_000 + 1) * 60_000)
@@ -95,6 +102,12 @@ object UpdateScheduler {
             }
         }
         return at + 1_000
+    }
+
+    /** Redraws the widgets in a moment, in a new process if this one ends meanwhile. */
+    fun soon(ctx: Context) {
+        ctx.getSystemService(AlarmManager::class.java)
+            .setAndAllowWhileIdle(AlarmManager.RTC, System.currentTimeMillis() + 1_500, pending(ctx))
     }
 
     fun cancel(ctx: Context) {
@@ -113,7 +126,10 @@ class SystemEventsReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         if (intent.action !in actions) return
         if (intent.action == Intent.ACTION_TIMEZONE_CHANGED) AutoLocation.onZoneChanged(ctx)
+        // The phone's language, which the app follows, changed: its texts are read once, at the start.
+        val newLanguage = intent.action == Intent.ACTION_LOCALE_CHANGED && L.outdated(ctx)
         PrayerWidgetProvider.runInBackground(this) {
+            if (newLanguage && AdhanApp.idle) AdhanApp.startAgain(ctx)
             // A widget failing must never leave the adhan unplanned (nor end the process).
             runCatching { PrayerWidgetProvider.timesChanged(ctx, now = true) }
                 .onFailure { android.util.Log.w("SystemEvents", "widget update failed", it) }

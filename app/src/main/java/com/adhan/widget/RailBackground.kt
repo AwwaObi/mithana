@@ -14,49 +14,48 @@ import android.graphics.drawable.Drawable
 import kotlin.random.Random
 
 /**
- * The navigation rail's background on wide screens (the user's picture, 2026-11-25): a navy
- * panel with cut corners standing a little in from the screen's edges, a faint grain over it, a
- * gold double line down the edge facing the content, and a small arch ornament near the top and
- * the bottom (rising at the top, hanging at the bottom). The panel starts under the status bar
- * ([top] px). [contentOnRight]: the content is to the rail's right (a left-to-right language).
+ * The navigation rail's panel on wide screens: navy with cut corners and a faint grain, only as
+ * tall as its tabs, framed by a thin gold line just inside its edge, with a small arch at its head
+ * and another hanging at its foot.
  */
-class RailBackground(
-    private val density: Float,
-    navy: Int,
-    private val gold: Int,
-    private val top: Int,
-    private val contentOnRight: Boolean,
-) : Drawable() {
+class RailBackground(private val density: Float, navy: Int, gold: Int) : Drawable() {
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = navy }
     private val grain = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         shader = BitmapShader(grainTile(), Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
     }
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 1.2f * density
+        strokeWidth = density
         color = gold
+        alpha = 0x99
     }
     private val archFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = gold }
     private val panel = Path()
+    private val frame = Path()
     private val ornaments = Path()
-    private val box = RectF()
+
+    /** [b] with its four corners cut by [c]. */
+    private fun cut(into: Path, b: RectF, c: Float) {
+        into.rewind()
+        into.moveTo(b.left + c, b.top)
+        into.lineTo(b.right - c, b.top)
+        into.lineTo(b.right, b.top + c)
+        into.lineTo(b.right, b.bottom - c)
+        into.lineTo(b.right - c, b.bottom)
+        into.lineTo(b.left + c, b.bottom)
+        into.lineTo(b.left, b.bottom - c)
+        into.lineTo(b.left, b.top + c)
+        into.close()
+    }
 
     override fun onBoundsChange(b: Rect) {
-        val inset = MARGIN_DP * density
-        box.set(b.left + inset, b.top + top + inset, b.right - inset, b.bottom - inset)
-        val c = Shapes.MEDIUM * density
-        panel.rewind()
-        panel.moveTo(box.left + c, box.top)
-        panel.lineTo(box.right - c, box.top)
-        panel.lineTo(box.right, box.top + c)
-        panel.lineTo(box.right, box.bottom - c)
-        panel.lineTo(box.right - c, box.bottom)
-        panel.lineTo(box.left + c, box.bottom)
-        panel.lineTo(box.left, box.bottom - c)
-        panel.lineTo(box.left, box.top + c)
-        panel.close()
-        // The arches (the approved atlas, 2026-12-02): a tapered pointed band with upright ends,
-        // rising near the top and hanging near the bottom.
+        val box = RectF(b)
+        val c = Shapes.LARGE * density
+        cut(panel, box, c)
+        // The same distance from the edge all round, the cut corners too.
+        val inset = FRAME_DP * density
+        cut(frame, RectF(box).apply { inset(inset, inset) }, c - inset * (2 - Math.sqrt(2.0)).toFloat())
+        // The arches (the approved atlas, 2026-12-02): a tapered pointed band with upright ends.
         ornaments.rewind()
         val k = ARCH_DP * density / 100f
         val cx = box.centerX()
@@ -72,16 +71,7 @@ class RailBackground(
     override fun draw(canvas: Canvas) {
         canvas.drawPath(panel, fill)
         canvas.drawPath(panel, grain)
-        // The double line on the side facing the content, between the cut corners.
-        val c = Shapes.MEDIUM * density
-        val edge = if (contentOnRight) box.right else box.left
-        val step = if (contentOnRight) -1 else 1
-        line.alpha = 0xD9
-        val x1 = edge + step * 3 * density
-        canvas.drawLine(x1, box.top + c, x1, box.bottom - c, line)
-        line.alpha = 0x66
-        val x2 = edge + step * 5.5f * density
-        canvas.drawLine(x2, box.top + c, x2, box.bottom - c, line)
+        canvas.drawPath(frame, line)
         canvas.drawPath(ornaments, archFill)
     }
 
@@ -103,13 +93,13 @@ class RailBackground(
     override fun getOpacity() = PixelFormat.TRANSLUCENT
 
     companion object {
-        /** The panel's distance from the rail's edges. */
-        const val MARGIN_DP = 6
-        /** The arches' width, and their distance from the panel's top and bottom. */
-        const val ARCH_DP = 40
-        const val ARCH_INSET_DP = 12
-        /** Where the arches end, from the panel's top and bottom (the tabs keep clear of it). */
-        const val ORNAMENT_DP = ARCH_INSET_DP + 28
+        /** The gold line's distance from the panel's edge. */
+        private const val FRAME_DP = 3
+        /** The arches' width, and their distance from the panel's head and foot. */
+        private const val ARCH_DP = 26
+        private const val ARCH_INSET_DP = 12
+        /** The room the arches take at the head and the foot (the tabs keep clear of it). */
+        const val ORNAMENT_DP = ARCH_INSET_DP + 18 + 8
 
         /** The atlas's arch, in its own 100 x 86 units. */
         private val ARCH = ZelligeArt.svg(
