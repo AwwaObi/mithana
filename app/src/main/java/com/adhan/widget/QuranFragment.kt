@@ -655,12 +655,12 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
     private fun setupSearch() {
         requireView().findViewById<View>(R.id.btnSearch).setOnClickListener {
             if (!QuranData.loaded) return@setOnClickListener
-            QuranSearchSheet.show(
+            own(QuranSearchSheet.show(
                 requireContext(),
                 loadMarks().map { QuranSearchSheet.Mark(it.name, it.ayah) },
                 onAyah = { if (isAdded) goToAyah(it) },
                 onSura = { if (isAdded) goToSura(it) },
-            )
+            ))
         }
     }
 
@@ -1107,8 +1107,10 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
             !list.canScrollVertically(1)
         val lastVisibleAyah = if (pageMode) readerPages.getOrNull(lastShown)?.lastAyah ?: a else if (atEnd) 6235 else a
         val firstShownPage = QuranData.pageOf(a).coerceAtMost(QuranData.pageOf(lastVisibleAyah))
-        // The pages passed while the scrubber is dragged are not read.
-        if (!scrubber.dragging) {
+        // The pages passed while the scrubber is dragged are not read, nor those between the page shown
+        // and the place the reader is still on its way to (it comes here again once there).
+        val onItsWay = pageMode && (requestedLayout != null || pendingReaderPoint != null || focusMoving)
+        if (!scrubber.dragging && !onItsWay) {
             Khatma.onPages(requireContext(), firstShownPage, QuranData.pageOf(lastVisibleAyah))
             ReadingLog.onPage(requireContext(), firstShownPage, QuranData.pageOf(lastVisibleAyah), PrayerRepo.today(requireContext()))
         }
@@ -1244,7 +1246,8 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
     private fun suraPicker(selected: Int, onPick: (Int) -> Unit): com.google.android.material.textfield.TextInputLayout {
         val ctx = requireContext()
         val names = QuranData.suras.mapIndexed { i, s -> "${QuranData.arabicDigits(i + 1)}. ${s.name}" }
-        val folded = QuranData.suras.map { QuranMatch.fold(it.name).text }
+        val plain = QuranData.suras.map { it.name }
+        val folded = plain.map { QuranMatch.fold(it).text }
         fun number(q: String) = q.trim().map { c -> if (c in '٠'..'٩') '0' + (c - '٠') else c }.joinToString("").toIntOrNull()
         val adapter = object : android.widget.ArrayAdapter<String>(ctx, android.R.layout.simple_list_item_1, ArrayList(names)) {
             private val filter = object : android.widget.Filter() {
@@ -1293,8 +1296,7 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
                 doAfterTextChanged { typed ->
                     val text = typed?.toString().orEmpty()
                     names.indexOf(text).let { if (it >= 0) settled = it }
-                    val name = QuranMatch.fold(text.replace("سورة", "")).text.trim()
-                    choose(number(text)?.minus(1)?.takeIf { it in names.indices } ?: folded.indexOf(name).takeIf { it >= 0 } ?: settled)
+                    choose(number(text)?.minus(1)?.takeIf { it in names.indices } ?: QuranMatch.named(plain, text) ?: settled)
                 }
                 setOnItemClickListener { parent, _, pos, _ ->
                     val i = names.indexOf(parent.getItemAtPosition(pos) as String)
@@ -1465,12 +1467,12 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
             isAllCaps = false
             setOnClickListener {
                 if (!QuranData.loaded) return@setOnClickListener
-                QuranSearchSheet.show(
+                own(QuranSearchSheet.show(
                     ctx, emptyList(),
                     onAyah = { a -> found(a) },
                     onSura = { s -> found(QuranData.suras[s].start) },
                     title = t("اختر بداية الورد"), withMarks = false,
-                )
+                ))
             }
         }
         val box = LinearLayout(ctx).apply {
@@ -2568,7 +2570,14 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
                 AlertScheduler.scheduleNext(ctx)
                 updateWird()
                 afterChange()
-                toast(t("بدأت ختمة في {0}: من {1}", label, startLabel(Khatma.from(ctx))))
+                val from = startLabel(Khatma.from(ctx))
+                val length = Khatma.days(ctx)
+                toast(when {
+                    length == days -> t("بدأت ختمة في {0}: من {1}", label, from)
+                    // Fewer pages left than the days chosen: a page a day.
+                    countsFew(length) -> t("بدأت ختمة: صفحة واحدة يومياً من {0}، تنتهي في {1} أيام", from, length)
+                    else -> t("بدأت ختمة: صفحة واحدة يومياً من {0}، تنتهي في {1} يوم", from, length)
+                })
             }
             lateinit var lengthGroup: ChoiceBar
             var reverting = false
@@ -2649,6 +2658,8 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
                         val days = Khatma.days(ctx)
                         val from = startLabel(Khatma.from(ctx))
                         toast(when {
+                            perDay == 1 && countsFew(days) -> t("بدأت ختمة: صفحة واحدة يومياً من {0}، تنتهي في {1} أيام", from, days)
+                            perDay == 1 -> t("بدأت ختمة: صفحة واحدة يومياً من {0}، تنتهي في {1} يوم", from, days)
                             countsFew(perDay) && countsFew(days) -> t("بدأت ختمة: {0} صفحات يومياً من {1}، تنتهي في {2} أيام", perDay, from, days)
                             countsFew(perDay) -> t("بدأت ختمة: {0} صفحات يومياً من {1}، تنتهي في {2} يوم", perDay, from, days)
                             countsFew(days) -> t("بدأت ختمة: {0} صفحة يومياً من {1}، تنتهي في {2} أيام", perDay, from, days)
@@ -3411,12 +3422,12 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
     }
 
     private fun openTafsir(a: Int) {
-        TafsirSheet(this, a, quranFont) { shown ->
+        own(TafsirSheet(this, a, quranFont) { shown ->
             if (isAdded) {
                 select(shown)
                 if (!isOnScreen(shown)) goToAyah(shown, flash = false)
             }
-        }.show()
+        }.show())
     }
 
     private fun showSimilar(a: Int) {

@@ -1352,7 +1352,7 @@
 "المناسبات والأيام الفاضلة في السنة الهجرية": "Occasions et jours bénis de l’année hégirienne",
 "عام {0} هجري": "{0} H",
 "{0} ({1})": "{0} ({1})",
-"يوم متبقي": "jours restants",
+"يومًا متبقيًا": "jours restants",
 "مختارات": "Sélectionné",
 "صحيح البخاري": "Sahih al-Bukhari",
 "صحيح مسلم": "Sahih Muslim",
@@ -2122,5 +2122,9 @@
   "أوقف النظام التحميل بعد مدة طويلة. اضغط «متابعة التحميل» لإكماله (بقي {0} ملفات).": "Le système a arrêté le téléchargement après un long moment. Touchez « Reprendre le téléchargement » pour le terminer ({0} fichiers restants).",
   "أوقفت التحميل. بقي {0} ملفات، واضغط «متابعة التحميل» لإكماله.": "Vous avez arrêté le téléchargement. {0} fichiers restants ; touchez « Reprendre le téléchargement » pour le terminer.",
   "توقف التحميل: تعذّر الاتصال. اضغط «متابعة التحميل» عندما يتوفر الإنترنت (بقي {0} ملفات).": "Téléchargement arrêté : connexion impossible. Touchez « Reprendre le téléchargement » quand vous avez internet ({0} fichiers restants).",
-  "تعذّر تحميل {0} ملفات. اضغط «متابعة التحميل» لإكمالها.": "{0} fichiers n’ont pas pu être téléchargés. Touchez « Reprendre le téléchargement » pour les terminer."
+  "تعذّر تحميل {0} ملفات. اضغط «متابعة التحميل» لإكمالها.": "{0} fichiers n’ont pas pu être téléchargés. Touchez « Reprendre le téléchargement » pour les terminer.",
+  "يوم متبقٍ": "jour restant",
+  "بدأت ختمة: صفحة واحدة يومياً من {0}، تنتهي في {1} أيام": "Khatma commencée : 1 page par jour depuis {0}, finie en {1} jours",
+  "بدأت ختمة: صفحة واحدة يومياً من {0}، تنتهي في {1} يوم": "Khatma commencée : 1 page par jour depuis {0}, finie en {1} jours",
+  "يومان متبقيان": "jours restants"
 }

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 7.0 (the oldest supported) does not know ISRG Root X1, which Android trusts itself from
+     7.1.1 on: the recitations' and the weather's servers have certificates under it, so neither
+     loaded there. It is trusted beside the phone's own; the rest stays as Android has it. -->
+<network-security-config>
+    <base-config>
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="@raw/isrg_root_x1" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

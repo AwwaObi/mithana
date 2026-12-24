@@ -640,6 +640,9 @@ object WidgetRenderer {
         // And a long text of a chosen size: the launcher would fit it to its box whatever the choice.
         val sizedText = suits && exactSize && style.textScale != 100 && style.layout in MAIN_TEXT_DESIGNS
         val behind = forHomeScreen && (style.textOutline > 0 || fontText || sizedText) && style.layout != WidgetStyle.LAYOUT_NAQSH
+        // The Quran's text goes into the picture whatever the size: live, a home screen shows it in the
+        // phone's font, where the marks written for the Hafs font ([HafsText]) read as other marks.
+        val drawnQuran = suits && style.layout in QURAN_DESIGNS
         BackgroundRenderer.deferOrnament.set(true)
         // That background picture replaces the plain one: the plain one is held back, not sent too.
         BackgroundRenderer.deferAny.set(behind)
@@ -663,8 +666,8 @@ object WidgetRenderer {
         }
         return views.apply {
             if (behind && layoutId != R.layout.widget_bitmap) {
-                // The letters go into the stretched picture only where its size is exact.
-                val whole = WidgetOutline.addBehind(ctx, this, style, innerW, innerH, bake = exactSize, background = background)
+                // The letters go into the stretched picture only where its size is exact (the Quran's always).
+                val whole = WidgetOutline.addBehind(ctx, this, style, innerW, innerH, bake = exactSize || drawnQuran, background = background)
                 // Only the Haram photo's text has a shadow, and only the widget's own tap: a picture says it all.
                 if (whole != null && style.layout == WidgetStyle.LAYOUT_MOSQUE) return framed(ctx, picture(ctx, whole, homeTap(ctx, style)), inset)
             }
@@ -767,7 +770,8 @@ object WidgetRenderer {
             else -> font?.layouts?.getOrNull(extraIndex) ?: systemFont
         }
         val rv = RemoteViews(ctx.packageName, layout)
-        mithanaFace.set(if (mithana && font != null) runCatching { ResourcesCompat.getFont(ctx, font.font) }.getOrNull() else null)
+        // On Android 7 the copies' own fonts aren't loaded either ([applyMithanaFont]).
+        mithanaFace.set(if ((mithana || Build.VERSION.SDK_INT < 26) && font != null) runCatching { ResourcesCompat.getFont(ctx, font.font) }.getOrNull() else null)
         rv.setImageViewBitmap(R.id.bg, BackgroundRenderer.render(ctx, style, imageFile, wDp, hDp))
         if (!mithana && (renderKind == Kind.LIST || renderKind == Kind.LARGE)) ornamentStrip(ctx, rv, style, wDp, hDp, minH = 230)
 
@@ -1104,7 +1108,7 @@ object WidgetRenderer {
             visible(CELL[4], true)
             setText(NAME[1], t("الشروق"), next.index == 1)
             setText(TIME[1], time(times[1]), true)
-            setText(NAME[4], t("الغروب"), next.index == 4)
+            setText(NAME[4], t("الغروب"), isNextPrayerCell(4, next.index, style.highlight))
             setText(TIME[4], time(times[4]), true)
             for (i in intArrayOf(1, 4)) {
                 val marked = isNextPrayerCell(i, next.index, style.highlight)
@@ -1241,10 +1245,11 @@ object WidgetRenderer {
             override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
                 if (r <= l || b <= t) return
                 tv.removeOnLayoutChangeListener(this)
-                val fitted = tv.textSize
-                androidx.core.widget.TextViewCompat.setAutoSizeTextTypeWithDefaults(tv, androidx.core.widget.TextViewCompat.AUTO_SIZE_TEXT_TYPE_NONE)
                 val least = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 8f, tv.resources.displayMetrics)
-                tv.setTextSize(TypedValue.COMPLEX_UNIT_PX, maxOf(least, fitted * pct / 100f))
+                // The one size it may have, taken at once: setTextSize here would leave the text with no
+                // layout (a second pass skips it), and the ornament would run behind its words.
+                val px = maxOf(least, tv.textSize * pct / 100f).roundToInt()
+                androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithPresetSizes(tv, intArrayOf(px), TypedValue.COMPLEX_UNIT_PX)
             }
         })
     }
@@ -1294,16 +1299,22 @@ object WidgetRenderer {
      * «تصاميم مِئذنة» have no copy per font: their text takes the widget's font where they are
      * laid out in the app (the fitting passes, the picture for the home screen, the preview).
      */
-    fun applyMithanaFont(ctx: Context, root: View, style: WidgetStyle? = null) {
+    fun applyMithanaFont(ctx: Context, root: View, style: WidgetStyle? = null, sdk: Int = Build.VERSION.SDK_INT) {
         // Everywhere the widget is laid out in the app, its dhikr also takes the chosen size, and its long text.
         if (style != null) {
             applyDhikrSize(root, style)
             applyMainTextSize(ctx, root, style)
         }
+        // Android 7 takes a layout's "@font/…" for the name of a phone font and shows the phone's own
+        // (font resources in layouts are of Android 8): there every design's font, and the Quran's, is set here.
+        val setsAll = sdk < 26
+        if (setsAll) QURAN_TEXT.firstNotNullOfOrNull { root.findViewById<android.widget.TextView>(it) }?.let { tv ->
+            runCatching { ResourcesCompat.getFont(ctx, R.font.kfgqpc_hafs) }.getOrNull()?.let { tv.typeface = it }
+        }
         val mithanaRoot = root.findViewById<View>(R.id.m_strip) != null || root.findViewById<View>(R.id.m_seal) != null ||
             root.findViewById<View>(R.id.m_joint0) != null
         // The designs with their own fixed layout (Ramadan, the calendars…) take the font the same way.
-        if (!mithanaRoot && (style == null || style.layout !in FONT_PASS)) return
+        if (!setsAll && !mithanaRoot && (style == null || style.layout !in FONT_PASS)) return
         val face = if (style != null) {
             FontCatalog.byKey(fontKey(ctx, style))?.let { runCatching { ResourcesCompat.getFont(ctx, it.font) }.getOrNull() }
         } else {
@@ -1754,14 +1765,11 @@ object WidgetRenderer {
         val k = (needed.toFloat() / hPx).coerceIn(1f, 1.6f)
         val canvasW = (wPx * k).toInt()
         val canvasH = (hPx * k).toInt()
-        // Twice with a smaller dhikr: it takes its size from the first ([applyDhikrSize]).
-        repeat(if (style.sizeDhikr < 100) 2 else 1) {
-            root.measure(
-                View.MeasureSpec.makeMeasureSpec(canvasW, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(canvasH, View.MeasureSpec.EXACTLY),
-            )
-            root.layout(0, 0, canvasW, canvasH)
-        }
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(canvasW, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(canvasH, View.MeasureSpec.EXACTLY),
+        )
+        root.layout(0, 0, canvasW, canvasH)
 
         val out = RemoteViews(ctx.packageName, R.layout.widget_bitmap)
         val cd = root.findViewById<android.widget.TextView>(R.id.next_countdown)
@@ -3099,7 +3107,8 @@ object WidgetRenderer {
         }
         val bold = when (style.fontStyle) {
             WidgetStyle.FONT_BOLD -> true
-            WidgetStyle.FONT_LIGHT -> false
+            // Only the phone's font has a light variant.
+            WidgetStyle.FONT_LIGHT -> !phoneFont && emphasis
             else -> emphasis
         }
         if (family == null && !bold) return text

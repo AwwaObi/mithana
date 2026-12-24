@@ -49,7 +49,9 @@ object BackgroundRenderer {
     fun clipInsetDp(ctx: Context, style: WidgetStyle): Int {
         if (Build.VERSION.SDK_INT < 31) return 0
         if ((style.opacity <= 0 || style.ornamentMode() == WidgetStyle.ORNAMENT_ONLY) && style.borderDp <= 0 &&
-            !drawsOrnament(style)
+            !drawsOrnament(style) &&
+            // A Haram's photo fills the widget whatever its own background.
+            !(style.layout == WidgetStyle.LAYOUT_MOSQUE && Imams.haramOf(AppPrefs.mosqueName(ctx)) != null)
         ) return 0
         val inset = clipInsetDp(ctx, radiusPx(ctx, style) / ctx.resources.displayMetrics.density, style.cut)
         // Rounded corners as deep as the launcher's (the default) need no margin by the sum above,

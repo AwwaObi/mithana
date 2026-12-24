@@ -98,6 +98,9 @@ object WearAlerts {
         val am = ctx.getSystemService(AlarmManager::class.java)
         val now = System.currentTimeMillis()
         val events = events(ctx, now)
+        // The clock was ahead and is right again: what was given under the false time is open again.
+        val given = WearSettings.sp(ctx).getStringSet("given", null).orEmpty()
+        WatchPlan.withoutFuture(given, now).let { if (it.size != given.size) WearSettings.sp(ctx).edit().putStringSet("given", it).apply() }
         // The alarm still set, whose time has come but which hasn't arrived (held back, or cleared by
         // a restart): replacing it with the next one would lose its alerts. It goes off at once
         // instead, from its own time.
@@ -123,11 +126,10 @@ object WearAlerts {
         // the exact one comes first and moves it on.
         val time = maxOf(next, now)
         am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, time + BACKUP_MS, backup)
-        val adhan = events.any { it.type == WatchPlan.Type.ADHAN && it.at == next }
         when {
-            // Wear OS 3 lets an app wake a dozing watch once in nine minutes: a reminder just before
-            // the adhan would hold it back. An alarm-clock alarm has no such limit (as on the phone).
-            Build.VERSION.SDK_INT < 31 && adhan && time - now < DOZE_GAP_MS -> am.setAlarmClock(
+            // Wear OS 3 lets an app wake a dozing watch once in nine minutes: an alert would hold back
+            // the one just after it. An alarm-clock alarm has no such limit (as on the phone).
+            Build.VERSION.SDK_INT < 31 && events.any { it.at == next } && time - now < DOZE_GAP_MS -> am.setAlarmClock(
                 AlarmManager.AlarmClockInfo(
                     time, PendingIntent.getActivity(ctx, 0, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE),
                 ),

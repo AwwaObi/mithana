@@ -36,4 +36,11 @@ class EventsTest {
         // Any other day: the first of the two.
         assertEquals(LocalDate.of(2027, 3, 15), EventsFragment.nextMondayOrThursday(LocalDate.of(2027, 3, 12), cal(start)))
     }
+
+    @Test fun oneDayLeftHasItsOwnWord() {
+        assertEquals("يوم متبقٍ", EventsFragment.leftText(1))
+        assertEquals("يومان متبقيان", EventsFragment.leftText(2))
+        for (n in listOf(3, 10, 103)) assertEquals("أيام متبقية", EventsFragment.leftText(n))
+        for (n in listOf(11, 100, 354)) assertEquals("يومًا متبقيًا", EventsFragment.leftText(n))
+    }
 }

@@ -106,6 +106,7 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
      * panel with the large cut instead of running edge to edge.
      */
     private fun widenHome(view: View) {
+        columns = null  // the last view's, when this screen is made again
         val ctx = view.context
         if (!WideScreen.twoColumns(ctx)) return
         val d = resources.displayMetrics.density
@@ -934,7 +935,7 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
             text = Sunnah.progressText(ctx, today)
             setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_LabelLarge)
             setTextColor(ctx.getColor(R.color.primary))
-            setPadding((12 * d).toInt(), 0, 0, 0)
+            setPaddingRelative((12 * d).toInt(), 0, 0, 0)
         })
         box.addView(head)
 

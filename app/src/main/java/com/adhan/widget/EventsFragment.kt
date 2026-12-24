@@ -18,7 +18,7 @@ import java.time.format.DateTimeFormatter
  * «المناسبات القادمة»: the year's occasions by the Umm al-Qura calendar, with the days left, and
  * the next voluntary fasts.
  */
-class EventsFragment : Fragment(), WidePage {
+class EventsFragment : Fragment(), WidePage, Refreshable {
     override val pageDp get() = 1040
 
     class Event(val name: String, val date: LocalDate, val note: String?)
@@ -71,6 +71,14 @@ class EventsFragment : Fragment(), WidePage {
             }
             return null
         }
+
+        /** What stands under the number of days [left]. */
+        fun leftText(left: Int): String = when {
+            left == 1 -> t("يوم متبقٍ")
+            left == 2 -> t("يومان متبقيان")
+            left % 100 in 3..10 -> t("أيام متبقية")
+            else -> t("يومًا متبقيًا")
+        }
     }
 
     private lateinit var box: LinearLayout
@@ -107,6 +115,10 @@ class EventsFragment : Fragment(), WidePage {
     override fun onResume() {
         super.onResume()
         if (PrayerRepo.today(requireContext()) != drawn) bind()
+    }
+
+    override fun refresh() {
+        if (view != null) bind()
     }
 
     private fun bind() {
@@ -180,7 +192,7 @@ class EventsFragment : Fragment(), WidePage {
                         setTextColor(if (next) fg else ctx.getColor(R.color.primary))
                     })
                     if (left > 0) addView(TextView(ctx).apply {
-                        text = if (left == 2 || left % 100 in 3..10) t("أيام متبقية") else t("يوم متبقي")
+                        text = leftText(left)
                         gravity = Gravity.CENTER
                         setTextAppearance(R.style.Text_LabelSmall)
                         setTextColor(dim)

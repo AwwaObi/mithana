@@ -1352,7 +1352,7 @@
 "المناسبات والأيام الفاضلة في السنة الهجرية": "Hicri yılın özel ve mübarek günleri",
 "عام {0} هجري": "{0} H",
 "{0} ({1})": "{0} ({1})",
-"يوم متبقي": "gün kaldı",
+"يومًا متبقيًا": "gün kaldı",
 "مختارات": "Seçili",
 "صحيح البخاري": "Sahîh-i Buhârî",
 "صحيح مسلم": "Sahîh-i Müslim",
@@ -2122,5 +2122,9 @@
   "أوقف النظام التحميل بعد مدة طويلة. اضغط «متابعة التحميل» لإكماله (بقي {0} ملفات).": "Sistem uzun süre sonra indirmeyi durdurdu. Bitirmek için “İndirmeye devam et”e dokunun ({0} dosya kaldı).",
   "أوقفت التحميل. بقي {0} ملفات، واضغط «متابعة التحميل» لإكماله.": "İndirmeyi durdurdunuz. {0} dosya kaldı; bitirmek için “İndirmeye devam et”e dokunun.",
   "توقف التحميل: تعذّر الاتصال. اضغط «متابعة التحميل» عندما يتوفر الإنترنت (بقي {0} ملفات).": "İndirme durdu: bağlanılamadı. İnternet olduğunda “İndirmeye devam et”e dokunun ({0} dosya kaldı).",
-  "تعذّر تحميل {0} ملفات. اضغط «متابعة التحميل» لإكمالها.": "{0} dosya indirilemedi. Bitirmek için “İndirmeye devam et”e dokunun."
+  "تعذّر تحميل {0} ملفات. اضغط «متابعة التحميل» لإكمالها.": "{0} dosya indirilemedi. Bitirmek için “İndirmeye devam et”e dokunun.",
+  "يوم متبقٍ": "gün kaldı",
+  "بدأت ختمة: صفحة واحدة يومياً من {0}، تنتهي في {1} أيام": "Hatim başladı: {0} itibarıyla günde 1 sayfa, {1} günde biter",
+  "بدأت ختمة: صفحة واحدة يومياً من {0}، تنتهي في {1} يوم": "Hatim başladı: {0} itibarıyla günde 1 sayfa, {1} günde biter",
+  "يومان متبقيان": "gün kaldı"
 }

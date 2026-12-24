@@ -34,14 +34,14 @@ object Tafsir {
     fun url(s: Source, sura: Int, aya: Int) = "${API}${s.id}/by_ayah/${sura}:${aya}"
 
     /** [html] as sent (some books use simple HTML); [ayahKeys] = the ayahs this passage covers. */
-    data class Entry(val html: String, val ayahKeys: List<String>, val resourceName: String)
+    data class Entry(val html: String, val ayahKeys: List<String>)
 
     /** Reads the API's answer; null when it isn't the expected shape. */
     fun parse(json: String): Entry? = runCatching {
         val t = JSONObject(json).getJSONObject("tafsir")
         val verses = t.optJSONObject("verses")
         val keys = verses?.keys()?.asSequence()?.toList().orEmpty()
-        Entry(t.optString("text", ""), keys, t.optString("resource_name", ""))
+        Entry(t.optString("text", ""), keys)
     }.getOrNull()
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("quran", Context.MODE_PRIVATE)

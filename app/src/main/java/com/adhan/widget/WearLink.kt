@@ -73,12 +73,20 @@ object WearLink {
     /** [paired]: every node with Mithana (FILTER_ALL), connected or not. Returns whether having one changed. */
     internal fun savePaired(ctx: Context, paired: Set<String>): Boolean {
         val had = hasWatch(ctx)
+        if (anyNew(ctx, paired)) sp(ctx).edit().remove("last_sent").apply()
         sp(ctx).edit().putBoolean("has_watch", paired.isNotEmpty()).putStringSet("nodes", paired).apply()
         return had != paired.isNotEmpty()
     }
 
+    /**
+     * One of [ids] has Mithana only now. What was sent before that may not reach an app installed
+     * after it, so the settings are sent once more even if nothing in them changed.
+     */
+    internal fun anyNew(ctx: Context, ids: Set<String>) = ids.any { it !in nodes(ctx, "nodes") }
+
     /** [reachable]: the nodes with Mithana connected now (FILTER_REACHABLE / the listener). */
     internal fun saveReachable(ctx: Context, reachable: Set<String>) {
+        if (anyNew(ctx, reachable)) sp(ctx).edit().remove("last_sent").apply()
         val e = sp(ctx).edit().putBoolean("watch_reachable", reachable.isNotEmpty())
         // Connected implies paired.
         if (reachable.isNotEmpty()) e.putBoolean("has_watch", true).putStringSet("nodes", nodes(ctx, "nodes") + reachable)
@@ -218,7 +226,12 @@ object WearLink {
                     .addOnSuccessListener { p.edit().putString("last_sent", sig).apply() }
             }
             Wearable.getCapabilityClient(app).getCapability(CAPABILITY, CapabilityClient.FILTER_ALL)
-                .addOnSuccessListener { info -> if (savePaired(app, info.nodes.map { it.id }.toSet())) onWatchChange?.invoke() }
+                .addOnSuccessListener { info ->
+                    val paired = info.nodes.map { it.id }.toSet()
+                    val new = anyNew(app, paired)
+                    if (savePaired(app, paired)) onWatchChange?.invoke()
+                    if (new) push(app)
+                }
             Wearable.getCapabilityClient(app).getCapability(CAPABILITY, CapabilityClient.FILTER_REACHABLE)
                 .addOnSuccessListener { info -> saveReachable(app, info.nodes.map { it.id }.toSet()) }
             // What the watch last said about itself (it also arrives through [WearListener]).
@@ -238,7 +251,10 @@ object WearLink {
 class WearListener : com.google.android.gms.wearable.WearableListenerService() {
     override fun onCapabilityChanged(info: com.google.android.gms.wearable.CapabilityInfo) {
         // Reports the reachable nodes: being out of range is not «no watch» (the row stays).
-        WearLink.saveReachable(this, info.nodes.map { it.id }.toSet())
+        val reachable = info.nodes.map { it.id }.toSet()
+        val new = WearLink.anyNew(this, reachable)
+        WearLink.saveReachable(this, reachable)
+        if (new) WearLink.push(this)
     }
 
     override fun onDataChanged(events: com.google.android.gms.wearable.DataEventBuffer) {

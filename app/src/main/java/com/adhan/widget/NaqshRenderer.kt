@@ -58,11 +58,7 @@ object NaqshRenderer {
                 WallpaperManager.getInstance(ctx).getWallpaperColors(WallpaperManager.FLAG_SYSTEM)?.primaryColor?.toArgb()
             }.getOrNull()?.let { wall ->
                 val c = wall or 0xFF000000.toInt()
-                // On a solid background of about the same shade the wallpaper's colour would vanish
-                // (navy on the night widget): then the text colour is used instead.
-                val solid = style.bgType == WidgetStyle.BG_SOLID && style.opacity >= 40
-                val clash = solid && ColorUtils.calculateContrast(c, style.color1 or 0xFF000000.toInt()) < 2.2
-                return if (clash) style.textColor else c
+                return if (EditorRules.vanishes(style, c)) style.textColor else c
             }
         }
         return style.textColor

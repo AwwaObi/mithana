@@ -28,7 +28,6 @@ object QuranAudio {
         Reciter("minshawi", t("محمد صديق المنشاوي"), "Minshawy_Murattal_128kbps"),
     )
 
-    const val SOURCE = "everyayah.com"
     private const val BASE = "https://everyayah.com/data/"
 
     /** Basmala item ids carry this mark instead of an ayah number. */

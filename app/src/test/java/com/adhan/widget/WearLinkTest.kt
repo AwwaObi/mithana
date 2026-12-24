@@ -92,6 +92,20 @@ class WearLinkTest {
         assertTrue(items.none { it.channel == Notifier.CH_ADHAN })
     }
 
+    /** What was sent before Mithana was on the watch may not reach it: the same settings are sent again. */
+    @Test fun aNewWatchIsSentTheSettingsAgain() {
+        val wear = ctx.getSharedPreferences("wear", Context.MODE_PRIVATE)
+        fun sent() = wear.edit().putString("last_sent", "x").commit()
+        sent()
+        connected("a")
+        assertFalse(wear.contains("last_sent"))
+        sent()
+        connected("a")
+        assertTrue("known already", wear.contains("last_sent"))
+        WearLink.saveReachable(ctx, setOf("a", "b"))
+        assertFalse(wear.contains("last_sent"))
+    }
+
     @Test fun outOfRangeThePhoneSounds() {
         connected("a")
         WearLink.saveReady(ctx, "a", ready = true, asks = true)

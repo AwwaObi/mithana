@@ -193,6 +193,30 @@ class EditorRulesTest {
         assertEquals(0xFF8B0000.toInt(), s.textColor)
     }
 
+    @Test fun naqshLeavesAWallpaperColourThatWouldVanish() {
+        val navy = 0xFF1B2233.toInt()
+        val s = Presets.MITHANA_DARK.copy()
+        assertTrue(EditorRules.vanishes(s, navy))
+        EditorRules.setBackground(s, WidgetStyle.BG_GRADIENT)
+        assertTrue("on the gradient's dark end", EditorRules.vanishes(s, navy))
+        assertTrue("on its other end", EditorRules.vanishes(s, 0xFF4A98FF.toInt()))
+        assertFalse(EditorRules.vanishes(s, 0xFFFFF3D0.toInt()))
+        assertFalse("the text colour is no better", EditorRules.vanishes(s.copy(textColor = s.color1), navy))
+        assertFalse("nearly clear", EditorRules.vanishes(s.copy(opacity = 30), navy))
+        assertFalse(EditorRules.vanishes(s.copy(bgType = WidgetStyle.BG_IMAGE), navy))
+    }
+
+    @Test fun anArrangementWithNoRoomIsTheAutomaticOne() {
+        assertEquals(WidgetStyle.LAYOUT_AUTO, EditorRules.drawn(WidgetStyle.LAYOUT_LARGE, 330, 150))
+        assertEquals(WidgetStyle.LAYOUT_LARGE, EditorRules.drawn(WidgetStyle.LAYOUT_LARGE, 330, 330))
+        assertEquals(WidgetStyle.LAYOUT_AYAH, EditorRules.drawn(WidgetStyle.LAYOUT_AYAH, 330, 150))
+    }
+
+    @Test fun lightAndCondensedAreThePhonesFontOnly() {
+        for (weight in 0..3) assertEquals(weight, EditorRules.weight(WidgetStyle(fontStyle = weight), phoneFont = true))
+        assertEquals(listOf(0, 1, 0, 0), (0..3).map { EditorRules.weight(WidgetStyle(fontStyle = it), phoneFont = false) })
+    }
+
     @Test fun wordsStayReadableOnAPhoto() {
         val s = Presets.MITHANA_LIGHT.copy(bgType = WidgetStyle.BG_IMAGE, dim = 30)
         val as0 = s.copy()

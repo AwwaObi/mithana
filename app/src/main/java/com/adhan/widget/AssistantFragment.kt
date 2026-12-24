@@ -176,7 +176,9 @@ class AssistantFragment : GroupedFragment() {
         now(topic)?.let {
             box.addView(line(t("الآن: {0}", it), R.style.Text_BodyMedium, R.color.on_surface_variant).apply { setPadding(0, 0, 0, dp(12)) })
         }
-        val steps = topic.steps.map { HelpSearch.text(ctx, it) }.toMutableList()
+        // Its last step and its place are a switch the settings show only from Android 12.
+        val noSwitch = topic.id == "widget_cut" && !WidgetRenderer.supportsExactWidgetSizes(false, android.os.Build.VERSION.SDK_INT)
+        val steps = topic.steps.dropLast(if (noSwitch) 1 else 0).map { HelpSearch.text(ctx, it) }.toMutableList()
         // The adhan's options show only while it is on.
         if (topic.fold == ADHAN_OPTIONS && !adhanOn()) steps.add(0, t("شغّل «{0}» أولًا.", t("تنبيه الأذان")))
         steps.forEachIndexed { i, step ->
@@ -188,7 +190,7 @@ class AssistantFragment : GroupedFragment() {
                 addView(line(step, R.style.Text_BodyLarge, R.color.on_surface), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             })
         }
-        if (topic.open != null) box.addView(MaterialButton(ctx).apply {
+        if (topic.open != null && !noSwitch) box.addView(MaterialButton(ctx).apply {
             text = t("أرني المكان")
             setOnClickListener {
                 hideKeyboard()

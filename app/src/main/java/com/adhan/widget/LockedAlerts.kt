@@ -101,6 +101,7 @@ object LockedAlerts {
             // The ringer the app itself set, going on now: not the user's silent mode after a reboot either.
             .putInt(OWN_QUIET, if (Silencer.isOwnQuiet(ctx, ringer)) ringer else -1)
             .putBoolean("respectSilent", AlertPrefs.respectSilent(ctx))
+            .putBoolean("localOnly", WearLink.adhanStaysHere(ctx))
             .apply()
     }
 
@@ -180,6 +181,7 @@ object LockedAlerts {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setWhen(item.at)
             .setShowWhen(true)
+            .setLocalOnly(store(ctx).getBoolean("localOnly", false))
             .setAutoCancel(true)
             .setTimeoutAfter(Notifier.untilHourAfter(item.at, now))
         // Android 7 has no channels: the sound goes on the notification itself.

@@ -86,6 +86,7 @@ class HadithFragment : Fragment(), WidePage {
                         query = s?.toString().orEmpty()
                         place = null
                         reload()
+                        list.scrollToPosition(0)
                     }
                 })
             })

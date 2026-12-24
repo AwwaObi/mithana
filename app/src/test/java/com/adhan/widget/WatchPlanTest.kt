@@ -72,6 +72,31 @@ class WatchPlanTest {
         assertEquals(1, WatchPlan.due(moved(24 * h), 36 * h, 36 * h, given).size)
     }
 
+    @Test fun aMovedAdhanTakesItsReminderAndTheIqamaAlreadyGiven() {
+        // Dhuhr at 12:00 with a reminder 5 minutes before and the iqama 20 after, then moved by 8.
+        val c = WatchPlan.Choices(adhan = { it == 2 }, reminder = { if (it == 2) 5 else 0 }, iqama = { it == 2 }, iqamaMinutes = { 20 })
+        val moved = times.copyOf().also { it[PrayerCalculator.DHUHR] += 8 * min }
+        val events = WatchPlan.events(listOf(thursday to moved), c)
+        fun due(at: Long, given: Set<String>) = WatchPlan.due(events, at, at, given).map { it.type }
+        val adhan = setOf("ADHAN|2|${12 * h}")
+        assertEquals("no reminder for an adhan that won't come", emptyList<Type>(), due(12 * h + 3 * min, adhan))
+        assertEquals("its iqama is still to come", listOf(Type.IQAMA), due(12 * h + 28 * min, adhan))
+        assertEquals("an iqama is given once", emptyList<Type>(), due(12 * h + 28 * min, adhan + "IQAMA|2|${12 * h + 20 * min}"))
+        // Moved before its adhan: the reminder stands, also after yesterday's.
+        assertEquals(listOf(Type.REMINDER), due(12 * h + 3 * min, setOf("ADHAN|2|${-12 * h}")))
+    }
+
+    @Test fun anAdhanGivenUnderAClockAheadIsGivenAgainAtItsTime() {
+        val events = WatchPlan.events(listOf(thursday to times), WatchPlan.Choices(adhan = { true }))
+        val given = setOf("ADHAN|0|${4 * h}", "ADHAN|2|${12 * h}")
+        // Put right at ten: Dhuhr is open again, Fajr stays given.
+        val left = WatchPlan.withoutFuture(given, 10 * h)
+        assertEquals(setOf("ADHAN|0|${4 * h}"), left)
+        assertEquals(listOf(2), WatchPlan.due(events, 12 * h, 12 * h, left).map { it.id })
+        // A small correction right after the adhan doesn't repeat it.
+        assertEquals(given, WatchPlan.withoutFuture(given, 12 * h - 2 * min))
+    }
+
     @Test fun anotherCitysAdhanIsANewOne() {
         val given = setOf("ADHAN|2|${12 * h}")
         val there = listOf(WatchPlan.Event(12 * h + 20 * min, Type.ADHAN, 2, 12 * h + 20 * min, thursday))

@@ -324,7 +324,7 @@ class WidgetConfigActivity : AppCompatActivity() {
         look = if (style.showTimeColors) style.copy().also { it.applyTimeColors(this) } else style
         fit = WidgetRenderer.innerSize(this, look, w, h)
         val placed = WidgetRenderer.placed(this, look, w, h)
-        drawn = placed.layout
+        drawn = EditorRules.drawn(placed.layout, fit.first, fit.second)
         caps = WidgetRenderer.editorCaps(placed, fit.first, fit.second, WidgetRenderer.sizesMainText(this))
         targets = WidgetRenderer.visibleSizeTargets(placed, fit.first, fit.second)
         // A switch must stay in place after it is turned off, or the part could never come back.

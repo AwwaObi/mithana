@@ -1352,7 +1352,7 @@
 "المناسبات والأيام الفاضلة في السنة الهجرية": "Momen dan hari-hari mulia dalam tahun Hijriah",
 "عام {0} هجري": "{0} H",
 "{0} ({1})": "{0} ({1})",
-"يوم متبقي": "hari lagi",
+"يومًا متبقيًا": "hari lagi",
 "مختارات": "Dipilih",
 "صحيح البخاري": "Shahih al-Bukhari",
 "صحيح مسلم": "Shahih Muslim",
@@ -2122,5 +2122,9 @@
   "أوقف النظام التحميل بعد مدة طويلة. اضغط «متابعة التحميل» لإكماله (بقي {0} ملفات).": "Sistem menghentikan unduhan setelah lama. Ketuk “Lanjutkan unduhan” untuk menyelesaikannya ({0} file tersisa).",
   "أوقفت التحميل. بقي {0} ملفات، واضغط «متابعة التحميل» لإكماله.": "Anda menghentikan unduhan. {0} file tersisa; ketuk “Lanjutkan unduhan” untuk menyelesaikannya.",
   "توقف التحميل: تعذّر الاتصال. اضغط «متابعة التحميل» عندما يتوفر الإنترنت (بقي {0} ملفات).": "Unduhan berhenti: tidak dapat terhubung. Ketuk “Lanjutkan unduhan” saat ada internet ({0} file tersisa).",
-  "تعذّر تحميل {0} ملفات. اضغط «متابعة التحميل» لإكمالها.": "{0} file tidak bisa diunduh. Ketuk “Lanjutkan unduhan” untuk menyelesaikannya."
+  "تعذّر تحميل {0} ملفات. اضغط «متابعة التحميل» لإكمالها.": "{0} file tidak bisa diunduh. Ketuk “Lanjutkan unduhan” untuk menyelesaikannya.",
+  "يوم متبقٍ": "hari lagi",
+  "بدأت ختمة: صفحة واحدة يومياً من {0}، تنتهي في {1} أيام": "Khatam dimulai: 1 halaman sehari dari {0}, selesai dalam {1} hari",
+  "بدأت ختمة: صفحة واحدة يومياً من {0}، تنتهي في {1} يوم": "Khatam dimulai: 1 halaman sehari dari {0}, selesai dalam {1} hari",
+  "يومان متبقيان": "hari lagi"
 }

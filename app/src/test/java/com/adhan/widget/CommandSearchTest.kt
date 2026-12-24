@@ -113,7 +113,7 @@ class CommandSearchTest {
         val index = HelpSearch.index(org.robolectric.RuntimeEnvironment.getApplication())
         assertTrue(index.topics.size > 60)
         for (topic in index.topics) {
-            assertTrue(topic.id, index.topics.first { it.id == topic.id } === topic && index.find(topic.questionAr).firstOrNull() === topic)
+            assertTrue(topic.id, index.topics.first { it.id == topic.id } === topic && index.search(topic.questionAr).topics.firstOrNull() === topic)
             // The command offered under an answer is one the search knows.
             topic.command?.let { assertTrue("${topic.id}: $it", find(it).isNotEmpty()) }
         }

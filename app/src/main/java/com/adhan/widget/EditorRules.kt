@@ -110,6 +110,29 @@ object EditorRules {
         if (contrast(s.accentColor, ground) < least * 0.9) s.accentColor = look.accentColor
     }
 
+    /**
+     * Whether the wallpaper's colour [wall] would vanish as Naqsh's ink on [s]'s background of about the same shade (navy on
+     * the night widget), so its text colour is used instead; on a gradient, at either end, where the text colour reads better.
+     */
+    fun vanishes(s: WidgetStyle, wall: Int): Boolean {
+        if (s.opacity < 40) return false
+        fun ends(ink: Int) = minOf(contrast(ink, s.color1), contrast(ink, s.color2))
+        return when (s.bgType) {
+            WidgetStyle.BG_SOLID -> contrast(wall, s.color1) < 2.2
+            WidgetStyle.BG_GRADIENT -> ends(wall) < 2.2 && ends(s.textColor) > ends(wall)
+            else -> false
+        }
+    }
+
+    /** The design drawn for [layout] in a room of [wDp]×[hDp]: an arrangement of today's times with no room there gives way to the automatic one. */
+    fun drawn(layout: Int, wDp: Int, hDp: Int): Int {
+        val kind = WidgetRenderer.LAYOUT_OF.entries.firstOrNull { it.value == layout }?.key ?: return layout
+        return if (WidgetRenderer.suits(kind, wDp, hDp)) layout else WidgetStyle.LAYOUT_AUTO
+    }
+
+    /** The weight [s]'s text has: light and condensed are variants of the phone's font only. */
+    fun weight(s: WidgetStyle, phoneFont: Boolean) = if (phoneFont || s.fontStyle <= WidgetStyle.FONT_BOLD) s.fontStyle else WidgetStyle.FONT_NORMAL
+
     /** [over] on [under], [percent] opaque. */
     private fun mix(under: Int, over: Int, percent: Int): Int {
         fun part(shift: Int) = ((under shr shift and 0xFF) * (100 - percent) + (over shr shift and 0xFF) * percent) / 100 shl shift

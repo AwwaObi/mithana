@@ -3,7 +3,8 @@
      files that hold it too (the minutes per time, kept with their place; the watch link, whose last
      message carries the place; the alerts kept for before the first unlock, which name the city),
      and so does a quiet time going on. Downloaded recitations stay out of the cloud: they are far
-     over its 25 MB limit, and past it nothing at all is backed up. -->
+     over its 25 MB limit, and past it nothing at all is backed up; the user's own sounds (up to
+     40 MB each) can be too, and go to a new phone only by direct transfer. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="global.xml" />
@@ -14,6 +15,7 @@
         <exclude domain="sharedpref" path="silence_state.xml" />
         <exclude domain="device_sharedpref" path="locked_alerts.xml" />
         <exclude domain="file" path="recitations" />
+        <exclude domain="file" path="sounds" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="global.xml" />

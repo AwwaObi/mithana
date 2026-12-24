@@ -220,7 +220,7 @@ class MainActivity : AppCompatActivity() {
             // Along the bottom: the tabs' bar is there, and clears the phone's own. With the rail on the
             // side nothing is, so the page ends above the phone's bar; and above the keyboard while it
             // is open, so what a search finds can all be reached.
-            val under = if (side) maxOf(bars.bottom, insets.getInsets(WindowInsetsCompat.Type.tappableElement()).bottom) else 0
+            val under = if (side) maxOf(bars.bottom, insets.getInsets(barsAndDock()).bottom) else 0
             val keyboard = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
             val tabs = if (nav !is NavigationRailView && navHolder().visibility == View.VISIBLE) navHolder().height else 0
             v.setPadding(if (railLeft) 0 else bars.left, bars.top, if (railRight) 0 else bars.right, maxOf(under, keyboard - tabs))
@@ -300,7 +300,7 @@ class MainActivity : AppCompatActivity() {
             if (v is NavigationRailView) {
                 // The panel stands in the middle of what the bars leave on its side.
                 val bars = insets.getInsets(
-                    WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.tappableElement(),
+                    barsAndDock() or WindowInsetsCompat.Type.displayCutout(),
                 )
                 val ltr = v.layoutDirection == View.LAYOUT_DIRECTION_LTR
                 navHolder().setPadding(if (ltr) bars.left else 0, bars.top, if (ltr) 0 else bars.right, bars.bottom)
@@ -308,7 +308,7 @@ class MainActivity : AppCompatActivity() {
                 // The phone's bars, and a tablet's own dock over the app where it is reported.
                 // On a phone held sideways the buttons, or the camera, stand at the side.
                 val bars = insets.getInsets(
-                    WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.tappableElement(),
+                    barsAndDock() or WindowInsetsCompat.Type.displayCutout(),
                 )
                 // The bottom bar on a wide screen: its holder (with the button) clears the bars.
                 navHolder().apply { setPadding(bars.left, paddingTop, bars.right, bars.bottom) }
@@ -359,6 +359,7 @@ class MainActivity : AppCompatActivity() {
             // A real spotlight tour over the controls, not a slide deck; after «ما الجديد», not under it.
             val whatsNew = AppUpdates.showWhatsNew(this) { if (tour && !closingDialogs && !isFinishing && !isDestroyed) startTour() }
             if (tour && !whatsNew) content.post { startTour() }
+            AlertPrefs.repairOwnSounds(this)
             showSoundLostNotice()
             AutoBackup.maybeRun(this)
             if (!GuideFragment.shouldShow(this)) AppUpdates.maybeAskReview(this, ask = !whatsNew)
@@ -391,6 +392,10 @@ class MainActivity : AppCompatActivity() {
         fm.beginTransaction().detach(shown).commitNow()
         fm.beginTransaction().attach(shown).commitNow()
     }
+
+    /** The phone's bars, and a tablet's own dock where it is reported: before Android 10 that report holds the open keyboard too. */
+    private fun barsAndDock() = WindowInsetsCompat.Type.systemBars() or
+        (if (android.os.Build.VERSION.SDK_INT >= 29) WindowInsetsCompat.Type.tappableElement() else 0)
 
     /** After a restore whose chosen sound stayed on the old phone: say so once, and offer to pick it. */
     fun showSoundLostNotice() {

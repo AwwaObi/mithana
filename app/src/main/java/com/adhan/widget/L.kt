@@ -16,8 +16,6 @@ import java.util.Locale
  */
 object L {
     const val LANG_AUTO = 0
-    const val LANG_AR = 1
-    const val LANG_EN = 2
 
     /** The app's languages by their settings index (0 is «automatic»), with their own names. */
     val LANGS = listOf("ar", "en", "ur", "in", "tr", "fr", "ms")
@@ -130,7 +128,7 @@ object L {
     /** Sets the app's own language; the caller restarts the app so everything is read again in it. */
     fun setLanguage(ctx: Context, choice: Int) {
         sp(ctx).edit().putInt("lang", choice).commit()
-        val tag = LANGS.getOrNull(choice - 1)?.let { if (it == "in") "id" else it }
+        val tag = tagOf(choice)
         if (android.os.Build.VERSION.SDK_INT >= 33) {
             // Told directly: AppCompat passes it on only while a screen is open, and a language
             // left for later is applied before there is one.
@@ -140,6 +138,22 @@ object L {
         }
         AppCompatDelegate.setApplicationLocales(tag?.let { LocaleListCompat.forLanguageTags(it) } ?: LocaleListCompat.getEmptyLocaleList())
     }
+
+    /** [choice] as Android writes it; null follows the phone. */
+    private fun tagOf(choice: Int): String? = LANGS.getOrNull(choice - 1)?.let { if (it == "in") "id" else it }
+
+    /**
+     * Before Android 13 AppCompat keeps its own copy of the language, for the texts in the layouts,
+     * and writes it only while a screen is open. A choice applied without one (left for later, then
+     * the process started by an alarm) would be lost to it, so each start tells it again.
+     */
+    fun tellLayouts(ctx: Context) {
+        val tags = layoutTags(android.os.Build.VERSION.SDK_INT, if (sp(ctx).contains("lang")) sp(ctx).getInt("lang", LANG_AUTO) else null) ?: return
+        AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(tags))
+    }
+
+    /** What [tellLayouts] says for the saved [choice] (null: none was ever made): "" follows the phone, null says nothing. */
+    internal fun layoutTags(sdk: Int, choice: Int?): String? = if (sdk >= 33 || choice == null) null else tagOf(choice).orEmpty()
 
     /** After a backup was restored: the language saved in it becomes the app's; the caller restarts the app. */
     fun applyRestoredLanguage(ctx: Context) {

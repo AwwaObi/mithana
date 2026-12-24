@@ -13,8 +13,8 @@ class HelpSearchTest {
     /** The questions in help.json itself: a word added for one answer must not take another's. */
     @Test fun theQuestionsItKnowsReachTheirAnswers() {
         val all = index.topics.flatMap { t -> t.asked.map { t.id to it } }
-        val wrong = all.filter { (id, q) -> index.find(q).firstOrNull()?.id != id }
-        assertTrue("${wrong.size} of ${all.size}: " + wrong.joinToString { "«${it.second}» → ${index.find(it.second).firstOrNull()?.id}, not ${it.first}" }, wrong.size <= all.size * 0.02)
+        val wrong = all.filter { (id, q) -> index.search(q).topics.firstOrNull()?.id != id }
+        assertTrue("${wrong.size} of ${all.size}: " + wrong.joinToString { "«${it.second}» → ${index.search(it.second).topics.firstOrNull()?.id}, not ${it.first}" }, wrong.size <= all.size * 0.02)
         for (t in index.topics) assertTrue(t.id, t.asked.size >= 4)
     }
 
@@ -35,18 +35,18 @@ class HelpSearchTest {
     }
 
     @Test fun itsOwnQuestionFindsIt() {
-        val wrong = index.topics.flatMap { t -> listOf(t.questionAr, t.questionEn).mapNotNull { q -> index.find(q).firstOrNull()?.id.let { if (it == t.id) null else "OWN «$q» → $it, not ${t.id}" } } }
+        val wrong = index.topics.flatMap { t -> listOf(t.questionAr, t.questionEn).mapNotNull { q -> index.search(q).topics.firstOrNull()?.id.let { if (it == t.id) null else "OWN «$q» → $it, not ${t.id}" } } }
         assertTrue(wrong.joinToString("\n"), wrong.isEmpty())
     }
 
     @Test fun oneWrongLetterStillFindsIt() {
         for ((q, id) in listOf("كيف اغير صوت الاذن" to "sound", "الويجدت مقصوص" to "widget_cut", "اتجاه القبلل" to "qibla", "tajwed colors" to "tajweed"))
-            assertEquals(q, id, index.find(q).firstOrNull()?.id)
+            assertEquals(q, id, index.search(q).topics.firstOrNull()?.id)
     }
 
     @Test fun whatIsNotAboutTheAppHasNoAnswer() {
         for (q in listOf("", "كيف", "وش اسوي", "كيف اطبخ كبسة", "من اخترع الكهرباء", "hello", "how to cook rice", "what is the capital of france"))
-            assertTrue("$q → ${index.find(q).map { it.id }}", index.find(q).isEmpty())
+            assertTrue("$q → ${index.search(q).topics.map { it.id }}", index.search(q).topics.isEmpty())
         for (q in listOf("سعر الذهب اليوم", "طقس بكرا", "اكتب لي قصيدة", "tell me a joke", "احجز لي طيارة")) assertTrue(q, !index.search(q).sure)
     }
 

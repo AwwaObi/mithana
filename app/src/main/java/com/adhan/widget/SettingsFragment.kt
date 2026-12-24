@@ -251,7 +251,8 @@ class SettingsFragment : GroupedFragment() {
             val langs = listOf(t("تلقائي (حسب لغة الجوال)")) + L.NAMES
             val lang = L.languageChoice(ctx)
             row(R.drawable.ic_language, t("اللغة"), langs[lang]) {
-                choose(t("اللغة"), langs, lang) { main.changeLanguage(it) }
+                // The language in use picked again takes back another one left for later.
+                choose(t("اللغة"), langs, lang, always = true) { if (it == lang) L.setPendingLanguage(ctx, null) else main.changeLanguage(it) }
             }
             val themes = themeLabels()
             val theme = AppPrefs.theme(ctx)

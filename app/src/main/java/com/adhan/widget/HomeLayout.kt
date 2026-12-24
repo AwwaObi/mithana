@@ -75,7 +75,7 @@ object HomeLayout {
                     gravity = Gravity.CENTER_VERTICAL
                     layoutDirection = L.direction
                     minimumHeight = dp(56)
-                    setPadding(dp(20), 0, dp(8), 0)
+                    setPaddingRelative(dp(20), 0, dp(8), 0)
                     layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 }
                 row.addView(TextView(ctx).apply {

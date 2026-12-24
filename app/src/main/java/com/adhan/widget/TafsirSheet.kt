@@ -48,12 +48,14 @@ class TafsirSheet(
     private lateinit var next: MaterialButton
     private lateinit var prev: MaterialButton
 
-    fun show() {
+    /** Shows it, and gives its window back. */
+    fun show(): BottomSheetDialog {
         dialog.setContentView(build())
         dialog.behavior.state = BottomSheetBehavior.STATE_EXPANDED
         dialog.behavior.skipCollapsed = true
         dialog.show()
         showAyah()
+        return dialog
     }
 
     private fun build(): View {

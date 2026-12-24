@@ -107,7 +107,10 @@ object Sunnah {
         return start until end
     }
 
-    /** The sunnah of now ([now] = true), or else the next one; null when today's are all done. */
+    /**
+     * The sunnah of now ([now] = true), or else the next one: tomorrow's first when nothing of today's
+     * is left to pray but some were missed; null when today's are all done.
+     */
     class Current(val item: Item, val date: LocalDate, val now: Boolean, val startsAt: Long)
 
     fun current(ctx: Context, nowMillis: Long = System.currentTimeMillis()): Current? {
@@ -120,7 +123,9 @@ object Sunnah {
             .entries.sortedWith(compareBy({ it.value.first }, { !it.key.before })).associate { it.key to it.value }
         windows.entries.firstOrNull { nowMillis in it.value }?.let { return Current(it.key, day, true, it.value.first) }
         windows.entries.firstOrNull { it.value.first > nowMillis }?.let { return Current(it.key, day, false, it.value.first) }
-        return null
+        if (items(day).all { isDone(ctx, day, it) }) return null
+        val tomorrow = day.plusDays(1)
+        return Current(FAJR, tomorrow, false, PrayerRepo.timesFor(ctx, tomorrow)[PrayerCalculator.FAJR])
     }
 
     /** When the sunnah of now next changes (one's time begins or ends), or [Long.MAX_VALUE] for today. */

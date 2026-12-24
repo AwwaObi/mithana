@@ -18,6 +18,7 @@ class AdhanApp : Application() {
         if (!LockedAlerts.unlocked(this)) return
         // A language left for later (a recitation or download was running): it applies now.
         L.applyPendingLanguage(this)
+        L.tellLayouts(this)
         L.init(this)
         Cities.loadWorld(this)
         Hijri.load(this)

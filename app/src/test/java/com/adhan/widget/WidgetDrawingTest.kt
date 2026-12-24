@@ -1,12 +1,15 @@
 package com.adhan.widget
 
 import android.app.Application
+import android.graphics.Typeface
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -14,6 +17,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 /** What a design draws, also when a home screen applies it onto the last drawing's views: nothing of the last may stay. */
@@ -103,6 +107,33 @@ class WidgetDrawingTest {
             assertTrue("smaller", text(70).textSize < normal.textSize)
             assertTrue("larger", text(160).autoSizeMaxTextSize > normal.autoSizeMaxTextSize)
             assertTrue("never smaller when enlarged", text(160).textSize >= normal.textSize)
+        }
+    }
+
+    @Test fun aSmallerDhikrIsLaidOut() {
+        // Without its layout the ornament isn't cleared behind its words.
+        fun dhikr(size: Int): TextView {
+            val style = WidgetStyle(followSystem = false, layout = WidgetStyle.LAYOUT_M_DHIKR, sizeDhikr = size)
+            val views = drawn(style, 340, 200).apply { setTextViewText(R.id.dhikr, "سبحان الله وبحمده") }
+            return WidgetText.layOut(app, views, 340, 200, style).findViewById(R.id.dhikr)
+        }
+        val (full, small) = dhikr(100) to dhikr(60)
+        assertTrue("shown", small.height > 0 && small.text.isNotEmpty())
+        assertNotNull(small.layout)
+        assertTrue("smaller", small.textSize < full.textSize)
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun android7TakesItsFontsFromTheApp() {
+        for ((layout, id) in listOf(WidgetStyle.LAYOUT_AUTO to R.id.next_label, WidgetStyle.LAYOUT_AYAH to R.id.ayah_text, WidgetStyle.LAYOUT_PARENTS to R.id.parents_body)) {
+            val style = WidgetStyle(followSystem = false, layout = layout, fontKey = "cairo")
+            val root = drawn(style, 330, 170).apply(app, FrameLayout(app))
+            val text = root.findViewById<TextView>(id)
+            text.typeface = Typeface.DEFAULT  // as Android 7 leaves it
+            WidgetRenderer.applyMithanaFont(app, root, style, sdk = 26)
+            assertSame("the layout's own from Android 8", Typeface.DEFAULT, text.typeface)
+            WidgetRenderer.applyMithanaFont(app, root, style, sdk = 25)
+            assertNotSame(Typeface.DEFAULT, text.typeface)
         }
     }
 

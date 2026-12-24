@@ -57,7 +57,9 @@ class MonthTableFragment : Fragment(), WidePage, Refreshable {
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         val ctx = requireContext()
-        anchor = savedInstanceState?.getLong("anchor")?.takeIf { it != 0L }?.let(LocalDate::ofEpochDay) ?: PrayerRepo.today(ctx)
+        // Made again by a change of width: the month chosen stays.
+        anchor = savedInstanceState?.getLong("anchor")?.takeIf { it != 0L }?.let(LocalDate::ofEpochDay)
+            ?: anchor.takeIf { !onCurrentMonth } ?: PrayerRepo.today(ctx)
         toolbar = MaterialToolbar(ctx).apply {
             setTitleTextAppearance(ctx, R.style.Text_TitleLarge)
             menu.add(t("مشاركة الجدول")).apply {
@@ -84,7 +86,8 @@ class MonthTableFragment : Fragment(), WidePage, Refreshable {
 
     override fun onSaveInstanceState(out: Bundle) {
         super.onSaveInstanceState(out)
-        anchor?.let { out.putLong("anchor", it.toEpochDay()) }
+        // This month moves on by itself: only another one is kept.
+        if (!onCurrentMonth) anchor?.let { out.putLong("anchor", it.toEpochDay()) }
     }
 
     override fun refresh() {

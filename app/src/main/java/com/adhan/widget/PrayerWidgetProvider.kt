@@ -160,9 +160,12 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
         fun manager(ctx: Context): AppWidgetManager? = AppWidgetManager.getInstance(ctx)
 
         /** Every placed widget, from all picker entries. */
-        fun ids(ctx: Context): IntArray {
+        fun ids(ctx: Context): IntArray = HiddenWidgets.filter(ctx, allIds(ctx))
+
+        /** [ids] with those taken off the list too. */
+        private fun allIds(ctx: Context): IntArray {
             val mgr = manager(ctx) ?: return IntArray(0)
-            return HiddenWidgets.filter(ctx, PROVIDERS.flatMap { mgr.getAppWidgetIds(ComponentName(ctx, it)).toList() }.toIntArray())
+            return PROVIDERS.flatMap { mgr.getAppWidgetIds(ComponentName(ctx, it)).toList() }.toIntArray()
         }
 
         /** One background thread for [refreshLayout]: its redraws never run on the caller's (often the UI) thread, nor two at once. */
@@ -230,7 +233,7 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
         fun updateAllNow(ctx: Context) {
             try {
                 val mgr = manager(ctx) ?: return
-                ids(ctx).forEach { updateSafely(ctx, mgr, it) }
+                allIds(ctx).forEach { updateSafely(ctx, mgr, it) }  // a hidden one may be on the screen after all
             } finally {
                 // Always, so the widgets keep moving on even after one failed to draw.
                 UpdateScheduler.scheduleNext(ctx)

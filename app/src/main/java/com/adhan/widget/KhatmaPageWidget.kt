@@ -346,7 +346,10 @@ class KhatmaPageWidget : AppWidgetProvider() {
                 ctx, 69, Intent(ctx, KhatmaPageWidget::class.java).setAction(ACTION_REFRESH),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
-            ctx.getSystemService(AlarmManager::class.java).setAndAllowWhileIdle(AlarmManager.RTC, min(at, midnight), pi)
+            val am = ctx.getSystemService(AlarmManager::class.java)
+            // Before Android 12 it must not take the adhan's alarm on a dozing phone ([UpdateScheduler]).
+            if (android.os.Build.VERSION.SDK_INT < 31) am.set(AlarmManager.RTC, min(at, midnight), pi)
+            else am.setAndAllowWhileIdle(AlarmManager.RTC, min(at, midnight), pi)
         }
 
         private fun describe(show: Show) = when (show) {

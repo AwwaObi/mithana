@@ -82,8 +82,6 @@ object HelpSearch {
         }
 
         /** The answers to [question], best first; empty when none is about it. */
-        fun find(question: String, limit: Int = 4): List<Topic> = search(question, limit).topics
-
         fun search(question: String, limit: Int = 4): Found {
             val scores = scores(question)
             val best = scores.firstOrNull()?.takeIf { it.second >= LEAST } ?: return NOTHING

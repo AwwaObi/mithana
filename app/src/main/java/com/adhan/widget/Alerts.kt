@@ -493,6 +493,19 @@ object AlertPrefs {
     }
 
     /**
+     * An adhan of the user's own whose file isn't here is set back to the app's. Still listed in «أصواتي»:
+     * the phone's own restore brought the settings without the files, and the user is told. Not listed:
+     * the user deleted it in an older version, which left it chosen.
+     */
+    fun repairOwnSounds(ctx: Context) {
+        val gone = SLOTS.filter { sp(ctx).getInt("sound_" + key(it), -1) == SOUND_FILE && chosenFile(ctx, it) == null }
+        if (gone.isEmpty()) return
+        val listed = sp(ctx).getString("lib", "").orEmpty().lines().map { it.substringBefore('\t') }
+        if (gone.any { toneUri(ctx, it) in listed }) repairSoundsAfterRestore(ctx)
+        else gone.forEach { setSound(ctx, it, SOUND_BUILTIN, BUILTINS[0].key) }
+    }
+
+    /**
      * After a restore from a backup: a sound that came from the old phone (a file from «أصواتي»,
      * or a tone that this phone can't open) is set back to the app's own, and a note is
      * kept so the user is told once to pick their sound again. True when anything changed.
@@ -833,10 +846,10 @@ object AlertScheduler {
         }
         // Exact alarms also allow starting the adhan player from the background on Android 12+.
         when {
-            // Android 7–11 let an app wake a dozing phone once in nine minutes: a reminder just
-            // before the adhan would hold it back. An alarm-clock alarm has no such limit (its
-            // clock icon shows only for these last minutes).
-            Build.VERSION.SDK_INT < 31 && AlertPlan.isAdhan(e) && e.at - now < DOZE_GAP_MS ->
+            // Android 7–11 let an app wake a dozing phone once in nine minutes: an alert (or the dua
+            // after an adhan) would hold back the one after it, the adhan or its iqama. An
+            // alarm-clock alarm has no such limit (its clock icon shows only for these last minutes).
+            Build.VERSION.SDK_INT < 31 && e.at - now < DOZE_GAP_MS ->
                 am.setAlarmClock(AlarmManager.AlarmClockInfo(e.at, Notifier.openApp(ctx)), pi)
             exact -> am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, e.at, pi)
             else -> am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, e.at, pi)
@@ -844,7 +857,8 @@ object AlertScheduler {
         setBackup(ctx, am, if (exact) e.at else null)
     }
 
-    private const val DOZE_GAP_MS = 10 * 60_000L
+    /** Twice the nine minutes, and a little: the dua may itself have waited them. */
+    private const val DOZE_GAP_MS = 20 * 60_000L
 }
 
 /** Notification channels and the notifications themselves. */
@@ -1209,9 +1223,12 @@ class AlertReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         when (intent.action) {
             AlertScheduler.ACTION_STOP -> AdhanService.stop(ctx)
-            AlertScheduler.ACTION_DUA -> AlertScheduler.duaAlarm(
-                ctx, intent.getIntExtra("index", -1), intent.getLongExtra("prayerAt", 0L), intent.getBooleanExtra("waitEnd", false),
-            )
+            AlertScheduler.ACTION_DUA -> {
+                AlertScheduler.duaAlarm(
+                    ctx, intent.getIntExtra("index", -1), intent.getLongExtra("prayerAt", 0L), intent.getBooleanExtra("waitEnd", false),
+                )
+                if (Build.VERSION.SDK_INT < 31) AlertScheduler.scheduleNext(ctx)  // the iqama soon after it: as below
+            }
             AlertScheduler.ACTION_PLAN -> AlertScheduler.scheduleNext(ctx)
             Ongoing.ACTION_TICK -> Ongoing.update(ctx)
             PrayerCheck.ACTION_ASK -> PrayerCheck.ask(ctx, intent.getIntExtra("index", -1), intent.getLongExtra("day", 0L))

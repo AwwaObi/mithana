@@ -1352,7 +1352,7 @@
 "المناسبات والأيام الفاضلة في السنة الهجرية": "Occasions and blessed days of the Hijri year",
 "عام {0} هجري": "{0} AH",
 "{0} ({1})": "{0} ({1})",
-"يوم متبقي": "days left",
+"يومًا متبقيًا": "days left",
 "مختارات": "Selected",
 "صحيح البخاري": "Sahih al-Bukhari",
 "صحيح مسلم": "Sahih Muslim",
@@ -2122,5 +2122,9 @@
   "أوقف النظام التحميل بعد مدة طويلة. اضغط «متابعة التحميل» لإكماله (بقي {0} ملفات).": "The system stopped the download after a long time. Tap “Resume download” to finish it ({0} files left).",
   "أوقفت التحميل. بقي {0} ملفات، واضغط «متابعة التحميل» لإكماله.": "You stopped the download. {0} files left; tap “Resume download” to finish it.",
   "توقف التحميل: تعذّر الاتصال. اضغط «متابعة التحميل» عندما يتوفر الإنترنت (بقي {0} ملفات).": "Download stopped: couldn’t connect. Tap “Resume download” when you have internet ({0} files left).",
-  "تعذّر تحميل {0} ملفات. اضغط «متابعة التحميل» لإكمالها.": "{0} files couldn’t be downloaded. Tap “Resume download” to finish them."
+  "تعذّر تحميل {0} ملفات. اضغط «متابعة التحميل» لإكمالها.": "{0} files couldn’t be downloaded. Tap “Resume download” to finish them.",
+  "يوم متبقٍ": "day left",
+  "بدأت ختمة: صفحة واحدة يومياً من {0}، تنتهي في {1} أيام": "Khatma started: 1 page a day from {0}, done in {1} days",
+  "بدأت ختمة: صفحة واحدة يومياً من {0}، تنتهي في {1} يوم": "Khatma started: 1 page a day from {0}, done in {1} days",
+  "يومان متبقيان": "days left"
 }

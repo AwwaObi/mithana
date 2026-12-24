@@ -86,6 +86,21 @@ object QuranMatch {
         return Folded(sb.toString(), map.copyOf(sb.length))
     }
 
+    /** [s] with its alifs kept (all alike), which [fold] leaves out. */
+    private fun spelled(s: String): String =
+        s.mapNotNull { c -> if (c == 'أ' || c == 'إ' || c == 'آ' || c == 'ٱ') 'ا' else if (c == 'ا') c else letter(c) }.joinToString("").trim()
+
+    /**
+     * Which of the surahs' [names] is [typed] in full, with «سورة» or without; null when none is, or
+     * when it may be two: «النساء» and «الناس» fold alike, and their alifs tell them apart.
+     */
+    fun named(names: List<String>, typed: String): Int? {
+        val text = typed.replace("سورة", "").trim()
+        val f = fold(text).text
+        val alike = names.indices.filter { fold(names[it]).text == f }
+        return alike.singleOrNull() ?: alike.singleOrNull { spelled(names[it]) == spelled(text) }
+    }
+
     /** The query's words, folded. */
     fun terms(query: String): List<String> = fold(query).text.split(' ').filter { it.isNotEmpty() }
 
@@ -213,7 +228,7 @@ object QuranSearchSheet {
         val m = Regex("""^(.+?)\s*[:\s]\s*([0-9٠-٩۰-۹]{1,3})$""").find(q) ?: return null
         val name = QuranMatch.fold(m.groupValues[1].replace("سورة", "").trim()).text.trim()
         if (name.isEmpty()) return null
-        val sura = QuranData.suras.indices.firstOrNull { QuranMatch.fold(QuranData.suras[it].name).text.trim() == name }
+        val sura = QuranMatch.named(QuranData.suras.map { it.name }, m.groupValues[1])
             ?: QuranData.suras.indices.firstOrNull { QuranMatch.fold(QuranData.suras[it].name).text.startsWith(name) }
             ?: return null
         return at(sura, number(m.groupValues[2]) ?: return null)
@@ -226,12 +241,12 @@ object QuranSearchSheet {
 
     /**
      * [title]: the sheet's heading; without [marks] (picking a place, e.g. where the wird starts)
-     * the bookmarks chip is left out.
+     * the bookmarks chip is left out. Gives the sheet's window back.
      */
     fun show(
         ctx: Context, marks: List<Mark>, onAyah: (Int) -> Unit, onSura: (Int) -> Unit,
         title: String = t("بحث متقدم"), withMarks: Boolean = true,
-    ) {
+    ): BottomSheetDialog {
         val d = ctx.resources.displayMetrics.density
         fun dp(v: Int) = (v * d).toInt()
         val primary = ctx.getColor(R.color.primary)
@@ -505,5 +520,6 @@ object QuranSearchSheet {
         }
         sheet.show()
         run()
+        return sheet
     }
 }

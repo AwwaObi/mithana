@@ -96,12 +96,32 @@ object WatchPlan {
         return open.filter { it.type != Type.ADHAN || it == adhan }
     }
 
-    /** An adhan already given whose time moved a little since (its minutes, the method): not once more, as on the phone. */
-    private fun given(e: Event, done: Set<String>, placeChangedAt: Long) = e.type == Type.ADHAN && done.any { k ->
-        val (type, id, time) = k.split('|').takeIf { it.size == 3 } ?: return@any false
-        val at = time.toLongOrNull() ?: return@any false
-        type == e.type.name && id == "${e.id}" && at > placeChangedAt && kotlin.math.abs(e.at - at) <= 30 * MIN
+    /**
+     * An adhan already given whose time moved a little since (its minutes, the method): not once more,
+     * as on the phone. With it goes its reminder (nothing would follow it), and an iqama already
+     * given isn't given again.
+     */
+    private fun given(e: Event, done: Set<String>, placeChangedAt: Long): Boolean {
+        val (like, moment) = when (e.type) {
+            Type.ADHAN -> Type.ADHAN to e.at
+            Type.REMINDER -> Type.ADHAN to e.prayerAt
+            Type.IQAMA -> Type.IQAMA to e.at
+            Type.NUDGE -> return false
+        }
+        return done.any { k ->
+            val (type, id, time) = k.split('|').takeIf { it.size == 3 } ?: return@any false
+            val at = time.toLongOrNull() ?: return@any false
+            type == like.name && id == "${e.id}" && at > placeChangedAt && kotlin.math.abs(moment - at) <= 30 * MIN
+        }
     }
+
+    /**
+     * [done] without alerts still ahead of [now]: the clock was set forward and then corrected, so what
+     * was given under the false time still has to be given at its real one. The last 15 minutes
+     * stay (a small correction right after an adhan must not repeat it), as on the phone.
+     */
+    fun withoutFuture(done: Set<String>, now: Long): Set<String> =
+        done.filterTo(HashSet()) { (it.substringAfterLast('|').toLongOrNull() ?: 0L) <= now + 15 * MIN }
 
     private fun fresh(e: Event, now: Long) = when (e.type) {
         // Over half an hour late (watch off, clock changed) it would only confuse.

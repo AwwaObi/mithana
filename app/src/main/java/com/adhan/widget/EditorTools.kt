@@ -42,9 +42,12 @@ internal class EditorTools(private val a: WidgetConfigActivity, private val kit:
     /** The part whose outline is being coloured; "" is all of them. */
     private var outlinePart = ""
     internal val outlinesIqama get() = outlinePart == WidgetStyle.OUTLINE_IQAMA
-    /** The parts that can take an outline colour now; the iqama bar too, which is shown as a sample while it is chosen. */
+    /**
+     * The parts that can take an outline colour now; the iqama bar too, which is shown as a sample while it is chosen, and
+     * «شريط التقدم», whose names are drawn in its picture.
+     */
     private fun outlinable(): Set<String> =
-        if (!naqsh && s.showIqamaBar && SizeTarget.IQAMA in a.targets) a.outlined + WidgetStyle.OUTLINE_IQAMA else a.outlined
+        if (!naqsh && SizeTarget.IQAMA in a.targets) a.outlined + WidgetStyle.OUTLINE_IQAMA else a.outlined
 
     /** The dhikr counter writes in the text's colour (and the weather) in its hint only, where that has room. */
     private fun hinted() = a.drawn != WidgetStyle.LAYOUT_DHIKR_COUNTER || a.seen(R.id.counter_hint)
@@ -205,7 +208,7 @@ internal class EditorTools(private val a: WidgetConfigActivity, private val kit:
     private val colours = EditorTool("colours", t("الألوان"), R.drawable.ic_palette, listOf(
         EditorPage(t("النص"), listOf(
             // Naqsh follows the wallpaper's colour until a colour of its own is picked, or the time of day's.
-            kit.switch(t("لون من خلفية الجوال"), { s.naqshDynamic }, { s.naqshDynamic = it }) { naqsh && !s.showTimeColors && android.os.Build.VERSION.SDK_INT >= 27 && naqshTakesGeneral() },
+            kit.switch(t("لون من خلفية الجوال"), { s.naqshDynamic }, { s.naqshDynamic = it }) { naqsh && !s.showTimeColors && android.os.Build.VERSION.SDK_INT >= 27 && naqshTakesGeneral() && wallpaperShows() },
             // Over the Haram's photo all the text is white.
             textColour { hinted() && !haram && (!naqsh || naqshTakesGeneral() || EditorRules.hasOrnament(look)) },
         )),
@@ -213,7 +216,7 @@ internal class EditorTools(private val a: WidgetConfigActivity, private val kit:
         EditorPage(t("التمييز"), listOf(accentColour { caps.accent && !haram && (!naqsh || naqshIcons() && s.naqshIconColor == 0) }, highlight())),
         EditorPage(t("حدّ النص"), listOf(
             kit.slider(t("السماكة"), 0..5, { s.textOutline }, { s.textOutline = it }, ::orNone),
-            kit.choices(null, { listOf("" to t("الكل")) + outlineParts.filter { it.first in outlinable() } }, { outlinePart.takeIf { it in outlinable() }.orEmpty() }, {
+            kit.choices(null, { listOf("" to t("الكل")) + outlineParts.filter { it.first in outlinable() }.map { if (it.first == WidgetStyle.OUTLINE_IQAMA && !s.showIqamaBar) it.first to t("شريط التقدم") else it } }, { outlinePart.takeIf { it in outlinable() }.orEmpty() }, {
                 outlinePart = it
                 a.sampleIqama = outlinesIqama
             }) { s.textOutline > 0 && outlinable().size > 1 },
@@ -230,13 +233,16 @@ internal class EditorTools(private val a: WidgetConfigActivity, private val kit:
             AppFonts.pick(a, s.fontKey, title = t("خط الويدجت"), followApp = true) { key -> a.edit { s.fontKey = key; if (!phoneFont() && s.fontStyle > WidgetStyle.FONT_BOLD) s.fontStyle = WidgetStyle.FONT_NORMAL } }
         }, { FontCatalog.byKey(WidgetRenderer.fontKey(a, s))?.let { f -> runCatching { androidx.core.content.res.ResourcesCompat.getFont(a, f.font) }.getOrNull() } }) { !naqsh || naqshLines() },
         // Light and condensed are variants of the phone's font only.
-        kit.choices(t("السماكة"), { (listOf(0 to t("عادي"), 1 to t("عريض")) + if (phoneFont()) listOf(2 to t("رفيع"), 3 to t("مكثّف")) else emptyList()) }, { s.fontStyle }, { s.fontStyle = it }) { caps.weight },
+        kit.choices(t("السماكة"), { (listOf(0 to t("عادي"), 1 to t("عريض")) + if (phoneFont()) listOf(2 to t("رفيع"), 3 to t("مكثّف")) else emptyList()) }, { EditorRules.weight(s, phoneFont()) }, { s.fontStyle = it }) { caps.weight },
         kit.choices(t("الأرقام"), { listOf(0 to "123", 1 to "١٢٣") }, { s.digits }, { s.digits = it }) { a.writesDigits() },
     ))))
 
     /** Naqsh's clock, day or lines take the general colour (the wallpaper's, or the text's). */
     private fun naqshTakesGeneral() = s.naqshClockShow && s.naqshClockColor == 0 || s.naqshDayShow && s.naqshDayColor == 0 ||
         naqshLines() && s.naqshLinesColor == 0
+
+    /** The wallpaper's colour differs from the text's here: one that would vanish on the background isn't used. */
+    private fun wallpaperShows() = NaqshRenderer.mainColor(a, look.copy(naqshDynamic = true)) != look.textColor
 
     private fun naqshLines() = s.showNaqshNext || EditorRules.naqshBottom(s)
 
@@ -413,10 +419,12 @@ internal class EditorTools(private val a: WidgetConfigActivity, private val kit:
         val onAccent = star || icon || name == "weather_title" || name == "counter_inc" ||
             // The countdown written on the star takes the star's own ink.
             name == "next_countdown" && (a.drawn == WidgetStyle.LAYOUT_M_SEAL || a.drawn == WidgetStyle.LAYOUT_M_DHIKR)
+        // The iqama's bar, or «شريط التقدم», is filled with the accent, and written on in the text's colour.
+        val iqamaBar = name.startsWith("iqama")
         // Two of the colours may be the same: each that matches is offered, as either may be this text's.
-        val inAccent = onAccent || colour != null && colour == l.accentColor and 0xFFFFFF
+        val inAccent = onAccent || iqamaBar || colour != null && colour == l.accentColor and 0xFFFFFF
         val inNumbers = bar || colour != null && !onAccent && l.numberColor != 0 && colour == l.numberColor and 0xFFFFFF
-        val inText = colour != null && !onAccent && colour == l.textColor and 0xFFFFFF
+        val inText = iqamaBar || colour != null && !onAccent && colour == l.textColor and 0xFFFFFF
         val times = name.endsWith("_time") || name.endsWith("_cell")
         val outline = WidgetOutline.partOf(name)
         val rows = (sized?.let { sizes(it, listOf(t("الحجم") to { true })) } ?: if (bar || icon) emptyList<EditorRow>() else listOf(scale())) + listOfNotNull(
@@ -424,7 +432,7 @@ internal class EditorTools(private val a: WidgetConfigActivity, private val kit:
             numbersColour { !haram && caps.numbers && (inNumbers || times && !star) },
             accentColour { !haram && caps.accent && (inAccent || times) },
             // A live countdown never takes the line.
-            outline?.takeIf { name != "next_countdown" }?.let { o -> outlineColour({ o }) { s.textOutline > 0 && o in a.outlined } },
+            outline?.takeIf { name != "next_countdown" }?.let { o -> outlineColour({ o }) { s.textOutline > 0 && o in outlinable() } },
             when {
                 name == "header_title" || name.endsWith("_city") || name == "world_local_label" -> city()
                 name.startsWith("header") || name in hijriLines || name.startsWith("hijri_") -> hijri()
