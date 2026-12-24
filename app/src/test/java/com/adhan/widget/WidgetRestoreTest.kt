@@ -42,6 +42,16 @@ class WidgetRestoreTest {
         assertFalse(WidgetStyle.imageFile(app, 10).exists())
     }
 
+    /** Moved again within a day: the first move's copy comes along in the backup, and is not this phone's. */
+    @Test fun aSecondMoveTakesTheDesignsOfTheSecondPhone() {
+        place(10, 1)
+        WidgetStyle.moveRestored(app, intArrayOf(10), intArrayOf(12))
+        place(12, 3)
+        app.noBackupFilesDir.listFiles().orEmpty().forEach { it.delete() }
+        WidgetStyle.moveRestored(app, intArrayOf(12), intArrayOf(10))
+        check(10, 3)
+    }
+
     @Test fun theWorldClocksCitiesGoWithTheirWidget() {
         val city = City("طوكيو", 35.6762, 139.6503, "Asia/Tokyo")
         WidgetStyle(followSystem = false, worldCity2 = WidgetStyle.keptCity(city), showFast = false).save(app, 10)

@@ -78,7 +78,7 @@ object Mosques {
         Thread {
             val cached = sp.getString("json", null)?.takeIf {
                 sp.getString("area", null) == area && System.currentTimeMillis() - sp.getLong("at", 0) < KEEP
-            }
+            }?.takeIf(::complete)
             val text = cached ?: APIS.firstNotNullOfOrNull { ask(it, area) }?.also {
                 sp.edit().putString("json", it).putString("area", area).putLong("at", System.currentTimeMillis()).apply()
             }
@@ -86,6 +86,15 @@ object Mosques {
             main.post { done(result) }
         }.apply { isDaemon = true }.start()
     }
+
+    /**
+     * Whether [text] is the server's whole answer. Out of time or memory it still answers 200, with
+     * no mosques (or some) and a remark: not to be shown as «none around», nor kept (pure, tested).
+     */
+    internal fun complete(text: String): Boolean = runCatching {
+        val o = JSONObject(text)
+        o.has("elements") && !o.optString("remark").contains("runtime error")
+    }.getOrDefault(false)
 
     private fun ask(api: String, q: String): String? = runCatching {
                 val c = (URL(api).openConnection() as HttpURLConnection).apply {
@@ -99,11 +108,18 @@ object Mosques {
                 try {
                     c.outputStream.use { it.write(("data=" + URLEncoder.encode(q, "UTF-8")).toByteArray()) }
                     if (c.responseCode !in 200..299) null
-                    else c.inputStream.bufferedReader().use { it.readText() }.takeIf { it.contains("\"elements\"") }
+                    else c.inputStream.bufferedReader().use { it.readText() }.takeIf(::complete)
                 } finally {
                     c.disconnect()
                 }
             }.getOrNull()
+
+    fun countText(n: Int, km: Int) = when {
+        n == 1 -> t("مسجد واحد خلال {0} كم", km)
+        n == 2 -> t("مسجدان خلال {0} كم", km)
+        countsFew(n) -> t("{0} مساجد خلال {1} كم", n, km)
+        else -> t("{0} مسجداً خلال {1} كم", n, km)
+    }
 
     /** «شمال شرق» from a bearing. */
     fun direction(deg: Float): String {
@@ -170,7 +186,7 @@ class MosquesFragment : Fragment(), WidePage {
                 else -> {
                     box.removeView(status)
                     box.addView(TextView(ctx).apply {
-                        text = countText(list.size, Mosques.RADIUS_M / 1000)
+                        text = Mosques.countText(list.size, Mosques.RADIUS_M / 1000)
                         setTextAppearance(R.style.Text_LabelLarge)
                         setTextColor(ctx.getColor(R.color.primary))
                         setPadding(dp(8), dp(12), dp(8), dp(4))
@@ -189,13 +205,6 @@ class MosquesFragment : Fragment(), WidePage {
             addView(zelligeStrip(ctx))
             addView(ScrollView(ctx).apply { addView(box) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         }
-    }
-
-    private fun countText(n: Int, km: Int) = when (n) {
-        1 -> t("مسجد واحد خلال {0} كم", km)
-        2 -> t("مسجدان خلال {0} كم", km)
-        in 3..10 -> t("{0} مساجد خلال {1} كم", n, km)
-        else -> t("{0} مسجداً خلال {1} كم", n, km)
     }
 
     private fun row(m: Mosques.Mosque): View {

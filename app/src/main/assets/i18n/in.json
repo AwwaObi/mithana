@@ -2112,5 +2112,15 @@
   "+ تسبيح": "+ Tasbih",
   "الأيام": "Hari",
   "{0}.\n\nالحجم المقترح: {1}×{2} dp. تجده في «تخصيص الويدجت ← التصميم»، ويمكنك تغيير الألوان والخط والحجم بعد الإضافة.": "{0}.\n\nUkuran yang disarankan: {1}×{2} dp. Temukan di “Pengaturan widget → Desain”; Anda bisa mengubah warna, huruf, dan ukurannya setelah menambahkannya.",
-  "من الأذان حتى الإقامة": "Dari azan sampai ikamah"
+  "من الأذان حتى الإقامة": "Dari azan sampai ikamah",
+  "{0} آيات · تُتلى {1} مرات": "{0} ayat · {1} kali dibaca",
+  "{0} آية · تُتلى {1} مرات": "{0} ayat · {1} kali dibaca",
+  "في مراجعتك {0} مواضع متشابهة": "{0} tempat mirip dalam murajaah Anda",
+  "{0} · {1} آيات": "{0} · {1} ayat",
+  "وأكثر من ذلك: {0} آيات. اكتب كلمة أخرى لتضييق البحث.": "Dan {0} ayat lagi. Ketik kata lain untuk mempersempit.",
+  "توقف التحميل: المساحة الفارغة في الجوال لا تكفي. بقي {0} ملفات.": "Unduhan berhenti: ruang ponsel tidak cukup. {0} file tersisa.",
+  "أوقف النظام التحميل بعد مدة طويلة. اضغط «متابعة التحميل» لإكماله (بقي {0} ملفات).": "Sistem menghentikan unduhan setelah lama. Ketuk “Lanjutkan unduhan” untuk menyelesaikannya ({0} file tersisa).",
+  "أوقفت التحميل. بقي {0} ملفات، واضغط «متابعة التحميل» لإكماله.": "Anda menghentikan unduhan. {0} file tersisa; ketuk “Lanjutkan unduhan” untuk menyelesaikannya.",
+  "توقف التحميل: تعذّر الاتصال. اضغط «متابعة التحميل» عندما يتوفر الإنترنت (بقي {0} ملفات).": "Unduhan berhenti: tidak dapat terhubung. Ketuk “Lanjutkan unduhan” saat ada internet ({0} file tersisa).",
+  "تعذّر تحميل {0} ملفات. اضغط «متابعة التحميل» لإكمالها.": "{0} file tidak bisa diunduh. Ketuk “Lanjutkan unduhan” untuk menyelesaikannya."
 }

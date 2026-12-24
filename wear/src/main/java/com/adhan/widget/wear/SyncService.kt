@@ -46,9 +46,9 @@ object Sync {
     /**
      * On opening the app: picks up settings that arrived while nothing was listening — unless newer
      * ones arrived ([SyncService]) while it was asking: its answer is then older, and dropped. (No
-     * clock compared: the phone's may be set back; nothing kept across installs or phones.)
+     * clock compared: the phone's may be set back; nothing kept across installs or phones.) [done]: once it has been read, or couldn't be.
      */
-    fun pull(ctx: Context) {
+    fun pull(ctx: Context, done: () -> Unit = {}) {
         sendTimes(ctx)  // a change the phone hasn't heard of yet, if there is one
         val seen = saves.get()
         Wearable.getDataClient(ctx).dataItems.addOnSuccessListener { items ->
@@ -60,8 +60,11 @@ object Sync {
                 }
             }
             items.release()
-        }
+        }.addOnCompleteListener { done() }
     }
+
+    /** When this version of the app was installed: an older one kept only the settings it knew of a message. */
+    private fun installed(ctx: Context) = ctx.packageManager.getPackageInfo(ctx.packageName, 0).lastUpdateTime
 
     /** Sends a method or minutes changed here to the phone; the Data Layer keeps them until it is near. */
     fun sendTimes(ctx: Context) {
@@ -83,7 +86,8 @@ object Sync {
     fun save(ctx: Context, m: DataMap) {
         val stamp = m.getLong("stamp")
         val sp = WearSettings.sp(ctx)
-        if (stamp != 0L && stamp == sp.getLong("stamp", -1L)) return  // already have this one
+        val installed = installed(ctx)
+        if (stamp != 0L && stamp == sp.getLong("stamp", -1L) && installed == sp.getLong("read_by", 0L)) return  // already have this one
         saves.incrementAndGet()
         // A change made here that the phone hasn't seen yet stays; seen, the phone's settings say what came of it.
         val seen = if (m.containsKey(SharedTimes.SEEN)) m.getLong(SharedTimes.SEEN) else null
@@ -92,6 +96,7 @@ object Sync {
         val moved = WearSettings.synced(ctx) && WearSettings.otherCity(WearSettings.place(ctx), m.getDouble("lat"), m.getDouble("lng"))
         sp.edit()
             .putLong("stamp", stamp)
+            .putLong("read_by", installed)
             .putString("lat_s", m.getDouble("lat").toString())
             .putString("lng_s", m.getDouble("lng").toString())
             .putString("zone", m.getString("zone"))

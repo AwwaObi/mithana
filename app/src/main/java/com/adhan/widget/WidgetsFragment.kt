@@ -192,9 +192,7 @@ class WidgetsFragment : Fragment(R.layout.fragment_widgets), Refreshable, WidePa
             WidgetPreviews.draw({ turn == round }, {
                 WidgetRenderer.build(ctx, style, w, h, WidgetStyle.imageFile(ctx, id), forHomeScreen = false)
             }) { rv ->
-                val v = rv?.apply(ctx.applicationContext, preview) ?: return@draw
-                WidgetRenderer.matchCountdownDigits(v, style.digits)
-                WidgetRenderer.applyMithanaFont(ctx, v, style)
+                val v = WidgetPreviews.views(ctx, rv ?: return@draw, style, preview)
                 shown.put(id, v)?.let(preview::removeView)
                 place(v)
             }

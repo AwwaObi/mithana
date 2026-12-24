@@ -143,9 +143,9 @@ object Nudges {
                 .build(),
         )
         val (title, text, tab) = when (kind) {
-            MORNING -> Triple(t("أذكار الصباح"), t("وقت أذكار الصباح، اضغط لفتحها"), MainActivity.TAB_ADHKAR)
+            MORNING -> Triple(t("أذكار الصباح"), t("وقت أذكار الصباح، اضغط لفتحها"), MainActivity.TAB_DAY_ADHKAR)
             WAKE -> Triple(t("أذكار الاستيقاظ"), t("اضغط لفتح أذكار الاستيقاظ"), MainActivity.TAB_WAKE)
-            EVENING -> Triple(t("أذكار المساء"), t("وقت أذكار المساء، اضغط لفتحها"), MainActivity.TAB_ADHKAR)
+            EVENING -> Triple(t("أذكار المساء"), t("وقت أذكار المساء، اضغط لفتحها"), MainActivity.TAB_DAY_ADHKAR)
             KAHF -> Triple(t("سورة الكهف"), t("يوم الجمعة: اقرأ سورة الكهف، وأكثر من الصلاة على النبي ﷺ"), MainActivity.TAB_KAHF)
             DUHA -> Triple(t("صلاة الضحى"), t("وقت صلاة الضحى، ركعتان أو أكثر"), null)
             WITR -> Triple(t("الوتر"), t("لا تنسَ الوتر قبل أن تنام"), null)

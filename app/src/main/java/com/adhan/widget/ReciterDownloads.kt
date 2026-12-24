@@ -80,11 +80,21 @@ object DownloadPlan {
     /** What the user is told; null when complete. */
     fun message(o: Outcome, missing: Int): String? = when (o) {
         Outcome.COMPLETE -> null
-        Outcome.NO_SPACE -> t("توقف التحميل: المساحة الفارغة في الجوال لا تكفي. بقي {0} ملف.", missing)
-        Outcome.TIMED_OUT -> t("أوقف النظام التحميل بعد مدة طويلة. اضغط «متابعة التحميل» لإكماله (بقي {0} ملف).", missing)
-        Outcome.CANCELLED -> t("أوقفت التحميل. بقي {0} ملف، واضغط «متابعة التحميل» لإكماله.", missing)
-        Outcome.OFFLINE -> t("توقف التحميل: تعذّر الاتصال. اضغط «متابعة التحميل» عندما يتوفر الإنترنت (بقي {0} ملف).", missing)
-        Outcome.PARTIAL -> t("تعذّر تحميل {0} ملف. اضغط «متابعة التحميل» لإكمالها.", missing)
+        Outcome.NO_SPACE ->
+            if (countsFew(missing)) t("توقف التحميل: المساحة الفارغة في الجوال لا تكفي. بقي {0} ملفات.", missing)
+            else t("توقف التحميل: المساحة الفارغة في الجوال لا تكفي. بقي {0} ملف.", missing)
+        Outcome.TIMED_OUT ->
+            if (countsFew(missing)) t("أوقف النظام التحميل بعد مدة طويلة. اضغط «متابعة التحميل» لإكماله (بقي {0} ملفات).", missing)
+            else t("أوقف النظام التحميل بعد مدة طويلة. اضغط «متابعة التحميل» لإكماله (بقي {0} ملف).", missing)
+        Outcome.CANCELLED ->
+            if (countsFew(missing)) t("أوقفت التحميل. بقي {0} ملفات، واضغط «متابعة التحميل» لإكماله.", missing)
+            else t("أوقفت التحميل. بقي {0} ملف، واضغط «متابعة التحميل» لإكماله.", missing)
+        Outcome.OFFLINE ->
+            if (countsFew(missing)) t("توقف التحميل: تعذّر الاتصال. اضغط «متابعة التحميل» عندما يتوفر الإنترنت (بقي {0} ملفات).", missing)
+            else t("توقف التحميل: تعذّر الاتصال. اضغط «متابعة التحميل» عندما يتوفر الإنترنت (بقي {0} ملف).", missing)
+        Outcome.PARTIAL ->
+            if (countsFew(missing)) t("تعذّر تحميل {0} ملفات. اضغط «متابعة التحميل» لإكمالها.", missing)
+            else t("تعذّر تحميل {0} ملف. اضغط «متابعة التحميل» لإكمالها.", missing)
     }
 }
 

@@ -278,6 +278,11 @@ class RescheduleReceiver : BroadcastReceiver() {
         // Only the system's own events (the receiver is exported for them): nothing another app sends.
         if (intent.action !in ACTIONS) return
         WearAlerts.refreshAll(ctx)
+        // The phone doesn't send again what it sent before the update: what it holds that is new here is read now.
+        if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+            val pending = goAsync()
+            runCatching { Sync.pull(ctx.applicationContext) { pending.finish() } }.onFailure { pending.finish() }
+        }
     }
 
     private companion object {

@@ -2112,5 +2112,15 @@
   "+ تسبيح": "+ Tasbih",
   "الأيام": "Hari",
   "{0}.\n\nالحجم المقترح: {1}×{2} dp. تجده في «تخصيص الويدجت ← التصميم»، ويمكنك تغيير الألوان والخط والحجم بعد الإضافة.": "{0}.\n\nSaiz dicadangkan: {1}×{2} dp. Cari di “Tetapan widget → Reka bentuk”; anda boleh menukar warna, fon dan saiznya selepas menambahnya.",
-  "من الأذان حتى الإقامة": "Dari azan hingga iqamah"
+  "من الأذان حتى الإقامة": "Dari azan hingga iqamah",
+  "{0} آيات · تُتلى {1} مرات": "{0} ayat · {1} kali bacaan",
+  "{0} آية · تُتلى {1} مرات": "{0} ayat · {1} kali bacaan",
+  "في مراجعتك {0} مواضع متشابهة": "{0} tempat serupa dalam ulangan anda",
+  "{0} · {1} آيات": "{0} · {1} ayat",
+  "وأكثر من ذلك: {0} آيات. اكتب كلمة أخرى لتضييق البحث.": "Dan {0} ayat lagi. Taip perkataan lain untuk menyempitkan.",
+  "توقف التحميل: المساحة الفارغة في الجوال لا تكفي. بقي {0} ملفات.": "Muat turun berhenti: ruang telefon tidak mencukupi. {0} fail berbaki.",
+  "أوقف النظام التحميل بعد مدة طويلة. اضغط «متابعة التحميل» لإكماله (بقي {0} ملفات).": "Sistem menghentikan muat turun selepas lama. Ketik “Sambung muat turun” untuk menyelesaikannya ({0} fail berbaki).",
+  "أوقفت التحميل. بقي {0} ملفات، واضغط «متابعة التحميل» لإكماله.": "Anda menghentikan muat turun. {0} fail berbaki; ketik “Sambung muat turun” untuk menyelesaikannya.",
+  "توقف التحميل: تعذّر الاتصال. اضغط «متابعة التحميل» عندما يتوفر الإنترنت (بقي {0} ملفات).": "Muat turun berhenti: tidak dapat bersambung. Ketik “Sambung muat turun” apabila ada internet ({0} fail berbaki).",
+  "تعذّر تحميل {0} ملفات. اضغط «متابعة التحميل» لإكمالها.": "{0} fail tidak dapat dimuat turun. Ketik “Sambung muat turun” untuk menyelesaikannya."
 }

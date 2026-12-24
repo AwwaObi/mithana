@@ -2112,5 +2112,15 @@
   "+ تسبيح": "+ Tesbih",
   "الأيام": "Gün",
   "{0}.\n\nالحجم المقترح: {1}×{2} dp. تجده في «تخصيص الويدجت ← التصميم»، ويمكنك تغيير الألوان والخط والحجم بعد الإضافة.": "{0}.\n\nÖnerilen boyut: {1}×{2} dp. “Widget ayarları → Tasarım” bölümünde bulun; ekledikten sonra renklerini, yazı tipini ve boyutunu değiştirebilirsiniz.",
-  "من الأذان حتى الإقامة": "Ezandan kamete kadar"
+  "من الأذان حتى الإقامة": "Ezandan kamete kadar",
+  "{0} آيات · تُتلى {1} مرات": "{0} ayet · {1} okuma",
+  "{0} آية · تُتلى {1} مرات": "{0} ayet · {1} okuma",
+  "في مراجعتك {0} مواضع متشابهة": "Tekrarında {0} benzer yer",
+  "{0} · {1} آيات": "{0} · {1} ayet",
+  "وأكثر من ذلك: {0} آيات. اكتب كلمة أخرى لتضييق البحث.": "Ve {0} ayet daha. Daraltmak için başka bir kelime yazın.",
+  "توقف التحميل: المساحة الفارغة في الجوال لا تكفي. بقي {0} ملفات.": "İndirme durdu: telefonda yeterli boş alan yok. {0} dosya kaldı.",
+  "أوقف النظام التحميل بعد مدة طويلة. اضغط «متابعة التحميل» لإكماله (بقي {0} ملفات).": "Sistem uzun süre sonra indirmeyi durdurdu. Bitirmek için “İndirmeye devam et”e dokunun ({0} dosya kaldı).",
+  "أوقفت التحميل. بقي {0} ملفات، واضغط «متابعة التحميل» لإكماله.": "İndirmeyi durdurdunuz. {0} dosya kaldı; bitirmek için “İndirmeye devam et”e dokunun.",
+  "توقف التحميل: تعذّر الاتصال. اضغط «متابعة التحميل» عندما يتوفر الإنترنت (بقي {0} ملفات).": "İndirme durdu: bağlanılamadı. İnternet olduğunda “İndirmeye devam et”e dokunun ({0} dosya kaldı).",
+  "تعذّر تحميل {0} ملفات. اضغط «متابعة التحميل» لإكمالها.": "{0} dosya indirilemedi. Bitirmek için “İndirmeye devam et”e dokunun."
 }

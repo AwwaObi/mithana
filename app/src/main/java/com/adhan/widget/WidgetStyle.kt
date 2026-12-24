@@ -661,6 +661,9 @@ data class WidgetStyle(
         private const val COPY_DONE = "-0.done"
         private const val COPY_KEPT = 24 * 60 * 60_000L
 
+        /** Says the copy was made on this phone: Android's backup takes the copy to the next one, never this file. */
+        private fun copyMark(ctx: Context) = File(ctx.noBackupFilesDir, "widgets_restored")
+
         private fun copiedImage(ctx: Context, id: Int) = File(ctx.filesDir, "bg_$id.restored")
 
         private fun android.content.SharedPreferences.Editor.putAny(k: String, value: Any?) {
@@ -674,7 +677,7 @@ data class WidgetStyle(
             }
         }
 
-        private fun copyIsFresh(p: android.content.SharedPreferences) =
+        private fun copyIsFresh(ctx: Context, p: android.content.SharedPreferences) = copyMark(ctx).exists() &&
             System.currentTimeMillis() - p.getLong(COPY_AT, 0) in 0 until COPY_KEPT
 
         /**
@@ -684,8 +687,9 @@ data class WidgetStyle(
         fun moveRestored(ctx: Context, oldIds: IntArray, newIds: IntArray) {
             if (minOf(oldIds.size, newIds.size) == 0) return
             val p = prefs(ctx)
-            if (!copyIsFresh(p)) {
+            if (!copyIsFresh(ctx, p)) {
                 deleteCopy(ctx)
+                runCatching { copyMark(ctx).createNewFile() }
                 val copy = p.edit().putLong(COPY_AT, System.currentTimeMillis())
                 for ((key, value) in p.all) if (key.first().isDigit()) copy.putAny(COPY + key, value)
                 copy.apply()
@@ -719,10 +723,11 @@ data class WidgetStyle(
         /** The copy [moveRestored] keeps goes once every widget has long been told its new id. */
         fun dropRestoreCopy(ctx: Context) {
             val p = prefs(ctx)
-            if (p.contains(COPY_AT) && !copyIsFresh(p)) deleteCopy(ctx)
+            if (p.contains(COPY_AT) && !copyIsFresh(ctx, p)) deleteCopy(ctx)
         }
 
         private fun deleteCopy(ctx: Context) {
+            copyMark(ctx).delete()
             val p = prefs(ctx)
             val editor = p.edit()
             p.all.keys.filter { it.startsWith(COPY) }.forEach { editor.remove(it) }

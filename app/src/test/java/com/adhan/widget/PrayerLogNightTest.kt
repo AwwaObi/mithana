@@ -3,6 +3,9 @@ package com.adhan.widget
 import android.app.Application
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.TextView
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -10,6 +13,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import java.io.File
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
@@ -25,12 +29,25 @@ class PrayerLogNightTest {
         else -> null
     }
 
-    @Test fun ishaAfterMidnightIsTheEveningBefore() {
-        // On the equator, in the zone where it is now between one and two at night.
+    /** On the equator, in the zone where it is now between one and two at night. */
+    private fun atNight() {
         val hour = Instant.now().atZone(ZoneOffset.UTC).hour
         val offset = Math.floorMod(1 - hour, 24).let { if (it > 12) it - 24 else it }
         val zone = ZoneId.ofOffset("GMT", ZoneOffset.ofHours(offset))
         AppPrefs.setLocation(app, "T", 0.0, offset * 15.0, zone.id)
+    }
+
+    @Test fun theWeekWidgetStaysOnTheEveningToo() {
+        atNight()
+        val today = PrayerRepo.today(app)
+        for (d in 1L..7L) PrayerStats.PRAYERS.forEach { PrayerLog.check(app, today.minusDays(d), it) }
+        val style = WidgetStyle(followSystem = false, layout = WidgetStyle.LAYOUT_WEEK_STATS)
+        val widget = WidgetRenderer.build(app, style, 180, 180, File(app.filesDir, "none"), forHomeScreen = false).apply(app, FrameLayout(app))
+        assertEquals("\u206635 / 35\u2069", widget.findViewById<TextView>(R.id.stats_count).text.toString())
+    }
+
+    @Test fun ishaAfterMidnightIsTheEveningBefore() {
+        atNight()
         GuideFragment.seen(app)
 
         val main = Robolectric.buildActivity(MainActivity::class.java).setup().get()

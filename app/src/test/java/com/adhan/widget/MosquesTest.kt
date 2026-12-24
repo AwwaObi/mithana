@@ -32,6 +32,20 @@ class MosquesTest {
         assertTrue(!q.contains("24.7134"))
     }
 
+    @Test fun anAnswerCutShortIsNotAnAnswer() {
+        assertTrue(Mosques.complete(answer))
+        assertTrue(Mosques.complete("""{"elements":[]}"""))
+        val late = """{"elements":[],"remark":"runtime error: Query timed out in \"query\" at line 1 after 41 seconds."}"""
+        assertTrue(!Mosques.complete(late))
+        assertTrue(!Mosques.complete("<html>busy</html>"))
+    }
+
+    @Test fun aHundredAndThreeCountAsThree() {
+        assertEquals("3 مساجد خلال 3 كم", Mosques.countText(3, 3))
+        assertEquals("11 مسجداً خلال 3 كم", Mosques.countText(11, 3))
+        assertEquals("103 مساجد خلال 3 كم", Mosques.countText(103, 3))
+    }
+
     /** A limit there cuts by map id, before the nearest are known. */
     @Test fun everyMosqueAroundIsAskedFor() = assertTrue(Mosques.query(24.71, 46.68).endsWith("out center;"))
 }

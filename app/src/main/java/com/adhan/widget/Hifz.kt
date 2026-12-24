@@ -165,28 +165,35 @@ object ReadingLog {
     /** The pages the reader last showed ([lastFirst]..[lastPage]), in this run of the app. */
     private var lastFirst = -1
     private var lastPage = -1
+    /** The last page counted while reading on without a jump: one running over two screens isn't counted again (after midnight, say). */
+    private var counted = -1
 
     /**
      * Called as the reader moves, with the pages on screen ([first]..[last]; two side by side on a
-     * wide screen): moving on to the next page counts the one left behind, and turning two pages
-     * together counts both. A jump (search, a surah from the list) counts nothing.
+     * wide screen, more in small text): moving on to the next screen counts the ones it goes on
+     * from. A jump (search, a surah from the list) counts nothing.
      */
     fun onPage(ctx: Context, first: Int, last: Int, today: LocalDate) {
-        pagesRead(lastFirst, lastPage, first, last).forEach { add(ctx, today, it) }
+        if (first == lastFirst && last == lastPage) return
+        val read = pagesRead(lastFirst, lastPage, first, last)
+        read.filter { it > counted }.forEach { add(ctx, today, it) }
+        counted = if (read.isEmpty()) -1 else read.last
         lastFirst = first
         lastPage = last
     }
 
     /** Pure: the pages counted when the screen goes from [prevFirst]..[prevLast] to [first]..[last]. */
     internal fun pagesRead(prevFirst: Int, prevLast: Int, first: Int, last: Int): IntRange {
-        val left = when {
-            prevLast < 0 -> IntRange.EMPTY
-            first == prevLast + 1 -> prevFirst.coerceIn(0, prevLast)..prevLast  // the next pages, none shared
-            last == prevLast + 1 -> prevLast..prevLast  // a page that went on to the next one
-            else -> IntRange.EMPTY
+        // The next screen may begin inside the last page of this one, and hold any number of pages.
+        val readOn = prevLast >= 0 && first in prevFirst..prevLast + 1 && last >= prevLast &&
+            (first != prevFirst || last != prevLast)
+        return when {
+            !readOn -> IntRange.EMPTY
+            // Nothing follows the last page: read on to, it counts at once, as in the khatma.
+            last == Khatma.PAGES - 1 -> prevFirst..last
+            // The new screen's own last page still goes on.
+            else -> prevFirst..minOf(prevLast, last - 1)
         }
-        // Nothing follows the last page: read on to, it counts at once, as in the khatma.
-        return if (!left.isEmpty() && last == Khatma.PAGES - 1) left.first..last else left
     }
 
     private fun key(day: LocalDate) = "d" + day.toEpochDay()

@@ -335,9 +335,7 @@ class WidgetShowcaseFragment : Fragment(R.layout.fragment_widget_showcase), Wide
             }) { rv ->
                 // Under the cover added below.
                 try {
-                    val v = rv!!.apply(ctx.applicationContext, preview)
-                    WidgetRenderer.matchCountdownDigits(v, style.digits)
-                    WidgetRenderer.applyMithanaFont(ctx, v, style)
+                    val v = WidgetPreviews.views(ctx, rv!!, style, preview)
                     v.scaleX = scale
                     v.scaleY = scale
                     preview.addView(v, 0, FrameLayout.LayoutParams(dp(design.w), dp(design.h), Gravity.CENTER))

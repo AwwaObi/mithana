@@ -1,6 +1,8 @@
 package com.adhan.widget
 
+import android.Manifest
 import android.app.Application
+import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -8,7 +10,9 @@ import android.content.pm.ActivityInfo
 import android.os.Bundle
 import android.os.Looper
 import android.widget.EditText
+import android.widget.TextView
 import androidx.fragment.app.Fragment
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -21,6 +25,8 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.shadows.ShadowDialog
+import java.time.Instant
+import java.time.ZoneOffset
 
 /** What a widget, a notification or a start opens in the main screen, and what is kept when it is made again. */
 @RunWith(RobolectricTestRunner::class)
@@ -95,6 +101,55 @@ class OpeningPagesTest {
         val back = shown(c)
         assertTrue(back is HadithFragment)
         assertEquals("الصلاة", (back.requireView().findFirst(EditText::class.java) as EditText).text.toString())
+    }
+
+    /** Moves the place along the equator until a prayer (Dhuhr) was some minutes ago. */
+    private fun justAfterAPrayer() {
+        val target = System.currentTimeMillis() - 20 * 60_000L
+        val day = Instant.now().atZone(ZoneOffset.UTC).toLocalDate()
+        var lng = 0.0
+        repeat(6) {
+            AppPrefs.setLocation(app, "T", 0.0, lng, "UTC")
+            val dhuhr = PrayerRepo.timesFor(app, day)[PrayerCalculator.DHUHR]
+            lng = (lng + (dhuhr - target) / 3_600_000.0 * 15).coerceIn(-179.9, 179.9)
+        }
+    }
+
+    private fun section(c: ActivityController<MainActivity>) =
+        shown(c).requireView().findViewWithTag<TextView>(AdhkarFragment.SECTIONS_TAG).text.toString()
+
+    @Test fun theMorningAndEveningRemindersOpenTheirOwnSection() {
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        justAfterAPrayer()
+        val shortcut = Intent(Intent.ACTION_VIEW).setClass(app, MainActivity::class.java).putExtra(MainActivity.EXTRA_TAB, MainActivity.TAB_ADHKAR)
+        assertEquals("the shortcut goes by the time", t("أذكار بعد الصلاة"), section(start(intent = shortcut)))
+
+        val manager = shadowOf(app.getSystemService(NotificationManager::class.java))
+        val asked = t(AdhkarFragment.DAY_TITLE)
+        for (kind in listOf(Nudges.MORNING, Nudges.EVENING)) {
+            Nudges.post(app, kind)
+            val reminder = shadowOf(manager.getNotification(1100 + kind).contentIntent).savedIntent
+            // Shown by the version before, which named no section.
+            for (tapped in listOf(reminder, Intent(reminder).putExtra(MainActivity.EXTRA_TAB, MainActivity.TAB_ADHKAR))) {
+                val c = start()
+                ask(c, MainActivity.TAB_WAKE)
+                assertEquals(t(AdhkarFragment.WAKE_TITLE), section(c))
+                c.newIntent(Intent(tapped))
+                assertEquals("page already open", asked, section(c))
+                assertEquals("app closed", asked, section(start(intent = Intent(tapped))))
+            }
+        }
+    }
+
+    @Test fun aPageAskedForClosesTheDialogLeftOpen() {
+        val c = start()
+        val dialog = MaterialAlertDialogBuilder(c.get()).setTitle("T").show()
+        ask(c, null)
+        idle()
+        assertTrue("nothing asked for", dialog.isShowing)
+        ask(c, MainActivity.TAB_SUNAN)
+        assertTrue(shown(c) is DailySunanFragment)
+        assertFalse(dialog.isShowing)
     }
 
     @Test fun afterAnUpdateTheTourWaitsForWhatsNewAndAsksNothingAgain() {

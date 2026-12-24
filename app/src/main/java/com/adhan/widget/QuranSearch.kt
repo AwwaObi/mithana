@@ -413,7 +413,9 @@ object QuranSearchSheet {
                             results.addView(card({ onSura(i) }) {
                                 addView(titleRow(t("سورة {0}", s.name), L.digits((i + 1).toString())))
                                 addView(TextView(ctx).apply {
-                                    text = t("{0} · {1} آية", if (s.meccan) t("مكية") else t("مدنية"), L.digits(s.ayas.toString()))
+                                    val place = if (s.meccan) t("مكية") else t("مدنية")
+                                    val ayahs = L.digits(s.ayas.toString())
+                                    text = if (countsFew(s.ayas)) t("{0} · {1} آيات", place, ayahs) else t("{0} · {1} آية", place, ayahs)
                                     setTextAppearance(R.style.Text_BodySmall)
                                     setTextColor(dim)
                                 })
@@ -443,7 +445,11 @@ object QuranSearchSheet {
                                 })
                             })
                         }
-                        if (total > ordered.size) note(t("وأكثر من ذلك: {0} آية. اكتب كلمة أخرى لتضييق البحث.", L.digits((total - ordered.size).toString())))
+                        if (total > ordered.size) {
+                            val more = total - ordered.size
+                            note(if (countsFew(more)) t("وأكثر من ذلك: {0} آيات. اكتب كلمة أخرى لتضييق البحث.", L.digits(more.toString()))
+                            else t("وأكثر من ذلك: {0} آية. اكتب كلمة أخرى لتضييق البحث.", L.digits(more.toString())))
+                        }
                         shown++
                     }
                     if ((filter == 0 || filter == 3) && markHits.isNotEmpty()) {

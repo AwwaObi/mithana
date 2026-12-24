@@ -2112,5 +2112,15 @@
   "+ تسبيح": "+ Tasbih",
   "الأيام": "Day",
   "{0}.\n\nالحجم المقترح: {1}×{2} dp. تجده في «تخصيص الويدجت ← التصميم»، ويمكنك تغيير الألوان والخط والحجم بعد الإضافة.": "{0}.\n\nSuggested size: {1}×{2} dp. Find it in “Widget settings → Design”; you can change its colours, font and size after adding it.",
-  "من الأذان حتى الإقامة": "From the adhan until the iqama"
+  "من الأذان حتى الإقامة": "From the adhan until the iqama",
+  "{0} آيات · تُتلى {1} مرات": "{0} ayahs · {1} recitations",
+  "{0} آية · تُتلى {1} مرات": "{0} ayahs · {1} recitations",
+  "في مراجعتك {0} مواضع متشابهة": "{0} similar places in your review",
+  "{0} · {1} آيات": "{0} · {1} ayahs",
+  "وأكثر من ذلك: {0} آيات. اكتب كلمة أخرى لتضييق البحث.": "And {0} more ayahs. Type another word to narrow it down.",
+  "توقف التحميل: المساحة الفارغة في الجوال لا تكفي. بقي {0} ملفات.": "Download stopped: not enough free space on the phone. {0} files left.",
+  "أوقف النظام التحميل بعد مدة طويلة. اضغط «متابعة التحميل» لإكماله (بقي {0} ملفات).": "The system stopped the download after a long time. Tap “Resume download” to finish it ({0} files left).",
+  "أوقفت التحميل. بقي {0} ملفات، واضغط «متابعة التحميل» لإكماله.": "You stopped the download. {0} files left; tap “Resume download” to finish it.",
+  "توقف التحميل: تعذّر الاتصال. اضغط «متابعة التحميل» عندما يتوفر الإنترنت (بقي {0} ملفات).": "Download stopped: couldn’t connect. Tap “Resume download” when you have internet ({0} files left).",
+  "تعذّر تحميل {0} ملفات. اضغط «متابعة التحميل» لإكمالها.": "{0} files couldn’t be downloaded. Tap “Resume download” to finish them."
 }

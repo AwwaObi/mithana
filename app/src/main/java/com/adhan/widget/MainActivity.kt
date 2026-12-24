@@ -2,6 +2,8 @@ package com.adhan.widget
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Dialog
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
@@ -20,6 +22,7 @@ import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.findViewTreeOnBackPressedDispatcherOwner
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -341,7 +344,7 @@ class MainActivity : AppCompatActivity() {
                 // A command from the user's assistant ([CommandActivity]) comes before the tour.
                 intent.removeExtra(EXTRA_COMMAND)
                 content.post { CommandRunner.handle(this, command) }
-            } else if (!again && intent?.getStringExtra(EXTRA_TAB) in setOf(TAB_QURAN, TAB_ADHKAR, TAB_WAKE, TAB_KAHF, TAB_WIRD, TAB_PLAN, TAB_HIFZ, TAB_SUNAN, TAB_QIBLA, TAB_TASBIH)) {
+            } else if (!again && intent?.getStringExtra(EXTRA_TAB) in setOf(TAB_QURAN, TAB_ADHKAR, TAB_WAKE, TAB_DAY_ADHKAR, TAB_KAHF, TAB_WIRD, TAB_PLAN, TAB_HIFZ, TAB_SUNAN, TAB_QIBLA, TAB_TASBIH)) {
                 openFrom(intent)
             } else {
                 tour = GuideFragment.shouldShow(this)
@@ -354,7 +357,7 @@ class MainActivity : AppCompatActivity() {
         content.post { CommandRunner.afterNewLook(this) }
         if (savedInstanceState == null) {
             // A real spotlight tour over the controls, not a slide deck; after «ما الجديد», not under it.
-            val whatsNew = AppUpdates.showWhatsNew(this) { if (tour && !isFinishing && !isDestroyed) startTour() }
+            val whatsNew = AppUpdates.showWhatsNew(this) { if (tour && !closingDialogs && !isFinishing && !isDestroyed) startTour() }
             if (tour && !whatsNew) content.post { startTour() }
             showSoundLostNotice()
             AutoBackup.maybeRun(this)
@@ -461,8 +464,11 @@ class MainActivity : AppCompatActivity() {
             return
         }
         setIntent(intent)  // onResume reads the travel notification's request
-        if (CoachTour.isRunning() && (intent.hasExtra(EXTRA_COMMAND) || intent.hasExtra(EXTRA_TAB))) {
-            CoachTour.end()  // it would cover the page, then move away from it
+        if (intent.hasExtra(EXTRA_COMMAND) || intent.hasExtra(EXTRA_TAB)) {
+            // The player's notification over the open Quran moves nothing: what is open there stays.
+            val stays = intent.getStringExtra(EXTRA_TAB) == TAB_QURAN && supportFragmentManager.findFragmentById(R.id.content) is QuranFragment
+            if (!stays) closeDialogs()
+            if (CoachTour.isRunning()) CoachTour.end()  // it would cover the page, then move away from it
         }
         // A page asked for a moment ago is in its place before this one is compared with it.
         supportFragmentManager.executePendingTransactions()
@@ -474,11 +480,11 @@ class MainActivity : AppCompatActivity() {
         val tab = intent.getStringExtra(EXTRA_TAB)
         val shown = supportFragmentManager.findFragmentById(R.id.content)
         if (tab == TAB_HOME) goHome()
-        if (tab == TAB_WAKE && shown is AdhkarFragment) shown.showWakeChapter()
+        if (shown is AdhkarFragment) adhkarChapter(intent)?.let { shown.showChapter(it) }
         // The sunan page already open: to the asked group in place, not a second page on top.
         if (tab == TAB_SUNAN && shown is DailySunanFragment) intent.getStringExtra(EXTRA_SUNAN_GROUP)?.let { shown.scrollToGroup(it) }
         if ((tab == TAB_QURAN && shown !is QuranFragment) || tab == TAB_KAHF || tab == TAB_WIRD || tab == TAB_PLAN || tab == TAB_HIFZ || (tab == TAB_ADHKAR && shown !is AdhkarFragment) ||
-            (tab == TAB_WAKE && shown !is AdhkarFragment) ||
+            ((tab == TAB_WAKE || tab == TAB_DAY_ADHKAR) && shown !is AdhkarFragment) ||
             (tab == TAB_SUNAN && shown !is DailySunanFragment) ||
             (tab == TAB_QIBLA && shown !is QiblaFragment) || (tab == TAB_TASBIH && shown !is TasbihFragment)) {
             if (nav.selectedItemId != R.id.nav_times) nav.selectedItemId = R.id.nav_times
@@ -486,16 +492,38 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** [closeDialogs] is under way: what closes now was not answered by the user. */
+    private var closingDialogs = false
+
+    /** Closes the dialogs and sheets left open, as Back does: the page asked for would open under them. */
+    private fun closeDialogs() {
+        if (Build.VERSION.SDK_INT < 29) return
+        closingDialogs = true
+        android.view.inspector.WindowInspector.getGlobalWindowViews()
+            .mapNotNull { it.findViewTreeOnBackPressedDispatcherOwner() as? Dialog }  // a dialog of ours is its own window's owner
+            .filter { d -> generateSequence(d.context) { (it as? ContextWrapper)?.baseContext }.any { it === this } }
+            .forEach { it.cancel() }
+        window.decorView.post { closingDialogs = false }  // after their listeners, which are posted too
+    }
+
+    /** The adhkar section a reminder asks for; null leaves it to the time of day. */
+    private fun adhkarChapter(intent: Intent): String? = when (intent.getStringExtra(EXTRA_TAB)) {
+        TAB_WAKE -> AdhkarFragment.WAKE_TITLE
+        TAB_DAY_ADHKAR -> AdhkarFragment.DAY_TITLE
+        // A morning or evening reminder shown by an older version; the icon's shortcut has an action.
+        TAB_ADHKAR -> AdhkarFragment.DAY_TITLE.takeIf { intent.action == null }
+        else -> null
+    }
+
     /** One of the TAB_… places, as a notification or a command asks. */
-    fun openFrom(tab: String) = openFrom(Intent().putExtra(EXTRA_TAB, tab))
+    fun openFrom(tab: String) = openFrom(Intent(Intent.ACTION_VIEW).putExtra(EXTRA_TAB, tab))
 
     /** The Quran tab at surah [index] (0 = al-Fatiha). */
     fun openSura(index: Int) = openQuranDestination(Bundle().apply { putInt(QuranFragment.ARG_SURA, index) })
 
     /** The Quran, the adhkar, or Surat al-Kahf, as a notification asks. */
     private fun openFrom(intent: Intent) = when (intent.getStringExtra(EXTRA_TAB)) {
-        TAB_ADHKAR -> openAdhkar()
-        TAB_WAKE -> run { AdhkarFragment.openWake = true; openAdhkar() }
+        TAB_ADHKAR, TAB_WAKE, TAB_DAY_ADHKAR -> run { AdhkarFragment.openAt = adhkarChapter(intent); openAdhkar() }
         TAB_KAHF -> openQuranDestination(Bundle().apply { putInt(QuranFragment.ARG_SURA, 17) })
         TAB_WIRD -> openQuranDestination(Bundle().apply { putBoolean(QuranFragment.ARG_WIRD, true) })
         TAB_PLAN -> openQuranDestination(Bundle().apply { putBoolean(QuranFragment.ARG_PLAN, true) })
@@ -593,7 +621,7 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton(t("شغّل الأذان")) { _, _ -> turnOnAdhan() }
             .setNegativeButton(t("لاحقاً"), null)
             // Answered (a turned phone takes the dialog away without this: it is asked again).
-            .setOnDismissListener { GuideFragment.setOfferDue(this, false) }
+            .setOnDismissListener { if (!closingDialogs) GuideFragment.setOfferDue(this, false) }
             .show()
     }
 
@@ -1222,7 +1250,7 @@ class MainActivity : AppCompatActivity() {
      */
     fun restartApp(command: String? = null, asked: Intent? = null) {
         val intent = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-        if (asked != null) intent.putExtras(asked)
+        if (asked != null) intent.setAction(asked.action).putExtras(asked)
         if (command != null) intent.putExtra(EXTRA_COMMAND, command)
         startActivity(intent)
         PrayerWidgetProvider.updateAllNow(this)  // drawn before the process ends
@@ -1270,6 +1298,8 @@ class MainActivity : AppCompatActivity() {
         const val TAB_QURAN = "quran"
         const val TAB_ADHKAR = "adhkar"
         const val TAB_WAKE = "adhkar_wake"
+        /** «أذكار الصباح والمساء», for their two reminders. */
+        const val TAB_DAY_ADHKAR = "adhkar_day"
         const val TAB_KAHF = "kahf"
         const val TAB_WIRD = "wird"
         /** The reading options at the khatma plan. */

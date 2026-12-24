@@ -2112,5 +2112,15 @@
   "+ تسبيح": "+ Tasbih",
   "الأيام": "Jour",
   "{0}.\n\nالحجم المقترح: {1}×{2} dp. تجده في «تخصيص الويدجت ← التصميم»، ويمكنك تغيير الألوان والخط والحجم بعد الإضافة.": "{0}.\n\nTaille conseillée : {1}×{2} dp. Retrouvez-le dans « Réglages du widget → Design » ; vous pourrez changer ses couleurs, sa police et sa taille après l’avoir ajouté.",
-  "من الأذان حتى الإقامة": "De l’adhan jusqu’à l’iqama"
+  "من الأذان حتى الإقامة": "De l’adhan jusqu’à l’iqama",
+  "{0} آيات · تُتلى {1} مرات": "{0} versets · {1} récitations",
+  "{0} آية · تُتلى {1} مرات": "{0} versets · {1} récitations",
+  "في مراجعتك {0} مواضع متشابهة": "{0} passages semblables dans votre révision",
+  "{0} · {1} آيات": "{0} · {1} versets",
+  "وأكثر من ذلك: {0} آيات. اكتب كلمة أخرى لتضييق البحث.": "Et {0} versets de plus. Tapez un autre mot pour affiner.",
+  "توقف التحميل: المساحة الفارغة في الجوال لا تكفي. بقي {0} ملفات.": "Téléchargement arrêté : pas assez d’espace libre sur le téléphone. {0} fichiers restants.",
+  "أوقف النظام التحميل بعد مدة طويلة. اضغط «متابعة التحميل» لإكماله (بقي {0} ملفات).": "Le système a arrêté le téléchargement après un long moment. Touchez « Reprendre le téléchargement » pour le terminer ({0} fichiers restants).",
+  "أوقفت التحميل. بقي {0} ملفات، واضغط «متابعة التحميل» لإكماله.": "Vous avez arrêté le téléchargement. {0} fichiers restants ; touchez « Reprendre le téléchargement » pour le terminer.",
+  "توقف التحميل: تعذّر الاتصال. اضغط «متابعة التحميل» عندما يتوفر الإنترنت (بقي {0} ملفات).": "Téléchargement arrêté : connexion impossible. Touchez « Reprendre le téléchargement » quand vous avez internet ({0} fichiers restants).",
+  "تعذّر تحميل {0} ملفات. اضغط «متابعة التحميل» لإكمالها.": "{0} fichiers n’ont pas pu être téléchargés. Touchez « Reprendre le téléchargement » pour les terminer."
 }

@@ -19,14 +19,29 @@ class ReadingAndPlansTest {
     }
 
     @Test fun aPageThatRunsOnCountsAsBefore() {
-        // A screen from the end of page 5 into 6, then 6 into 7: page 6 counts once 7 shows.
-        assertEquals(6..6, ReadingLog.pagesRead(5, 6, 6, 7))
+        // A screen from the end of page 5 into 6, then 6 into 7: page 6 counts once 7 shows, and 5
+        // with it. It was left out before (6..6), taking the screen before to have counted it: with
+        // more than a page on each screen that one had not, and most pages were never counted.
+        assertEquals(5..6, ReadingLog.pagesRead(5, 6, 6, 7))
+        assertEquals(5..5, ReadingLog.pagesRead(5, 5, 5, 6))
+        assertEquals(5..5, ReadingLog.pagesRead(5, 6, 6, 6))
+    }
+
+    @Test fun aScreenOfSeveralPagesCountsThemAll() {
+        assertEquals(5..7, ReadingLog.pagesRead(5, 7, 7, 10))
+        assertEquals(5..7, ReadingLog.pagesRead(5, 7, 8, 10))
+        // Page 7 goes on past the new screen.
+        assertEquals(5..6, ReadingLog.pagesRead(5, 7, 7, 7))
     }
 
     @Test fun jumpsAndGoingBackCountNothing() {
         assertTrue(ReadingLog.pagesRead(4, 4, 10, 10).isEmpty())
         assertTrue(ReadingLog.pagesRead(5, 5, 4, 4).isEmpty())
         assertTrue(ReadingLog.pagesRead(-1, -1, 0, 1).isEmpty())
+        assertTrue(ReadingLog.pagesRead(5, 7, 9, 11).isEmpty())
+        assertTrue(ReadingLog.pagesRead(7, 10, 5, 7).isEmpty())
+        // The same screen, told again.
+        assertTrue(ReadingLog.pagesRead(5, 7, 5, 7).isEmpty())
     }
 
     @Test fun theLastPageCountsWhenReadingReachesIt() {

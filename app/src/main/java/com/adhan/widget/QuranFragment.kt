@@ -558,15 +558,18 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         val resume = requireView().findViewById<MaterialButton>(R.id.btnResume)
         val lastAyah = prefs.getInt("lastAyah", -1)
         val saved = prefs.getInt("pos", 0).coerceIn(0, items.lastIndex)
+        // Read now, as the place is: leaving the app writes newer ones while the button still shows this place.
+        val savedOffset = prefs.getInt("offset", 0)
+        val savedCharacter = prefs.getInt("lastAyahCharacter", 0)
         val a = if (lastAyah >= 0) lastAyah else if (saved > 0) firstAyah(saved) else -1
         if (a > 0) {
             resume.text = t("آخر قراءة: {0}", QuranData.suras[QuranData.suraOf(a)].name)
             setResumeVisibility(resume, View.VISIBLE)
             resume.setOnClickListener {
                 if (pageMode) {
-                    goToReaderPoint(QuranReadingPoint(a, prefs.getInt("lastAyahCharacter", 0)))
+                    goToReaderPoint(QuranReadingPoint(a, savedCharacter))
                 } else if (saved > 0 && lastAyah == firstAyah(saved)) {
-                    manager.scrollToPositionWithOffset(saved, prefs.getInt("offset", 0))
+                    manager.scrollToPositionWithOffset(saved, savedOffset)
                 } else {
                     goToAyah(a, flash = false)
                 }
@@ -1505,7 +1508,13 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         fun describe() {
             val n = to.value - from.value + 1
             range.text = t("الآيات (من {0} إلى {1})", digits(1), digits(QuranData.suras[sura].ayas))
-            summary.text = if (countsFew(n)) t("{0} آيات · تُتلى {1} مرة", digits(n), digits(n * each.value * rounds.value)) else t("{0} آية · تُتلى {1} مرة", digits(n), digits(n * each.value * rounds.value))
+            val times = n * each.value * rounds.value
+            summary.text = when {
+                countsFew(n) && countsFew(times) -> t("{0} آيات · تُتلى {1} مرات", digits(n), digits(times))
+                countsFew(n) -> t("{0} آيات · تُتلى {1} مرة", digits(n), digits(times))
+                countsFew(times) -> t("{0} آية · تُتلى {1} مرات", digits(n), digits(times))
+                else -> t("{0} آية · تُتلى {1} مرة", digits(n), digits(times))
+            }
         }
         from = Stepper(ctx, first, 1..QuranData.suras[sura].ayas) { v ->
             if (to.value < v) to.set(v) else describe()
@@ -1995,7 +2004,8 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         }
         if (similar.isNotEmpty()) {
             box.addView(MaterialButton(ctx).apply {
-                text = t("في مراجعتك {0} موضع متشابه", QuranData.arabicDigits(similar.size))
+                val places = QuranData.arabicDigits(similar.size)
+                text = if (countsFew(similar.size)) t("في مراجعتك {0} مواضع متشابهة", places) else t("في مراجعتك {0} موضع متشابه", places)
                 setIconResource(R.drawable.ic_lightbulb)
                 setOnClickListener {
                     val labels = similar.map { (e, p) ->
@@ -3843,9 +3853,9 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
                 return@setOnClickListener
             }
             val plan = Hifz.Plan.decode(HifzQueue.planOf(c.currentMediaItem))
-            // A different ayah is selected: play it, rather than resume the old one. Not on the basmala
-            // opening a memorisation repeat: no ayah is playing yet, and the repeat goes on.
-            if (selectedAyah >= 0 && selectedAyah != playingAyah && (plan == null || playingAyah >= 0)) {
+            // A different ayah is selected: play it, rather than resume the old one. A memorisation
+            // repeat always goes on: playing the ayah would lose its place.
+            if (selectedAyah >= 0 && selectedAyah != playingAyah && plan == null) {
                 playAyah(selectedAyah)
                 return@setOnClickListener
             }
@@ -4206,7 +4216,7 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
                 val index = items.indexOfFirst { it.mediaId == p.currentMediaItem?.mediaId }.coerceAtLeast(0)
                 if (items.size != p.mediaItemCount) {
                     val pos = p.currentPosition
-                    val playing = p.playWhenReady
+                    val playing = wantsSound(p)
                     p.setMediaItems(items, index, pos)
                     p.prepare()
                     p.playWhenReady = playing
@@ -4259,12 +4269,15 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         }) { p, items ->
             // Only over the same queue, still in the old voice.
             if (p.mediaItemCount != items.size || QuranAudio.parse(p.currentMediaItem?.mediaId)?.reciter != from) return@buildItems
-            val playing = p.playWhenReady
+            val playing = wantsSound(p)
             p.setMediaItems(items, p.currentMediaItemIndex.coerceIn(0, items.size - 1), if (from == to) p.currentPosition else 0L)
             p.prepare()
             p.playWhenReady = playing
         }
     }
+
+    /** The player keeps [Player.getPlayWhenReady] after its end: a queue changed then must not start. */
+    private fun wantsSound(p: Player) = p.playWhenReady && p.playbackState != Player.STATE_ENDED
 
     /** Sounding, or loading to sound: the play button is «pause». */
     private fun showsPause(p: Player) = p.isPlaying || (p.playWhenReady && p.playbackState == Player.STATE_BUFFERING)

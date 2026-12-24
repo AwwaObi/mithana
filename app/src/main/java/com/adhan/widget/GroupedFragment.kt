@@ -452,8 +452,9 @@ abstract class GroupedFragment : Fragment(R.layout.fragment_settings), Refreshab
         // The column the text sits in (the title shares its line with the (!)).
         val column = (if (tv.id == R.id.title) tv.parent?.parent else tv.parent) as? View ?: return
         val info = (tv.parent as? View)?.findViewById<View>(R.id.info)?.takeIf { tv.id == R.id.title }
-        var base = tv.textSize
-        var shown = base
+        // Enlarged for the font in use before it is measured, not after ([AppFonts.enlargeTexts]).
+        val base = AppFonts.ownSize(tv, tv.textSize)
+        tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, base)
         val lines = tv.maxLines
         // Fitted again when the column's width changes (the side rail hidden or back).
         var fitted = 0
@@ -463,14 +464,11 @@ abstract class GroupedFragment : Fragment(R.layout.fragment_settings), Refreshab
             if (width <= 0 || width == fitted || tv.text.isNullOrEmpty()) return@addOnLayoutChangeListener
             val again = fitted != 0
             fitted = width
-            base *= tv.textSize / shown  // enlarged since for the font in use ([AppFonts.enlargeTexts])
-            shown = tv.textSize
             val needed = android.text.TextPaint(tv.paint).apply { textSize = base }.measureText(tv.text.toString())
             val fits = needed * MIN_FIT <= width
             if (!fits && !again) return@addOnLayoutChangeListener
             val size = if (fits && needed > width) kotlin.math.floor(base * width / needed * 0.98f) else base
             tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, size)
-            shown = tv.textSize
             tv.maxLines = if (fits) 1 else lines
             tv.post { tv.requestLayout() }
         }

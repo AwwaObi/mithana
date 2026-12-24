@@ -2464,8 +2464,8 @@ object WidgetRenderer {
     private fun buildWeekStats(ctx: Context, style: WidgetStyle, wDp: Int, hDp: Int, imageFile: File): RemoteViews {
         val rv = RemoteViews(ctx.packageName, R.layout.widget_week_stats)
         rv.setImageViewBitmap(R.id.bg, BackgroundRenderer.render(ctx, style, imageFile, wDp, hDp))
-        val today = PrayerRepo.today(ctx)
-        val count = PrayerLog.weekCount(ctx, today)
+        // The days as the prayers are logged: the evening's until Fajr.
+        val count = PrayerLog.weekCount(ctx, Sunnah.day(ctx))
         val total = 35
         rv.setTextViewText(R.id.stats_count, "\u2066${convertDigits(count.toString(), style.digits)} / ${convertDigits(total.toString(), style.digits)}\u2069")
         rv.setTextViewText(R.id.stats_hint, t("سجّل صلواتك من ويدجت السجل") + weatherSuffix(ctx, style))

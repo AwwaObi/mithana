@@ -69,8 +69,6 @@ class AdhkarFragment : Fragment(), KeyHandler, WidePage {
     private var sectionPanel: LinearLayout? = null
     private val panelShown get() = WideScreen.isWide(requireContext()) && WideScreen.contentDp(requireContext()) >= PANEL_PAGE_DP
     override val pageDp get() = if (panelShown) PANEL_PAGE_DP else WideScreen.MAX_DP
-    /** Index of «أذكار الاستيقاظ» in assets/adhkar.json. */
-    private var wakeChapter = -1
     private var current = 0
     /** A view was made before by this instance (so [current] is the user's section). */
     private var viewMade = false
@@ -139,21 +137,20 @@ class AdhkarFragment : Fragment(), KeyHandler, WidePage {
             }
         }
         backOnToolbar(toolbar)
-        // The wake-up reminder opens its own section.
-        wakeChapter = (0 until arr.length()).indexOfFirst { arr.getJSONObject(it).getString("title") == WAKE_TITLE }
+        // A reminder opens its own section.
+        val asked = chapters.indexOfFirst { it.key == openAt }
         // Back from a pushed screen (same instance) or recreated: the section the user had stays.
         val kept = if (stillAwaited >= 0) stillAwaited else if (viewMade) current else -1
-        val wake = openWake && wakeChapter >= 0
-        val keepSection = !wake && kept in chapters.indices
+        val keepSection = asked < 0 && kept in chapters.indices
         current = when {
-            wake -> wakeChapter
+            asked >= 0 -> asked
             keepSection -> kept
             else -> suggestedChapter()
         }
-        awaited = if (!wake && kept == chapters.size) kept else -1
+        awaited = if (asked < 0 && kept == chapters.size) kept else -1
         if (!keepSection && awaited < 0) listState = null
         viewMade = true
-        openWake = false
+        openAt = null
         val sections = MaterialButton(ctx, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply sectionButton@{
             sectionButton = this
             tag = SECTIONS_TAG
@@ -534,9 +531,10 @@ class AdhkarFragment : Fragment(), KeyHandler, WidePage {
         }
         // On the page itself: the list's own layout runs past the bottom of the screen ([readingLayout]).
         undoBar = (activity as? MainActivity)?.showBar(counted, t("تراجع"), 5000) {
-            if (view == null || chapter != current) return@showBar
+            if (view == null) return@showBar
             saved.forEach { (i, left) -> items[i].left = left }
             saveCounts()
+            if (chapter != current) return@showBar
             list.adapter?.notifyItemRangeChanged(0, pos)
             updateProgress()
         }
@@ -828,21 +826,23 @@ class AdhkarFragment : Fragment(), KeyHandler, WidePage {
         }
     }
 
-    /** The wake-up reminder tapped while this screen is already open. */
-    fun showWakeChapter() {
-        if (view == null || wakeChapter < 0) return
-        openSection(wakeChapter)
+    /** A reminder tapped while this screen is already open: its section ([title], a [Chapter.key]). */
+    fun showChapter(title: String) {
+        if (view == null) return
+        val index = chapters.indexOfFirst { it.key == title }
+        if (index >= 0) openSection(index)
     }
 
     companion object {
         const val WAKE_TITLE = "أذكار الاستيقاظ"
+        const val DAY_TITLE = "أذكار الصباح والمساء"
         /** The sections' button, for the tour. */
         const val SECTIONS_TAG = "sections"
         const val DUAS_TITLE = "أدعية من القرآن"
         /** A tablet's page: the panel of sections, and the adhkar at their usual width beside it. */
         private const val PANEL_DP = 280
         private const val PANEL_PAGE_DP = 900
-        /** Set by [MainActivity] before opening this screen from the wake-up reminder. */
-        var openWake = false
+        /** The section a reminder opens (its title in assets/adhkar.json), set by [MainActivity] before opening this screen. */
+        var openAt: String? = null
     }
 }
