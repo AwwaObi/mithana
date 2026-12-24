@@ -215,11 +215,15 @@ object Backup {
         // read of it (and the app with it): such a file is refused, nothing written.
         if (!typesAgree(data) { name -> ctx.getSharedPreferences(name, Context.MODE_PRIVATE).all }) return Result.INVALID
         val sounds = AlertPrefs.library(ctx)
+        val before = AppPrefs.location(ctx)
         val result = write(data, { name -> PrefsStore(ctx.getSharedPreferences(name, Context.MODE_PRIVATE)) })
         // The user's own sounds added since the backup was made: their files are still here.
         if (result == Result.OK) {
             val restored = AlertPrefs.library(ctx).map { it.id }
             sounds.filter { it.id !in restored }.forEach { AlertPrefs.addToLibrary(ctx, it.id, it.name) }
+            // Another city, as in [AppPrefs.setLocation]: an adhan just given here was not that city's.
+            val now = AppPrefs.location(ctx)
+            if (TimeAdjust.distanceKm(before.lat, before.lng, now.lat, now.lng) > AppPrefs.OTHER_CITY_KM) AlertPrefs.setPlaceChanged(ctx)
         }
         return result
     }

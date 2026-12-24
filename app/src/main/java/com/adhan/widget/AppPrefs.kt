@@ -370,7 +370,7 @@ object AppPrefs {
         fixed
     }
 
-    private const val OTHER_CITY_KM = 50.0
+    internal const val OTHER_CITY_KM = 50.0
 
     // ---- second, travel city (multi-city and travel-mode widgets) ----
 

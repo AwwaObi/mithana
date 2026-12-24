@@ -286,7 +286,16 @@ object CommandRunner {
                 (if (needsAdhan) listOf("adhan" to "on") else emptyList()) +
                 listOfNotNull(open?.let { "open" to it.target }, open?.sura?.let { "sura" to it.toString() })
             Backup.flush(main, COMMAND_FILES)  // the restart ends the process at once
-            main.changeLanguage(language.choice, left.takeIf { it.isNotEmpty() }?.joinToString("&", "v=${Commands.VERSION}&") { "${it.first}=${it.second}" })
+            val command = left.takeIf { it.isNotEmpty() }?.joinToString("&", "v=${Commands.VERSION}&") { "${it.first}=${it.second}" }
+            main.changeLanguage(language.choice, command) {
+                // Not restarted now: the new look still has to show, then the rest.
+                val rest = { m: MainActivity -> command?.let { handle(m, it) } ?: Unit }
+                if (changed.isEmpty()) rest(main)
+                else {
+                    pending = Pending(changed, rest, System.identityHashCode(main), System.currentTimeMillis())
+                    refreshLook(main)
+                }
+            }
             return
         }
         val then = { m: MainActivity -> finishCommand(m, ons, needsAdhan, open) }

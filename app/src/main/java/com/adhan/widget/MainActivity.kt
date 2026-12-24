@@ -1188,8 +1188,8 @@ class MainActivity : AppCompatActivity() {
      * A new language needs the app started again (texts are read once at start). Over a running
      * recitation or download the user chooses: now (it stops), or later (once it has ended).
      */
-    /** [then]: a command to carry out once it is open again ([CommandRunner]). */
-    fun changeLanguage(choice: Int, then: String? = null) {
+    /** [then]: a command to carry out once it is open again ([CommandRunner]); [kept]: what to do when it isn't restarted now. */
+    fun changeLanguage(choice: Int, then: String? = null, kept: () -> Unit = {}) {
         // A recitation paused long ago is asked about too (a restart would end it).
         if (!busyWork() && !QuranPlaybackService.loaded) {
             L.setPendingLanguage(this, null)
@@ -1209,10 +1209,10 @@ class MainActivity : AppCompatActivity() {
                 L.setPendingLanguage(this, choice)
                 // Just answered: coming back over the same paused recitation doesn't ask again.
                 pausedLanguageAsked = true
-                then?.let { CommandRunner.handle(this, it) }
+                kept()
             }
             // Closed without an answer: the language stays, the rest of the command is still carried out.
-            .setOnCancelListener { then?.let { CommandRunner.handle(this, it) } }
+            .setOnCancelListener { kept() }
             .show()
     }
 
