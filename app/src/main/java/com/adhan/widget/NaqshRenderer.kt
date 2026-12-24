@@ -125,6 +125,21 @@ object NaqshRenderer {
         return Frame(w, h, density, margin, unit)
     }
 
+    enum class Part { TOP, CLOCK, DAY, BOTTOM }
+
+    /** The part shown nearest a tap at [y] (0 top … 1 bottom of the picture), wherever it was moved; null with none shown. */
+    fun partAt(ctx: Context, style: WidgetStyle, wDp: Int, hDp: Int, y: Float): Part? {
+        val f = frame(ctx, style, wDp, hDp)
+        fun part(p: Part, shown: Boolean, at: Float, offset: Int, half: Float) =
+            if (shown) Triple(p, f.y(at, offset), half * f.unit) else null
+        return listOfNotNull(
+            part(Part.TOP, style.showNaqshNext, -LINE_Y, style.naqshTopOffset, LINE_SIZE),
+            part(Part.CLOCK, style.naqshClockShow, CLOCK_Y - 20f, style.naqshClockOffset, CLOCK_SIZE * 0.33f * style.naqshClockSize / 100f),
+            part(Part.DAY, style.naqshDayShow, DAY_Y, style.naqshDayOffset, 95f * style.naqshDaySize / 100f),
+            part(Part.BOTTOM, style.showNaqshDetails, LINE_Y, style.naqshBottomOffset, LINE_SIZE),
+        ).minWithOrNull(compareBy({ (_, at, half) -> (kotlin.math.abs(y * f.h - at) - half).coerceAtLeast(0f) }, { (_, at, half) -> kotlin.math.abs(y * f.h - at) / half }))?.first
+    }
+
     fun render(ctx: Context, style: WidgetStyle, wDp: Int, hDp: Int, now: Long = System.currentTimeMillis()): Bitmap {
         val f = frame(ctx, style, wDp, hDp)
         val density = f.density

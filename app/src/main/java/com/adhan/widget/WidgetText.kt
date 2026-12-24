@@ -31,11 +31,13 @@ object WidgetText {
         val root = rv.apply(themed, FrameLayout(themed)).also { it.layoutDirection = L.direction }
         // The chosen font changes how much room the text takes: set before measuring.
         if (style != null) WidgetRenderer.applyMithanaFont(ctx, root, style)
-        root.measure(
-            View.MeasureSpec.makeMeasureSpec(wPx, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(hPx, View.MeasureSpec.EXACTLY),
-        )
-        root.layout(0, 0, wPx, hPx)
+        repeat(if (style != null && style.sizeDhikr < 100) 2 else 1) {
+            root.measure(
+                View.MeasureSpec.makeMeasureSpec(wPx, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(hPx, View.MeasureSpec.EXACTLY),
+            )
+            root.layout(0, 0, wPx, hPx)
+        }
         return root
     }
 

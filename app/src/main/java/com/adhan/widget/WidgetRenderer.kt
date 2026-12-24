@@ -355,9 +355,12 @@ object WidgetRenderer {
         val result = when (layout) {
             WidgetStyle.LAYOUT_M_DHIKR -> mutableSetOf(SizeTarget.NEXT, SizeTarget.DHIKR)
             WidgetStyle.LAYOUT_M_FRIEZE -> mutableSetOf(SizeTarget.PRAYER_NAMES, SizeTarget.PRAYER_TIMES)
-            else -> mutableSetOf(SizeTarget.NEXT, SizeTarget.PRAYER_NAMES, SizeTarget.PRAYER_TIMES)
+            // The strip and the small square show the next prayer alone; a low row shows the times alone.
+            else -> if (kind == Kind.STRIP || kind == Kind.SMALL) mutableSetOf(SizeTarget.NEXT)
+            else if (kind == Kind.ROW && hDp < ROW_HEADER_MIN) mutableSetOf(SizeTarget.PRAYER_NAMES, SizeTarget.PRAYER_TIMES)
+            else mutableSetOf(SizeTarget.NEXT, SizeTarget.PRAYER_NAMES, SizeTarget.PRAYER_TIMES)
         }
-        if (style.showCountdown && layout != WidgetStyle.LAYOUT_M_FRIEZE) result += SizeTarget.COUNTDOWN
+        if (style.showCountdown && layout != WidgetStyle.LAYOUT_M_FRIEZE && (kind != Kind.STRIP || stripCounts(style, wDp)) && (kind != Kind.ROW || layout == WidgetStyle.LAYOUT_M_DHIKR || hDp >= ROW_HEADER_MIN)) result += SizeTarget.COUNTDOWN
         val headerFits = when (kind) {
             Kind.STRIP -> false
             Kind.SMALL -> true
@@ -370,7 +373,7 @@ object WidgetRenderer {
         if (!noHeader && headerFits && ((style.showCity && !dateOnly) || style.showHijri || style.showGregorian)) result += SizeTarget.HEADER
         // «شريط التقدم» writes its prayer names at the iqama's size, and has no dhikr.
         if (showsIqamaBar(style, wDp, hDp) || showsProgress(style, wDp, hDp)) result += SizeTarget.IQAMA
-        if (style.showDhikr && style.footer != WidgetStyle.FOOTER_PROGRESS && dhikrHeight(layout, kind, wDp, hDp) > 0) result += SizeTarget.DHIKR
+        if (style.showDhikr && style.footer != WidgetStyle.FOOTER_PROGRESS && layout != WidgetStyle.LAYOUT_M_FRIEZE && dhikrHeight(layout, kind, wDp, hDp) > 0) result += SizeTarget.DHIKR
         return result
     }
 
@@ -400,17 +403,30 @@ object WidgetRenderer {
         WidgetStyle.LAYOUT_CALENDAR_SUMMARY,
     )
 
-    /** Which of the editor's general options change what this design draws at this size. */
+    /** Designs whose text is all in the text and accent colours: no colour of times. */
+    private val NO_NUMBERS = setOf(
+        WidgetStyle.LAYOUT_HIJRI_CALENDAR, WidgetStyle.LAYOUT_QIBLA, WidgetStyle.LAYOUT_AYAH, WidgetStyle.LAYOUT_SEASON,
+        WidgetStyle.LAYOUT_PARENTS, WidgetStyle.LAYOUT_PRAYER_LOG, WidgetStyle.LAYOUT_NAQSH, WidgetStyle.LAYOUT_DAILY_SUNNAH,
+    )
+
+    /**
+     * Which of the editor's general options change what this design draws at this size. Checked
+     * against the drawing itself for every design at every size (2026-12-24): an option that
+     * changed no pixel is false here.
+     */
     data class EditorCaps(
         val font: Boolean,
         val weight: Boolean,
         val scale: Boolean,
+        val numbers: Boolean,
+        val accent: Boolean,
         val amPm: Boolean,
         val dates: Boolean,
         val city: Boolean,
         val sunrise: Boolean,
         val countdown: Boolean,
-        val highlight: Boolean,
+        /** The HIGHLIGHT_… choices that differ from each other here; empty where nothing is marked. */
+        val highlights: List<Int>,
         val weather: Boolean,
         val footer: Boolean,
     )
@@ -428,34 +444,46 @@ object WidgetRenderer {
         val times = SizeTarget.PRAYER_TIMES in targets
         val calendar = layout == WidgetStyle.LAYOUT_HIJRI_CALENDAR || layout == WidgetStyle.LAYOUT_CALENDAR_SUMMARY
         val naqsh = layout == WidgetStyle.LAYOUT_NAQSH
-        val kind = when (layout) {
-            WidgetStyle.LAYOUT_MINIMAL, WidgetStyle.LAYOUT_SUN, in WidgetStyle.MITHANA -> Kind.ROW
-            else -> kindFor(style, wDp, hDp)
-        }
+        // The board and the seal have a line for the date only.
+        val dateOnly = layout == WidgetStyle.LAYOUT_M_BOARD || layout == WidgetStyle.LAYOUT_M_SEAL
         return EditorCaps(
             font = true,
             // Naqsh has its own weights and sizes for its clock, day and lines.
             weight = !naqsh,
             scale = !naqsh,
-            amPm = times || layout in TIMED || layout == WidgetStyle.LAYOUT_M_DHIKR || layout == WidgetStyle.LAYOUT_SUN,
+            numbers = layout !in NO_NUMBERS,
+            accent = layout != WidgetStyle.LAYOUT_WEATHER,
+            amPm = times || SizeTarget.NEXT in targets || layout in TIMED,
             dates = header || calendar,
-            city = header,
-            sunrise = SizeTarget.PRAYER_NAMES in targets && kind != Kind.STRIP && !calendar,
+            city = header && !dateOnly,
+            sunrise = SizeTarget.PRAYER_NAMES in targets && !calendar,
             countdown = SizeTarget.COUNTDOWN in targets,
             // Only where there are prayer cells to mark (the day tables included).
-            highlight = (times && layout != WidgetStyle.LAYOUT_M_DHIKR) || layout == WidgetStyle.LAYOUT_CALENDAR_SUMMARY ||
-                layout == WidgetStyle.LAYOUT_HORIZONTAL,
+            highlights = when {
+                // These day tables mark with the colour only.
+                layout == WidgetStyle.LAYOUT_CALENDAR_SUMMARY || layout == WidgetStyle.LAYOUT_HORIZONTAL ->
+                    listOf(WidgetStyle.HIGHLIGHT_COLOR, WidgetStyle.HIGHLIGHT_NONE)
+                times && layout != WidgetStyle.LAYOUT_SUN ->
+                    listOf(WidgetStyle.HIGHLIGHT_BOX, WidgetStyle.HIGHLIGHT_COLOR, WidgetStyle.HIGHLIGHT_NONE)
+                else -> emptyList()
+            },
             // The weather design is the weather; Naqsh has its own switch; the others show it in
             // their header, or a line of their own.
             weather = when {
                 layout == WidgetStyle.LAYOUT_WEATHER || naqsh -> false
                 layout in FIXED_TEXT || calendar -> true
-                else -> header
+                else -> header && !dateOnly
             },
             // «ذكر الوقت» is the dhikr itself: no bottom line to choose.
             footer = SizeTarget.DHIKR in targets && layout != WidgetStyle.LAYOUT_M_DHIKR,
         )
     }
+
+    /** The strip's name and time at base size, in dp. */
+    private fun stripPair(style: WidgetStyle) = 16f * 3.6f + 8f + 14f * timeWidth(style)
+
+    /** Whether the strip has room for the countdown too; narrower, the name and the time stand alone. */
+    private fun stripCounts(style: WidgetStyle, wDp: Int) = (wDp - 28f) / (stripPair(style) + 12f + 14f * 4.4f) >= 0.55f
 
     enum class RamadanPhase { BEFORE_FAJR, FASTING, EVENING }
 
@@ -563,16 +591,20 @@ object WidgetRenderer {
         forHomeScreen: Boolean = true,
         /** false when the launcher's real size may differ from [wDp]×[hDp] (no exact sizes). */
         exactSize: Boolean = true,
+        /** The home screen's clear margin; the editor asks for it too, so what it shows is what is placed. */
+        margin: Boolean = forHomeScreen,
+        /** Shows the iqama bar as it is between an adhan and its iqama, for whoever is editing it. */
+        sampleIqama: Boolean = false,
     ): RemoteViews {
         // On the home screen the launcher rounds the widget's corners over ours; a small clear
         // margin keeps that rounding off the drawn border and cut corners. Not in-app previews,
         // whose taps are matched to positions — but they show the design the home screen will
         // (one that only fits without the margin falls back there as it does on the home screen).
-        val inset = if (forHomeScreen) BackgroundRenderer.clipInsetDp(ctx, style) else 0
+        val inset = if (margin) BackgroundRenderer.clipInsetDp(ctx, style) else 0
         val innerW = (wDp - 2 * inset).coerceAtLeast(1)
         val innerH = (hDp - 2 * inset).coerceAtLeast(1)
         @Suppress("NAME_SHADOWING")
-        val style = if (!forHomeScreen && !fitsOnHome(ctx, style, style.layout, wDp, hDp)) style.copy(layout = WidgetStyle.LAYOUT_AUTO) else style
+        val style = if (!forHomeScreen) placed(ctx, style, wDp, hDp) else style
         val suits = extraLayoutSuits(style.layout, innerW, innerH)
         // An ornamented background waits until the text is placed, so the ornament can leave the
         // words clear ([WidgetOutline.maskOrnament]; a widget drawn as one picture does it first).
@@ -587,7 +619,7 @@ object WidgetRenderer {
         BackgroundRenderer.pending.set(null)
         var background: android.graphics.Bitmap? = null
         val views = try {
-            buildViews(ctx, style, innerW, innerH, imageFile, forHomeScreen).also {
+            buildViews(ctx, style, innerW, innerH, imageFile, forHomeScreen, sampleIqama).also {
                 // Not the exact size (the picture is stretched to the launcher's own): wider round the letters.
                 background = WidgetOutline.maskOrnament(
                     ctx, it, style, reachDp = if (forHomeScreen && !exactSize) 12f else 6f,
@@ -633,6 +665,11 @@ object WidgetRenderer {
         }
     }
 
+    /** [style] as the home screen draws it: a design with no room there gives way to the automatic one. */
+    fun placed(ctx: Context, style: WidgetStyle, wDp: Int, hDp: Int): WidgetStyle =
+        // The arrangements of today's times (strip, row, list…) choose for themselves ([kindFor]).
+        if (style.layout in LAYOUT_OF.values || fitsOnHome(ctx, style, style.layout, wDp, hDp)) style else style.copy(layout = WidgetStyle.LAYOUT_AUTO)
+
     private fun buildViews(
         ctx: Context,
         style: WidgetStyle,
@@ -640,6 +677,7 @@ object WidgetRenderer {
         hDp: Int,
         imageFile: File,
         forHomeScreen: Boolean,
+        sampleIqama: Boolean = false,
     ): RemoteViews {
         val kind = kindFor(style, wDp, hDp)
         val visualLayout = style.layout.takeIf { extraLayoutSuits(it, wDp, hDp) } ?: WidgetStyle.LAYOUT_AUTO
@@ -773,7 +811,11 @@ object WidgetRenderer {
             else -> null
         }
         // Between an adhan and its iqama (not on the one-line strip, nor a very small widget).
-        val window = if (showsIqamaBar(style, wDp, hDp)) PrayerRepo.currentIqama(ctx, now) else null
+        val window = when {
+            !showsIqamaBar(style, wDp, hDp) -> null
+            sampleIqama -> PrayerRepo.currentIqama(ctx, now) ?: PrayerRepo.IqamaWindow(next.index, now - 9 * 60_000, now + 11 * 60_000)
+            else -> PrayerRepo.currentIqama(ctx, now)
+        }
         // The wide layout keeps its countdown in the header line: when the iqama bar would leave
         // no room for that line, the dhikr waits until the iqama instead.
         if (kind == Kind.ROW && visualLayout != WidgetStyle.LAYOUT_M_DHIKR && dhikr != null && window != null && hDp - dhikrH - 26 < ROW_HEADER_MIN) dhikr = null
@@ -906,9 +948,8 @@ object WidgetRenderer {
                 setText(R.id.next_time, time(next.millis))
                 rv.setTextColor(R.id.next_name, text)
                 rv.setTextColor(R.id.next_time, numbers)
-                val pairW = 16f * 3.6f + 8f + 14f * tw
-                // Too narrow for all three to be read: the name and the time alone.
-                val counts = style.showCountdown && (wDp - 28f) / (pairW + 12f + 14f * 4.4f) >= 0.55f
+                val pairW = stripPair(style)
+                val counts = style.showCountdown && stripCounts(style, wDp)
                 if (!counts) visible(R.id.next_countdown, false)
                 val lineW = pairW + if (counts) 12f + 14f * 4.4f else 0f
                 applyScale(
@@ -1135,15 +1176,29 @@ object WidgetRenderer {
 
     /**
      * The dhikr fits itself to its box (between 8 and 30 sp), which used to override the size
-     * chosen for it. The choice now sets how big it may grow (100% = the old 30 sp); it still
+     * chosen for it. 100% is as big as fits (up to 30 sp); more lets it grow further where there is
+     * room, less makes it that much smaller than what fits. It still
      * shrinks to fit a small box. A home-screen widget whose dhikr size is changed is drawn in
      * the app for this ([build]), as the launcher can't be told.
      */
     fun applyDhikrSize(root: View, style: WidgetStyle) {
         val tv = root.findViewById<android.widget.TextView>(R.id.dhikr) ?: return
         if (androidx.core.widget.TextViewCompat.getAutoSizeTextType(tv) == androidx.core.widget.TextViewCompat.AUTO_SIZE_TEXT_TYPE_NONE) return
-        val max = dhikrMaxSp(style.sizeDhikr)
-        androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(tv, 8, max, 1, TypedValue.COMPLEX_UNIT_SP)
+        val pct = style.sizeDhikr
+        androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(tv, 8, dhikrMaxSp(pct.coerceAtLeast(100)), 1, TypedValue.COMPLEX_UNIT_SP)
+        if (pct >= 100) return
+        // Smaller than what fills its box, whatever that is for this dhikr: a lower limit alone
+        // changed nothing where the text was already under it (2026-12-24). Its box stays as it is.
+        tv.addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
+            override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
+                if (r <= l || b <= t) return
+                tv.removeOnLayoutChangeListener(this)
+                val fitted = tv.textSize
+                androidx.core.widget.TextViewCompat.setAutoSizeTextTypeWithDefaults(tv, androidx.core.widget.TextViewCompat.AUTO_SIZE_TEXT_TYPE_NONE)
+                val least = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 8f, tv.resources.displayMetrics)
+                tv.setTextSize(TypedValue.COMPLEX_UNIT_PX, maxOf(least, fitted * pct / 100f))
+            }
+        })
     }
 
     /** The largest the dhikr may grow, in sp, for the chosen size (percent). */
@@ -1607,11 +1662,14 @@ object WidgetRenderer {
         val k = (needed.toFloat() / hPx).coerceIn(1f, 1.6f)
         val canvasW = (wPx * k).toInt()
         val canvasH = (hPx * k).toInt()
-        root.measure(
-            View.MeasureSpec.makeMeasureSpec(canvasW, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(canvasH, View.MeasureSpec.EXACTLY),
-        )
-        root.layout(0, 0, canvasW, canvasH)
+        // Twice with a smaller dhikr: it takes its size from the first ([applyDhikrSize]).
+        repeat(if (style.sizeDhikr < 100) 2 else 1) {
+            root.measure(
+                View.MeasureSpec.makeMeasureSpec(canvasW, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(canvasH, View.MeasureSpec.EXACTLY),
+            )
+            root.layout(0, 0, canvasW, canvasH)
+        }
 
         val out = RemoteViews(ctx.packageName, R.layout.widget_bitmap)
         val cd = root.findViewById<android.widget.TextView>(R.id.next_countdown)

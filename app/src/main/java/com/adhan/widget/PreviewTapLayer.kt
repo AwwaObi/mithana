@@ -3,16 +3,16 @@ package com.adhan.widget
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Rect
-import android.graphics.RectF
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 
 /**
- * A clear layer over the widget preview: a tap finds the part of the widget under the finger
- * (by its view id), outlines it for a moment, and reports it.
+ * A clear layer over the widget preview: a tap finds the part of the widget under the finger (by
+ * its view id) and reports it. The part being edited stays outlined ([marked]), through every redraw.
  */
 class PreviewTapLayer @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = null) : View(ctx, attrs) {
     /** The preview's root view, searched on each tap. */
@@ -21,43 +21,30 @@ class PreviewTapLayer @JvmOverloads constructor(ctx: Context, attrs: AttributeSe
     var onPart: ((Int) -> Unit)? = null
     /** Height fraction of the last tap inside the tapped part. */
     var lastFraction = 0.5f
+    /** Which of the preview's views are the part being edited; null for none. */
+    var marked: ((View) -> Boolean)? = null
+        set(value) {
+            field = value
+            invalidate()
+        }
 
     private val d = resources.displayMetrics.density
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 2 * d
+        strokeWidth = 1.5f * d
         color = ctx.getColor(R.color.primary)
     }
-    private val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = (ctx.getColor(R.color.primary) and 0x00FFFFFF) or 0x33000000 }
-    private val mark = RectF()
-    private var showing = false
-    private val hide = Runnable {
-        showing = false
-        invalidate()
-    }
-
+    private val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = (ctx.getColor(R.color.primary) and 0x00FFFFFF) or 0x2E000000 }
+    private val path = Path()
     private val tmp = Rect()
     private val loc = IntArray(2)
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
-        if (e.actionMasked == MotionEvent.ACTION_DOWN) return true
         if (e.actionMasked != MotionEvent.ACTION_UP) return true
         val root = target ?: return true
         val hit = find(root, e.rawX.toInt(), e.rawY.toInt())
-        val part = hit ?: root
-        // Outline what was picked, in this layer's coordinates.
-        if (part.getGlobalVisibleRect(tmp)) {
-            getLocationOnScreen(loc)
-            mark.set(tmp)
-            mark.offset(-loc[0].toFloat(), -loc[1].toFloat())
-            mark.inset(-3 * d, -3 * d)
-            showing = true
-            removeCallbacks(hide)
-            postDelayed(hide, 700)
-            invalidate()
-        }
         // Where in the part the finger was (0 top … 1 bottom), for parts drawn as one picture.
-        lastFraction = if (part.getGlobalVisibleRect(tmp) && tmp.height() > 0)
+        lastFraction = if ((hit ?: root).getGlobalVisibleRect(tmp) && tmp.height() > 0)
             ((e.rawY - tmp.top) / tmp.height()).coerceIn(0f, 1f) else 0.5f
         performClick()
         onPart?.invoke(hit?.id ?: NO_ID)
@@ -78,8 +65,24 @@ class PreviewTapLayer @JvmOverloads constructor(ctx: Context, attrs: AttributeSe
     }
 
     override fun onDraw(canvas: Canvas) {
-        if (!showing) return
-        canvas.drawRoundRect(mark, 10 * d, 10 * d, glow)
-        canvas.drawRoundRect(mark, 10 * d, 10 * d, stroke)
+        val chosen = marked ?: return
+        val root = target ?: return
+        getLocationOnScreen(loc)
+        outline(root, chosen, canvas)
+    }
+
+    private fun outline(v: View, chosen: (View) -> Boolean, canvas: Canvas) {
+        if (v.visibility != VISIBLE) return
+        if (v.id != NO_ID && v !is ViewGroup && chosen(v) && v.getGlobalVisibleRect(tmp)) {
+            val l = tmp.left - loc[0] - 3 * d; val r = tmp.right - loc[0] + 3 * d
+            val t = tmp.top - loc[1] - 2 * d; val b = tmp.bottom - loc[1] + 2 * d
+            val c = Shapes.SMALL * d
+            path.rewind()
+            path.moveTo(l + c, t); path.lineTo(r - c, t); path.lineTo(r, t + c); path.lineTo(r, b - c)
+            path.lineTo(r - c, b); path.lineTo(l + c, b); path.lineTo(l, b - c); path.lineTo(l, t + c); path.close()
+            canvas.drawPath(path, glow)
+            canvas.drawPath(path, stroke)
+        }
+        if (v is ViewGroup) for (i in 0 until v.childCount) outline(v.getChildAt(i), chosen, canvas)
     }
 }

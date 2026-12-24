@@ -1,0 +1,112 @@
+package com.adhan.widget
+
+/**
+ * What the widget editor's choices do to each other (pure, tested), so that none of them can be
+ * without effect or undo another: where the colours come from is one choice, what the background is
+ * is another, and picking a colour always shows that colour (the user, 2026-12-24).
+ */
+object EditorRules {
+    /** Where a widget's colours come from: one at a time. */
+    enum class Source { PHONE, DAY, OWN }
+
+    fun source(s: WidgetStyle) = when {
+        s.showTimeColors -> Source.DAY
+        s.followSystem -> Source.PHONE
+        else -> Source.OWN
+    }
+
+    /** The most transparent a drawn background gets; clearer than this is [NONE], a choice of its own. */
+    const val MAX_CLEAR = 95
+
+    /** No background at all, beside the style's own BG_… kinds. */
+    const val NONE = -1
+
+    fun background(s: WidgetStyle): Int =
+        if (s.opacity <= 0 || s.ornamentMode() == WidgetStyle.ORNAMENT_ONLY) NONE else s.bgType
+
+    /** [s] with the background [kind] on show: its ornament kept, an invisible one made visible again. */
+    fun setBackground(s: WidgetStyle, kind: Int) {
+        val ornament = s.ornamentMode() != WidgetStyle.ORNAMENT_NONE
+        if (kind == NONE) {
+            s.ornament = if (ornament) WidgetStyle.ORNAMENT_ONLY else WidgetStyle.ORNAMENT_NONE
+            s.opacity = 0
+            return
+        }
+        val hidden = background(s) == NONE
+        s.bgType = kind
+        if (hidden) s.opacity = 100
+        s.ornament = when {
+            // A photo has no ornament over it unless asked for.
+            kind == WidgetStyle.BG_IMAGE && s.ornament != WidgetStyle.ORNAMENT_WITH_BG -> WidgetStyle.ORNAMENT_NONE
+            ornament -> WidgetStyle.ORNAMENT_WITH_BG
+            else -> WidgetStyle.ORNAMENT_NONE
+        }
+    }
+
+    fun hasOrnament(s: WidgetStyle) = s.ornamentMode() != WidgetStyle.ORNAMENT_NONE &&
+        (background(s) != NONE || s.ornamentMode() == WidgetStyle.ORNAMENT_ONLY)
+
+    fun setOrnament(s: WidgetStyle, on: Boolean) {
+        s.ornament = when {
+            !on -> { if (background(s) == NONE) s.opacity = 0; WidgetStyle.ORNAMENT_NONE }
+            background(s) == NONE -> WidgetStyle.ORNAMENT_ONLY
+            else -> WidgetStyle.ORNAMENT_WITH_BG
+        }
+    }
+
+    /** Whether there is an edge to shape: a background, a border or the ornament. */
+    fun hasEdge(s: WidgetStyle) = background(s) != NONE || s.borderDp > 0 || hasOrnament(s)
+
+    /**
+     * What [s]'s words stand on: its background, with the phone's wallpaper ([wall]) seen through
+     * it; null where that can't be told (a picture whose average colour, [photo], isn't known).
+     */
+    fun ground(s: WidgetStyle, wall: Int, photo: Int? = null): Int? = when (background(s)) {
+        NONE -> wall
+        WidgetStyle.BG_IMAGE -> photo?.let { mix(wall, mix(it, 0xFF000000.toInt(), s.dim), s.opacity) }
+        else -> mix(wall, if (s.bgType == WidgetStyle.BG_GRADIENT) mix(s.color1, s.color2, 50) else s.color1, s.opacity)
+    }
+
+    /**
+     * After a change of background: words it would hide (dark on dark, light on light) take the
+     * app's own colours for such a ground. Words that still read are left as chosen.
+     */
+    fun keepReadable(s: WidgetStyle, wall: Int, photo: Int? = null) {
+        val ground = ground(s, wall, photo) ?: return
+        // A picture is lighter here and darker there: its words need more.
+        val least = if (background(s) == WidgetStyle.BG_IMAGE) 4.0 else 2.0
+        val look = if (light(ground) > 0.3) Presets.MITHANA_LIGHT else Presets.MITHANA_DARK
+        if (contrast(s.textColor, ground) < least) s.textColor = look.textColor
+        if (s.numberColor != 0 && contrast(s.numberColor, ground) < least * 0.9) s.numberColor = look.numberColor
+        if (contrast(s.accentColor, ground) < least * 0.9) s.accentColor = look.accentColor
+    }
+
+    /** [over] on [under], [percent] opaque. */
+    private fun mix(under: Int, over: Int, percent: Int): Int {
+        fun part(shift: Int) = ((under shr shift and 0xFF) * (100 - percent) + (over shr shift and 0xFF) * percent) / 100 shl shift
+        return (0xFF shl 24) or part(16) or part(8) or part(0)
+    }
+
+    /** Relative luminance, 0 black … 1 white (WCAG). */
+    private fun light(c: Int): Double {
+        fun part(shift: Int) = ((c shr shift and 0xFF) / 255.0).let { if (it <= 0.03928) it / 12.92 else Math.pow((it + 0.055) / 1.055, 2.4) }
+        return 0.2126 * part(16) + 0.7152 * part(8) + 0.0722 * part(0)
+    }
+
+    fun contrast(a: Int, b: Int): Double {
+        val (x, y) = light(a) to light(b)
+        return (maxOf(x, y) + 0.05) / (minOf(x, y) + 0.05)
+    }
+
+    /** A ready look on [s]: its background always shows, even where there was none before. */
+    fun applyLook(s: WidgetStyle, look: WidgetStyle) {
+        val ornament = hasOrnament(s)
+        s.showTimeColors = false
+        s.followSystem = false
+        s.applyVisual(look)
+        s.ornament = when {
+            look.opacity <= 0 || !ornament -> WidgetStyle.ORNAMENT_NONE
+            else -> WidgetStyle.ORNAMENT_WITH_BG
+        }
+    }
+}

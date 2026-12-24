@@ -30,7 +30,7 @@ object CityPicker {
      * [includeCurrent] false for a second (travel) city, where "my location" is not a valid value.
      */
     fun pick(
-        activity: MainActivity,
+        activity: android.app.Activity,
         title: String,
         selected: String?,
         includeCurrent: Boolean = true,
