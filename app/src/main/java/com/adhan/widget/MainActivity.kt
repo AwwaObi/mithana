@@ -1162,6 +1162,8 @@ class MainActivity : AppCompatActivity() {
                 pausedLanguageAsked = true
                 then?.let { CommandRunner.handle(this, it) }
             }
+            // Closed without an answer: the language stays, the rest of the command is still carried out.
+            .setOnCancelListener { then?.let { CommandRunner.handle(this, it) } }
             .show()
     }
 

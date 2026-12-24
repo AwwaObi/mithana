@@ -184,7 +184,7 @@ class AlertPathsIntegrationTest {
         AlertScheduler.scheduleNext(app)
         val end = AlertPlan.silenceUntil(AlertScheduler.events(app), System.currentTimeMillis())
         assertNotNull(end)
-        assertEquals(end, app.getSharedPreferences("silence", Context.MODE_PRIVATE).getLong("until", 0L))
+        assertEquals(end, app.getSharedPreferences("silence_state", Context.MODE_PRIVATE).getLong("until", 0L))
         assertEquals(AudioManager.RINGER_MODE_VIBRATE, audio.ringerMode)
 
         Silencer.setPrayerOn(app, PrayerCalculator.DHUHR, false)  // taken off midway
@@ -202,6 +202,46 @@ class AlertPathsIntegrationTest {
         Silencer.off(app)
         assertEquals(AudioManager.RINGER_MODE_SILENT, audio.ringerMode)
         assertFalse(Silencer.isActive(app))
+    }
+
+    @Test fun aQuietTimeFromBeforeTheUpdateStillEnds() {
+        val audio = app.getSystemService(AudioManager::class.java)
+        audio.ringerMode = AudioManager.RINGER_MODE_VIBRATE
+        val settings = app.getSharedPreferences("silence", Context.MODE_PRIVATE)
+        settings.edit().putBoolean("on", true).putInt("prev", AudioManager.RINGER_MODE_NORMAL)
+            .putInt("set", AudioManager.RINGER_MODE_VIBRATE).putLong("until", System.currentTimeMillis() - min).commit()
+        assertTrue(Silencer.isActive(app))
+        assertEquals("only the settings stay there", setOf("on"), settings.all.keys)
+        Silencer.restoreIfDue(app)
+        assertEquals(AudioManager.RINGER_MODE_NORMAL, audio.ringerMode)
+        assertFalse(Silencer.isActive(app))
+    }
+
+    // ---- The other reminders, and the sounds' settings ----
+
+    @Test fun twoRemindersOfTheSameMinuteBothShow() {
+        val nm = shadowOf(app.getSystemService(android.app.NotificationManager::class.java))
+        val before = nm.size()
+        Nudges.post(app, Nudges.DUHA)
+        Nudges.post(app, Nudges.KAHF)
+        assertEquals(before + 2, nm.size())
+    }
+
+    @Test fun aNewSoundDropsTheStopPointOfTheOldOne() {
+        AlertPrefs.setShortStopSec(app, AlertPrefs.MAIN, 14)
+        AlertPrefs.setSound(app, AlertPrefs.MAIN, AlertPrefs.SOUND_BUILTIN, "makkah")  // the one playing already
+        assertEquals(14, AlertPrefs.shortStopSec(app, AlertPrefs.MAIN))
+        AlertPrefs.setSound(app, AlertPrefs.MAIN, AlertPrefs.SOUND_BUILTIN, "madina")
+        assertEquals(0, AlertPrefs.shortStopSec(app, AlertPrefs.MAIN))
+    }
+
+    @Test fun theIqamaStartsWithTheTwoBells() {
+        AlertPrefs.setIqamaAlert(app, true)
+        assertEquals(AlertPrefs.IQ_BELLS, AlertPrefs.iqamaSound(app).key)
+        // An install from before the bells keeps the chime it always had.
+        app.getSharedPreferences("alerts", Context.MODE_PRIVATE).edit().remove("iq_sound").commit()
+        AlertPrefs.setIqamaAlert(app, true)
+        assertEquals(AlertPrefs.REM_CHIME, AlertPrefs.iqamaSound(app).key)
     }
 
     // ---- M01 / M03: the backup ----

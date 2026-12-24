@@ -39,6 +39,25 @@ class NudgesTest {
         assertEquals(listOf(6 * h + 30 * min, 17 * h), e.map { it.at })
     }
 
+    @Test fun aFastingReminderAfterMidnightBelongsToTheNightItFollows() {
+        val late = times.copyOf().also { it[PrayerCalculator.ISHA] = 23 * h + 40 * min }
+        val next = LongArray(6) { late[it] + 24 * h }
+        val at = Nudges.plan(listOf(thursday to late), { it == Nudges.FAST }, { 20 }, fastNext = { true }).single().at
+        assertEquals(24 * h + 10 * min, at)  // Friday already
+        assertEquals(thursday, Nudges.fastEve(at, listOf(thursday to late, friday to next)))
+    }
+
+    @Test fun aNudgeWhoseTimeCameIsKeptUntilItArrives() {
+        val asr = PrayerCheck.Due(PrayerCalculator.ASR, thursday, 100L, until = 200L)
+        val maghrib = PrayerCheck.Due(PrayerCalculator.MAGHRIB, thursday, 200L, until = 300L)
+        val all = listOf(asr, maghrib)
+        val waiting = PrayerCheck.tag(thursday, PrayerCalculator.ASR)
+        assertEquals(asr, PrayerCheck.nextDue(all, 90L, null))
+        assertEquals(asr, PrayerCheck.nextDue(all, 130L, waiting))   // planned again before it arrived
+        assertEquals(maghrib, PrayerCheck.nextDue(all, 130L, null))  // it has arrived
+        assertEquals(null, PrayerCheck.nextDue(listOf(asr), 250L, waiting))  // too late to matter
+    }
+
     @Test fun lastThirdAndWitrUseTheNight() {
         val next = times.copyOf().also { it[PrayerCalculator.FAJR] = times[PrayerCalculator.FAJR] + 24 * h }
         val e = Nudges.plan(listOf(thursday to times, friday to next), { it == Nudges.LAST_THIRD }, { 90 })

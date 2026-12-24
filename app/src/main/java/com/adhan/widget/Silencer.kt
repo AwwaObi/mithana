@@ -20,9 +20,34 @@ object Silencer {
     const val MODE_SILENT = 1
     const val ACTION_UNSILENCE = "com.adhan.widget.UNSILENCE"
     private const val CHANNEL = "silence"
-    private const val ID = 1005 // its own: 1004 is the dua's, 1006 the nudges'
+    private const val ID = 1005 // its own: 1004 is the dua's
 
     private fun sp(ctx: Context) = ctx.getSharedPreferences("silence", Context.MODE_PRIVATE)
+
+    /**
+     * The quiet time going on (prev, set, until, index), apart from the settings: it belongs to this
+     * phone and the moment, so no backup takes this file. Versions up to 5.4 kept it with the
+     * settings: one going on during the update moves here, so it still ends.
+     */
+    private fun state(ctx: Context): android.content.SharedPreferences {
+        val now = ctx.getSharedPreferences("silence_state", Context.MODE_PRIVATE)
+        val old = sp(ctx)
+        if (old.contains("set")) moveState(old, now)
+        return now
+    }
+
+    @Synchronized
+    @android.annotation.SuppressLint("ApplySharedPref")  // on disk before the old copy goes
+    private fun moveState(old: android.content.SharedPreferences, now: android.content.SharedPreferences) {
+        if (!old.contains("set")) return  // another thread just did
+        if (!now.contains("set")) {
+            val e = now.edit().putInt("set", old.getInt("set", -1))
+                .putInt("prev", old.getInt("prev", AudioManager.RINGER_MODE_NORMAL)).putLong("until", old.getLong("until", 0L))
+            if (old.contains("index")) e.putInt("index", old.getInt("index", -1))
+            e.commit()
+        }
+        old.edit().remove("prev").remove("set").remove("until").remove("index").apply()
+    }
 
     // ---- settings ----
     fun enabled(ctx: Context) = sp(ctx).getBoolean("on", false)
@@ -74,7 +99,7 @@ object Silencer {
     /** Quiets the phone until [until] (ms), unless it is already quiet. */
     fun on(ctx: Context, index: Int, until: Long) {
         val audio = ctx.getSystemService(AudioManager::class.java) ?: return
-        val p = sp(ctx)
+        val p = state(ctx)
         // Still quiet from the app's own period for another prayer (the two overlap): one quiet
         // time, to the later end, so the first one's end doesn't give the sound back midway.
         if (isOwnQuiet(ctx, audio.ringerMode)) {
@@ -100,7 +125,7 @@ object Silencer {
      * and the next planning try again. A ringer the user changed meanwhile is theirs: left alone.
      */
     fun off(ctx: Context) {
-        val p = sp(ctx)
+        val p = state(ctx)
         if (!isActive(ctx)) return
         val audio = ctx.getSystemService(AudioManager::class.java)
         val settled = settled(audio?.ringerMode, p.getInt("set", -1)) {
@@ -122,14 +147,14 @@ object Silencer {
         else -> restore()
     }
 
-    fun isActive(ctx: Context) = sp(ctx).contains("set")
+    fun isActive(ctx: Context) = state(ctx).contains("set")
 
     /** The phone is quiet only because the app made it so (its quiet time, ringer still as it set it). */
-    fun isOwnQuiet(ctx: Context, ringer: Int) = isActive(ctx) && ringer == sp(ctx).getInt("set", -1)
+    fun isOwnQuiet(ctx: Context, ringer: Int) = isActive(ctx) && ringer == state(ctx).getInt("set", -1)
 
     /** After a reboot, a clock change or a missed alarm: give the sound back if its time passed. */
     fun restoreIfDue(ctx: Context, now: Long = System.currentTimeMillis()) {
-        if (isActive(ctx) && now >= sp(ctx).getLong("until", 0)) off(ctx)
+        if (isActive(ctx) && now >= state(ctx).getLong("until", 0)) off(ctx)
     }
 
     /**
@@ -139,7 +164,7 @@ object Silencer {
     fun follow(ctx: Context, until: Long?) {
         if (!isActive(ctx)) return
         if (until == null) return off(ctx)
-        val p = sp(ctx)
+        val p = state(ctx)
         if (until == p.getLong("until", 0L)) return
         p.edit().putLong("until", until).apply()
         // A quiet time from an older version has no prayer saved: its notification stays as it is.
@@ -158,7 +183,7 @@ object Silencer {
             ctx, 5, Intent(ctx, AlertReceiver::class.java).setAction(ACTION_UNSILENCE),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val what = if (sp(ctx).getInt("set", -1) == AudioManager.RINGER_MODE_SILENT) t("صامت") else t("على الهزاز")
+        val what = if (state(ctx).getInt("set", -1) == AudioManager.RINGER_MODE_SILENT) t("صامت") else t("على الهزاز")
         val n = NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_athan)
             .setColor(ContextCompat.getColor(ctx, R.color.notify_gold))

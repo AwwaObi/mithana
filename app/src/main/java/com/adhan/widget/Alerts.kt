@@ -183,7 +183,13 @@ object AlertPrefs {
 
     /** A short alert at iqama time (official Saudi iqama delays). */
     fun iqamaAlert(ctx: Context) = sp(ctx).getBoolean("iqama", false)
-    fun setIqamaAlert(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("iqama", v).apply()
+    fun setIqamaAlert(ctx: Context, v: Boolean) {
+        val p = sp(ctx)
+        val e = p.edit().putBoolean("iqama", v)
+        // First use: the two bells, kept now, as «iqama» without a sound means an install from before 1.1 ([iqamaSound]).
+        if (!p.contains("iqama") && !p.contains("iq_sound")) e.putString("iq_sound", IQ_BELLS)
+        e.apply()
+    }
 
     // ---- The iqama's own sound: tones made for it (art/make_iqama_tones.py) or the reminder ones ----
 
@@ -470,11 +476,16 @@ object AlertPrefs {
 
     /** [uri] is the picked tone; [name] is shown in settings. */
     fun setSound(ctx: Context, slot: Int, type: Int, uri: String? = null, name: String? = null) {
-        sp(ctx).edit()
+        val p = sp(ctx)
+        fun id(kind: Int, of: String?) = Pair(kind, if (kind == SOUND_BUILTIN) of ?: BUILTINS[0].key else of)
+        val before = id(p.getInt("sound_" + key(slot), if (slot != MAIN) SOUND_SAME else SOUND_BUILTIN), p.getString("uri_" + key(slot), null))
+        val e = p.edit()
             .putInt("sound_" + key(slot), type)
             .putString("uri_" + key(slot), uri)
             .putString("name_" + key(slot), name)
-            .apply()
+        // The user's stop point is a place in the sound before: it would cut another one mid-phrase.
+        if (before != id(type, uri)) e.remove("short_stop_" + key(slot))
+        e.apply()
     }
 
     /**
@@ -677,8 +688,6 @@ object AlertScheduler {
             fridayMinutes = Silencer.fridayMinutes(ctx),
         )).sortedBy { it.at }
     }
-
-    fun nextEvent(ctx: Context, now: Long = System.currentTimeMillis()): Event? = AlertPlan.next(events(ctx), now)
 
     /**
      * What counts as settled among [events]: what was delivered, given before unlock after a
@@ -980,7 +989,7 @@ object Notifier {
         NotificationManagerCompat.from(ctx).createNotificationChannel(
             NotificationChannelCompat.Builder(CH_DUA, NotificationManagerCompat.IMPORTANCE_LOW)
                 .setName(t("دعاء بعد الأذان"))
-                .setDescription(t("بعد تنبيه الأذان بدقيقة · بدون صوت أو اهتزاز"))
+                .setDescription(t("بعد الأذان · بدون صوت أو اهتزاز"))
                 .setSound(null, null)
                 .setVibrationEnabled(false)
                 .build(),
@@ -1156,7 +1165,12 @@ class AlertReceiver : BroadcastReceiver() {
             AlertScheduler.ACTION_PLAN -> AlertScheduler.scheduleNext(ctx)
             Ongoing.ACTION_TICK -> Ongoing.update(ctx)
             PrayerCheck.ACTION_ASK -> PrayerCheck.ask(ctx, intent.getIntExtra("index", -1), intent.getLongExtra("day", 0L))
-            PrayerCheck.ACTION_END -> PrayerCheck.endSoon(ctx, intent.getIntExtra("index", -1), intent.getLongExtra("day", 0L))
+            PrayerCheck.ACTION_END -> {
+                PrayerCheck.endSoon(ctx, intent.getIntExtra("index", -1), intent.getLongExtra("day", 0L))
+                // Android 7–11, dozing: this alarm would hold back the adhan minutes after it, unless
+                // that one is planned again as an alarm clock (see scheduleNext).
+                if (Build.VERSION.SDK_INT < 31) AlertScheduler.scheduleNext(ctx)
+            }
             PrayerCheck.ACTION_DONE -> PrayerWidgetProvider.runInBackground(this) {
                 PrayerCheck.done(ctx, intent.getIntExtra("index", -1), intent.getLongExtra("day", 0L))
             }
@@ -1205,7 +1219,7 @@ class AlertReceiver : BroadcastReceiver() {
             // One failing alert must not stop the others (nor the next alarm).
             runCatching {
                 when {
-                    e.nudge != 0 -> Nudges.post(ctx, e.nudge)
+                    e.nudge != 0 -> Nudges.post(ctx, e.nudge, at = e.at)
                     e.silence == AlertScheduler.SILENCE_ON -> Silencer.on(ctx, e.index, e.prayerAt)
                     e.silence == AlertScheduler.SILENCE_OFF -> Silencer.restoreIfDue(ctx)
                     e.iqama -> Notifier.iqama(ctx, e.index, e.prayerAt)

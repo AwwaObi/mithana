@@ -2315,5 +2315,16 @@
 "اضغط أي جزء من الويدجت لتعديله": "Düzenlemek için widget'ın bir yerine dokun",
 "طيّ اللوحة أو فتحها": "Paneli kapat veya aç",
 "معاينة على خلفية الجوال": "Telefonunun duvar kâğıdında önizle",
-"مقاس المعاينة": "Önizleme boyutu"
+"مقاس المعاينة": "Önizleme boyutu",
+  "الفجر اليوم تقريبي: الشمس لا تنزل {0}° تحت الأفق، فحُسب من جزء من الليل\n": "Bugünkü sabah vakti yaklaşık: güneş ufkun {0}° altına inmiyor, bu yüzden gecenin bir payından alındı\n",
+  "العشاء اليوم تقريبي: الشمس لا تنزل {0}° تحت الأفق، فحُسب من جزء من الليل\n": "Bugünkü yatsı vakti yaklaşık: güneş ufkun {0}° altına inmiyor, bu yüzden gecenin bir payından alındı\n",
+  "الفجر والعشاء اليوم تقريبيان: الشمس لا تنزل تحت الأفق {0}° للفجر و{1}° للعشاء، فحُسبا من جزء من الليل\n": "Bugünkü sabah ve yatsı vakitleri yaklaşık: güneş ufkun altına sabah için {0}°, yatsı için {1}° inmiyor, bu yüzden gecenin bir payından alındı\n",
+  "أيام متبقية": "gün kaldı",
+  "صمت يومًا من رمضان": "Ramazan’da 1 gün oruç",
+  "صمت يومين من رمضان": "Ramazan’da 2 gün oruç",
+  "صمت {0} أيام من رمضان": "Ramazan’da {0} gün oruç",
+  "قضاء الفوائت: صلاة واحدة": "Kaza namazları: 1 kaza edilecek",
+  "قضاء الفوائت: صلاتان": "Kaza namazları: 2 kaza edilecek",
+  "قضاء الفوائت: {0} صلوات": "Kaza namazları: {0} kaza edilecek",
+  "بعد الأذان · بدون صوت أو اهتزاز": "Ezandan sonra · sessiz ve titreşimsiz"
 }

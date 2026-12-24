@@ -14,7 +14,6 @@ import android.widget.TextView
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
-import java.time.Instant
 import kotlin.concurrent.thread
 
 /** Alerts tab: which prayers alert, how they sound, and a reminder before the adhan. */
@@ -65,7 +64,7 @@ class AlertsFragment : GroupedFragment() {
         // A switch reads as on only when notifications are allowed too; its options follow it.
         val adhanOn = on && allowed
         val remindersOn = remOn && allowed
-        val hasScheduledAlerts = on || remOn || Nudges.anyOn(ctx)
+        val hasScheduledAlerts = on || remOn || Silencer.enabled(ctx) || Nudges.anyOn(ctx)
         val approximate = allowed && !UpdateScheduler.canExact(ctx)
 
         // 1. What happens next, and anything that stops alerts from arriving on time.
@@ -284,9 +283,12 @@ class AlertsFragment : GroupedFragment() {
             switchRow(
                 R.drawable.ic_bell_off, t("تصميت الجوال"), silenceOn,
                 summary = if (silenceOn) t("من الأذان حتى بعد الإقامة بـ{0}", AlertPrefs.minutesText(after)) else t("يصمت من الأذان حتى بعد الإقامة، ثم يرجع كما كان"),
-            ) {
-                Silencer.setEnabled(ctx, it)
-                reschedule()
+            ) { checked ->
+                if (checked) turnOnTimed(exact = true) { Silencer.setEnabled(ctx, true) }
+                else {
+                    Silencer.setEnabled(ctx, false)
+                    reschedule()
+                }
             }
             if (silenceOn) {
                 row(R.drawable.ic_timer, t("يرجع الصوت"), t("بعد الإقامة بـ{0}", AlertPrefs.minutesText(after))) { chooseSilenceAfter() }
@@ -319,14 +321,14 @@ class AlertsFragment : GroupedFragment() {
                     nudgeTitle(kind), Nudges.on(ctx, kind) && allowed,
                     t("بعد أذان {0} بـ{1}", PrayerRepo.name(prayer, today), AlertPrefs.minutesText(Nudges.minutes(ctx, kind))),
                     enabled = allowed,
-                    onToggle = { Nudges.setOn(ctx, kind, it); reschedule() },
+                    onToggle = { setNudge(kind, it) },
                     onClick = { chooseNudgeMinutes(kind, prayer) },
                 )
             }
             switchRow(
                 R.drawable.ic_nav_quran, nudgeTitle(Nudges.KAHF), Nudges.on(ctx, Nudges.KAHF) && allowed,
                 t("صباح الجمعة بعد الشروق بساعة، مع الصلاة على النبي ﷺ"), enabled = allowed,
-            ) { Nudges.setOn(ctx, Nudges.KAHF, it); reschedule() }
+            ) { setNudge(Nudges.KAHF, it) }
             listOf(
                 Triple(Nudges.WIRD, PrayerCalculator.FAJR, R.drawable.ic_nav_quran),
                 Triple(Nudges.HIFZ, PrayerCalculator.ASR, R.drawable.ic_lightbulb),
@@ -343,7 +345,7 @@ class AlertsFragment : GroupedFragment() {
                     icon, nudgeTitle(kind), Nudges.on(ctx, kind) && allowed,
                     needs ?: t("بعد {0} بـ{1}", PrayerRepo.name(prayer, today), AlertPrefs.minutesText(Nudges.minutes(ctx, kind))),
                     enabled = allowed,
-                    onToggle = { Nudges.setOn(ctx, kind, it); reschedule() },
+                    onToggle = { setNudge(kind, it) },
                     onClick = { chooseNudgeMinutes(kind, prayer) },
                 )
             }
@@ -351,25 +353,25 @@ class AlertsFragment : GroupedFragment() {
                 R.drawable.ic_p_sunrise, nudgeTitle(Nudges.WAKE), Nudges.on(ctx, Nudges.WAKE) && allowed,
                 t("كل يوم الساعة {0}", wakeTimeText()),
                 enabled = allowed,
-                onToggle = { Nudges.setOn(ctx, Nudges.WAKE, it); reschedule() },
+                onToggle = { setNudge(Nudges.WAKE, it) },
                 onClick = { chooseWakeTime() },
             )
             switchRow(
                 R.drawable.ic_event, nudgeTitle(Nudges.FAST), Nudges.on(ctx, Nudges.FAST) && allowed,
                 t("ليلة عرفة وعاشوراء والأيام البيض وست شوال، بعد العشاء"), enabled = allowed,
-            ) { Nudges.setOn(ctx, Nudges.FAST, it); reschedule() }
+            ) { setNudge(Nudges.FAST, it) }
             switchRow(
                 R.drawable.ic_event, nudgeTitle(Nudges.MON_THU), Nudges.on(ctx, Nudges.MON_THU) && allowed,
                 t("ليلة كل اثنين وخميس، بعد العشاء"), enabled = allowed,
-            ) { Nudges.setOn(ctx, Nudges.MON_THU, it); reschedule() }
+            ) { setNudge(Nudges.MON_THU, it) }
             switchRow(
                 R.drawable.ic_moon, nudgeTitle(Nudges.LAST_THIRD), Nudges.on(ctx, Nudges.LAST_THIRD) && allowed,
                 t("عند بداية الثلث الأخير من الليل، لقيام الليل والدعاء"), enabled = allowed,
-            ) { Nudges.setOn(ctx, Nudges.LAST_THIRD, it); reschedule() }
+            ) { setNudge(Nudges.LAST_THIRD, it) }
             switchRow(
                 R.drawable.ic_hourglass, nudgeTitle(Nudges.FRIDAY_HOUR), Nudges.on(ctx, Nudges.FRIDAY_HOUR) && allowed,
                 t("آخر ساعة قبل مغرب الجمعة، للدعاء"), enabled = allowed,
-            ) { Nudges.setOn(ctx, Nudges.FRIDAY_HOUR, it); reschedule() }
+            ) { setNudge(Nudges.FRIDAY_HOUR, it) }
         }
 
         // 7. Ramadan, in a list of its own: they only alert during the month.
@@ -378,7 +380,7 @@ class AlertsFragment : GroupedFragment() {
                 R.drawable.ic_p_fajr, nudgeTitle(Nudges.SUHOOR), Nudges.on(ctx, Nudges.SUHOOR) && allowed,
                 t("في رمضان، قبل الفجر بـ{0}", AlertPrefs.minutesText(Nudges.minutes(ctx, Nudges.SUHOOR))),
                 enabled = allowed,
-                onToggle = { Nudges.setOn(ctx, Nudges.SUHOOR, it); reschedule() },
+                onToggle = { setNudge(Nudges.SUHOOR, it) },
                 onClick = {
                     pickMinutes(nudgeTitle(Nudges.SUHOOR), Nudges.minutes(ctx, Nudges.SUHOOR), 5..180, {
                         t("قبل الفجر بـ{0}", AlertPrefs.minutesText(it))
@@ -391,7 +393,7 @@ class AlertsFragment : GroupedFragment() {
             // No iftar reminder of its own: it is the Maghrib adhan. One turned on before is turned off.
             if (Nudges.on(ctx, Nudges.IFTAR)) {
                 Nudges.setOn(ctx, Nudges.IFTAR, false)
-                reschedule()
+                AlertScheduler.scheduleNext(ctx)  // not reschedule(): the page is being filled here
             }
         }
 
@@ -557,7 +559,7 @@ class AlertsFragment : GroupedFragment() {
             indices.isEmpty() -> t("لا شيء — اضغط للاختيار")
             all.size == 5 && indices.size == all.size -> t("كل الصلوات")
             all.size == 5 -> t("كل الصلوات والشروق")
-            else -> indices.joinToString("، ") { PrayerRepo.name(it, day) }
+            else -> indices.joinToString(if (L.rtl) "، " else ", ") { PrayerRepo.name(it, day) }
         }
     }
 
@@ -817,6 +819,29 @@ class AlertsFragment : GroupedFragment() {
         main.turnOnAlert { save(true) }
     }
 
+    /**
+     * Switches on something that follows the times but whose switch asks for no notification
+     * permission: a city first, as for the adhan, and with [exact] the exact alarms after.
+     */
+    private fun turnOnTimed(exact: Boolean = false, save: () -> Unit) {
+        val activity = main
+        if (!AppPrefs.hasChosenLocation(activity)) refresh()  // the switch shows «on» only once it really is
+        activity.withCity(t("اختر مدينتك لتأتي التنبيهات في أوقاتها")) {
+            save()
+            if (exact) activity.askExactAlarms()
+            AlertScheduler.scheduleNext(activity)
+            activity.refreshShown()
+        }
+    }
+
+    /** One of the other reminders on or off; the wake-up one is a time of day, so it needs no city. */
+    private fun setNudge(kind: Int, on: Boolean) {
+        val ctx = requireContext()
+        if (on && kind != Nudges.WAKE) return turnOnTimed { Nudges.setOn(ctx, kind, true) }
+        Nudges.setOn(ctx, kind, on)
+        reschedule()
+    }
+
     private fun openExactAlarmSettings() {
         open(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${requireContext().packageName}")))
     }
@@ -925,27 +950,6 @@ class AlertsFragment : GroupedFragment() {
         refresh()
     }
 
-    private fun describeNext(approximate: Boolean): String {
-        val ctx = requireContext()
-        val e = AlertScheduler.nextEvent(ctx) ?: return t("لا يوجد — فعّل صلاة واحدة على الأقل")
-
-        val zone = AppPrefs.location(ctx).zoneId
-        val day = Instant.ofEpochMilli(e.at).atZone(zone).toLocalDate()
-        val name = if (e.index >= 0) PrayerRepo.name(e.index, day) else ""
-        val what = when {
-            e.nudge != 0 -> nudgeTitle(e.nudge)
-            e.silence == AlertScheduler.SILENCE_ON -> t("تصميت الجوال لصلاة {0}", name)
-            e.silence == AlertScheduler.SILENCE_OFF -> t("رجوع الصوت بعد {0}", name)
-            e.iqama -> t("إقامة {0}", name)
-            e.reminder -> t("تذكير {0}", name)
-            e.index == PrayerCalculator.SUNRISE -> t("الشروق")
-            else -> t("أذان {0}", name)
-        }
-        val whenTxt = (if (day != PrayerRepo.today(ctx)) t("غداً ") else "") + PrayerRepo.formatTime(ctx, e.at, true)
-        val scheduledTime = if (approximate) t("{0} (وقت تقريبي)", whenTxt) else whenTxt
-        return "$what · $scheduledTime"
-    }
-
     // ---- sound picker with previews ----
 
     private var preview: MediaPlayer? = null
@@ -954,6 +958,8 @@ class AlertsFragment : GroupedFragment() {
     override fun onPause() {
         super.onPause()
         stopPreview()
+        // Left with a reminder's sheet still open: what was changed in it is planned now.
+        if (reminderSheet?.isShowing == true) AlertScheduler.scheduleNext(requireContext())
     }
 
     private fun stopPreview() {
@@ -1312,6 +1318,9 @@ class AlertsFragment : GroupedFragment() {
         }
     }
 
+    /** A prayer's reminder sheet while open: its changes are saved at once, and planned when it closes. */
+    private var reminderSheet: android.app.Dialog? = null
+
     /**
      * Everything about prayer [i]'s reminder on one sheet: on/off, how long before, its sound
      * (heard first with the play buttons), vibration, and a test.
@@ -1394,10 +1403,12 @@ class AlertsFragment : GroupedFragment() {
         sheet.setContentView(androidx.core.widget.NestedScrollView(ctx).apply { addView(root) })
         sheet.behavior.state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
         sheet.setOnDismissListener {
+            reminderSheet = null
             stopPreview()
             if (isAdded) reschedule()
         }
         sheet.show()
+        reminderSheet = sheet
     }
 
     /**

@@ -36,7 +36,11 @@ object Nudges {
     const val HIFZ = 14
 
     private const val CHANNEL = "nudges"
-    private const val ID = 1006 // its own: 1004 is the dua's, 1005 the silence notice
+    /** One notification per kind (this + the kind): two can be due at the same minute, and neither may replace the other. */
+    private const val ID = 1100
+
+    /** The fasting reminder goes out this long after Isha. */
+    private const val FAST_AFTER_ISHA_MS = 30 * 60_000L
 
     private fun sp(ctx: Context) = ctx.getSharedPreferences("global", Context.MODE_PRIVATE)
 
@@ -90,7 +94,7 @@ object Nudges {
                 val at = minOf(times[PrayerCalculator.ASR] + minutes(EVENING) * min, times[PrayerCalculator.MAGHRIB] - 10 * min)
                 add(event(at, EVENING))
             }
-            if ((on(FAST) || on(MON_THU)) && fastNext(date)) add(event(times[PrayerCalculator.ISHA] + 30 * min, FAST))
+            if ((on(FAST) || on(MON_THU)) && fastNext(date)) add(event(times[PrayerCalculator.ISHA] + FAST_AFTER_ISHA_MS, FAST))
             if (ramadan(date)) {
                 if (on(SUHOOR)) add(event(times[PrayerCalculator.FAJR] - minutes(SUHOOR) * min, SUHOOR))
                 if (on(IFTAR)) add(event(times[PrayerCalculator.MAGHRIB], IFTAR))
@@ -125,7 +129,12 @@ object Nudges {
 
     private fun event(at: Long, kind: Int) = AlertScheduler.Event(at, -1, at, reminder = false, nudge = kind)
 
-    fun post(ctx: Context, kind: Int, test: Boolean = false) {
+    /** The day whose Isha the fasting reminder due [at] follows: with a late Isha it can go out after midnight. */
+    internal fun fastEve(at: Long, days: List<Pair<LocalDate, LongArray>>): LocalDate? =
+        days.firstOrNull { (_, times) -> times[PrayerCalculator.ISHA] + FAST_AFTER_ISHA_MS == at }?.first
+
+    /** [at]: when it was due. */
+    fun post(ctx: Context, kind: Int, test: Boolean = false, at: Long = System.currentTimeMillis()) {
         if (!Notifier.canNotify(ctx)) return
         val nm = NotificationManagerCompat.from(ctx)
         nm.createNotificationChannel(
@@ -140,11 +149,11 @@ object Nudges {
             KAHF -> Triple(t("سورة الكهف"), t("يوم الجمعة: اقرأ سورة الكهف، وأكثر من الصلاة على النبي ﷺ"), MainActivity.TAB_KAHF)
             DUHA -> Triple(t("صلاة الضحى"), t("وقت صلاة الضحى، ركعتان أو أكثر"), null)
             WITR -> Triple(t("الوتر"), t("لا تنسَ الوتر قبل أن تنام"), null)
-            FAST -> Triple(
-                t("صيام الغد"),
-                t("غداً {0}، يُستحب صيامه", fastNames(ctx, PrayerRepo.today(ctx).plusDays(1)).joinToString(t(" و"))),
-                null,
-            )
+            FAST -> {
+                val today = PrayerRepo.today(ctx)
+                val eve = fastEve(at, listOf(today.minusDays(1), today).map { it to PrayerRepo.timesFor(ctx, it) }) ?: today
+                Triple(t("صيام الغد"), t("غداً {0}، يُستحب صيامه", fastNames(ctx, eve.plusDays(1)).joinToString(t(" و"))), null)
+            }
             SUHOOR -> Triple(t("السحور"), t("قرب الفجر: تسحّروا فإن في السحور بركة"), null)
             IFTAR -> Triple(t("الإفطار"), t("حان وقت الإفطار، تقبّل الله صيامك"), null)
             WIRD -> Triple(t("ورد اليوم من الختمة"), Khatma.line(ctx, PrayerRepo.today(ctx)) ?: t("افتح المصحف لورد اليوم"), MainActivity.TAB_QURAN)
@@ -179,6 +188,6 @@ object Nudges {
             .setAutoCancel(true)
             .setLocalOnly(kind in WatchPlan.NUDGES && WearLink.watchExtras(ctx))
             .build()
-        Notifier.post(ctx, ID, n)
+        Notifier.post(ctx, ID + kind, n)
     }
 }

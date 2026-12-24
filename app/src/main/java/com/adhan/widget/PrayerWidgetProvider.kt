@@ -99,7 +99,7 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
         if (intent.action == ACTION_TOGGLE_PRAYER) {
             val prayer = intent.getIntExtra(EXTRA_PRAYER, -1)
             if (prayer in 0..5 && prayer != PrayerCalculator.SUNRISE) {
-                val today = PrayerRepo.today(ctx)
+                val today = Sunnah.day(ctx)
                 PrayerLog.toggle(ctx, today, prayer)
                 if (PrayerLog.isChecked(ctx, today, prayer)) PrayerCheck.dismiss(ctx, today, prayer)
                 updateAllNow(ctx)

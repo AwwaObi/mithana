@@ -72,29 +72,49 @@ object PrayerCheck {
         scheduleEnd(ctx)
     }
 
+    /** A nudge about prayer [index] of [date], due [at] and worth showing until [until]. */
+    internal class Due(val index: Int, val date: LocalDate, val at: Long, val until: Long)
+
+    /**
+     * The nudge to plan: the first still ahead, or the one already planned ([waiting], its [tag])
+     * whose time has come but which Android hasn't delivered yet: replaced by the next, it would be lost.
+     */
+    internal fun nextDue(all: List<Due>, now: Long, waiting: String?): Due? =
+        all.filter { it.at > now || (tag(it.date, it.index) == waiting && now < it.until) }.minByOrNull { it.at }
+
+    /** Which nudge each alarm set now is for ([tag]), until it arrives. */
+    private const val WAITING_ASK = "check_waiting"
+    private const val WAITING_END = "end_waiting"
+
+    /** The nudge for [index] of [date] arrived: whether to show it (not when it already came: another is waited for). */
+    private fun arrived(ctx: Context, key: String, date: LocalDate, index: Int): Boolean {
+        val waiting = sp(ctx).getString(key, null)
+        if (waiting != null && waiting != tag(date, index)) return false
+        sp(ctx).edit().remove(key).apply()
+        return true
+    }
+
     /** The next «هل صلّيت؟»: [minutes] after the next adhan (not sunrise). Off: nothing planned. */
     private fun scheduleAsk(ctx: Context) {
         val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         if (!on(ctx)) {
             am.cancel(pending(ctx, RC_ASK, ACTION_ASK))
+            sp(ctx).edit().remove(WAITING_ASK).apply()
             return
         }
         val after = minutes(ctx) * 60_000L
-        val now = System.currentTimeMillis()
-        // The prayer whose nudge is still ahead: the last adhan if under [after] ago, else the next.
+        // Yesterday's too: its Isha's nudge may fall after midnight (as in [scheduleEnd]).
         val today = PrayerRepo.today(ctx)
-        val times = PrayerRepo.timesFor(ctx, today)
-        val due = PrayerStats.PRAYERS.map { it to times[it] + after }.firstOrNull { it.second > now }
-        // Yesterday's Isha whose nudge falls after midnight comes first (as in [scheduleEnd]).
-        val yesterday = today.minusDays(1)
-        val lastIsha = PrayerRepo.timesFor(ctx, yesterday)[PrayerCalculator.ISHA] + after
-        val (index, at, date) = if (lastIsha > now) Triple(PrayerCalculator.ISHA, lastIsha, yesterday)
-        else if (due != null) Triple(due.first, due.second, today) else {
-            val next = PrayerRepo.next(ctx, now)
-            Triple(next.index, next.millis + after, next.date)
-        }
+        val asks = (-1L..1L).flatMap { d ->
+            val date = today.plusDays(d)
+            val times = PrayerRepo.timesFor(ctx, date)
+            PrayerStats.PRAYERS.map { Triple(it, date, times[it] + after) }
+        }.sortedBy { it.third }
+        val all = asks.mapIndexed { n, (index, date, at) -> Due(index, date, at, until = asks.getOrNull(n + 1)?.third ?: at) }
+        val due = nextDue(all, System.currentTimeMillis(), sp(ctx).getString(WAITING_ASK, null)) ?: return
+        sp(ctx).edit().putString(WAITING_ASK, tag(due.date, due.index)).apply()
         // Not to the second: a little late is fine for this one.
-        am.setWindow(AlarmManager.RTC_WAKEUP, at, 5 * 60_000L, pending(ctx, RC_ASK, ACTION_ASK, index, date))
+        am.setWindow(AlarmManager.RTC_WAKEUP, due.at, 5 * 60_000L, pending(ctx, RC_ASK, ACTION_ASK, due.index, due.date))
     }
 
     /**
@@ -105,15 +125,15 @@ object PrayerCheck {
         val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         if (!endOn(ctx)) {
             am.cancel(pending(ctx, RC_END, ACTION_END))
+            sp(ctx).edit().remove(WAITING_END).apply()
             return
         }
-        val now = System.currentTimeMillis()
         val before = endMinutes(ctx)
         val today = PrayerRepo.today(ctx)
         val tables = (-1L..1L).associate { d -> today.plusDays(d).let { it to PrayerRepo.timesFor(ctx, it) } }
         // The real times (for the ends), each day once.
         val real = (-1L..2L).associate { d -> today.plusDays(d).let { it to PrayerRepo.rawTimesFor(ctx, it) } }
-        var best: Triple<Int, Long, LocalDate>? = null
+        val all = ArrayList<Due>()
         for (d in -1L..1L) {
             val date = today.plusDays(d)
             val times = tables.getValue(date)
@@ -121,12 +141,13 @@ object PrayerCheck {
             for (i in PrayerStats.PRAYERS) {
                 val end = PrayerWindow.end(i, real.getValue(date), nextFajr)
                 if (end <= times[i]) continue
-                val at = endAlertAt(times[i], end, before)
-                if (at > now && (best == null || at < best.second)) best = Triple(i, at, date)
+                all += Due(i, date, endAlertAt(times[i], end, before), until = end)
             }
         }
-        val (index, at, date) = best ?: return
-        val pi = pending(ctx, RC_END, ACTION_END, index, date)
+        val due = nextDue(all, System.currentTimeMillis(), sp(ctx).getString(WAITING_END, null)) ?: return
+        sp(ctx).edit().putString(WAITING_END, tag(due.date, due.index)).apply()
+        val at = due.at
+        val pi = pending(ctx, RC_END, ACTION_END, due.index, due.date)
         // On time where allowed: Android stretches a window to 10 minutes, which could pass the end itself.
         if (UpdateScheduler.canExact(ctx)) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
         else am.setWindow(AlarmManager.RTC_WAKEUP, at, 60_000L, pi)
@@ -147,9 +168,10 @@ object PrayerCheck {
     /** From the alarm: ask about [index] unless it is logged already, then plan the next. */
     @android.annotation.SuppressLint("MissingPermission")  // checked by Notifier.canNotify
     fun ask(ctx: Context, index: Int, day: Long) {
-        scheduleAsk(ctx)
-        if (!on(ctx) || index < 0 || !Notifier.canNotify(ctx)) return
         val date = LocalDate.ofEpochDay(day)
+        val due = arrived(ctx, WAITING_ASK, date, index)
+        scheduleAsk(ctx)
+        if (!due || !on(ctx) || index < 0 || !Notifier.canNotify(ctx)) return
         if (PrayerLog.isChecked(ctx, date, index)) return
         val nm = NotificationManagerCompat.from(ctx)
         nm.createNotificationChannel(
@@ -173,9 +195,10 @@ object PrayerCheck {
     /** From the alarm: [index]'s time is ending; said unless it is logged already, then the next planned. */
     @android.annotation.SuppressLint("MissingPermission")  // checked by Notifier.canNotify
     fun endSoon(ctx: Context, index: Int, day: Long) {
-        scheduleEnd(ctx)
-        if (!endOn(ctx) || index < 0 || !Notifier.canNotify(ctx)) return
         val date = LocalDate.ofEpochDay(day)
+        val due = arrived(ctx, WAITING_END, date, index)
+        scheduleEnd(ctx)
+        if (!due || !endOn(ctx) || index < 0 || !Notifier.canNotify(ctx)) return
         if (PrayerLog.isChecked(ctx, date, index)) return
         val end = realEnd(ctx, index, date)
         val left = ((end - System.currentTimeMillis() + 30_000L) / 60_000L).toInt()
@@ -214,7 +237,7 @@ object PrayerCheck {
     /** Which prayer each nudge on screen is about ("day:index"), so logging one leaves another's. */
     private const val SHOWN_ASK = "check_shown"
     private const val SHOWN_END = "end_shown"
-    private fun tag(date: LocalDate, index: Int) = "${date.toEpochDay()}:$index"
+    internal fun tag(date: LocalDate, index: Int) = "${date.toEpochDay()}:$index"
 
     /**
      * Prayer [index] of [date] is logged (here, in «صلواتي» or a widget): its own nudges go; one

@@ -1,5 +1,7 @@
 package com.adhan.widget
 
+import android.annotation.SuppressLint
+import android.content.Intent
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.service.quicksettings.Tile
@@ -17,9 +19,19 @@ class SilenceTile : TileService() {
 
     override fun onClick() {
         super.onClick()
+        // The quiet times follow a city, which only the app can ask for.
+        if (!Silencer.enabled(this) && !AppPrefs.hasChosenLocation(this)) return openApp()
         Silencer.setEnabled(this, !Silencer.enabled(this))
         AlertScheduler.scheduleNext(this)  // also gives the sound back when turned off mid-prayer
         show()
+    }
+
+    @SuppressLint("StartActivityAndCollapseDeprecated")
+    @Suppress("DEPRECATION")
+    private fun openApp() {
+        android.widget.Toast.makeText(this, t("اختر مدينتك لتأتي التنبيهات في أوقاتها"), android.widget.Toast.LENGTH_LONG).show()
+        if (Build.VERSION.SDK_INT >= 34) startActivityAndCollapse(Notifier.openApp(this))
+        else startActivityAndCollapse(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
     private fun show() {

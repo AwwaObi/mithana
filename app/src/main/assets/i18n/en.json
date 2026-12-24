@@ -2315,5 +2315,16 @@
 "اضغط أي جزء من الويدجت لتعديله": "Tap any part of the widget to edit it",
 "طيّ اللوحة أو فتحها": "Fold or open the panel",
 "معاينة على خلفية الجوال": "Preview on your phone's wallpaper",
-"مقاس المعاينة": "Preview size"
+"مقاس المعاينة": "Preview size",
+  "الفجر اليوم تقريبي: الشمس لا تنزل {0}° تحت الأفق، فحُسب من جزء من الليل\n": "Today’s Fajr is approximate: the sun doesn’t go {0}° below the horizon, so it was taken from a share of the night\n",
+  "العشاء اليوم تقريبي: الشمس لا تنزل {0}° تحت الأفق، فحُسب من جزء من الليل\n": "Today’s Isha is approximate: the sun doesn’t go {0}° below the horizon, so it was taken from a share of the night\n",
+  "الفجر والعشاء اليوم تقريبيان: الشمس لا تنزل تحت الأفق {0}° للفجر و{1}° للعشاء، فحُسبا من جزء من الليل\n": "Today’s Fajr and Isha are approximate: the sun doesn’t go {0}° below the horizon for Fajr or {1}° for Isha, so they were taken from a share of the night\n",
+  "أيام متبقية": "days left",
+  "صمت يومًا من رمضان": "Fasted 1 day of Ramadan",
+  "صمت يومين من رمضان": "Fasted 2 days of Ramadan",
+  "صمت {0} أيام من رمضان": "Fasted {0} days of Ramadan",
+  "قضاء الفوائت: صلاة واحدة": "Missed prayers: 1 to make up",
+  "قضاء الفوائت: صلاتان": "Missed prayers: 2 to make up",
+  "قضاء الفوائت: {0} صلوات": "Missed prayers: {0} to make up",
+  "بعد الأذان · بدون صوت أو اهتزاز": "After the adhan · no sound or vibration"
 }

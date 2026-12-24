@@ -347,23 +347,10 @@ class AdhanService : Service() {
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build()
 
-        /** A prepared player on the alarm stream at the user's alert volume (also used for previews). */
-        fun create(ctx: Context, uri: Uri): MediaPlayer {
-            val p = MediaPlayer()
-            try {
-                setUp(ctx, p, uri)
-                p.prepare()
-            } catch (e: Exception) {
-                p.release()  // never leave a half-made player behind
-                throw e
-            }
-            return p
-        }
-
         /**
-         * [create] without waiting on the main thread (the previews): [ready] gets the prepared
-         * player, [failed] is called when it can't play. Both arrive on the calling (main) thread.
-         * The returned player may be released before it is ready.
+         * A player on the alarm stream at the user's alert volume, for the previews, made ready off
+         * the main thread: [ready] gets the prepared player, [failed] is called when it can't play.
+         * Both arrive on the calling (main) thread. The returned player may be released before it is ready.
          */
         fun createAsync(ctx: Context, uri: Uri, ready: (MediaPlayer) -> Unit, failed: () -> Unit): MediaPlayer {
             val p = MediaPlayer()

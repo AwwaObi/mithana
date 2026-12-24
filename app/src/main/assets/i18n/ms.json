@@ -2315,5 +2315,16 @@
 "اضغط أي جزء من الويدجت لتعديله": "Ketik mana-mana bahagian widget untuk mengubahnya",
 "طيّ اللوحة أو فتحها": "Lipat atau buka panel",
 "معاينة على خلفية الجوال": "Pratonton pada kertas dinding telefon anda",
-"مقاس المعاينة": "Saiz pratonton"
+"مقاس المعاينة": "Saiz pratonton",
+  "الفجر اليوم تقريبي: الشمس لا تنزل {0}° تحت الأفق، فحُسب من جزء من الليل\n": "Subuh hari ini anggaran: matahari tidak turun {0}° di bawah ufuk, jadi ia diambil daripada sebahagian malam\n",
+  "العشاء اليوم تقريبي: الشمس لا تنزل {0}° تحت الأفق، فحُسب من جزء من الليل\n": "Isyak hari ini anggaran: matahari tidak turun {0}° di bawah ufuk, jadi ia diambil daripada sebahagian malam\n",
+  "الفجر والعشاء اليوم تقريبيان: الشمس لا تنزل تحت الأفق {0}° للفجر و{1}° للعشاء، فحُسبا من جزء من الليل\n": "Subuh dan Isyak hari ini anggaran: matahari tidak turun {0}° di bawah ufuk untuk Subuh mahupun {1}° untuk Isyak, jadi ia diambil daripada sebahagian malam\n",
+  "أيام متبقية": "hari lagi",
+  "صمت يومًا من رمضان": "Berpuasa 1 hari Ramadan",
+  "صمت يومين من رمضان": "Berpuasa 2 hari Ramadan",
+  "صمت {0} أيام من رمضان": "Berpuasa {0} hari Ramadan",
+  "قضاء الفوائت: صلاة واحدة": "Solat yang tertinggal: 1 untuk diganti",
+  "قضاء الفوائت: صلاتان": "Solat yang tertinggal: 2 untuk diganti",
+  "قضاء الفوائت: {0} صلوات": "Solat yang tertinggal: {0} untuk diganti",
+  "بعد الأذان · بدون صوت أو اهتزاز": "Selepas azan · tanpa bunyi atau getaran"
 }

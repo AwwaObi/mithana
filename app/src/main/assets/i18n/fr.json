@@ -2315,5 +2315,16 @@
 "اضغط أي جزء من الويدجت لتعديله": "Touchez une partie du widget pour la modifier",
 "طيّ اللوحة أو فتحها": "Replier ou ouvrir le panneau",
 "معاينة على خلفية الجوال": "Aperçu sur le fond d'écran du téléphone",
-"مقاس المعاينة": "Taille de l'aperçu"
+"مقاس المعاينة": "Taille de l'aperçu",
+  "الفجر اليوم تقريبي: الشمس لا تنزل {0}° تحت الأفق، فحُسب من جزء من الليل\n": "Le Fajr d’aujourd’hui est approximatif : le soleil ne descend pas à {0}° sous l’horizon, il a donc été pris sur une part de la nuit\n",
+  "العشاء اليوم تقريبي: الشمس لا تنزل {0}° تحت الأفق، فحُسب من جزء من الليل\n": "L’Isha d’aujourd’hui est approximatif : le soleil ne descend pas à {0}° sous l’horizon, il a donc été pris sur une part de la nuit\n",
+  "الفجر والعشاء اليوم تقريبيان: الشمس لا تنزل تحت الأفق {0}° للفجر و{1}° للعشاء، فحُسبا من جزء من الليل\n": "Le Fajr et l’Isha d’aujourd’hui sont approximatifs : le soleil ne descend pas sous l’horizon à {0}° pour le Fajr ni à {1}° pour l’Isha, ils ont donc été pris sur une part de la nuit\n",
+  "أيام متبقية": "jours restants",
+  "صمت يومًا من رمضان": "1 jour de Ramadan jeûné",
+  "صمت يومين من رمضان": "2 jours de Ramadan jeûnés",
+  "صمت {0} أيام من رمضان": "{0} jours de Ramadan jeûnés",
+  "قضاء الفوائت: صلاة واحدة": "Prières manquées : 1 à rattraper",
+  "قضاء الفوائت: صلاتان": "Prières manquées : 2 à rattraper",
+  "قضاء الفوائت: {0} صلوات": "Prières manquées : {0} à rattraper",
+  "بعد الأذان · بدون صوت أو اهتزاز": "Après l'adhan · sans son ni vibration"
 }
