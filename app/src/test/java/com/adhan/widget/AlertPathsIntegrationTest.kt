@@ -144,6 +144,41 @@ class AlertPathsIntegrationTest {
         assertEquals("android.resource", Notifier.fallbackSound(app, PrayerCalculator.DHUHR, bundled = true).scheme)
     }
 
+    @Test fun aFileTheSystemCantReadGivesWayToTheMakkahAdhan() {
+        AlertPrefs.libFile(app, "mine").writeText("x")
+        AlertPrefs.setSound(app, AlertPrefs.MAIN, AlertPrefs.SOUND_FILE, "mine", "mine")
+        assertEquals("file", AlertPrefs.soundUriFor(app, PrayerCalculator.DHUHR)!!.scheme)
+        assertEquals(AlertPrefs.builtinUri(app, AlertPrefs.BUILTINS[0]), Notifier.fallbackSound(app, PrayerCalculator.DHUHR))
+    }
+
+    @Test fun anInexactAlarmStandsBehindTheEndOfTimeReminder() {
+        org.robolectric.shadows.ShadowAlarmManager.setCanScheduleExactAlarms(true)
+        PrayerCheck.setEndOn(app, true)
+        PrayerCheck.schedule(app)
+        val at = shadowOf(app.getSystemService(AlarmManager::class.java)).scheduledAlarms
+            .filter { shadowOf(it.operation).savedIntent.action == PrayerCheck.ACTION_END }.map { it.triggerAtTime }.sorted()
+        assertEquals(2, at.size)
+        assertEquals(min, at[1] - at[0])
+    }
+
+    // ---- The app's own quiet time is not the user's silent mode ----
+
+    @Test fun anAdhanInsideAnotherPrayersQuietTimeStillSounds() {
+        val audio = app.getSystemService(AudioManager::class.java)
+        audio.ringerMode = AudioManager.RINGER_MODE_NORMAL
+        Silencer.on(app, PrayerCalculator.FAJR, System.currentTimeMillis() + 30 * min)
+        assertEquals(AudioManager.RINGER_MODE_VIBRATE, audio.ringerMode)
+        sendAlarm(dhuhrAt)
+        assertEquals(1, adhanServiceStarts())
+    }
+
+    @Test fun aPhoneTheUserSilencedStaysSilent() {
+        app.getSystemService(AudioManager::class.java).ringerMode = AudioManager.RINGER_MODE_VIBRATE
+        sendAlarm(dhuhrAt)
+        assertEquals(0, adhanServiceStarts())
+        assertEquals(AdhanLog.SILENT_MODE, AdhanLog.entries(app).first().how)
+    }
+
     // ---- R1: given before unlock, never again after it ----
 
     @Test fun adhanGivenBeforeUnlockIsNotSoundedAgain() {
@@ -195,6 +230,18 @@ class AlertPathsIntegrationTest {
         assertTrue(AlertScheduler.events(app).any { AlertPlan.isAdhan(it) })
         assertTrue(AlertPrefs.alarmAt(app) > 0L)
         assertNull("gone once it is chosen", shown.getNotification(1031))
+    }
+
+    @Test fun theCountdownWaitsForAChosenCity() {
+        val shown = shadowOf(app.getSystemService(android.app.NotificationManager::class.java))
+        AlertPrefs.setEnabled(app, false)
+        Ongoing.setOn(app, true)
+        Ongoing.update(app)
+        assertNotNull(shown.getNotification(1010))
+        app.getSharedPreferences("global", Context.MODE_PRIVATE).edit().remove("lat").remove("lng").commit()
+        Ongoing.update(app)
+        assertNull("never another city's countdown", shown.getNotification(1010))
+        assertTrue("the city is asked for", AlertScheduler.followsPlace(app))
     }
 
     @Test fun quietTimeFollowsThePlanAndEndsWhenItsPrayerIsTakenOff() {

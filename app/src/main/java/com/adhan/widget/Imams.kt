@@ -35,12 +35,24 @@ object Imams {
     private val PRAYERS = setOf("fajr", "dhuhr", "asr", "maghrib", "isha")
     private val inFlight = AtomicBoolean(false)
 
-    /** The Haram a mosque name means («المسجد الحرام», «الحرم المكي», «المسجد النبوي»…), if any. */
+    private val MADINAH_NAMES = Regex(
+        "(المسجد|الحرم|^مسجد) ?النبوي|^النبوي$|الحرم المدني|^مسجد نبوي|" +
+            "prophet\\W?s? (holy )?mosque|mosque of the prophet|mosquee du prophete|" +
+            "(masjid|mescid)\\W*(an|al|un|i|e)?\\W*(nabawi|nebevi)|^(al\\W|an\\W)*nabawi",
+    )
+    private val MAKKAH_NAMES = Regex("(مسجد|البيت|بيت الله) ?الحرام|^الحرام$|الحرم المكي|haram(?![a-z])")
+
+    /**
+     * The Haram a mosque name means («المسجد الحرام», «الحرم المكي», «المسجد النبوي»…, in the app's
+     * languages), if any: the whole name, as other mosques have a word of it («مسجد الهدي النبوي», "Al-Haramain").
+     */
     fun haramOf(name: String): Haram? {
-        val n = Cities.normalize(name)
+        // Without accents and vowel marks: «مسجدِ نبوی», "Mescid-i Nebevî", "Mosquée du Prophète".
+        val plain = java.text.Normalizer.normalize(Cities.normalize(name), java.text.Normalizer.Form.NFD)
+            .replace(Regex("\\p{Mn}"), "").replace(Regex("\\s+"), " ").replace('ی', 'ي')
         return when {
-            n.contains("النبوي") || n.contains("الحرم المدني") || n.contains("prophet") || n.contains("nabawi") -> Haram.MADINAH
-            n.contains("الحرام") || n.contains("الحرم المكي") || n.contains("haram") -> Haram.MAKKAH
+            MADINAH_NAMES.containsMatchIn(plain) -> Haram.MADINAH
+            MAKKAH_NAMES.containsMatchIn(plain) -> Haram.MAKKAH
             else -> null
         }
     }

@@ -29,6 +29,20 @@ class ImamsRefreshTest {
         assertEquals(Imams.Haram.MADINAH, Imams.due(app))
     }
 
+    @Test fun theHaramsByTheirNamesInEveryLanguage() {
+        for (n in listOf("المسجد النبوي", "المسجد النبوي الشريف", "الحرم النبوي", "الحرم المدني", "مسجدِ نبوی", "The Prophet's Mosque",
+            "The Prophet’s Mosque", "La Mosquée du Prophète", "Mescid-i Nebevî", "Masjid Nabawi", "Al-Masjid an-Nabawi"))
+            assertEquals(n, Imams.Haram.MADINAH, Imams.haramOf(n))
+        for (n in listOf("المسجد الحرام", "مسجد الحرام", "الحرم المكي", "Al-Masjid al-Haram", "Masjidil Haram", "Mescid-i Haram",
+            "La Mosquée sacrée (al-Masjid al-Haram)"))
+            assertEquals(n, Imams.Haram.MAKKAH, Imams.haramOf(n))
+    }
+
+    @Test fun anotherMosqueWithAWordOfTheirNamesIsNotOne() {
+        for (n in listOf("", "مسجد الهدي النبوي", "مسجد السيرة النبوية", "مسجد السنة النبوية", "جامع الحرمين", "Masjid Al-Haramain", "Muharram Mosque"))
+            assertEquals(n, null, Imams.haramOf(n))
+    }
+
     @Test fun todaysNamesStayWhenOnlyTomorrowWasRead() {
         val kept = day(today, "أ").put(today.minusDays(1).toString(), JSONObject().put("fajr", "ب"))
         val out = Imams.merge(kept, listOf(day(tomorrow, "ج")), listOf(today, tomorrow))

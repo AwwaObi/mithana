@@ -73,13 +73,14 @@ class EventsFragment : Fragment(), WidePage {
         }
     }
 
+    private lateinit var box: LinearLayout
+    /** The day [box] was filled on. */
+    private var drawn: LocalDate? = null
+
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         val ctx = requireContext()
         val d = resources.displayMetrics.density
         fun dp(v: Int) = (v * d).toInt()
-        val zone = AppPrefs.location(ctx).zoneId
-        val today = PrayerRepo.today(ctx)
-        val hijri = Hijri.monthDays(zone)
 
         val toolbar = MaterialToolbar(ctx).apply {
             title = t("المناسبات")
@@ -87,11 +88,36 @@ class EventsFragment : Fragment(), WidePage {
             setTitleTextAppearance(ctx, R.style.Text_TitleLarge)
         }
         backOnToolbar(toolbar)
-        val box = ColumnsLayout(ctx).apply {
+        box = ColumnsLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             grid = true
             setPadding(dp(16), dp(4), dp(16), dp(24))
         }
+        bind()
+        return LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = L.direction
+            addView(toolbar)
+            addView(zelligeStrip(ctx))
+            addView(ScrollView(ctx).apply { addView(box) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        }
+    }
+
+    /** Left open since another day: the days left are counted again. */
+    override fun onResume() {
+        super.onResume()
+        if (PrayerRepo.today(requireContext()) != drawn) bind()
+    }
+
+    private fun bind() {
+        val ctx = requireContext()
+        val d = resources.displayMetrics.density
+        fun dp(v: Int) = (v * d).toInt()
+        val zone = AppPrefs.location(ctx).zoneId
+        val today = PrayerRepo.today(ctx)
+        val hijri = Hijri.monthDays(zone)
+        drawn = today
+        box.removeAllViews()
 
         /** «عام ١٤٤٨ هجري» between two lines. */
         fun yearHeading(year: String) = box.addView(LinearLayout(ctx).apply {
@@ -197,13 +223,5 @@ class EventsFragment : Fragment(), WidePage {
             setTextColor(ctx.getColor(R.color.on_surface_variant))
             setPadding(dp(16), dp(12), dp(16), 0)
         })
-
-        return LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutDirection = L.direction
-            addView(toolbar)
-            addView(zelligeStrip(ctx))
-            addView(ScrollView(ctx).apply { addView(box) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        }
     }
 }

@@ -18,13 +18,13 @@ class HifzTest {
         .associate { (s, a, t) -> (s.toInt() to a.toInt()) to t }
 
     @Test fun aRangeIsRepeatedAyahByAyahThenRoundByRound() {
-        val ids = Hifz.repeatIds({ "a$it" }, 10, 11, rounds = 2, each = 3, basmala = "b")
-        assertEquals(listOf("b", "a10", "a10", "a10", "a11", "a11", "a11", "a10", "a10", "a10", "a11", "a11", "a11"), ids)
+        fun ayahs(p: Hifz.Plan) = (0 until p.size).map(p::ayahAt)
+        assertEquals(listOf(-1, 10, 10, 10, 11, 11, 11, 10, 10, 10, 11, 11, 11), ayahs(Hifz.Plan.of(10, 11, rounds = 2, each = 3, basmalaSura = 2)))
         // Once each, once round: just the range.
-        assertEquals(listOf("a5", "a6", "a7"), Hifz.repeatIds({ "a$it" }, 5, 7, 1, 1, null))
+        assertEquals(listOf(5, 6, 7), ayahs(Hifz.Plan.of(5, 7, 1, 1, 0)))
         // Out-of-range counts are kept to the limits.
-        assertEquals(1, Hifz.repeatIds({ "x" }, 0, 0, 0, 0, null).size)
-        assertEquals(Hifz.MAX_ROUNDS * Hifz.MAX_EACH, Hifz.repeatIds({ "x" }, 0, 0, 999, 999, null).size)
+        assertEquals(1, Hifz.Plan.of(0, 0, 0, 0, 0).size)
+        assertEquals(Hifz.MAX_ROUNDS * Hifz.MAX_EACH, Hifz.Plan.of(0, 0, 999, 999, 0).size)
     }
 
     @Test fun theReviewGoesRoundTheMemorisedPagesWithoutSkipping() {

@@ -282,6 +282,8 @@ class MainActivity : AppCompatActivity() {
                 val now = WideScreen.arrangement(this)
                 rebuildScreen(changed = now != before)
                 before = now
+                // The page stands elsewhere in the window now, over another part of the lattice.
+                supportFragmentManager.findFragmentById(R.id.content)?.view?.redrawBackdrops()
             } }
             railTuck = tuck
             if (WideScreen.railTucked(this)) tuck.set(true, animate = false)
@@ -331,6 +333,7 @@ class MainActivity : AppCompatActivity() {
         val again = (intent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
         if (again || savedInstanceState != null) intent?.removeExtra(AutoLocation.EXTRA_REFRESH)
         // Prayer times is always the first screen; the Quran player's notification opens the Quran.
+        var tour = false
         if (savedInstanceState == null) {
             show(TimesFragment())
             val command = intent?.getStringExtra(EXTRA_COMMAND)?.takeIf { !again }
@@ -340,9 +343,8 @@ class MainActivity : AppCompatActivity() {
                 content.post { CommandRunner.handle(this, command) }
             } else if (!again && intent?.getStringExtra(EXTRA_TAB) in setOf(TAB_QURAN, TAB_ADHKAR, TAB_WAKE, TAB_KAHF, TAB_WIRD, TAB_PLAN, TAB_HIFZ, TAB_SUNAN, TAB_QIBLA, TAB_TASBIH)) {
                 openFrom(intent)
-            } else if (GuideFragment.shouldShow(this)) {
-                // A real spotlight tour over the controls, not a slide deck.
-                content.post { startTour() }
+            } else {
+                tour = GuideFragment.shouldShow(this)
             }
         }
         // The first tour was cut short by the activity being made again: its offer is still due.
@@ -351,7 +353,9 @@ class MainActivity : AppCompatActivity() {
         // A look just applied from a command made the screen again: its undo shows now.
         content.post { CommandRunner.afterNewLook(this) }
         if (savedInstanceState == null) {
-            val whatsNew = AppUpdates.showWhatsNew(this)
+            // A real spotlight tour over the controls, not a slide deck; after «ما الجديد», not under it.
+            val whatsNew = AppUpdates.showWhatsNew(this) { if (tour && !isFinishing && !isDestroyed) startTour() }
+            if (tour && !whatsNew) content.post { startTour() }
             showSoundLostNotice()
             AutoBackup.maybeRun(this)
             if (!GuideFragment.shouldShow(this)) AppUpdates.maybeAskReview(this, ask = !whatsNew)
@@ -385,12 +389,12 @@ class MainActivity : AppCompatActivity() {
         fm.beginTransaction().attach(shown).commitNow()
     }
 
-    /** After a restore whose adhan sound stayed on the old phone: say so once, and offer to pick it. */
+    /** After a restore whose chosen sound stayed on the old phone: say so once, and offer to pick it. */
     fun showSoundLostNotice() {
         if (!AlertPrefs.takeSoundLostNotice(this)) return
         com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
-            .setTitle(t("صوت الأذان لم يُنقل"))
-            .setMessage(t("الصوت الذي اخترته كان محفوظًا في جوالك السابق، فرجع الأذان إلى صوت التطبيق. اختر صوتك مرة أخرى من التنبيهات."))
+            .setTitle(t("صوت اخترته لم يُنقل"))
+            .setMessage(t("كان محفوظًا في جوالك السابق، فرجع إلى صوت التطبيق. اختر صوتك مرة أخرى من التنبيهات."))
             .setPositiveButton(t("فتح التنبيهات")) { _, _ -> nav.selectedItemId = R.id.nav_alerts }
             .setNegativeButton(t("لاحقًا"), null)
             .show()
@@ -421,6 +425,8 @@ class MainActivity : AppCompatActivity() {
                 return
             }
         }
+        // Back from the phone's settings: notifications allowed again bring the countdown back.
+        if (Ongoing.on(this)) Ongoing.update(this)
         if (intent?.getBooleanExtra(AutoLocation.EXTRA_REFRESH, false) == true) {
             intent.removeExtra(AutoLocation.EXTRA_REFRESH)
             useCurrentLocation()
@@ -448,7 +454,18 @@ class MainActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        // A language left for later applies now, as in [onResume]: what is asked for opens after the restart.
+        if (L.pendingLanguage(this) != null && !busyWork() && !QuranPlaybackService.loaded) {
+            L.applyPendingLanguage(this)
+            restartApp(asked = intent)
+            return
+        }
         setIntent(intent)  // onResume reads the travel notification's request
+        if (CoachTour.isRunning() && (intent.hasExtra(EXTRA_COMMAND) || intent.hasExtra(EXTRA_TAB))) {
+            CoachTour.end()  // it would cover the page, then move away from it
+        }
+        // A page asked for a moment ago is in its place before this one is compared with it.
+        supportFragmentManager.executePendingTransactions()
         intent.getStringExtra(EXTRA_COMMAND)?.let { command ->
             intent.removeExtra(EXTRA_COMMAND)
             CommandRunner.handle(this, command)
@@ -456,6 +473,7 @@ class MainActivity : AppCompatActivity() {
         }
         val tab = intent.getStringExtra(EXTRA_TAB)
         val shown = supportFragmentManager.findFragmentById(R.id.content)
+        if (tab == TAB_HOME) goHome()
         if (tab == TAB_WAKE && shown is AdhkarFragment) shown.showWakeChapter()
         // The sunan page already open: to the asked group in place, not a second page on top.
         if (tab == TAB_SUNAN && shown is DailySunanFragment) intent.getStringExtra(EXTRA_SUNAN_GROUP)?.let { shown.scrollToGroup(it) }
@@ -550,7 +568,8 @@ class MainActivity : AppCompatActivity() {
     /** Called at launch (new install/update) and from Settings. */
     fun startTour() {
         // The adhan starts switched off: said plainly once, whether the tour was finished or skipped.
-        if (GuideFragment.shouldShow(this)) GuideFragment.setOfferDue(this, true)
+        // Not again when the tour comes back after an update: it was answered then.
+        if (GuideFragment.neverSeen(this)) GuideFragment.setOfferDue(this, true)
         val hidden = railTuck?.tucked == true
         railTuck?.set(false, animate = false, keep = false)  // the tour points at the tabs
         CoachTour.start(this, tourSteps()) {
@@ -589,8 +608,6 @@ class MainActivity : AppCompatActivity() {
         }
         /** The settings-style card (grouped screens) that holds a row with this exact title. */
         fun cardTitled(title: String): View? = cardOf(screen()?.findText(title))
-        /** One row of a grouped screen, by its title. */
-        fun rowTitled(title: String): View? = screen()?.findText(title)?.parent?.parent as? View
         fun first(type: Class<out View>): View? = screen()?.findFirst(type)
         fun listItem(list: View?, i: Int): View? = (list as? ViewGroup)?.getChildAt(i)
         return listOf(
@@ -1134,7 +1151,7 @@ class MainActivity : AppCompatActivity() {
         val gen = locationGen
         // Arrived in the travel city: the city left behind takes its place, as a tap on the widget does.
         if (home != null && arrivedAt(AppPrefs.travel(this), home, loc.latitude, loc.longitude)) {
-            AppPrefs.setTravel(this, City(home.name, home.lat, home.lng, home.zoneId.id))
+            AppPrefs.setTravel(this, AppPrefs.homeCity(this))
         }
         // The times follow the new place at once; the place's name (looked up online) comes after.
         AppPrefs.setLocation(this, t("موقعي"), loc.latitude, loc.longitude, null)
@@ -1199,9 +1216,13 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    /** Starts the app again from scratch, so every text is read again in the new language. */
-    fun restartApp(command: String? = null) {
+    /**
+     * Starts the app again from scratch, so every text is read again in the new language.
+     * [asked]: the page or command it was being opened for.
+     */
+    fun restartApp(command: String? = null, asked: Intent? = null) {
         val intent = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        if (asked != null) intent.putExtras(asked)
         if (command != null) intent.putExtra(EXTRA_COMMAND, command)
         startActivity(intent)
         PrayerWidgetProvider.updateAllNow(this)  // drawn before the process ends
@@ -1244,6 +1265,8 @@ class MainActivity : AppCompatActivity() {
         const val EXTRA_COMMAND = "command"
         /** With [TAB_SUNAN]: the group to open the sunan page at (the Friday widget's «سنن الجمعة»). */
         const val EXTRA_SUNAN_GROUP = "sunan_group"
+        /** The home page itself; an intent with no tab leaves the screen that was open. */
+        const val TAB_HOME = "home"
         const val TAB_QURAN = "quran"
         const val TAB_ADHKAR = "adhkar"
         const val TAB_WAKE = "adhkar_wake"
@@ -1280,7 +1303,7 @@ fun Fragment.backOnTitle(title: android.widget.TextView) {
     title.compoundDrawableTintList = android.content.res.ColorStateList.valueOf(ctx.getColor(R.color.on_surface))
     title.gravity = android.view.Gravity.CENTER_VERTICAL
     title.contentDescription = t("رجوع، {0}", title.text)
-    title.setOnClickListener { if (sub) parentFragmentManager.popBackStack() else (activity as? MainActivity)?.goHome() }
+    title.setOnClickListener { parentFragmentManager.popBackStack() }
 }
 
 /** A sheet's title with a back arrow that closes the sheet. */

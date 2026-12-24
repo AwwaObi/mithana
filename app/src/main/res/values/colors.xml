@@ -7,7 +7,6 @@
     <color name="qibla_warn">#C62828</color>
     <color name="base_primary">#83631F</color>
     <color name="base_on_primary">#FFFFFF</color>
-    <color name="widget_config_tab_selected">#2E9A7425</color>
     <color name="base_outline">#DDD5C6</color>
     <!-- The one zellige colour: the active tab and the star between cards. Night values in values-night. -->
     <color name="zellige">#2F7F78</color>

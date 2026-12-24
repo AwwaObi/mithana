@@ -54,7 +54,8 @@ class KhatmaPageWidget : AppWidgetProvider() {
                 // A page cut into parts: the tap shows its next part; the last part counts the page.
                 var counted = false
                 if (page >= 0 && id >= 0 && !intent.getBooleanExtra(EXTRA_LAST, true)) {
-                    setPart(ctx, id, page, partOf(ctx, id, page) + 1)
+                    // After the part that was on the widget: a second quick tap on it skips none.
+                    setPart(ctx, id, page, intent.getIntExtra(EXTRA_PART, partOf(ctx, id, page)) + 1)
                 } else if (page >= 0) {
                     Khatma.markRead(ctx, page)
                     if (id >= 0) setPart(ctx, id, page, 0)
@@ -112,6 +113,7 @@ class KhatmaPageWidget : AppWidgetProvider() {
         private const val EXTRA_PAGE = "page"
         private const val EXTRA_ID = "widget"
         private const val EXTRA_LAST = "last_part"
+        private const val EXTRA_PART = "part"
         private const val MAX_SIDE = 1080f
 
         /** Depth of the widget's chamfered corners. */
@@ -233,6 +235,8 @@ class KhatmaPageWidget : AppWidgetProvider() {
             return Show.Done(t("تم ورد {0}", name), nextName, "$dayKey:$k2:${shareRead.first}-${shareRead.last}", shareRead)
         }
 
+        /** One at a time: of two quick taps, the older page would otherwise be sent last now and then. */
+        @Synchronized
         private fun render(ctx: Context, ids: IntArray) {
             QuranData.load(ctx)
             val today = PrayerRepo.today(ctx)
@@ -258,7 +262,8 @@ class KhatmaPageWidget : AppWidgetProvider() {
                             Intent(ctx, KhatmaPageWidget::class.java).setAction(ACTION_NEXT).putExtra(EXTRA_PAGE, show.page)
                                 // A tap of its own for each size: a page may take more parts at one than at another.
                                 .setData(android.net.Uri.parse("mithana:khatma/$id/${fullW}x$fullH"))
-                                .putExtra(EXTRA_ID, id).putExtra(EXTRA_LAST, drawn.part >= drawn.parts - 1),
+                                .putExtra(EXTRA_ID, id).putExtra(EXTRA_LAST, drawn.part >= drawn.parts - 1)
+                                .putExtra(EXTRA_PART, drawn.part),
                             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
                         )
                         else -> openApp(ctx, id, plan = show == Show.NoPlan)

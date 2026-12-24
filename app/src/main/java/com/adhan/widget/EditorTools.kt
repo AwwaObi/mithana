@@ -77,7 +77,11 @@ internal class EditorTools(private val a: WidgetConfigActivity, private val kit:
         kit.colours(t("لون الأوقات"), { look.numberColor }, { c -> own { it.numberColor = c } }, sameAsText, { look.textColor }, shown = shown)
 
     private fun accentColour(shown: () -> Boolean) =
-        kit.colours(t("لون التمييز"), { look.accentColor }, { c -> own { it.accentColor = c } }, shown = shown)
+        kit.colours(t("لون التمييز"), { look.accentColor }, { c ->
+            own { it.accentColor = c }
+            // Else the new colour would be nowhere to be seen until the next iqama.
+            if (caps.accentOnBar) a.sampleIqama = true
+        }, shown = shown)
 
     private fun size(p: SizePart, title: String = p.title, most: Int = 300, shown: () -> Boolean = { true }) =
         kit.slider(title, 50..most, { p.get(s) }, { p.set(s, it) }, step = 5) { p.target in a.targets && shown() }
@@ -95,8 +99,11 @@ internal class EditorTools(private val a: WidgetConfigActivity, private val kit:
     /** A dhikr mostly fills its place at 100 and can only be made smaller; it grows where there is room left. */
     private fun sizes(p: SizePart, titles: List<Pair<String, () -> Boolean>> = names(p)) = titles.flatMap { (title, on) ->
         if (p.target != SizeTarget.DHIKR) listOf(size(p, title, shown = on))
-        else listOf(size(p, title, 100) { on() && a.dhikrCanShrink() && !a.dhikrCanGrow() }, size(p, title) { on() && a.dhikrCanGrow() })
+        else listOf(size(p, title, 100) { on() && dhikrSized() && a.dhikrCanShrink() && !a.dhikrCanGrow() }, size(p, title) { on() && dhikrSized() && a.dhikrCanGrow() })
     }
+
+    /** Before Android 12 the home screen fits a dhikr to its place itself; another bottom line takes its size everywhere. */
+    private fun dhikrSized() = android.os.Build.VERSION.SDK_INT >= 31 || otherLine()
 
     private fun scale() = kit.slider(t("الحجم العام"), 70..160, { s.textScale }, { s.textScale = it }) { caps.scale }
 
@@ -182,7 +189,12 @@ internal class EditorTools(private val a: WidgetConfigActivity, private val kit:
         kit.choices(t("اتجاه التدرّج"), { listOf(0 to t("قطري"), 1 to t("أفقي"), 2 to t("عمودي")) }, { s.gradientDir }, { s.gradientDir = it }) { !haram && bg(WidgetStyle.BG_GRADIENT) },
         kit.slider(t("تعتيم الصورة"), 0..80, { s.dim }, { v -> ground { it.dim = v } }) { !haram && bg(WidgetStyle.BG_IMAGE) },
         kit.slider(t("الشفافية"), 0..EditorRules.MAX_CLEAR, { 100 - look.opacity }, { v -> ground { it.opacity = 100 - v } }) { !haram && EditorRules.background(look) != EditorRules.NONE },
-        kit.switch(t("الزخرفة"), { EditorRules.hasOrnament(look) }, { EditorRules.setOrnament(s, it, EditorRules.background(look)) }) { !haram },
+        kit.switch(t("الزخرفة"), { EditorRules.hasOrnament(look) }, { on ->
+            val shown = EditorRules.background(look)
+            // The time of day's colours would bring a background of their own once the ornament isn't alone.
+            if (!on && shown == EditorRules.NONE && s.showTimeColors) a.ownColours()
+            EditorRules.setOrnament(s, on, shown)
+        }) { !haram },
         mosque(),
     ))))
 
@@ -217,7 +229,7 @@ internal class EditorTools(private val a: WidgetConfigActivity, private val kit:
         }, { FontCatalog.byKey(WidgetRenderer.fontKey(a, s))?.let { f -> runCatching { androidx.core.content.res.ResourcesCompat.getFont(a, f.font) }.getOrNull() } }) { !naqsh || s.showNaqshNext || s.showNaqshDetails },
         // Light and condensed are variants of the phone's font only.
         kit.choices(t("السماكة"), { (listOf(0 to t("عادي"), 1 to t("عريض")) + if (phoneFont()) listOf(2 to t("رفيع"), 3 to t("مكثّف")) else emptyList()) }, { s.fontStyle }, { s.fontStyle = it }) { caps.weight },
-        kit.choices(t("الأرقام"), { listOf(0 to "123", 1 to "١٢٣") }, { s.digits }, { s.digits = it }),
+        kit.choices(t("الأرقام"), { listOf(0 to "123", 1 to "١٢٣") }, { s.digits }, { s.digits = it }) { a.writesDigits() },
     ))))
 
     /** Naqsh's clock, day or lines take the general colour (the wallpaper's, or the text's). */
@@ -231,8 +243,8 @@ internal class EditorTools(private val a: WidgetConfigActivity, private val kit:
 
     private val sizes = EditorTool("sizes", t("الأحجام"), R.drawable.ic_text_size, listOf(EditorPage(t("الأحجام"),
         listOf(scale()) + sizeParts.flatMap { sizes(it) } + kit.action(t("إرجاع الأحجام"), {
-            a.edit { s.textScale = 100; sizeParts.forEach { it.set(s, 100) } }
-        }) { (caps.scale && s.textScale != 100) || sizeParts.any { it.target in a.targets && it.get(s) != 100 } },
+            a.edit { s.textScale = 100; sizeParts.forEach { it.set(s, 100) }; a.sampleIqama = false }
+        }) { (caps.scale && s.textScale != 100) || sizeParts.any { it.target in a.targets && it.get(s) != 100 && (it.target != SizeTarget.DHIKR || dhikrSized()) } },
     )))
 
     private val shape = EditorTool("shape", t("الشكل"), R.drawable.ic_corners, listOf(EditorPage(t("الشكل"), listOf(
@@ -279,7 +291,7 @@ internal class EditorTools(private val a: WidgetConfigActivity, private val kit:
                 kit.slider(t("عرض الأرقام"), 40..250, { s.naqshClockWidth }, { s.naqshClockWidth = it }, shown = on),
                 kit.slider(t("المسافة بين الأرقام"), -30..60, { s.naqshClockSpacing }, { s.naqshClockSpacing = it }, ::signed, shown = on),
                 kit.slider(t("المكان (أعلى / أسفل)"), -40..40, { s.naqshClockOffset }, { s.naqshClockOffset = it }, ::signed, shown = on),
-                kit.slider(t("المكان (يمين / يسار)"), -40..40, { s.naqshClockX }, { s.naqshClockX = it }, ::signed, shown = on),
+                kit.slider(t("المكان (يمين / يسار)"), -40..40, { s.naqshClockX }, { s.naqshClockX = it }, ::signed, sideways = true, shown = on),
             )),
         )
     }) { naqsh }
@@ -307,7 +319,7 @@ internal class EditorTools(private val a: WidgetConfigActivity, private val kit:
                 kit.slider(t("عرض الكلمة"), 40..250, { s.naqshDayWidth }, { s.naqshDayWidth = it }) { on() && !second() },
                 kit.slider(t("عرض الكلمة (مدّ الوصلات)"), Midhana2.MIN..Midhana2.MAX, { s.naqshDayWidth.coerceIn(Midhana2.MIN, Midhana2.MAX) }, { s.naqshDayWidth = it }) { on() && second() },
                 kit.slider(t("المكان (أعلى / أسفل)"), -40..40, { s.naqshDayOffset }, { s.naqshDayOffset = it }, ::signed, shown = on),
-                kit.slider(t("المكان (يمين / يسار)"), -40..40, { s.naqshDayX }, { s.naqshDayX = it }, ::signed, shown = on),
+                kit.slider(t("المكان (يمين / يسار)"), -40..40, { s.naqshDayX }, { s.naqshDayX = it }, ::signed, sideways = true, shown = on),
             )),
         )
     }) { naqsh }
@@ -364,7 +376,11 @@ internal class EditorTools(private val a: WidgetConfigActivity, private val kit:
     fun part(id: Int, view: View?): EditorTool {
         val name = runCatching { a.resources.getResourceEntryName(id) }.getOrDefault("")
         if (id == View.NO_ID || name == "bg" || name == "root" || view == null) return background
+        // The star of the seal and of «ذكر الوقت» is filled with the accent, and what is written on it follows that.
+        val star = name.startsWith("m_star") || name == "m_seal" ||
+            (a.drawn == WidgetStyle.LAYOUT_M_SEAL || a.drawn == WidgetStyle.LAYOUT_M_DHIKR) && (name == "next_name" || name == "next_time")
         val sized = when {
+            star -> sizeParts[1]
             name.startsWith("header") -> sizeParts[0]
             name == "next_countdown" -> sizeParts[2]
             name.startsWith("next_") -> sizeParts[1]
@@ -380,15 +396,18 @@ internal class EditorTools(private val a: WidgetConfigActivity, private val kit:
         val colour = (view as? TextView)?.currentTextColor?.and(0xFFFFFF)
         val l = look
         // The weather card's title is in the accent, though the weather may colour it for now; so is the counter's button.
-        val inAccent = colour != null && colour == l.accentColor and 0xFFFFFF || name == "weather_title" || name == "counter_inc"
+        val inAccent = star || colour != null && colour == l.accentColor and 0xFFFFFF || name == "weather_title" || name == "counter_inc" ||
+            // The countdown written on the star takes the star's own ink.
+            name == "next_countdown" && (a.drawn == WidgetStyle.LAYOUT_M_SEAL || a.drawn == WidgetStyle.LAYOUT_M_DHIKR)
         val inNumbers = colour != null && !inAccent && l.numberColor != 0 && colour == l.numberColor and 0xFFFFFF
         val times = name.endsWith("_time") || name.endsWith("_cell")
         val outline = WidgetOutline.partOf(name)
         val rows = (sized?.let { sizes(it, listOf(t("الحجم") to { true })) } ?: listOf(scale())) + listOfNotNull(
             textColour { !haram && !inAccent && !inNumbers && !times },
-            numbersColour { !haram && caps.numbers && (inNumbers || times) },
+            numbersColour { !haram && caps.numbers && (inNumbers || times && !star) },
             accentColour { !haram && caps.accent && (inAccent || times) },
-            outline?.let { o -> outlineColour({ o }) { s.textOutline > 0 && o in a.outlined } },
+            // A live countdown never takes the line.
+            outline?.takeIf { name != "next_countdown" }?.let { o -> outlineColour({ o }) { s.textOutline > 0 && o in a.outlined } },
             when {
                 name == "header_title" || name.endsWith("_city") || name == "world_local_label" -> city()
                 name.startsWith("header") || name in hijriLines -> hijri()

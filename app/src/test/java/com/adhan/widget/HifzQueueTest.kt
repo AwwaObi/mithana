@@ -18,9 +18,11 @@ class HifzQueueTest {
             listOf(0, 6, 3, 2, 1), listOf(10, 10, 1, 1, 0), listOf(7, 293, 2, 3, 2), listOf(100, 104, 4, 20, 0),
         )) {
             val plan = Hifz.Plan.of(first, last, rounds, each, basmala)
-            val whole = Hifz.repeatIds({ "a$it" }, first, last, rounds, each, if (basmala > 0) "b" else null)
+            val whole = ArrayList<Int>()
+            if (basmala > 0) whole += -1
+            repeat(rounds) { for (a in first..last) repeat(each) { whole += a } }
             assertEquals(whole.size, plan.size)
-            assertEquals(whole, (0 until plan.size).map { plan.ayahAt(it).let { a -> if (a < 0) "b" else "a$a" } })
+            assertEquals(whole, (0 until plan.size).map(plan::ayahAt))
         }
     }
 

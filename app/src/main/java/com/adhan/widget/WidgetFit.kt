@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.Build
 import android.util.SizeF
 import android.util.TypedValue
+import android.view.ViewGroup
 import android.widget.RemoteViews
 import kotlin.math.abs
 import kotlin.math.sqrt
@@ -69,7 +70,7 @@ object WidgetFit {
         ) {
             // One drawing for every shape the launcher gives it: the text stays live ([WidgetOutline.addBehind]).
             val s = sizes[0]
-            mgr.updateAppWidget(id, build(s.first, s.second, false))
+            mgr.updateAppWidget(id, build(s.first, s.second, false).also { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) fillPlace(it) })
             return
         }
         // One drawing per size, so a widget drawn as a picture keeps its live countdown exactly in place.
@@ -94,7 +95,7 @@ object WidgetFit {
             try {
                 for ((w, h) in some) {
                     BackgroundRenderer.detail.set(if (w to h in sizes) 1f else detail)
-                    views[SizeF(w.toFloat(), h.toFloat())] = build(w, h, true).also { if (boxed) keepSize(it, w, h) }
+                    views[SizeF(w.toFloat(), h.toFloat())] = build(w, h, true).also { if (boxed) keepSize(it, w, h) else fillPlace(it) }
                 }
             } finally {
                 BackgroundRenderer.detail.remove()
@@ -145,8 +146,17 @@ object WidgetFit {
      */
     @androidx.annotation.RequiresApi(Build.VERSION_CODES.S)
     private fun keepSize(rv: RemoteViews, w: Int, h: Int) {
-        val outer = if (rv.layoutId == R.layout.widget_khatma_page) R.id.khatma_root else android.R.id.background
-        rv.setViewLayoutWidth(outer, w.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
-        rv.setViewLayoutHeight(outer, h.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
+        rv.setViewLayoutWidth(outer(rv), w.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
+        rv.setViewLayoutHeight(outer(rv), h.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
     }
+
+    /** Undoes [keepSize]: the launcher draws over the same views, so a size kept earlier would stay. */
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.S)
+    private fun fillPlace(rv: RemoteViews) {
+        rv.setViewLayoutWidth(outer(rv), ViewGroup.LayoutParams.MATCH_PARENT.toFloat(), TypedValue.COMPLEX_UNIT_PX)
+        rv.setViewLayoutHeight(outer(rv), ViewGroup.LayoutParams.MATCH_PARENT.toFloat(), TypedValue.COMPLEX_UNIT_PX)
+    }
+
+    private fun outer(rv: RemoteViews) =
+        if (rv.layoutId == R.layout.widget_khatma_page) R.id.khatma_root else android.R.id.background
 }

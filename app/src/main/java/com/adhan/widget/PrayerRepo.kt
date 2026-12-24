@@ -261,8 +261,7 @@ object TimeAdjust {
     private fun changed(ctx: Context) {
         WearLink.timesChanged(ctx)
         PrayerWidgetProvider.timesChanged(ctx)
-        AlertScheduler.scheduleNext(ctx)
-        WearLink.push(ctx)
+        AlertScheduler.scheduleNext(ctx)  // tells the watch too
     }
 }
 

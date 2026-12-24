@@ -66,6 +66,7 @@
                     android:id="@+id/btnAdd"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:layout_marginBottom="8dp"
                     android:minHeight="58dp"
                     android:maxLines="2"
                     android:text="@string/ui_096"
@@ -73,42 +74,6 @@
                     app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.Adhan.Cut"
                     app:icon="@drawable/ic_add"
                     app:iconGravity="textStart" />
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:orientation="vertical">
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnGallery" android:visibility="gone"
-                        style="@style/Widget.Adhan.Press.Outlined"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:minHeight="52dp"
-                        android:maxLines="2"
-                        android:text="@string/ui_097"
-                        android:textAppearance="@style/Text.LabelLarge"
-                        app:cornerRadius="5dp"
-                        app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.Adhan.Cut"
-                        app:icon="@drawable/ic_nav_widgets"
-                        app:iconGravity="textStart" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnNaqsh" android:visibility="gone"
-                        style="@style/Widget.Adhan.Press.Outlined"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:minHeight="52dp"
-                        android:maxLines="2"
-                        android:layout_marginTop="8dp"
-                        android:text="@string/ui_098"
-                        android:textAppearance="@style/Text.LabelLarge"
-                        app:cornerRadius="5dp"
-                        app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.Adhan.Cut"
-                        app:icon="@drawable/ic_palette"
-                        app:iconGravity="textStart" />
-                </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 

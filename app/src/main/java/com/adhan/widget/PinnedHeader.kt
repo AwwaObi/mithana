@@ -139,6 +139,12 @@ fun pinHeader(scroll: ScrollView, count: Int): View {
     }
 }
 
+/** Draws the header cards at or below this view again, when the page itself has moved in the window. */
+fun View.redrawBackdrops() {
+    if (background is ScreenBackdrop) invalidate()
+    if (this is ViewGroup) for (i in 0 until childCount) getChildAt(i).redrawBackdrops()
+}
+
 /**
  * The header card's background: the screen's own colour and lattice, lined up with the lattice
  * around it, kept to the card's shape (its lower corners cut). Solid for now; the frosted glass the

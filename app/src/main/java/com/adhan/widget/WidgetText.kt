@@ -62,7 +62,8 @@ object WidgetText {
             texts.forEach { v ->
                 // A live clock's text is its own; its size still follows.
                 if (v !is Chronometer && v !is TextClock && !v.text.isNullOrEmpty()) {
-                    weighted(v.text, style, phoneFont)?.let {
+                    // The Quran's text gets bolder, but never another font.
+                    weighted(v.text, style, phoneFont && v.id !in WidgetRenderer.QURAN_TEXT)?.let {
                         v.text = it
                         rv.setTextViewText(v.id, it)
                     }
@@ -71,7 +72,8 @@ object WidgetText {
             // Larger or bolder text never runs out of the widget: the size is lowered to what
             // fits its height (a design already full at the normal size is left as it was).
             val fitted = wholeScale(root, rv, base, scale) ?: fitScale(root, base, scale.coerceAtMost(style.textScale.coerceIn(50, 200) / 100f), full = needsAtNormal(root, base))
-            if (fitted != 1f) texts.forEach { v -> rv.setTextViewTextSize(v.id, TypedValue.COMPLEX_UNIT_PX, base.getValue(v) * fitted) }
+            // At 1 too: a home screen may reuse the views of a drawing with larger text.
+            texts.forEach { v -> rv.setTextViewTextSize(v.id, TypedValue.COMPLEX_UNIT_PX, base.getValue(v) * fitted) }
         }
     }
 

@@ -35,12 +35,11 @@ class TimePaletteTest {
         assertEquals(TimePalette.Phase.DAWN, darkDawn.phase)
     }
 
-    @Test fun everyPhaseHasReadableTextOnItsSurface() {
+    @Test fun everyPhaseHasTextUnlikeItsBackground() {
         TimePalette.Phase.entries.forEach { phase ->
             listOf(false, true).forEach { dark ->
                 val p = TimePalette.colors(phase, dark)
                 assertTrue("${phase.name}/$dark background", p.bg != p.text)
-                assertTrue("${phase.name}/$dark surface", p.surface != p.text)
                 assertTrue("${phase.name}/$dark outline", p.outline != p.text)
             }
         }
@@ -52,7 +51,6 @@ class TimePaletteTest {
             TimePalette.Phase.AFTERNOON, TimePalette.Phase.DUSK,
         ).map { TimePalette.colors(it, dark = false) }
         assertEquals(1, light.map { it.bg }.distinct().size)
-        assertEquals(1, light.map { it.surface }.distinct().size)
         assertEquals(1, light.map { it.text }.distinct().size)
     }
 
@@ -62,7 +60,6 @@ class TimePaletteTest {
             TimePalette.Phase.AFTERNOON, TimePalette.Phase.DUSK,
         ).map { TimePalette.colors(it, dark = true) }
         assertEquals(1, dark.map { it.bg }.distinct().size)
-        assertEquals(1, dark.map { it.surface }.distinct().size)
         assertEquals(1, dark.map { it.text }.distinct().size)
     }
 

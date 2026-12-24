@@ -134,7 +134,7 @@ object Nudges {
         days.firstOrNull { (_, times) -> times[PrayerCalculator.ISHA] + FAST_AFTER_ISHA_MS == at }?.first
 
     /** [at]: when it was due. */
-    fun post(ctx: Context, kind: Int, test: Boolean = false, at: Long = System.currentTimeMillis()) {
+    fun post(ctx: Context, kind: Int, at: Long = System.currentTimeMillis()) {
         if (!Notifier.canNotify(ctx)) return
         val nm = NotificationManagerCompat.from(ctx)
         nm.createNotificationChannel(
@@ -172,7 +172,7 @@ object Nudges {
         val n = NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_athan)
             .setColor(ContextCompat.getColor(ctx, R.color.notify_gold))
-            .setContentTitle((if (test) t("تجربة · ") else "") + title)
+            .setContentTitle(title)
             .setContentText(text)
             // The qiyam and Duha reminders: one of their hadiths or verses under the line, opened up.
             .setStyle(NotificationCompat.BigTextStyle().bigText(
@@ -186,7 +186,7 @@ object Nudges {
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setTimeoutAfter(3 * 3_600_000L)
             .setAutoCancel(true)
-            .setLocalOnly(kind in WatchPlan.NUDGES && WearLink.watchExtras(ctx))
+            .setLocalOnly(if (kind in WatchPlan.NUDGES) WearLink.extrasStayHere(ctx) else WearLink.phoneOnly(ctx))
             .build()
         Notifier.post(ctx, ID + kind, n)
     }

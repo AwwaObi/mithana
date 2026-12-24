@@ -158,6 +158,22 @@ class AlertRecoveryTest {
         assertEquals(done, AlertPlan.withMoved(done, moved(3 * min), placeChangedAt = dhuhr + min))
     }
 
+    @Test fun aMovedAdhanTakesItsReminderAndTheIqamaAlreadyGiven() {
+        fun plan(by: Long) = AlertPlan.events(
+            listOf(day to times.copyOf().also { it[PrayerCalculator.DHUHR] += by }),
+            adhan = { true }, iqama = true, reminderMinutes = { 10 },
+        )
+        fun List<AlertScheduler.Event>.dhuhr(pick: (AlertScheduler.Event) -> Boolean) = first { it.index == PrayerCalculator.DHUHR && pick(it) }
+        val adhan = AlertPlan.key(plan(0).dhuhr(AlertPlan::isAdhan))
+        val iqama = AlertPlan.key(plan(0).dhuhr { it.iqama })
+        val later = plan(20 * min)
+        val settled = AlertPlan.withMoved(setOf(adhan), later)
+        assertTrue("no reminder for an adhan that won't sound", AlertPlan.key(later.dhuhr { it.reminder }) in settled)
+        assertFalse("its iqama is still to come", AlertPlan.key(later.dhuhr { it.iqama }) in settled)
+        assertFalse("Asr's reminder stays", later.filter { it.reminder && it.index == PrayerCalculator.ASR }.any { AlertPlan.key(it) in settled })
+        assertTrue("an iqama already given isn't given again", AlertPlan.key(later.dhuhr { it.iqama }) in AlertPlan.withMoved(setOf(adhan, iqama), later))
+    }
+
     // ---- R1: an adhan given before unlock is never sounded again ----
 
     @Test fun adhanGivenBeforeUnlockCountsAsDelivered() {

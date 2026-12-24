@@ -29,7 +29,7 @@ class NextPrayerComplication : SuspendingTimelineComplicationDataSourceService()
         val type = request.complicationType
         if (type != ComplicationType.SHORT_TEXT && type != ComplicationType.LONG_TEXT) return null
         // No place from the phone yet: nothing, rather than Makkah's times as if they were the user's.
-        if (!WearSettings.synced(this)) return ComplicationDataTimeline(NoDataComplicationData(), emptyList())
+        if (!WearSettings.hasPlace(this)) return ComplicationDataTimeline(NoDataComplicationData(), emptyList())
         val now = System.currentTimeMillis()
         val coming = DayTimes.upcoming(now, WearSettings.place(this))
         if (coming.isEmpty()) return null

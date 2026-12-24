@@ -73,10 +73,13 @@ class EditorKit(private val ctx: Activity, private val onEdit: (Any?, () -> Unit
         EditorRow.Built(v) { v.text = text() }
     }
 
-    /** The name on one side, the value on the other, the slider under them. */
+    /**
+     * The name on one side, the value on the other, the slider under them. [sideways]: it moves
+     * something to the left or right, so its own right is the right in every language.
+     */
     fun slider(
         title: String, range: IntRange, read: () -> Int, write: (Int) -> Unit,
-        value: (Int) -> String = { "$it٪" }, step: Int = 1, shown: () -> Boolean = { true },
+        value: (Int) -> String = { "$it٪" }, step: Int = 1, sideways: Boolean = false, shown: () -> Boolean = { true },
     ) = EditorRow(shown) {
         val box = column()
         val now = TextView(ctx).apply {
@@ -96,6 +99,7 @@ class EditorKit(private val ctx: Activity, private val onEdit: (Any?, () -> Unit
             labelBehavior = LabelFormatter.LABEL_GONE
             tickVisibilityMode = com.google.android.material.slider.TickVisibilityMode.TICK_VISIBILITY_HIDDEN
             contentDescription = title
+            if (sideways) layoutDirection = View.LAYOUT_DIRECTION_LTR
             // The panel scrolls up and down: a drag along the slider stays the slider's.
             var slide: Any? = null
             addOnSliderTouchListener(object : Slider.OnSliderTouchListener {

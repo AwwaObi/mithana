@@ -170,20 +170,30 @@ object AlertPlan {
     /**
      * [done] plus the adhans of [events] already given at a slightly different time: the user's
      * minutes or the calculation changed right after the adhan (12:00, now 12:03), so it isn't
-     * given twice. Adhans given up to [placeChangedAt] were for another city: they don't count.
+     * given twice. With such an adhan goes its reminder (nothing would follow it), and an iqama
+     * already given isn't given again. What was given up to [placeChangedAt] was for another city:
+     * it doesn't count.
      */
     fun withMoved(done: Set<String>, events: List<AlertScheduler.Event>, placeChangedAt: Long = 0L): Set<String> {
-        val given = done.mapNotNull(::adhanOf).filter { it.second > placeChangedAt }
-        if (given.isEmpty()) return done
+        fun given(iqama: Boolean) = done.mapNotNull { givenOf(it, iqama) }.filter { it.second > placeChangedAt }
+        val adhans = given(iqama = false)
+        val iqamas = given(iqama = true)
+        fun List<Pair<Int, Long>>.near(index: Int, time: Long) =
+            any { (i, at) -> i == index && kotlin.math.abs(time - at) <= MOVED_MS }
         return done + events.filter { e ->
-            isAdhan(e) && given.any { (i, at) -> i == e.index && kotlin.math.abs(e.at - at) <= MOVED_MS }
+            when {
+                isAdhan(e) -> adhans.near(e.index, e.at)
+                e.reminder -> adhans.near(e.index, e.prayerAt)
+                e.iqama -> iqamas.near(e.index, e.at)
+                else -> false
+            }
         }.map(::key)
     }
 
-    /** The prayer and time of an adhan's [key]; null for any other event's. */
-    private fun adhanOf(key: String): Pair<Int, Long>? {
+    /** The prayer and time of an adhan's [key], or of an iqama's with [iqama]; null for any other event's. */
+    private fun givenOf(key: String, iqama: Boolean): Pair<Int, Long>? {
         val p = key.split('|')
-        if (p.size != 6 || p[2] != "false" || p[3] != "false" || p[4] != "0" || p[5] != "0") return null
+        if (p.size != 6 || p[2] != "false" || p[3] != iqama.toString() || p[4] != "0" || p[5] != "0") return null
         return (p[1].toIntOrNull() ?: return null) to (p[0].toLongOrNull() ?: return null)
     }
 

@@ -28,7 +28,7 @@ object Backup {
     private val PLACE_FILES = setOf("weather", "mosques", "time_adjust")
 
     /** The saved places in the "global" file: the city and the travel city. */
-    val PLACE_KEYS = setOf("city", "lat", "lng", "zone", "travel_city", "travel_lat", "travel_lng", "travel_zone")
+    val PLACE_KEYS = setOf("city", "lat", "lng", "zone", "found_zone", "travel_city", "travel_lat", "travel_lng", "travel_zone")
 
     /**
      * What belongs to this phone and the moment, not to the settings: a quiet time going on, alerts

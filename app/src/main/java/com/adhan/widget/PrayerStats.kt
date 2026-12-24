@@ -82,6 +82,12 @@ class PrayerStatsFragment : Fragment(), WidePage {
         }
     }
 
+    /** Back to it: a prayer may have been logged elsewhere, or the day changed. */
+    override fun onResume() {
+        super.onResume()
+        bind()
+    }
+
     private fun card(): LinearLayout {
         val ctx = requireContext()
         val d = resources.displayMetrics.density
@@ -139,7 +145,8 @@ class PrayerStatsFragment : Fragment(), WidePage {
                         setOnClickListener {
                             // Left open past Fajr: the buttons are another day's now, so they're
                             // drawn again for today first, and this tap does nothing.
-                            if (Sunnah.day(ctx) != today) return@setOnClickListener bind()
+                            // The same when it was logged elsewhere since (a notification, a widget).
+                            if (Sunnah.day(ctx) != today || PrayerLog.isChecked(ctx, today, p) != on) return@setOnClickListener bind()
                             PrayerLog.toggle(ctx, today, p)
                             if (PrayerLog.isChecked(ctx, today, p)) PrayerCheck.dismiss(ctx, today, p)
                             PrayerWidgetProvider.updateAll(ctx)
@@ -169,7 +176,7 @@ class PrayerStatsFragment : Fragment(), WidePage {
                         text = (if (on) "✓ " else "") + name
                         contentDescription = name + if (on) t("، مسجّل") else ""
                         setOnClickListener {
-                            if (PrayerRepo.today(ctx) != date) return@setOnClickListener bind()
+                            if (PrayerRepo.today(ctx) != date || FastLog.has(ctx, day) != on) return@setOnClickListener bind()
                             FastLog.toggle(ctx, day)
                             bind()
                         }

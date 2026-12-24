@@ -153,7 +153,9 @@ class AlertsCheckFragment : GroupedFragment() {
                     fix { open(Intent(Settings.ACTION_ZEN_MODE_PRIORITY_SETTINGS)) },
                 ))
             }
-            if (AlertPrefs.respectSilent(ctx) && audio.ringerMode != AudioManager.RINGER_MODE_NORMAL) {
+            if (AlertPrefs.respectSilent(ctx) && audio.ringerMode != AudioManager.RINGER_MODE_NORMAL &&
+                !Silencer.isOwnQuiet(ctx, audio.ringerMode)
+            ) {
                 add(Check(
                     R.drawable.ic_bell_off, t("الجوال على الصامت"), null,
                     t("اخترت أن يحترم الأذان وضع الصامت، فسيصل إشعاراً بلا صوت"), null,

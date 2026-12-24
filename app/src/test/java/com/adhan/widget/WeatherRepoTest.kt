@@ -21,4 +21,10 @@ class WeatherRepoTest {
         assertEquals("21.4", lat)
         assertEquals("39.8", lng)
     }
+
+    @Test
+    fun snowShowersAreSnow() {
+        assertEquals(WeatherRepo.emoji(73), WeatherRepo.emoji(85))
+        assertEquals(WeatherRepo.emoji(73), WeatherRepo.emoji(86))
+    }
 }

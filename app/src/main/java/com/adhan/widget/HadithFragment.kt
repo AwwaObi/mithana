@@ -47,8 +47,6 @@ class HadithFragment : Fragment(), WidePage {
     private val kitab = IntArray(3)
     private lateinit var tabs: TabLayout
     private lateinit var bookButton: MaterialButton
-    /** A view was made before by this instance (so the fields above are the user's). */
-    private var viewMade = false
     /** The first row on screen and its offset, to come back to once the rows are there. */
     private var place: Pair<Int, Int>? = null
     /** Each search in a whole book; an older one still running is dropped. */
@@ -56,18 +54,19 @@ class HadithFragment : Fragment(), WidePage {
 
     private fun color(id: Int) = requireContext().getColor(id)
 
+    /** Read here, not with the view: a screen left under another one is saved again without ever having one. */
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        topics = Hadiths.all(requireContext()).map { it.topic }.distinct()
+        if (savedInstanceState != null) restore(savedInstanceState)
+        else if (arguments?.getBoolean(ARG_SAVED) == true) tab = topics.size + 1
+    }
+
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         val ctx = requireContext()
         val d = resources.displayMetrics.density
         fun dp(v: Int) = (v * d).toInt()
         font = runCatching { ResourcesCompat.getFont(ctx, R.font.amiri) }.getOrNull()
-        topics = Hadiths.all(ctx).map { it.topic }.distinct()
-        // Made again (a turned phone, a screen come back to): the controls show what was open.
-        if (!viewMade) {
-            if (savedInstanceState != null) restore(savedInstanceState)
-            else if (arguments?.getBoolean(ARG_SAVED) == true) tab = topics.size + 1
-        }
-        viewMade = true
 
         val toolbar = MaterialToolbar(ctx).apply {
             title = t("الأحاديث")
@@ -120,7 +119,7 @@ class HadithFragment : Fragment(), WidePage {
         tabs = TabLayout(ctx).apply {
             visibility = if (mode == 0) View.VISIBLE else View.GONE
             tabMode = TabLayout.MODE_SCROLLABLE
-            setBackgroundColor(color(R.color.bg))
+            background = null  // the header card's lattice shows behind the tabs
             addTab(newTab().setText(t("الكل")))
             topics.forEach { addTab(newTab().setText(t(it))) }
             addTab(newTab().setText(t("محفوظاتي")))
@@ -320,8 +319,6 @@ class HadithFragment : Fragment(), WidePage {
         }
     }
 
-    private fun stripMarks(s: String) = s.replace(Regex("[ؐ-ًؚ-ٰٟـ]"), "")
-
     private inner class Adapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
         private val d = resources.displayMetrics.density
         private fun dp(v: Int) = (v * d).toInt()
@@ -433,5 +430,9 @@ class HadithFragment : Fragment(), WidePage {
     companion object {
         /** Opens on «محفوظاتي». */
         const val ARG_SAVED = "saved"
+
+        /** [s] without vowel marks, kashida or the mushaf's own marks (a pause mark stands between two spaces). */
+        internal fun stripMarks(s: String) =
+            s.replace(Regex("[\\u0610-\\u061A\\u0640\\u064B-\\u065F\\u0670\\u06D6-\\u06ED]"), "").replace(Regex(" {2,}"), " ")
     }
 }

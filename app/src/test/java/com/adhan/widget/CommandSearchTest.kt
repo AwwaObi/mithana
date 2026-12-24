@@ -29,6 +29,14 @@ class CommandSearchTest {
         assertEquals(listOf("reminder.fajr=30"), first("تذكير للفجر نص ساعة"))
     }
 
+    /** The general sound doesn't reach a prayer with its own, so its name doesn't promise all of them. */
+    @Test fun theGeneralSoundIsNamedAsInTheAlerts() {
+        val general = find("صوت كل الصلوات").first().options.first()
+        assertEquals("sound", general.key)
+        assertEquals("صوت الأذان", Commands.titled(app, general).first)
+        assertEquals("صوت الأذان (الفجر)", Commands.titled(app, find("صوت الفجر").first().options.first()).first)
+    }
+
     @Test fun withoutAValueTheChoicesAreOffered() {
         assertTrue(first("إقامة العشاء").containsAll(listOf("iqama.isha=10", "iqama.isha=20")))
         val sounds = first("صوت الفجر")

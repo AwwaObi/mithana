@@ -17,6 +17,8 @@ wd, extra = json.load(open(sys.argv[1], encoding="utf-8")), json.load(open(sys.a
 FIXES = {
     "العديد": [24.6132, 51.411],   # the town near the Qatar border, not the hamlet of the same name
     "ضباء": [27.3521, 35.6921],    # Duba
+    "خباش": [17.5499, 44.7411],    # Khubash: the town, not the middle of the governorate
+    "رنية": [21.2572, 42.8502],    # Ranyah: Wikidata is a degree of longitude too far west
 }
 REGION_FIXES = {"طريف": "منطقة الحدود الشمالية"}
 SKIP = {"البيضاء"}  # new Eastern Province governorate, location not in either source

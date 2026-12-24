@@ -87,6 +87,14 @@ class AdhkarFragment : Fragment(), KeyHandler, WidePage {
 
     private fun getColor(id: Int) = requireContext().getColor(id)
 
+    /** Read here, not with the view: a screen left under another one is saved again without ever having one. */
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) return
+        awaited = savedInstanceState.getInt(KEY_SECTION, -1)
+        listState = androidx.core.os.BundleCompat.getParcelable(savedInstanceState, KEY_PLACE, android.os.Parcelable::class.java)
+    }
+
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         val ctx = requireContext()
         val d = resources.displayMetrics.density
@@ -134,10 +142,7 @@ class AdhkarFragment : Fragment(), KeyHandler, WidePage {
         // The wake-up reminder opens its own section.
         wakeChapter = (0 until arr.length()).indexOfFirst { arr.getJSONObject(it).getString("title") == WAKE_TITLE }
         // Back from a pushed screen (same instance) or recreated: the section the user had stays.
-        val kept = if (viewMade) (if (stillAwaited >= 0) stillAwaited else current) else savedInstanceState?.getInt(KEY_SECTION, -1) ?: -1
-        if (!viewMade && savedInstanceState != null) {
-            listState = androidx.core.os.BundleCompat.getParcelable(savedInstanceState, KEY_PLACE, android.os.Parcelable::class.java)
-        }
+        val kept = if (stillAwaited >= 0) stillAwaited else if (viewMade) current else -1
         val wake = openWake && wakeChapter >= 0
         val keepSection = !wake && kept in chapters.indices
         current = when {

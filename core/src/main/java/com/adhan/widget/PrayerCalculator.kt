@@ -30,7 +30,7 @@ enum class CalcMethod(val arName: String, val fajrAngle: Double, val ishaAngle: 
     QATAR("قطر", 18.0, 0.0, 90),
     SINGAPORE("سنغافورة وماليزيا وإندونيسيا", 20.0, 18.0, 0),
     MOROCCO("المملكة المغربية", 19.0, 17.0, 0),
-    FRANCE("اتحاد المنظمات الإسلامية في فرنسا (١٢°)", 12.0, 12.0, 0),
+    FRANCE("اتحاد المنظمات الإسلامية في فرنسا (12°)", 12.0, 12.0, 0),
     RUSSIA("الإدارة الدينية لمسلمي روسيا", 16.0, 15.0, 0);
 
     companion object {

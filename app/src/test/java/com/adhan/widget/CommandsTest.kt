@@ -133,8 +133,7 @@ class CommandsTest {
         }
     }
 
-    @Test fun onlyTheAppsOwnPageIsACommand() {
-        // Uri needs Android; the check itself is on the parts, so test the rule through pairs().
+    @Test fun emptyPartsAreSkipped() {
         assertEquals(listOf("v" to "1", "theme" to "dark"), Commands.pairs("v=1&&theme=dark&"))
         assertEquals(listOf("open" to "quran"), Commands.pairs("open=quran"))
     }

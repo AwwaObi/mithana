@@ -185,8 +185,7 @@ class WidgetConfigActivity : AppCompatActivity() {
                 if (part != null) closePart() else requestClose()
             }
         })
-        // «تخصيص نقش» from the app opens straight on Naqsh's settings.
-        open = savedInstanceState?.getString(STATE_TOOL) ?: if (intent.getBooleanExtra(EXTRA_OPEN_NAQSH, false) && naqsh) "clock" else "design"
+        open = savedInstanceState?.getString(STATE_TOOL) ?: "design"
         refresh()
     }
 
@@ -360,6 +359,11 @@ class WidgetConfigActivity : AppCompatActivity() {
         val today = java.time.LocalDate.now(zone)
         return listOf(today, today.plusDays(1)).any { hint.text.toString() == WidgetRenderer.convertDigits(Hijri.format(it, zone, withYear = false), look.digits) }
     }
+
+    /** Whether the widget shows any digit now, for the choice of their shape. */
+    internal fun writesDigits(): Boolean =
+        if (naqsh) style.naqshClockShow || style.showNaqshNext || style.showNaqshDetails && (style.showNaqshWeather || style.showNaqshDate || style.showNaqshHijri)
+        else previewView?.let { v -> texts(v).any { it.text.any(Char::isDigit) } } ?: true
 
     /** Whether the preview shows the view [id]: some designs drop a line where it has no room. */
     internal fun seen(id: Int) = previewView?.findViewById<View>(id)?.visibility == View.VISIBLE
@@ -1309,7 +1313,6 @@ class WidgetConfigActivity : AppCompatActivity() {
 
         private const val MAX_STEPS = 60
 
-        const val EXTRA_OPEN_NAQSH = "open_naqsh"
         private const val STATE_DRAFT = "draft"
         private const val STATE_PICTURE = "picture"
         private const val STATE_TOOL = "tool"

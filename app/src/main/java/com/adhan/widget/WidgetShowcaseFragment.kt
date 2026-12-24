@@ -120,7 +120,15 @@ class WidgetShowcaseFragment : Fragment(R.layout.fragment_widget_showcase), Wide
         }
     }
 
-    /** Builds the live previews a few at a time so the gallery stays smooth, then [done]. */
+    /** Counts the views made: previews still being drawn for an earlier one are dropped. */
+    @Volatile private var round = 0
+
+    override fun onDestroyView() {
+        round++
+        super.onDestroyView()
+    }
+
+    /** Builds the cards a few at a time so the gallery stays smooth, then [done]. */
     private fun addInBatches(gallery: LinearLayout, list: List<Design>, size: WidgetPin.Size? = null, done: () -> Unit) {
         var index = 0
         fun addBatch() {
@@ -305,41 +313,42 @@ class WidgetShowcaseFragment : Fragment(R.layout.fragment_widget_showcase), Wide
             LinearLayout.LayoutParams.MATCH_PARENT,
             ((design.h * scale + 16) * density).toInt(),
         )
-        try {
-            if (design.layout == KHATMA) {
-                preview.addView(android.widget.ImageView(ctx).apply {
-                    KhatmaPageWidget.previewInto(this, design.w, design.h)
-                    scaleX = scale
-                    scaleY = scale
-                }, FrameLayout.LayoutParams(dp(design.w), dp(design.h), Gravity.CENTER))
-            } else {
-                // As the widget will look once added: it starts with the last design saved.
-                val style = WidgetStyle.forNew(ctx, design.layout)
-                if (style.showTimeColors) style.applyTimeColors(ctx)
-                // A see-through look has the wallpaper behind it at home: here, a colour its words show on.
-                if (style.opacity < 50) {
-                    val lightText = androidx.core.graphics.ColorUtils.calculateLuminance(style.textColor) > 0.5
-                    val ground = if (lightText) Presets.MITHANA_DARK.color1 else Presets.MITHANA_LIGHT.color1
-                    preview.background = cutShape(ground, dp(12).toFloat())
-                }
-                val rv = WidgetRenderer.build(
-                    ctx, style, design.w, design.h,
-                    WidgetStyle.lastImageFile(ctx),
-                    forHomeScreen = false,
-                )
-                val v = rv.apply(ctx.applicationContext, preview)
-                WidgetRenderer.matchCountdownDigits(v, style.digits)
-                WidgetRenderer.applyMithanaFont(ctx, v, style)
-                v.scaleX = scale
-                v.scaleY = scale
-                preview.addView(v, FrameLayout.LayoutParams(dp(design.w), dp(design.h), Gravity.CENTER))
+        if (design.layout == KHATMA) {
+            preview.addView(android.widget.ImageView(ctx).apply {
+                KhatmaPageWidget.previewInto(this, design.w, design.h)
+                scaleX = scale
+                scaleY = scale
+            }, FrameLayout.LayoutParams(dp(design.w), dp(design.h), Gravity.CENTER))
+        } else {
+            // As the widget will look once added: it starts with the last design saved.
+            val style = WidgetStyle.forNew(ctx, design.layout)
+            if (style.showTimeColors) style.applyTimeColors(ctx)
+            // A see-through look has the wallpaper behind it at home: here, a colour its words show on.
+            if (style.opacity < 50) {
+                val lightText = androidx.core.graphics.ColorUtils.calculateLuminance(style.textColor) > 0.5
+                val ground = if (lightText) Presets.MITHANA_DARK.color1 else Presets.MITHANA_LIGHT.color1
+                preview.background = cutShape(ground, dp(12).toFloat())
             }
-        } catch (_: Throwable) {
-            preview.addView(TextView(ctx).apply {
-                text = design.title
-                gravity = Gravity.CENTER
-                setTextColor(ContextCompat.getColor(ctx, R.color.on_surface_variant))
-            }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            val turn = round
+            WidgetPreviews.draw({ turn == round }, {
+                WidgetRenderer.build(ctx, style, design.w, design.h, WidgetStyle.lastImageFile(ctx), forHomeScreen = false)
+            }) { rv ->
+                // Under the cover added below.
+                try {
+                    val v = rv!!.apply(ctx.applicationContext, preview)
+                    WidgetRenderer.matchCountdownDigits(v, style.digits)
+                    WidgetRenderer.applyMithanaFont(ctx, v, style)
+                    v.scaleX = scale
+                    v.scaleY = scale
+                    preview.addView(v, 0, FrameLayout.LayoutParams(dp(design.w), dp(design.h), Gravity.CENTER))
+                } catch (_: Throwable) {
+                    preview.addView(TextView(ctx).apply {
+                        text = design.title
+                        gravity = Gravity.CENTER
+                        setTextColor(ContextCompat.getColor(ctx, R.color.on_surface_variant))
+                    }, 0, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+                }
+            }
         }
         // A cover over the live preview: its own taps (open the app, next dhikr…) would otherwise
         // fire instead of choosing the design.
@@ -423,7 +432,7 @@ class WidgetShowcaseFragment : Fragment(R.layout.fragment_widget_showcase), Wide
     private fun details(design: Design) {
         MaterialAlertDialogBuilder(requireContext())
             .setTitle(design.title)
-            .setMessage(t("{0}.\n\nالحجم المقترح: {1}×{2} dp. تجده في «تخصيص الويدجت ← عرض تخطيطات إضافية»، ويمكنك تغيير الألوان والخط والحجم بعد الإضافة.", design.subtitle, design.w, design.h))
+            .setMessage(t("{0}.\n\nالحجم المقترح: {1}×{2} dp. تجده في «تخصيص الويدجت ← التصميم»، ويمكنك تغيير الألوان والخط والحجم بعد الإضافة.", design.subtitle, design.w, design.h))
             .setPositiveButton(t("أضفه للشاشة الرئيسية")) { _, _ ->
                 if (isAdded) WidgetPin.chooseSize(requireActivity() as MainActivity, design.layout, design.title)
             }
@@ -448,7 +457,8 @@ class WidgetShowcaseFragment : Fragment(R.layout.fragment_widget_showcase), Wide
         super.onResume()
         val before = pendingCount ?: return
         fun check() {
-            if (!isAdded || pendingCount == null) return
+            // Left again meanwhile (its state is saved, no screen may change): the next return looks again.
+            if (!isAdded || parentFragmentManager.isStateSaved || pendingCount == null) return
             if (placedCount() > before) {
                 pendingCount = null
                 parentFragmentManager.popBackStack(null, androidx.fragment.app.FragmentManager.POP_BACK_STACK_INCLUSIVE)

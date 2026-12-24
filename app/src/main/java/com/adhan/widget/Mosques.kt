@@ -35,12 +35,15 @@ object Mosques {
     const val RADIUS_M = 3000
     private const val KEEP = 7 * 24 * 3_600_000L
 
-    /** The query: mosques as points or outlines within [RADIUS_M] of the rounded position. */
+    /**
+     * The query: mosques as points or outlines within [RADIUS_M] of the rounded position. All of them:
+     * the server's limit cuts by map id, not by distance, so it would drop some of the nearest.
+     */
     fun query(lat: Double, lng: Double): String {
         val la = "%.2f".format(java.util.Locale.ROOT, lat)
         val lo = "%.2f".format(java.util.Locale.ROOT, lng)
         val f = "[\"amenity\"=\"place_of_worship\"][\"religion\"=\"muslim\"](around:$RADIUS_M,$la,$lo)"
-        return "[out:json][timeout:40];(node$f;way$f;);out center 60;"
+        return "[out:json][timeout:40];(node$f;way$f;);out center;"
     }
 
     /** Mosques from the service's answer, nearest first, named in the app's language where tagged (pure, tested). */

@@ -63,6 +63,15 @@ abstract class GroupedFragment : Fragment(R.layout.fragment_settings), Refreshab
 
     abstract val screenTitle: String
 
+    /** Read here, not with the view: a screen left under another one is saved again without ever having one. */
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        savedInstanceState?.let {
+            expandedGroups += it.getStringArrayList(KEY_EXPANDED).orEmpty()
+            initializedGroups += it.getStringArrayList(KEY_INITIALIZED).orEmpty()
+        }
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putStringArrayList(KEY_EXPANDED, ArrayList(expandedGroups))
@@ -70,10 +79,6 @@ abstract class GroupedFragment : Fragment(R.layout.fragment_settings), Refreshab
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        if (initializedGroups.isEmpty()) savedInstanceState?.let {
-            expandedGroups += it.getStringArrayList(KEY_EXPANDED).orEmpty()
-            initializedGroups += it.getStringArrayList(KEY_INITIALIZED).orEmpty()
-        }
         view.findViewById<TextView>(R.id.screenTitle).let {
             it.text = screenTitle
             backOnTitle(it)

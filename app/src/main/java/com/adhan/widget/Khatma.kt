@@ -272,6 +272,7 @@ object Khatma {
         return when {
             finished(ctx) -> t("ختمت القرآن، تقبّل الله منك")
             left == 0 -> t("تم ورد اليوم ({0} من {1}) · تقبّل الله", d.day, d.days)
+            countsFew(left) -> t("ورد اليوم ({0} من {1}): صفحة {2} إلى {3} · باقي {4} صفحات", d.day, d.days, d.from + 1, d.to + 1, left)
             else -> t("ورد اليوم ({0} من {1}): صفحة {2} إلى {3} · باقي {4} صفحة", d.day, d.days, d.from + 1, d.to + 1, left)
         }
     }

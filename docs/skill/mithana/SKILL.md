@@ -52,8 +52,8 @@ https://awwaobi.github.io/mithana/do#v=1&key=value&key=value
 | key | values |
 |---|---|
 | `adhan`, `adhan.<prayer>` | `on` `off` |
-| `sound`, `sound.<prayer>` | `makkah` `madina` `aqsa` `afasy` `abdelbaset` `minshawi` `maghribi` `takbir` `chime` `silent`; per prayer also `same` |
-| `length`, `length.<prayer>` | `short` `full` |
+| `sound`, `sound.<prayer>` | `makkah` `madina` `aqsa` `afasy` `abdelbaset` `minshawi` `maghribi` `takbir` `chime` `silent`; per prayer also `same`. `sound` is the general one: a prayer with its own sound keeps it |
+| `length`, `length.<prayer>` | `short` `full`; a prayer with its own length keeps it when `length` changes |
 | `reminders` | `on` `off` (all reminders before the adhan) |
 | `reminder.<prayer>` | `1`–`180` minutes before, or `off` (not sunrise) |
 | `iqama` | `on` `off` (alert at the iqama) |

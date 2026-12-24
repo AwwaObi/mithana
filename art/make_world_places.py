@@ -172,6 +172,24 @@ def nearest_zone(country, lat, lng):
     return {min(zs, key=dist)[1]}
 
 
+# Cities whose own zone Wikidata lacks and whose nearest zone.tab place is across a zone line.
+ZONE_FIXES = {
+    "Goiânia": "America/Sao_Paulo",
+    "Calgary": "America/Edmonton",
+    "Kananga": "Africa/Lubumbashi",
+    "Kisangani": "Africa/Lubumbashi",
+    "Tshikapa": "Africa/Lubumbashi",
+    "Ambon": "Asia/Jayapura",
+    "Kazan": "Europe/Moscow",
+    "Nizhny Novgorod": "Europe/Moscow",
+    "Odesa": "Europe/Kiev",
+    "Kyiv": "Europe/Kiev",  # the older name: phones before 2022 know no Europe/Kyiv
+    "Kharkiv": "Europe/Kiev",
+    "Ciudad Juárez": "America/Denver",  # the same clock; its own zone is as new
+    "El Paso–Juárez": "America/Denver",
+    "Dallas": "America/Chicago",
+}
+
 out, dropped = [], []
 for qid, c in cities.items():
     # The city's own zone when Wikidata gives exactly one, else the country's nearest from zone.tab.
@@ -179,6 +197,8 @@ for qid, c in cities.items():
     if len(z) != 1:
         z = nearest_zone(c["country"], c["lat"], c["lng"])
     names = {k: city_labels.get(qid, {}).get(w) for k, w in LANGS.items()}
+    if names["en"] in ZONE_FIXES:
+        z = {ZONE_FIXES[names["en"]]}
     if len(z) != 1 or not names["en"]:
         dropped.append(names["en"] or qid)
         continue

@@ -72,8 +72,11 @@ object AppUpdates {
             }
     }
 
-    /** Once after each update (not on the first install): what changed in this version. True if it showed. */
-    fun showWhatsNew(activity: Activity): Boolean {
+    /**
+     * Once after each update (not on the first install): what changed in this version. True if it
+     * showed; [then] runs once it is closed, unless the user went on to «كل التحديثات».
+     */
+    fun showWhatsNew(activity: Activity, then: () -> Unit = {}): Boolean {
         val p = sp(activity)
         @Suppress("DEPRECATION")
         val code = activity.packageManager.getPackageInfo(activity.packageName, 0).versionCode
@@ -81,12 +84,17 @@ object AppUpdates {
         p.edit().putInt("seen_version", code).apply()
         if (seen == 0 || seen >= code) return false
         val latest = ChangelogFragment.load(activity).firstOrNull() ?: return false
+        var reading = false
         MaterialAlertDialogBuilder(activity)
             .setIcon(R.drawable.ic_sparkle)
             .setTitle(t("ما الجديد في {0}", latest.name))
             .setMessage(latest.items.joinToString("\n\n") { "•  $it" })
             .setPositiveButton(t("تمام"), null)
-            .setNeutralButton(t("كل التحديثات")) { _, _ -> (activity as? MainActivity)?.push(ChangelogFragment()) }
+            .setNeutralButton(t("كل التحديثات")) { _, _ ->
+                reading = true
+                (activity as? MainActivity)?.push(ChangelogFragment())
+            }
+            .setOnDismissListener { if (!reading) then() }
             .show()
         return true
     }

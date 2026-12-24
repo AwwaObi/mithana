@@ -59,6 +59,7 @@ object LockedAlerts {
     }
 
     private const val GIVEN = "given"
+    private const val OWN_QUIET = "own_quiet"
 
     /**
      * Copies the coming adhans for a reboot before unlock; called whenever the alerts are planned.
@@ -69,17 +70,16 @@ object LockedAlerts {
         runCatching { (ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager).cancel(pending(ctx, 0L)) }
         val zone = AppPrefs.location(ctx).zoneId
         val place = AppPrefs.location(ctx).name
-        // «On the watch only»: the phone's adhan is silent then too.
-        val silentPhone = WearLink.phoneSilent(ctx)
         val used = HashSet<String>()
         val arr = JSONArray()
         // Each prayer's channel once, not once an adhan (every one is several calls to the system).
-        if (!silentPhone) Notifier.ensureChannels(ctx)
+        // With sound even when only the watch alerts: before unlock it can't be asked whether it will.
+        Notifier.ensureChannels(ctx)
         val channels = HashMap<Int, String>()
         events.filter { AlertPlan.isAdhan(it) && it.at > now && it.at < now + WINDOW_MS }
             .forEach { e ->
                 val date = java.time.Instant.ofEpochMilli(e.at).atZone(zone).toLocalDate()
-                val channel = if (silentPhone) Notifier.CH_ADHAN else channels.getOrPut(e.index) { soundChannel(ctx, e.index) }
+                val channel = channels.getOrPut(e.index) { soundChannel(ctx, e.index) }
                 used += channel
                 val o = JSONObject()
                     .put("at", e.at)
@@ -95,8 +95,11 @@ object LockedAlerts {
             nm.notificationChannels.filter { it.id.startsWith(CHANNEL_PREFIX) && it.id !in used }
                 .forEach { nm.deleteNotificationChannel(it.id) }
         }
+        val ringer = (ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager).ringerMode
         store(ctx).edit()
             .putString("items", arr.toString())
+            // The ringer the app itself set, going on now: not the user's silent mode after a reboot either.
+            .putInt(OWN_QUIET, if (Silencer.isOwnQuiet(ctx, ringer)) ringer else -1)
             .putBoolean("respectSilent", AlertPrefs.respectSilent(ctx))
             .apply()
     }
@@ -152,13 +155,21 @@ object LockedAlerts {
         else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.at, pi)
     }
 
+    /** Before unlock: the adhan whose time came while the phone was starting, if still in time and not given. */
+    fun deliverMissed(ctx: Context, now: Long = System.currentTimeMillis()) {
+        val given = given(ctx)
+        items(ctx).filter { it.at <= now + 1_000 && now - it.at < AlertPlan.LATE_MS && it.at !in given }
+            .maxByOrNull { it.at }?.let { deliver(ctx, it.at, now) }
+    }
+
     /** Before unlock: the adhan due at [at] (not if over [AlertPlan.LATE_MS] late). */
     fun deliver(ctx: Context, at: Long, now: Long = System.currentTimeMillis()) {
         val item = items(ctx).firstOrNull { it.at == at } ?: return
         if (now - item.at >= AlertPlan.LATE_MS) return
         val audio = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         val inCall = audio.mode in setOf(AudioManager.MODE_IN_CALL, AudioManager.MODE_IN_COMMUNICATION, AudioManager.MODE_RINGTONE)
-        val silentMode = store(ctx).getBoolean("respectSilent", true) && audio.ringerMode != AudioManager.RINGER_MODE_NORMAL
+        val silentMode = store(ctx).getBoolean("respectSilent", true) && audio.ringerMode != AudioManager.RINGER_MODE_NORMAL &&
+            audio.ringerMode != store(ctx).getInt(OWN_QUIET, -1)
         val channel = if (inCall || silentMode) Notifier.CH_ADHAN else item.channel
         val b = NotificationCompat.Builder(ctx, channel)
             .setSmallIcon(R.drawable.ic_stat_athan)
@@ -187,7 +198,12 @@ class LockedBootReceiver : BroadcastReceiver() {
         if (intent.action != Intent.ACTION_LOCKED_BOOT_COMPLETED) return
         // Already unlocked: BOOT_COMPLETED plans the normal alarms.
         if (LockedAlerts.unlocked(ctx)) return
-        LockedAlerts.scheduleNext(ctx)
+        val now = System.currentTimeMillis()
+        try {
+            LockedAlerts.deliverMissed(ctx, now)
+        } finally {
+            LockedAlerts.scheduleNext(ctx, now)
+        }
     }
 }
 

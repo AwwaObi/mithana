@@ -16,6 +16,16 @@ class GovernoratesTest {
         assertTrue("${q.lat},${q.lng}", q.lat in 19.5..20.8 && q.lng in 41.0..41.8)
     }
 
+    @Test fun ranyahIsEastOfTurabah() {
+        val r = Governorates.all.single { it.name == "رنية" }
+        assertTrue("${r.lat},${r.lng}", r.lat in 21.1..21.4 && r.lng in 42.7..43.0)
+    }
+
+    @Test fun khubashIsTheTown() {
+        val k = Governorates.all.single { it.name == "خباش" }
+        assertTrue("${k.lat},${k.lng}", k.lng in 44.6..44.9)
+    }
+
     @Test fun everyPlaceIsInSaudiArabia() {
         for (c in Cities.list) assertTrue("${c.name} ${c.lat},${c.lng}", c.lat in 16.0..32.5 && c.lng in 34.0..56.0)
     }

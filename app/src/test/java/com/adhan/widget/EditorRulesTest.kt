@@ -170,4 +170,47 @@ class EditorRulesTest {
         EditorRules.keepReadable(s, 0xFF101018.toInt(), 0xFFF0F0F0.toInt())
         assertEquals(Presets.MITHANA_LIGHT.textColor, s.textColor)
     }
+
+    /** Following the phone, a saved widget takes the phone's background again each time it is loaded. */
+    @Test fun anOrnamentAloneTurnedOffLeavesNoBackgroundToComeBack() {
+        val s = WidgetStyle(opacity = 97, ornament = WidgetStyle.ORNAMENT_ONLY, followSystem = true)
+        EditorRules.setOrnament(s, false)
+        assertEquals(NONE, EditorRules.background(s))
+        assertEquals(Source.OWN, EditorRules.source(s))
+        // Over a background nothing else changes.
+        val solid = WidgetStyle(opacity = 97, followSystem = true)
+        EditorRules.setOrnament(solid, false)
+        assertEquals(Source.PHONE, EditorRules.source(solid))
+    }
+
+    @Test fun aClearLookKeepsTheOrnament() {
+        for ((name, look) in Presets.all) for (on in listOf(true, false)) {
+            val s = WidgetStyle(opacity = 90, ornament = if (on) WidgetStyle.ORNAMENT_AUTO else WidgetStyle.ORNAMENT_NONE)
+            EditorRules.applyLook(s, look)
+            assertEquals(name, on, EditorRules.hasOrnament(s))
+            // Picked again it changes nothing: that is how the chosen look is marked.
+            val again = s.copy().also { EditorRules.applyLook(it, look) }
+            assertEquals(name, s, again)
+        }
+    }
+
+    @Test fun theAccentIsOfferedOnlyWhereSomethingTakesIt() {
+        val s = WidgetStyle(showAmPm = true, showIqamaBar = false)
+        fun caps(of: WidgetStyle, w: Int, h: Int) = WidgetRenderer.editorCaps(of, w, h)
+        assertFalse("a strip with no room for the countdown", caps(s, 130, 60).accent)
+        assertTrue(caps(s, 300, 60).accent)
+        assertFalse(caps(s.copy(showCountdown = false), 300, 60).accent)
+        assertTrue(caps(s, 150, 150).accent)
+        assertFalse(caps(s.copy(showCountdown = false), 150, 150).accent)
+        val plain = s.copy(highlight = WidgetStyle.HIGHLIGHT_NONE)
+        assertTrue(caps(s, 330, 90).accent)
+        assertFalse("times alone, none marked", caps(plain, 330, 90).accent)
+        assertTrue("the countdown's line", caps(plain, 330, 150).accent)
+        assertFalse(caps(plain.copy(layout = WidgetStyle.LAYOUT_M_FRIEZE), 300, 60).accent)
+        assertTrue(caps(plain.copy(layout = WidgetStyle.LAYOUT_M_BOARD), 300, 160).accent)
+        assertTrue(caps(plain.copy(layout = WidgetStyle.LAYOUT_AYAH), 300, 160).accent)
+        val bar = caps(s.copy(showCountdown = false, showIqamaBar = true), 150, 150)
+        assertTrue(bar.accent && bar.accentOnBar)
+        assertFalse(caps(s.copy(showIqamaBar = true), 150, 150).accentOnBar)
+    }
 }

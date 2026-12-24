@@ -4,6 +4,7 @@ import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -32,6 +33,7 @@ object PrayerCheck {
     private const val RC_OPEN = 1022
     private const val RC_END = 1024
     private const val RC_END_DONE = 1025
+    private const val RC_END_BACKUP = 1026
 
     const val DEFAULT_MINUTES = 30
     const val DEFAULT_END_MINUTES = 20
@@ -125,6 +127,7 @@ object PrayerCheck {
         val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         if (!endOn(ctx) || !AppPrefs.hasChosenLocation(ctx)) {
             am.cancel(pending(ctx, RC_END, ACTION_END))
+            am.cancel(pending(ctx, RC_END_BACKUP, ACTION_END))
             sp(ctx).edit().remove(WAITING_END).apply()
             return
         }
@@ -149,8 +152,14 @@ object PrayerCheck {
         val at = due.at
         val pi = pending(ctx, RC_END, ACTION_END, due.index, due.date)
         // On time where allowed: Android stretches a window to 10 minutes, which could pass the end itself.
-        if (UpdateScheduler.canExact(ctx)) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
-        else am.setWindow(AlarmManager.RTC_WAKEUP, at, 60_000L, pi)
+        if (UpdateScheduler.canExact(ctx)) {
+            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+            // Android drops exact alarms with their permission, saying nothing: an inexact one stands
+            // behind it. It moves on when the exact one arrives, and [arrived] lets only one of them show.
+            if (Build.VERSION.SDK_INT >= 31) {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at + 60_000L, pending(ctx, RC_END_BACKUP, ACTION_END, due.index, due.date))
+            }
+        } else am.setWindow(AlarmManager.RTC_WAKEUP, at, 60_000L, pi)
     }
 
     /**
@@ -183,6 +192,7 @@ object PrayerCheck {
         val name = PrayerRepo.name(index, date)
         val n = NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_athan)
+            .setLocalOnly(WearLink.phoneOnly(ctx))
             .setContentTitle(t("هل صلّيت {0}؟", name))
             .setContentText(t("سجّلها في «صلواتي» بضغطة"))
             .setContentIntent(openApp(ctx))
@@ -213,6 +223,7 @@ object PrayerCheck {
         val name = PrayerRepo.name(index, date)
         val n = NotificationCompat.Builder(ctx, CHANNEL_END)
             .setSmallIcon(R.drawable.ic_stat_athan)
+            .setLocalOnly(WearLink.phoneOnly(ctx))
             .setColor(androidx.core.content.ContextCompat.getColor(ctx, R.color.notify_gold))
             .setContentTitle(t("بقي {0} على خروج وقت {1}", AlertPrefs.minutesText(left), name))
             .setContentText(t("إن كنت صلّيت، سجّلها في «صلواتي» بضغطة"))

@@ -490,7 +490,7 @@ object AlertPrefs {
 
     /**
      * After a restore from a backup: a sound that came from the old phone (a file from «أصواتي»,
-     * or a tone that this phone can't open) is set back to the app's own adhan, and a note is
+     * or a tone that this phone can't open) is set back to the app's own, and a note is
      * kept so the user is told once to pick their sound again. True when anything changed.
      */
     fun repairSoundsAfterRestore(ctx: Context): Boolean {
@@ -499,19 +499,7 @@ object AlertPrefs {
             val type = sp(ctx).getInt("sound_" + key(slot), -1)
             val missing = when (type) {
                 SOUND_FILE -> chosenFile(ctx, slot) == null
-                // Only a tone that isn't there: one this app may not open itself (no read grant,
-                // a SecurityException) can still play through the alarm, so it stays.
-                SOUND_TONE -> toneUri(ctx, slot)?.let { u ->
-                    try {
-                        val fd = ctx.contentResolver.openAssetFileDescriptor(Uri.parse(u), "r")
-                        fd?.close()
-                        fd == null
-                    } catch (e: java.io.FileNotFoundException) {
-                        true
-                    } catch (e: Exception) {
-                        false
-                    }
-                } ?: true
+                SOUND_TONE -> toneMissing(ctx, toneUri(ctx, slot))
                 else -> false
             }
             if (missing) {
@@ -519,8 +507,46 @@ object AlertPrefs {
                 lost = true
             }
         }
+        // The reminder's and the iqama's: the general one (-1) back to its first sound, a prayer's own to the general one.
+        for (i in -1..5) {
+            if (soundMissing(ctx, keyFor(i, "rem_sound"), keyFor(i, "rem_tone"))) {
+                setReminderSound(ctx, if (i < 0) REM_CHIME else REM_SAME, i = i)
+                lost = true
+            }
+            if (soundMissing(ctx, keyFor(i, "iq_sound"), keyFor(i, "iq_tone"))) {
+                setIqamaSound(ctx, if (i < 0) IQ_BELLS else REM_SAME, i = i)
+                lost = true
+            }
+        }
         if (lost) sp(ctx).edit().putBoolean("sound_lost_notice", true).commit()
         return lost
+    }
+
+    /** Whether the reminder or iqama sound under [kind] is a phone tone or a file (named under [tone]) this phone doesn't have. */
+    private fun soundMissing(ctx: Context, kind: String, tone: String): Boolean {
+        val id = sp(ctx).getString(tone, null)
+        return when (sp(ctx).getString(kind, null)) {
+            REM_TONE -> toneMissing(ctx, id)
+            IQ_FILE -> id == null || !libFile(ctx, id).exists()
+            else -> false
+        }
+    }
+
+    /**
+     * Only a tone that isn't there: one this app may not open itself (no read grant, a
+     * SecurityException) can still be played by the phone, so it stays.
+     */
+    private fun toneMissing(ctx: Context, uri: String?): Boolean {
+        if (uri == null) return true
+        return try {
+            val fd = ctx.contentResolver.openAssetFileDescriptor(Uri.parse(uri), "r")
+            fd?.close()
+            fd == null
+        } catch (e: java.io.FileNotFoundException) {
+            true
+        } catch (e: Exception) {
+            false
+        }
     }
 
     /** True once after [repairSoundsAfterRestore] changed a sound (then cleared). */
@@ -560,7 +586,7 @@ object AlertPrefs {
             SOUND_FILE -> soundName(ctx, slot) ?: t("صوت من الجوال")
             SOUND_SILENT -> t("بدون صوت (إشعار فقط)")
             SOUND_BUILTIN -> builtin(ctx, slot).label
-            else -> CHIME_LABEL
+            else -> t(CHIME_LABEL)
         }
         if (!hasLengthChoice(ctx, slot)) return name
         return name + if (adhanLength(ctx, slot) == LENGTH_SHORT) t(" · قصير") else t(" · كامل")
@@ -653,7 +679,7 @@ object AlertScheduler {
 
     /** An alert that follows the prayer times is on: it needs a chosen city (the wake-up adhkar are a time of day). */
     fun followsPlace(ctx: Context) = AlertPrefs.enabled(ctx) || AlertPrefs.remindersEnabled(ctx) || Silencer.enabled(ctx) ||
-        PrayerCheck.on(ctx) || PrayerCheck.endOn(ctx) ||
+        PrayerCheck.on(ctx) || PrayerCheck.endOn(ctx) || Ongoing.on(ctx) ||
         (Nudges.MORNING..Nudges.HIFZ).any { it != Nudges.WAKE && Nudges.on(ctx, it) }
 
     /**
@@ -877,15 +903,15 @@ object Notifier {
 
     /**
      * Used only if the adhan player can't start: a channel that plays prayer [index]'s own adhan
-     * (or the chime, if that is the choice), so the alert never comes with another sound. A
-     * channel's sound is fixed once made, so there is one per sound; unused ones are removed.
+     * (or the chime, if that is the choice) where the system can read it. A channel's sound is
+     * fixed once made, so there is one per sound; unused ones are removed.
      */
     fun fallbackChannel(ctx: Context, index: Int, bundled: Boolean = false): String {
         ensureChannels(ctx)
         // A file from "my sounds" lives in the app's private storage (file://), which the system's
-        // notification service can't read: such a channel would stay silent. For those, and when
-        // there is no sound, the app's chime; bundled adhans (android.resource://) and phone tones
-        // (content://) are readable and keep their own sound.
+        // notification service can't read: such a channel would stay silent. For those the Makkah
+        // adhan; bundled adhans (android.resource://) and phone tones (content://) are readable and
+        // keep their own sound.
         val uri = fallbackSound(ctx, index, bundled)
         val id = "adhan_fb_" + Integer.toHexString(uri.toString().hashCode())
         val nm = NotificationManagerCompat.from(ctx)
@@ -911,12 +937,13 @@ object Notifier {
     /**
      * The sound of [fallbackChannel] (also set on the notification itself: Android 7 has no channels).
      * [bundled]: the chosen sound itself couldn't be played (a phone tone deleted since, a broken
-     * file), so one of the app's own, which always can: the Makkah adhan.
+     * file), so one of the app's own, which always can: the Makkah adhan. A file from «أصواتي» is
+     * replaced by it either way.
      */
     fun fallbackSound(ctx: Context, index: Int, bundled: Boolean = false): Uri {
-        val chosen = AlertPrefs.soundUriFor(ctx, index)
-        return if (bundled) chosen?.takeIf { it.scheme == "android.resource" } ?: AlertPrefs.builtinUri(ctx, AlertPrefs.BUILTINS[0])
-        else chosen?.takeIf { it.scheme != "file" } ?: AlertPrefs.chimeUri(ctx)
+        val chosen = AlertPrefs.soundUriFor(ctx, index) ?: return AlertPrefs.chimeUri(ctx)
+        val readable = chosen.scheme == "android.resource" || (!bundled && chosen.scheme != "file")
+        return if (readable) chosen else AlertPrefs.builtinUri(ctx, AlertPrefs.BUILTINS[0])
     }
 
     fun canNotify(ctx: Context): Boolean {
@@ -958,8 +985,8 @@ object Notifier {
             .setWhen(prayerAt)
             .setShowWhen(true)
             .setAutoCancel(true)
-            // The watch vibrates its own alert: this one stays off it, so it doesn't come twice.
-            .setLocalOnly(WearLink.watchAlerts(ctx))
+            // The watch vibrates its own alert, or none at all: this one stays off it.
+            .setLocalOnly(WearLink.adhanStaysHere(ctx))
         if (sound != null && Build.VERSION.SDK_INT < 26) {
             @Suppress("DEPRECATION")
             b.setSound(sound, AudioManager.STREAM_ALARM)
@@ -1006,6 +1033,7 @@ object Notifier {
         )
         val n = NotificationCompat.Builder(ctx, CH_DUA)
             .setSmallIcon(R.drawable.ic_stat_athan)
+            .setLocalOnly(WearLink.phoneOnly(ctx))
             .setColor(ContextCompat.getColor(ctx, R.color.notify_gold))
             .setContentTitle(t("دعاء بعد الأذان"))
             .setContentText(AdhanTexts.DUA)
@@ -1086,7 +1114,7 @@ object Notifier {
             .setVibrate(if (AlertPrefs.reminderVibrate(ctx, index)) NO_CHANNEL_VIBRATION else null)
             .setTimeoutAfter(minutes * 60_000L + 60_000L)
             .setAutoCancel(true)
-            .setLocalOnly(WearLink.watchExtras(ctx))
+            .setLocalOnly(WearLink.extrasStayHere(ctx))
             .build()
         post(ctx, ID_REMINDER, n)
     }
@@ -1156,7 +1184,7 @@ fun Notifier.iqama(ctx: Context, index: Int, iqamaAt: Long, test: Boolean = fals
         .setPriority(NotificationCompat.PRIORITY_HIGH)
         .setSound(AlertPrefs.iqamaSoundUri(ctx, index))  // Android 7 has no channels
         .setVibrate(if (AlertPrefs.iqamaVibrate(ctx)) Notifier.NO_CHANNEL_VIBRATION else null)
-        .setLocalOnly(WearLink.watchExtras(ctx))
+        .setLocalOnly(WearLink.extrasStayHere(ctx))
         .setAutoCancel(true)
         // Gone an hour after the adhan (the iqama comes its set minutes after it); a test, sooner.
         .setTimeoutAfter(if (test) 15 * 60_000L else Notifier.untilHourAfter(iqamaAt - IqamaPrefs.minutes(ctx, index).coerceAtLeast(0) * 60_000L))
@@ -1184,7 +1212,10 @@ class AlertReceiver : BroadcastReceiver() {
             PrayerCheck.ACTION_DONE -> PrayerWidgetProvider.runInBackground(this) {
                 PrayerCheck.done(ctx, intent.getIntExtra("index", -1), intent.getLongExtra("day", 0L))
             }
-            Silencer.ACTION_UNSILENCE -> Silencer.off(ctx)
+            Silencer.ACTION_UNSILENCE -> {
+                Silencer.off(ctx)
+                AlertScheduler.scheduleNext(ctx)  // the copy for a reboot before unlock follows it
+            }
             AlertScheduler.ACTION_ALERT -> {
                 // Kept open while an adhan still waits for an answer (the watch: is it there?), so
                 // Android doesn't end the app before the phone can sound it. Ends when all are done.
@@ -1243,7 +1274,6 @@ class AlertReceiver : BroadcastReceiver() {
 
 /** Decides how the adhan alert is delivered: full sound, notification only, or vibration. */
 object Adhan {
-    /** [full]: the whole adhan even when "short" is chosen. */
     /** [log]: a real adhan (not a try-out), noted in [AdhanLog]. */
     /** [phoneAnyway]: sound here even in «on the watch only» (the watch turned out unreachable). */
     /**
@@ -1251,7 +1281,7 @@ object Adhan {
      * receiver alive and returns what to call once that wait is over (sound started or not).
      */
     fun start(
-        ctx: Context, index: Int, prayerAt: Long, full: Boolean = false, scheduleDua: Boolean = false,
+        ctx: Context, index: Int, prayerAt: Long, scheduleDua: Boolean = false,
         log: Boolean = false, phoneAnyway: Boolean = false, hold: (() -> (() -> Unit))? = null,
     ) {
         fun note(how: String) { if (log) AdhanLog.add(ctx, index, prayerAt, how) }
@@ -1259,7 +1289,7 @@ object Adhan {
         if (!log && AdhanService.playingReal) return
         if (!Notifier.canNotify(ctx)) return note(AdhanLog.NO_PERMISSION)
         val uri = AlertPrefs.soundUriFor(ctx, index)
-        val quiet = quietReason(ctx, ignoreOwnQuiet = phoneAnyway)
+        val quiet = quietReason(ctx)
         fun dua(soundPlays: Boolean) { if (scheduleDua) AlertScheduler.scheduleDua(ctx, index, prayerAt, soundPlays) }
         // «On the watch only»: the watch vibrates; here just the notification, no sound or vibration.
         if (log && !phoneAnyway && WearLink.phoneSilent(ctx)) {
@@ -1273,9 +1303,7 @@ object Adhan {
                     if (reachable) note(AdhanLog.WATCH_ONLY)
                     // The dua planned above (no sound) is planned again for the sound now playing
                     // (same alarm, replaced well before its 15 s).
-                    // Meanwhile the app may have quieted the phone for this same prayer (its period
-                    // starts with the adhan): that quiet is not the user's silent mode ([quietReason]).
-                    else runCatching { start(ctx, index, prayerAt, full, scheduleDua = scheduleDua, log = true, phoneAnyway = true) }
+                    else runCatching { start(ctx, index, prayerAt, scheduleDua = scheduleDua, log = true, phoneAnyway = true) }
                 } finally {
                     release?.invoke()
                 }
@@ -1287,7 +1315,7 @@ object Adhan {
             runCatching { dua(false) }
             return
         }
-        val short = !full && AlertPrefs.playShort(ctx, index)
+        val short = AlertPrefs.playShort(ctx, index)
         AlertPlan.playOrFallback(
             // «SOUND» is logged by the service once the player has really started.
             start = {
@@ -1299,7 +1327,7 @@ object Adhan {
             // Android may refuse a background start: a notification that plays the same adhan sound.
             fallback = {
                 AdhanService.releaseCpu()
-                notifyOnly(ctx, index, prayerAt, log, ignoreOwnQuiet = phoneAnyway)
+                notifyOnly(ctx, index, prayerAt, log)
             },
             scheduleDua = ::dua,
         )
@@ -1311,15 +1339,15 @@ object Adhan {
 
     /**
      * Why the adhan must not sound now ([AdhanLog.IN_CALL], [AdhanLog.SILENT_MODE]), or null.
-     * [ignoreOwnQuiet]: the phone quiet only because the app quieted it ([Silencer.isOwnQuiet]) is
-     * not the user's silent mode (the adhan held back for the watch, sounding here after all).
+     * The phone quiet only because the app quieted it ([Silencer.isOwnQuiet]) is not the user's
+     * silent mode: a period reaching the next prayer, or an adhan sounding a moment after its own began.
      */
-    private fun quietReason(ctx: Context, ignoreOwnQuiet: Boolean = false): String? {
+    private fun quietReason(ctx: Context): String? {
         val audio = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         // On a call (or while the phone rings) the adhan would sound over it: only the notification.
         if (inCall(audio)) return AdhanLog.IN_CALL
         if (AlertPrefs.respectSilent(ctx) && audio.ringerMode != AudioManager.RINGER_MODE_NORMAL &&
-            !(ignoreOwnQuiet && Silencer.isOwnQuiet(ctx, audio.ringerMode))
+            !Silencer.isOwnQuiet(ctx, audio.ringerMode)
         ) return AdhanLog.SILENT_MODE
         return null
     }
@@ -1331,10 +1359,9 @@ object Adhan {
      * [bundled]: the chosen sound itself failed to play, so one of the app's own ([Notifier.fallbackSound]).
      */
     fun notifyOnly(
-        ctx: Context, index: Int, prayerAt: Long, log: Boolean, how: String? = null,
-        ignoreOwnQuiet: Boolean = false, bundled: Boolean = false,
+        ctx: Context, index: Int, prayerAt: Long, log: Boolean, how: String? = null, bundled: Boolean = false,
     ) {
-        val reason = how ?: quietReason(ctx, ignoreOwnQuiet)
+        val reason = how ?: quietReason(ctx)
         if (reason == null) {
             if (log) AdhanLog.add(ctx, index, prayerAt, AdhanLog.FALLBACK)
             Notifier.post(

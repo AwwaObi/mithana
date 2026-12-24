@@ -139,9 +139,10 @@ object ColorPicker {
         val compare = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            layoutDirection = L.direction
             addView(oldSwatch, LinearLayout.LayoutParams(dp(44), dp(44)))
             addView(TextView(activity).apply {
-                text = "←"
+                text = if (L.rtl) "←" else "→"
                 textSize = 18f
                 setPadding(dp(8), 0, dp(8), 0)
                 setTextColor(activity.getColor(R.color.on_surface_variant))

@@ -67,6 +67,31 @@ class WearLinkTest {
         assertFalse(WearLink.watchExtras(ctx))
     }
 
+    @Test fun phoneOnlyKeepsThePhonesAlertsOffTheWatch() {
+        WearLink.setMode(ctx, WearLink.MODE_PHONE)
+        assertFalse(WearLink.adhanStaysHere(ctx))  // no watch with Mithana: as with any other app
+        connected("a")
+        assertTrue(WearLink.adhanStaysHere(ctx))
+        assertTrue(WearLink.extrasStayHere(ctx))
+        // Otherwise a watch that can't alert itself still gets the phone's.
+        WearLink.setMode(ctx, WearLink.MODE_BOTH)
+        assertFalse(WearLink.adhanStaysHere(ctx))
+        assertFalse(WearLink.extrasStayHere(ctx))
+    }
+
+    /** Before unlock the watch can't be asked whether it will alert, so the phone's adhan has its sound. */
+    @Test fun watchOnlyStillSoundsBeforeUnlock() {
+        AppPrefs.setLocation(ctx, "T", 24.7136, 46.6753, "Asia/Riyadh")
+        AlertPrefs.setEnabled(ctx, true)
+        connected("a")
+        WearLink.saveReady(ctx, "a", ready = true, asks = true)
+        assertTrue(WearLink.phoneSilent(ctx))
+        LockedAlerts.save(ctx, AlertScheduler.events(ctx))
+        val items = LockedAlerts.items(ctx)
+        assertTrue(items.isNotEmpty())
+        assertTrue(items.none { it.channel == Notifier.CH_ADHAN })
+    }
+
     @Test fun outOfRangeThePhoneSounds() {
         connected("a")
         WearLink.saveReady(ctx, "a", ready = true, asks = true)

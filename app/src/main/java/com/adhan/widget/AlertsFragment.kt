@@ -1094,7 +1094,7 @@ class AlertsFragment : GroupedFragment() {
                     builtinKey = b.key, lengthChoice = b.whole, section = adhans,
                 ))
             }
-            add(SoundOption(AlertPrefs.SOUND_DEFAULT, AlertPrefs.CHIME_LABEL, AlertPrefs.chimeUri(ctx), section = adhans))
+            add(SoundOption(AlertPrefs.SOUND_DEFAULT, t(AlertPrefs.CHIME_LABEL), AlertPrefs.chimeUri(ctx), section = adhans))
             AlertPrefs.library(ctx).forEach { s ->
                 add(SoundOption(
                     AlertPrefs.SOUND_FILE, s.name, Uri.fromFile(AlertPrefs.libFile(ctx, s.id)),

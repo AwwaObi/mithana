@@ -120,15 +120,9 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
             // The design decides what it shows (dhikr, iqama bar, clock…), so its redraw times too.
             UpdateScheduler.scheduleNext(ctx)
         }
-        if (intent.action == ACTION_SWAP_TRAVEL) {
-            val away = AppPrefs.travel(ctx)
-            if (away != null) {
-                val home = AppPrefs.location(ctx)
-                AppPrefs.setLocation(ctx, away.name, away.lat, away.lng, away.zoneId.id)
-                AppPrefs.setTravel(ctx, City(home.name, home.lat, home.lng, home.zoneId.id))
-                timesChanged(ctx, now = true)
-                AlertScheduler.scheduleNext(ctx)
-            }
+        if (intent.action == ACTION_SWAP_TRAVEL && AppPrefs.swapTravel(ctx)) {
+            timesChanged(ctx, now = true)
+            AlertScheduler.scheduleNext(ctx)
         }
     }
 

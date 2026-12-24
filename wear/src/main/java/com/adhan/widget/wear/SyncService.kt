@@ -54,7 +54,9 @@ object Sync {
         Wearable.getDataClient(ctx).dataItems.addOnSuccessListener { items ->
             synchronized(this) {
                 if (saves.get() == seen) {
-                    items.firstOrNull { it.uri.path == SyncService.PATH }?.let { save(ctx, DataMapItem.fromDataItem(it).dataMap) }
+                    // The latest, should a phone used before have left its own.
+                    items.filter { it.uri.path == SyncService.PATH }.map { DataMapItem.fromDataItem(it).dataMap }
+                        .maxByOrNull { it.getLong("stamp") }?.let { save(ctx, it) }
                 }
             }
             items.release()
@@ -94,6 +96,7 @@ object Sync {
             .putString("lng_s", m.getDouble("lng").toString())
             .putString("zone", m.getString("zone"))
             .putString("city", m.getString("city"))
+            .putBoolean(WearSettings.PLACED, m.getBoolean("placed", true))  // an older phone app doesn't say
             .putInt("hijri_offset", m.getInt("hijri_offset"))
             .apply { if (moved) putLong(WearSettings.PLACE_CHANGED, System.currentTimeMillis()) }
             .apply {

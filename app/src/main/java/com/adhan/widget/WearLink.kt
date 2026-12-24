@@ -58,6 +58,15 @@ object WearLink {
      */
     fun watchExtras(ctx: Context) = watchAlerts(ctx) && nodes(ctx, "ready_nodes").any { it in nodes(ctx, "nodes") && it in nodes(ctx, "extras_nodes") }
 
+    /** «على الجوال فقط»: the watch stays silent, so the phone's alerts don't go to it either. */
+    fun phoneOnly(ctx: Context) = hasWatch(ctx) && mode(ctx) == MODE_PHONE
+
+    /** The phone's adhan notification isn't passed on to the watch. */
+    fun adhanStaysHere(ctx: Context) = watchAlerts(ctx) || phoneOnly(ctx)
+
+    /** The same for the reminders, the iqama alert and the [WatchPlan.NUDGES]. */
+    fun extrasStayHere(ctx: Context) = watchExtras(ctx) || phoneOnly(ctx)
+
     /** Only the watch alerts: the phone's adhan is a silent notification — only while the watch can do it. */
     fun phoneSilent(ctx: Context) = watchAlerts(ctx) && watchReachable(ctx) && mode(ctx) == MODE_WATCH
 
@@ -183,6 +192,7 @@ object WearLink {
                 putIntegerArrayList("adjust", ArrayList(TimeAdjust.all(app).toList()))
                 // No alert at the default city's times, as on the phone ([AlertScheduler.events]).
                 val placed = AppPrefs.hasChosenLocation(app)
+                putBoolean("placed", placed)
                 putBoolean("alerts", placed && AlertPrefs.enabled(app))
                 putString("prayers", (0..5).joinToString("") { if (AlertPrefs.prayerOn(app, it)) "1" else "0" })
                 putInt("mode", mode(app))
@@ -191,7 +201,7 @@ object WearLink {
                 putString("reminders", (0..5).joinToString(",") { "${if (reminders && AlertPrefs.reminderOn(app, it)) AlertPrefs.reminderMinutes(app, it) else 0}" })
                 putBoolean("iqama_alert", placed && AlertPrefs.iqamaAlert(app))
                 putString("iqama_minutes", PrayerRepo.iqamaMinutes(app).joinToString(","))
-                putString("nudges", WatchPlan.NUDGES.filter { Nudges.on(app, it) && (placed || it == Nudges.WAKE) }.joinToString(","))
+                putString("nudges", WatchPlan.NUDGES.filter { placed && Nudges.on(app, it) }.joinToString(","))
                 putString("nudge_minutes", WatchPlan.NUDGES.joinToString(",") { "${Nudges.minutes(app, it)}" })
                 putBoolean("h24", AppPrefs.use24h(app))
                 putBoolean("arabic_digits", L.digits("0") != "0")

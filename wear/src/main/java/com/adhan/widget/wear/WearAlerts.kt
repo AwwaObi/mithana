@@ -63,6 +63,9 @@ object WearAlerts {
         }
     }
 
+    /** The phone was last told this watch alerts on time, so it keeps its own notification to itself. */
+    fun toldReady(ctx: Context) = WearSettings.sp(ctx).getString("told", null)?.startsWith("true") == true
+
     /** The alert would show here: notifications allowed and not turned off. */
     fun canAlert(ctx: Context) = canNotify(ctx) && channelOn(ctx)
 
@@ -241,7 +244,9 @@ class PrayerAlarmReceiver : BroadcastReceiver() {
         val at = intent.getLongExtra("at", 0L)
         val due = if (at > 0) WearAlerts.takeDue(ctx, at) else emptyList()
         if (due.isNotEmpty()) {
-            if (WearAlerts.canExact(ctx)) due.forEach { WearAlerts.notify(ctx, it) }
+            // The permission just taken away: the phone hears only now ([WearAlerts.refreshAll]), so
+            // this alert is still the watch's alone.
+            if (WearAlerts.canExact(ctx) || WearAlerts.toldReady(ctx)) due.forEach { WearAlerts.notify(ctx, it) }
             else {
                 // Not on time here (as the phone was told): its own notification comes to the
                 // watch while it is near, and one from here would double it. Away from the phone,

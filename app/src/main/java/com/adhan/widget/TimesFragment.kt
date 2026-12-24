@@ -381,7 +381,7 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
             else t("محسوبة بطريقة {0} · تقدر تغيّرها من الإعدادات\n", method.label)
             ) +
             when (approx) {
-                PrayerCalculator.Approximation.NEAREST_LATITUDE -> t("خط عرض مرتفع: بعض الأوقات اليوم تقريبية (حسب أقرب خط عرض ٤٨٫٥°)\n")
+                PrayerCalculator.Approximation.NEAREST_LATITUDE -> t("خط عرض مرتفع: بعض الأوقات اليوم تقريبية (حسب أقرب خط عرض 48.5°)\n")
                 PrayerCalculator.Approximation.TWILIGHT_FAJR -> t("الفجر اليوم تقريبي: الشمس لا تنزل {0}° تحت الأفق، فحُسب من جزء من الليل\n", angle(method.fajrAngle))
                 PrayerCalculator.Approximation.TWILIGHT_ISHA -> t("العشاء اليوم تقريبي: الشمس لا تنزل {0}° تحت الأفق، فحُسب من جزء من الليل\n", angle(method.ishaAngle))
                 PrayerCalculator.Approximation.TWILIGHT_BOTH -> t("الفجر والعشاء اليوم تقريبيان: الشمس لا تنزل تحت الأفق {0}° للفجر و{1}° للعشاء، فحُسبا من جزء من الليل\n", angle(method.fajrAngle), angle(method.ishaAngle))

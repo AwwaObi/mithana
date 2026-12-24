@@ -145,7 +145,7 @@ fun WearApp(onAllowExact: () -> Unit, onAllowNotifications: () -> Unit, onSwipeC
     val allowNotifications = stringResource(R.string.allow_notifications)
     val note = remember(version, openPhone, allowExact, allowNotifications) {
         when {
-            !WearSettings.synced(ctx) -> Note(openPhone, null)
+            !WearSettings.hasPlace(ctx) -> Note(openPhone, null)
             WearSettings.anyAlert(ctx) && !WearAlerts.canAlert(ctx) -> Note(allowNotifications, onAllowNotifications)
             WearSettings.anyAlert(ctx) && !WearAlerts.canExact(ctx) -> Note(allowExact, onAllowExact)
             else -> null

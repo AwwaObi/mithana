@@ -40,10 +40,6 @@ class WidgetsFragment : Fragment(R.layout.fragment_widgets), Refreshable, WidePa
         view.findViewById<ColumnsLayout>(R.id.list).grid = true
         // Adding starts with the design (in the gallery), then its sizes.
         view.findViewById<MaterialButton>(R.id.btnAdd).setOnClickListener { (activity as? MainActivity)?.openGallery(pick = true) }
-        view.findViewById<MaterialButton>(R.id.btnGallery).setOnClickListener {
-            (activity as? MainActivity)?.push(WidgetShowcaseFragment())
-        }
-        view.findViewById<MaterialButton>(R.id.btnNaqsh).setOnClickListener { openNaqshEditor() }
         // Also in the settings; kept here too, where widget trouble is noticed.
         view.findViewById<TextView>(R.id.lblLegacyHint)?.let { InfoHints.fold(it) }
         view.findViewById<com.google.android.material.materialswitch.MaterialSwitch>(R.id.swLegacy)
@@ -122,8 +118,21 @@ class WidgetsFragment : Fragment(R.layout.fragment_widgets), Refreshable, WidePa
         refresh()
     }
 
+    /** Counts the refreshes: previews still being drawn for an earlier one are dropped. */
+    @Volatile private var round = 0
+
+    /** Each widget's preview as last shown: it stays in its card until the new one is drawn. */
+    private val shown = HashMap<Int, View>()
+
+    override fun onDestroyView() {
+        round++
+        shown.clear()
+        super.onDestroyView()
+    }
+
     override fun refresh() {
         val root = view ?: return
+        val turn = ++round
         val ctx = requireContext()
         val list = root.findViewById<LinearLayout>(R.id.list)
         list.removeAllViews()
@@ -145,6 +154,7 @@ class WidgetsFragment : Fragment(R.layout.fragment_widgets), Refreshable, WidePa
         // Card content width: the column minus the card's padding (12+12).
         val availDp = WideScreen.columnDp(ctx, pageDp) - 24
 
+        shown.keys.retainAll(ids.toSet())
         // Each widget's design name, worked out once (the titles count earlier ones of the same name).
         val names = ids.map { other ->
             val o = mgr.getAppWidgetOptions(other)
@@ -166,13 +176,28 @@ class WidgetsFragment : Fragment(R.layout.fragment_widgets), Refreshable, WidePa
             val scale = min(1f, min((availDp - 24) / w, 220f / h))
             val preview = card.findViewById<FrameLayout>(R.id.preview)
             preview.layoutParams.height = ((h * scale + 32) * density).toInt()
-            val rv = WidgetRenderer.build(ctx, style, w, h, WidgetStyle.imageFile(ctx, id), forHomeScreen = false)
-            val v = rv.apply(ctx.applicationContext, preview)
-            WidgetRenderer.matchCountdownDigits(v, style.digits)
-            WidgetRenderer.applyMithanaFont(ctx, v, style)
-            v.scaleX = scale
-            v.scaleY = scale
-            preview.addView(v, FrameLayout.LayoutParams(dp(w), dp(h), Gravity.CENTER))
+            fun place(v: View) {
+                v.scaleX = scale
+                v.scaleY = scale
+                preview.addView(v, 0, FrameLayout.LayoutParams(dp(w), dp(h), Gravity.CENTER))
+            }
+            shown[id]?.takeIf { it.layoutParams.width == dp(w) && it.layoutParams.height == dp(h) }?.let { old ->
+                (old.parent as? ViewGroup)?.removeView(old)
+                place(old)
+            }
+            // The widget's own taps would open the app over this screen: the cover customizes it, as the button does.
+            preview.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            preview.addView(View(ctx).apply { setOnClickListener { openConfig(id) } },
+                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            WidgetPreviews.draw({ turn == round }, {
+                WidgetRenderer.build(ctx, style, w, h, WidgetStyle.imageFile(ctx, id), forHomeScreen = false)
+            }) { rv ->
+                val v = rv?.apply(ctx.applicationContext, preview) ?: return@draw
+                WidgetRenderer.matchCountdownDigits(v, style.digits)
+                WidgetRenderer.applyMithanaFont(ctx, v, style)
+                shown.put(id, v)?.let(preview::removeView)
+                place(v)
+            }
 
             // The design's own name, as in the gallery and the editor; then the size it has.
             val name = names[n]
@@ -245,42 +270,14 @@ class WidgetsFragment : Fragment(R.layout.fragment_widgets), Refreshable, WidePa
         }
     }
 
-    /** Direct route to the Naqsh editor, even for users who never opened a widget card. */
-    private fun openNaqshEditor() {
-        val ctx = requireContext()
-        val ids = PrayerWidgetProvider.ids(ctx)
-            .filter { WidgetStyle.load(ctx, it).layout == WidgetStyle.LAYOUT_NAQSH }
-        when {
-            ids.isEmpty() -> MaterialAlertDialogBuilder(ctx)
-                .setTitle(t("تخصيص نقش"))
-                .setMessage(
-                    t("أضف ويدجت أولاً من زر «إضافة ويدجت»، ثم من تخصيص الويدجت اختر تخطيط «نقش».\n\n") +
-                        t("بعدها هذا الزر يفتح لك إعدادات الساعة واليوم مباشرة."),
-                )
-                .setPositiveButton(t("فهمت"), null)
-                .show()
-            ids.size == 1 -> openConfig(ids.first(), naqsh = true)
-            else -> {
-                val labels = ids.mapIndexed { i, _ -> t("ويدجت {0}", i + 1) }.toTypedArray()
-                MaterialAlertDialogBuilder(ctx)
-                    .setTitle(t("أي ويدجت نقش تريد تخصيصه؟"))
-                    .setItems(labels) { _, which -> openConfig(ids[which], naqsh = true) }
-                    .show()
-            }
-        }
-    }
-
-    /** [naqsh]: open on Naqsh's own settings. */
-    private fun openConfig(id: Int, naqsh: Boolean = false) {
+    private fun openConfig(id: Int) {
         val ctx = requireContext()
         startActivity(
             Intent(ctx, WidgetConfigActivity::class.java)
-                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
-                .putExtra(WidgetConfigActivity.EXTRA_OPEN_NAQSH, naqsh),
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id),
         )
     }
 
-    /** One choice in the add-widget sheet. */
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     companion object {

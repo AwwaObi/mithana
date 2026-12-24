@@ -80,11 +80,65 @@ object Cities {
 
     /**
      * Starts reading the world cities in the background (at app start, so that whatever needs
-     * them first, often the main thread, rarely waits).
+     * them first, often the main thread, rarely waits). A saved place an older version (or a
+     * backup of one) left wrong is put right here too, with the widgets and alarms after it.
      */
     fun loadWorld(ctx: Context) {
-        appCtx = ctx.applicationContext
-        kotlin.concurrent.thread(name = "Cities") { world() }
+        val app = ctx.applicationContext
+        appCtx = app
+        val moved = AppPrefs.moveCorrected(app)
+        kotlin.concurrent.thread(name = "Cities") {
+            world()
+            if (AppPrefs.fitZones(app) || moved) {
+                PrayerWidgetProvider.timesChanged(app, now = true)
+                AlertScheduler.scheduleNext(app)
+            }
+        }
+    }
+
+    private class Correction(val lat: Double, val lng: Double, val newLat: Double, val newLng: Double)
+
+    /** Listed places whose coordinates were corrected: the old ones, exactly as listed then, and the new. */
+    private val corrections = listOf(
+        Correction(21.2539, 41.8675, 21.2572, 42.8502),  // رنية
+        Correction(17.6667, 45.25, 17.5499, 44.7411),  // خباش
+    )
+
+    private class ZoneCorrection(val lat: Double, val lng: Double, val zone: String, val right: String)
+
+    /** Listed cities that had another city's time zone: where, the zone listed then, and theirs. */
+    private val zoneCorrections = listOf(
+        ZoneCorrection(-16.6806, -49.2564, "America/Campo_Grande", "America/Sao_Paulo"),  // Goiânia
+        ZoneCorrection(51.0475, -114.0625, "America/Creston", "America/Edmonton"),  // Calgary
+        ZoneCorrection(-5.8961, 22.4167, "Africa/Kinshasa", "Africa/Lubumbashi"),  // Kananga
+        ZoneCorrection(0.5153, 25.1911, "Africa/Kinshasa", "Africa/Lubumbashi"),  // Kisangani
+        ZoneCorrection(-6.4167, 20.8, "Africa/Kinshasa", "Africa/Lubumbashi"),  // Tshikapa
+        ZoneCorrection(-3.6967, 128.1783, "Asia/Makassar", "Asia/Jayapura"),  // Ambon
+        ZoneCorrection(55.7908, 49.1144, "Europe/Ulyanovsk", "Europe/Moscow"),  // Kazan
+        ZoneCorrection(56.3269, 44.0075, "Europe/Ulyanovsk", "Europe/Moscow"),  // Nizhny Novgorod
+        ZoneCorrection(46.4842, 30.7325, "Europe/Simferopol", "Europe/Kiev"),  // Odesa
+        ZoneCorrection(31.7394, -106.4869, "America/Phoenix", "America/Denver"),  // El Paso–Juárez
+        ZoneCorrection(32.7792, -96.8089, "America/Denver", "America/Chicago"),  // Dallas
+    )
+
+    /** Where the listed place once at exactly [lat], [lng] is now; null for any other place. */
+    internal fun corrected(lat: Double, lng: Double): Pair<Double, Double>? =
+        corrections.firstOrNull { it.lat == lat && it.lng == lng }?.let { it.newLat to it.newLng }
+
+    /**
+     * [zone] for a place at [lat], [lng], or the nearest listed city's where [zone] can't be right:
+     * a listed city is right there, its country doesn't use [zone], and every listed city that does
+     * is far away. A zone of no listed city can't be judged: it stays.
+     */
+    internal fun fittingZone(lat: Double, lng: Double, zone: String): String {
+        zoneCorrections.firstOrNull { it.lat == lat && it.lng == lng && it.zone == zone }?.let { return it.right }
+        val all = saudi + world()
+        fun km(c: City) = TimeAdjust.distanceKm(lat, lng, c.lat, c.lng)
+        val near = all.filter { km(it) <= 50 }
+        val nearest = near.minByOrNull(::km) ?: return zone
+        val users = all.filter { it.zone == zone }
+        if (users.isEmpty() || users.any { u -> near.any { it.region == u.region } || km(u) <= 500 }) return zone
+        return nearest.zone
     }
 
     /** The world cities: read now if the background reading hasn't finished (it waits for it then). */
@@ -239,13 +293,81 @@ object AppPrefs {
         // Another city, not the same one moved a little: its adhan is a new one ([AlertPlan.withMoved]).
         val before = location(ctx)
         if (TimeAdjust.distanceKm(before.lat, before.lng, lat, lng) > OTHER_CITY_KM) AlertPrefs.setPlaceChanged(ctx)
-        sp(ctx).edit()
-            .putString("city", name)
-            .putString("lat", lat.toString())
-            .putString("lng", lng.toString())
-            .apply { if (zone == null) remove("zone") else putString("zone", zone) }
-            .apply()
+        synchronized(PLACE_LOCK) {
+            sp(ctx).edit()
+                .putString("city", name)
+                .putString("lat", lat.toString())
+                .putString("lng", lng.toString())
+                // Found by GPS: the zone it was found in, for when the phone has left it ([homeCity]).
+                .apply { if (zone == null) remove("zone").putString("found_zone", ZoneId.systemDefault().id) else putString("zone", zone).remove("found_zone") }
+                .apply()
+        }
         WearLink.push(ctx)
+    }
+
+    /** One change of the saved places at a time: the app, a widget's tap, the corrections at start. */
+    private val PLACE_LOCK = Any()
+
+    /** Home as a city to keep: with the zone of where it is, not of where the phone has gone since. */
+    fun homeCity(ctx: Context): City {
+        val home = location(ctx)
+        val zone = sp(ctx).getString("found_zone", null) ?: home.zoneId.id
+        return City(home.name, home.lat, home.lng, Cities.fittingZone(home.lat, home.lng, zone))
+    }
+
+    /** The travel city becomes home and home the travel city; false when there is none. */
+    fun swapTravel(ctx: Context): Boolean = synchronized(PLACE_LOCK) {
+        if (travel(ctx) == null) return false
+        fitZones(ctx)
+        val away = travel(ctx) ?: return false
+        val home = homeCity(ctx)
+        setLocation(ctx, away.name, away.lat, away.lng, away.zoneId.id)
+        setTravel(ctx, home)
+        true
+    }
+
+    /** The saved point of home (prefix "") or the travel city ("travel_"). */
+    private fun savedPoint(ctx: Context, prefix: String): Pair<Double, Double>? {
+        val lat = sp(ctx).getString(prefix + "lat", null)?.toDoubleOrNull() ?: return null
+        val lng = sp(ctx).getString(prefix + "lng", null)?.toDoubleOrNull() ?: return null
+        return lat to lng
+    }
+
+    /**
+     * Moves home and the travel city to a listed place's corrected coordinates ([Cities.corrected]);
+     * true if either was. The user's own minutes stay behind ([TimeAdjust]): they made up for the wrong ones.
+     */
+    internal fun moveCorrected(ctx: Context): Boolean = synchronized(PLACE_LOCK) {
+        var moved = false
+        for (prefix in listOf("", "travel_")) {
+            val (lat, lng) = savedPoint(ctx, prefix) ?: continue
+            val to = Cities.corrected(lat, lng) ?: continue
+            sp(ctx).edit().putString(prefix + "lat", to.first.toString()).putString(prefix + "lng", to.second.toString()).apply()
+            moved = true
+        }
+        moved
+    }
+
+    /**
+     * Older versions could save a place with the zone the phone was in on a trip: put right where
+     * that is certain ([Cities.fittingZone]); true if any was.
+     */
+    internal fun fitZones(ctx: Context): Boolean = synchronized(PLACE_LOCK) {
+        val p = sp(ctx)
+        // Found by GPS before its zone was kept.
+        if (p.contains("lat") && !p.contains("zone") && !p.contains("found_zone")) {
+            p.edit().putString("found_zone", ZoneId.systemDefault().id).apply()
+        }
+        var fixed = false
+        for (prefix in listOf("", "travel_")) {
+            val (lat, lng) = savedPoint(ctx, prefix) ?: continue
+            val zone = p.getString(prefix + "zone", null) ?: continue
+            val right = Cities.fittingZone(lat, lng, zone)
+            if (right == zone) continue
+            p.edit().putString(prefix + "zone", right).apply()
+            fixed = true
+        }
+        fixed
     }
 
     private const val OTHER_CITY_KM = 50.0
@@ -267,12 +389,14 @@ object AppPrefs {
     }
 
     fun setTravel(ctx: Context, city: City) {
-        sp(ctx).edit()
-            .putString("travel_city", city.name)
-            .putString("travel_lat", city.lat.toString())
-            .putString("travel_lng", city.lng.toString())
-            .putString("travel_zone", city.zone)
-            .apply()
+        synchronized(PLACE_LOCK) {
+            sp(ctx).edit()
+                .putString("travel_city", city.name)
+                .putString("travel_lat", city.lat.toString())
+                .putString("travel_lng", city.lng.toString())
+                .putString("travel_zone", city.zone)
+                .apply()
+        }
     }
 
     fun clearTravel(ctx: Context) {

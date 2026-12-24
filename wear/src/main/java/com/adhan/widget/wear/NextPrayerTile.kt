@@ -42,7 +42,7 @@ class NextPrayerTile : TileService() {
     private fun tile(): TileBuilders.Tile {
         // No place from the phone yet: what to do, rather than Makkah's times as if they were the
         // user's. The times come with the first settings (they ask for the tile again).
-        if (!WearSettings.synced(this)) {
+        if (!WearSettings.hasPlace(this)) {
             return TileBuilders.Tile.Builder()
                 .setResourcesVersion(version)
                 .setTileTimeline(TimelineBuilders.Timeline.fromLayoutElement(frame(message(getString(R.string.open_phone)))))

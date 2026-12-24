@@ -37,9 +37,11 @@ object PrayerLog {
         if (p.getInt("pruned", 0) != date.toEpochDay().toInt()) {
             // Days of the running five-prayer streak stay (PrayerStats counts it up to 366 days).
             val all5 = PrayerStats.PRAYERS.fold(0) { m, i -> m or (1 shl i) }
-            var streakStart = date.minusDays(1)
+            fun whole(d: LocalDate) = p.getInt(key(d), 0) and all5 == all5
+            // Yesterday may still be completed (its Isha logged this morning): the run before it stays too.
+            var streakStart = date.minusDays(1).let { if (whole(it)) it else it.minusDays(1) }
             var n = 0
-            while (n < 367 && p.getInt(key(streakStart), 0) and all5 == all5) {
+            while (n < 367 && whole(streakStart)) {
                 streakStart = streakStart.minusDays(1)
                 n++
             }

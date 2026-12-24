@@ -47,7 +47,11 @@ object EditorRules {
     /** The ornament's switch. [shown]: the background on show, not [s]'s own while the time of day's colours stand in for it. */
     fun setOrnament(s: WidgetStyle, on: Boolean, shown: Int = background(s)) {
         s.ornament = when {
-            !on -> { if (shown == NONE) s.opacity = 0; WidgetStyle.ORNAMENT_NONE }
+            !on -> {
+                // Following the phone would bring its background back when the widget is loaded.
+                if (shown == NONE) { s.opacity = 0; s.followSystem = false }
+                WidgetStyle.ORNAMENT_NONE
+            }
             shown == NONE -> WidgetStyle.ORNAMENT_ONLY
             // Over a photo only when asked for there.
             shown == WidgetStyle.BG_IMAGE -> WidgetStyle.ORNAMENT_WITH_BG
@@ -99,12 +103,14 @@ object EditorRules {
         return (maxOf(x, y) + 0.05) / (minOf(x, y) + 0.05)
     }
 
-    /** A ready look on [s]: its background always shows, even where there was none before. [naqsh]: it is drawn as «نقش». */
+    /** A ready look on [s]: its background always shows, even where there was none before, and a clear one keeps the ornament. [naqsh]: it is drawn as «نقش». */
     fun applyLook(s: WidgetStyle, look: WidgetStyle, naqsh: Boolean = false) {
         s.showTimeColors = false
         s.followSystem = false
+        val ornament = hasOrnament(s)
         s.applyVisual(look)
         withBackground(s)
+        if (ornament && background(s) == NONE) s.ornament = WidgetStyle.ORNAMENT_ONLY
         // Else Naqsh would keep the wallpaper's colour, not the look's.
         if (naqsh) s.naqshDynamic = false
     }

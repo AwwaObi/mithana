@@ -189,15 +189,10 @@ class GuideFragment : Fragment(R.layout.fragment_guide) {
             gravity = Gravity.CENTER_VERTICAL
         }
         head.addView(FrameLayout(ctx).apply {
-            background = android.graphics.drawable.GradientDrawable().apply {
-                shape = android.graphics.drawable.GradientDrawable.OVAL
-                setColor(ContextCompat.getColor(ctx, R.color.primary_container))
-            }
+            setBackgroundResource(R.drawable.icon_octagon)
             addView(ImageView(ctx).apply {
                 setImageResource(section.icon)
-                imageTintList = android.content.res.ColorStateList.valueOf(
-                    ContextCompat.getColor(ctx, R.color.on_primary_container),
-                )
+                imageTintList = android.content.res.ColorStateList.valueOf(ContextCompat.getColor(ctx, R.color.primary))
             }, FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
         }, LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginEnd = dp(12) })
         head.addView(TextView(ctx).apply {
@@ -261,10 +256,12 @@ class GuideFragment : Fragment(R.layout.fragment_guide) {
 
         /** Shows on first install; users can replay it from Settings or opt in after updates. */
         fun shouldShow(ctx: Context): Boolean {
-            val seen = prefs(ctx).getInt("seen_version", -1)
-            if (seen == -1) return true
-            return seen != versionCode(ctx) && showOnUpdates(ctx)
+            if (neverSeen(ctx)) return true
+            return prefs(ctx).getInt("seen_version", -1) != versionCode(ctx) && showOnUpdates(ctx)
         }
+
+        /** The tour was never finished or skipped, in any version. */
+        fun neverSeen(ctx: Context) = prefs(ctx).getInt("seen_version", -1) == -1
 
         /** The long tour does not interrupt every update unless the user explicitly opts in. */
         fun showOnUpdates(ctx: Context) = prefs(ctx).getBoolean("on_updates", false)

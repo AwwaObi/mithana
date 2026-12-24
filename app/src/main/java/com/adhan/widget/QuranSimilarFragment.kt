@@ -667,7 +667,7 @@ open class QuranSimilarFragment : QuranThemedFragment() {
 
     private fun verseCard(label: String, passage: Passage, changed: List<IntRange>): MaterialCardView {
         val ctx = requireContext()
-        val original = SpannableString(passage.text)
+        val original = SpannableString(QuranData.tied(passage.text))
         for (range in changed) {
             original.setSpan(ForegroundColorSpan(ctx.getColor(R.color.similar_diff)), range.first,
                 range.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)

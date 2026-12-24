@@ -95,6 +95,36 @@ class AdhanDeliveryTest {
         assertNull(posted())
     }
 
+    @Test fun beforeUnlockTheAppsOwnQuietTimeIsNotTheUsersSilence() {
+        val audio = app.getSystemService(AudioManager::class.java)
+        audio.ringerMode = AudioManager.RINGER_MODE_NORMAL
+        Silencer.on(app, index, System.currentTimeMillis() + 30 * 60_000L)
+        LockedAlerts.save(app, AlertScheduler.events(app))
+        val item = LockedAlerts.items(app).minByOrNull { it.at }!!
+        LockedAlerts.deliver(app, item.at, now = item.at + 1_000)
+        assertEquals(item.channel, posted().channelId)
+        assertNotEquals(Notifier.CH_ADHAN, posted().channelId)
+        audio.ringerMode = AudioManager.RINGER_MODE_SILENT  // the user's own choice
+        LockedAlerts.deliver(app, item.at, now = item.at + 1_000)
+        assertEquals(Notifier.CH_ADHAN, posted().channelId)
+    }
+
+    @Test fun anAdhanDueWhileThePhoneStartedIsGivenOnceBeforeUnlock() {
+        val now = System.currentTimeMillis()
+        fun item(at: Long) = """{"at":$at,"title":"a","text":"b","channel":"${Notifier.CH_ADHAN}"}"""
+        val store = app.createDeviceProtectedStorageContext().getSharedPreferences("locked_alerts", Context.MODE_PRIVATE)
+        store.edit().putString("items", "[${item(now - 20 * 60_000L)}]").commit()
+        LockedAlerts.deliverMissed(app, now)
+        assertNull("too late", posted())
+        store.edit().putString("items", "[${item(now - 60_000L)},${item(now + 3_600_000L)}]").commit()
+        LockedAlerts.deliverMissed(app, now)
+        assertNotNull(posted())
+        assertEquals(setOf(now - 60_000L), LockedAlerts.given(app))
+        app.getSystemService(NotificationManager::class.java).cancelAll()
+        LockedAlerts.deliverMissed(app, now)
+        assertNull("once", posted())
+    }
+
     // ---- a restart ----
 
     @Test fun aRestartPlansTheAdhanAgain() {

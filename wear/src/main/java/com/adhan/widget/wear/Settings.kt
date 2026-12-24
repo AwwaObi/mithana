@@ -76,7 +76,7 @@ fun SettingsScreen(scroll: ScrollState, note: Note?, version: Int, onChoose: (Ch
 
         if (note != null) NoteRow(s, note)
         when {
-            !WearSettings.synced(ctx) -> Unit
+            !WearSettings.hasPlace(ctx) -> Unit
             WearSettings.muted(ctx) -> NoteRow(s, Note(stringResource(R.string.phone_only), null))
             else -> {
                 Heading(s, R.string.alerts)

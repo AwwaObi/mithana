@@ -36,6 +36,20 @@ class CommandPlanTest {
         assertEquals(listOf("Asia/Tokyo"), zones("Tokyo"))
     }
 
+    @Test fun onlyTheAppsOwnPageIsACommand() {
+        fun of(link: String) = Commands.fragmentOf(android.net.Uri.parse(link))
+        val page = "https://${Commands.HOST}${Commands.PATH}"
+        assertEquals("v=1&theme=dark", of("$page#v=1&theme=dark"))
+        assertEquals("v=1&theme=dark", of("$page/#v=1&theme=dark"))
+        assertEquals("v=1&theme=dark", of("$page?c=v%3D1%26theme%3Ddark"))
+        for (other in listOf(
+            "http://${Commands.HOST}${Commands.PATH}#v=1", "https://example.com${Commands.PATH}#v=1",
+            "https://${Commands.HOST}.example.com${Commands.PATH}#v=1", "https://${Commands.HOST}/mithana/#v=1",
+            "https://${Commands.HOST}${Commands.PATH}/more#v=1",
+        )) assertNull(other, of(other))
+        assertNull(Commands.fragmentOf(null))
+    }
+
     @Test fun partOfANameIsNotACity() {
         for (n in listOf("ال", "Ri", "York", "Saudi Arabia", "السعودية", "", " , ")) assertTrue(n, Cities.named(app, n).isEmpty())
     }

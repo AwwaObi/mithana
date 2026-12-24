@@ -209,7 +209,6 @@ object Commands {
     // ---- What the user is shown ----
 
     private fun prayerName(i: Int) = PrayerRepo.name(i, java.time.LocalDate.of(2026, 1, 1))  // a Thursday: never «الجمعة»
-    private fun slotName(slot: Int) = if (slot == AlertPrefs.MAIN) t("كل الصلوات") else prayerName(slot)
     private fun onOffText(on: Boolean) = if (on) t("تشغيل") else t("إيقاف")
 
     /** One line for the confirm list: «title: value»; [city] = the listed place a city's name stands for. */
@@ -237,13 +236,13 @@ object Commands {
             if (a.choice == L.LANG_AUTO) t("تلقائي (حسب لغة الجوال)") else L.NAMES[a.choice - 1])
         is Action.AdhanAll -> Pair(t("تنبيه الأذان"), onOffText(a.on))
         is Action.AdhanPrayer -> Pair(t("أذان {0}", prayerName(a.prayer)), onOffText(a.on))
-        is Action.Sound -> Pair(t("صوت الأذان ({0})", slotName(a.slot)), when (a.type) {
+        is Action.Sound -> Pair(if (a.slot == AlertPrefs.MAIN) t("صوت الأذان") else t("صوت الأذان ({0})", prayerName(a.slot)), when (a.type) {
             AlertPrefs.SOUND_SAME -> t("مثل باقي الصلوات")
             AlertPrefs.SOUND_DEFAULT -> t(AlertPrefs.CHIME_LABEL)
             AlertPrefs.SOUND_SILENT -> t("بدون صوت (إشعار فقط)")
             else -> AlertPrefs.BUILTINS.first { it.key == a.builtin }.label
         })
-        is Action.Length -> Pair(t("طول الأذان ({0})", slotName(a.slot)), if (a.full) t("كامل") else t("قصير"))
+        is Action.Length -> Pair(if (a.slot == AlertPrefs.MAIN) t("طول الأذان") else t("طول الأذان ({0})", prayerName(a.slot)), if (a.full) t("كامل") else t("قصير"))
         is Action.Reminders -> Pair(t("التذكير قبل الأذان"), onOffText(a.on))
         is Action.Reminder -> Pair(t("التذكير قبل {0}", prayerName(a.prayer)),
             a.minutes?.let { AlertPrefs.minutesText(it) } ?: t("إيقاف"))

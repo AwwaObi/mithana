@@ -50,7 +50,7 @@ class SettingsFragment : GroupedFragment() {
             setText(searchQuery)
             doAfterTextChanged {
                 searchQuery = it?.toString().orEmpty().trim()
-                if (searchQuery.isEmpty()) refresh() else filterSettings()
+                if (CommandSearch.normalize(searchQuery).isBlank()) refresh() else filterSettings()
             }
         }
         groups.addView(TextInputLayout(requireContext()).apply {
@@ -77,14 +77,14 @@ class SettingsFragment : GroupedFragment() {
 
     private fun filterSettings() {
         if (view == null) return
-        val query = searchQuery.lowercase()
+        val query = CommandSearch.normalize(searchQuery).trim()
         if (query.isEmpty()) {
             noResults?.visibility = View.GONE
             commands?.visibility = View.GONE
             return
         }
         fun matches(view: View): Boolean {
-            if (view is TextView && view.text.toString().lowercase().contains(query)) return true
+            if (view is TextView && query in CommandSearch.normalize(view.text.toString())) return true
             if (view is ViewGroup) {
                 for (i in 0 until view.childCount) if (matches(view.getChildAt(i))) return true
             }
@@ -96,7 +96,7 @@ class SettingsFragment : GroupedFragment() {
         for (i in 0 until groups.childCount - 1) {
             val heading = groups.getChildAt(i) as? TextView ?: continue
             val card = groups.getChildAt(i + 1) as? MaterialCardView ?: continue
-            val showGroup = heading.text.toString().lowercase().contains(query)
+            val showGroup = query in CommandSearch.normalize(heading.text.toString())
             val inner = card.getChildAt(0) as? LinearLayout ?: continue
             var hasMatch = false
             for (j in 0 until inner.childCount) {
@@ -189,6 +189,8 @@ class SettingsFragment : GroupedFragment() {
                         L.applyRestoredLanguage(app)
                         L.init(app)
                         Hijri.load(app)
+                        // The process ends before the khatma widget is redrawn: the next start does it.
+                        app.getSharedPreferences("widgets_drawn", android.content.Context.MODE_PRIVATE).edit().clear().commit()
                         AlertScheduler.scheduleNext(app)
                         PrayerWidgetProvider.timesChanged(app)  // the restored place, plan and times
                         val main = activity as? MainActivity
@@ -428,7 +430,7 @@ class SettingsFragment : GroupedFragment() {
         group(t("المساعدة")) {
             row(R.drawable.ic_sparkle, t("الجولة التفاعلية"), t("يعرّفك على كل ميزة في مكانها")) { main.startTour() }
             row(R.drawable.ic_help, t("الدليل"), t("ملخص سريع لأهم الميزات")) { main.push(GuideFragment()) }
-            if (exact && !battery) {
+            if (exact && !battery && !blocked && !restricted) {
                 row(R.drawable.ic_list_check, t("فحص التنبيهات"), t("تأكد أن لا شيء يمنع الأذان، وشاهد آخر الأذانات")) {
                     main.push(AlertsCheckFragment())
                 }

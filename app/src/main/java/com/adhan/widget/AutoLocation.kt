@@ -81,6 +81,7 @@ object AutoLocation {
             id,
             NotificationCompat.Builder(ctx, CHANNEL)
                 .setSmallIcon(R.drawable.ic_stat_athan)
+                .setLocalOnly(WearLink.phoneOnly(ctx))
                 .setContentTitle(title)
                 .setContentText(text)
                 .setContentIntent(tap)

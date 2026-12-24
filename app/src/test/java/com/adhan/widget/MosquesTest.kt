@@ -31,4 +31,7 @@ class MosquesTest {
         assertTrue(q.contains("24.71,46.68"))
         assertTrue(!q.contains("24.7134"))
     }
+
+    /** A limit there cuts by map id, before the nearest are known. */
+    @Test fun everyMosqueAroundIsAskedFor() = assertTrue(Mosques.query(24.71, 46.68).endsWith("out center;"))
 }

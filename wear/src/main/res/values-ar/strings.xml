@@ -67,7 +67,7 @@
     <string name="method_qatar">قطر</string>
     <string name="method_singapore">سنغافورة وماليزيا وإندونيسيا</string>
     <string name="method_morocco">المملكة المغربية</string>
-    <string name="method_france">اتحاد المنظمات الإسلامية في فرنسا (١٢°)</string>
+    <string name="method_france">اتحاد المنظمات الإسلامية في فرنسا (12°)</string>
     <string name="method_russia">الإدارة الدينية لمسلمي روسيا</string>
     <string name="earlier_fmt">تقديم %1$s دقيقة</string>
     <string name="later_fmt">تأخير %1$s دقيقة</string>

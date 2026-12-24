@@ -43,4 +43,20 @@ class PrayerLogNightTest {
         assertTrue(PrayerLog.isChecked(app, today.minusDays(1), PrayerCalculator.ISHA))
         assertFalse(PrayerLog.isChecked(app, today, PrayerCalculator.ISHA))
     }
+
+    @Test fun aPrayerLoggedElsewhereIsNotTakenOffByATapOnTheOldButton() {
+        AppPrefs.setLocation(app, "T", 24.7136, 46.6753, "Asia/Riyadh")
+        GuideFragment.seen(app)
+        val main = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        main.push(PrayerStatsFragment())
+        main.supportFragmentManager.executePendingTransactions()
+        val day = Sunnah.day(app)
+        val fajr = main.supportFragmentManager.findFragmentById(R.id.content)!!.requireView()
+            .described(PrayerRepo.name(PrayerCalculator.FAJR, day))!!
+
+        PrayerLog.check(app, day, PrayerCalculator.FAJR)  // «صلّيت ✓» in the shade, the screen still open
+        fajr.performClick()
+
+        assertTrue(PrayerLog.isChecked(app, day, PrayerCalculator.FAJR))
+    }
 }

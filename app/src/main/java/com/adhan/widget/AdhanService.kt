@@ -254,9 +254,8 @@ class AdhanService : Service() {
         abandonFocus()
         @Suppress("DEPRECATION")
         stopForeground(true)
-        // The app may have quieted the phone for this very prayer by now: that is not the user's
-        // silent mode. [bundled]: the chosen sound is what failed, so the app's own plays instead.
-        Adhan.notifyOnly(this, index, prayerAt, log, ignoreOwnQuiet = true, bundled = bundled)
+        // [bundled]: the chosen sound is what failed, so the app's own plays instead.
+        Adhan.notifyOnly(this, index, prayerAt, log, bundled = bundled)
         releaseCpu()
         // No sound to wait for: a dua waiting for its end comes now.
         AlertScheduler.adhanEnded(this, index, prayerAt)

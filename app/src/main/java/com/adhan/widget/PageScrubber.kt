@@ -16,6 +16,8 @@ import android.view.View
 class PageScrubber @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = null) : View(ctx, attrs) {
     /** Called with the current page index while dragging. */
     var onPage: ((Int) -> Unit)? = null
+    /** Called when the bar is let go, on the last page [onPage] gave. */
+    var onRelease: (() -> Unit)? = null
     /** The bubble's words for a page. */
     var label: (Int) -> String = { QuranData.arabicDigits(it + 1) }
 
@@ -29,7 +31,8 @@ class PageScrubber @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? 
     private val d = resources.displayMetrics.density
     private var page = 0
     private var lastPage = 603
-    private var dragging = false
+    var dragging = false
+        private set
     private val track = Paint(Paint.ANTI_ALIAS_FLAG)
     private val thumb = Paint(Paint.ANTI_ALIAS_FLAG)
     private val bubble = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -238,6 +241,7 @@ class PageScrubber @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? 
                 }
                 dragging = false
                 invalidate()
+                onRelease?.invoke()
                 if (e.actionMasked == MotionEvent.ACTION_UP) performClick()
             }
         }

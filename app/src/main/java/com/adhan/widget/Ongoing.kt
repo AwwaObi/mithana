@@ -4,6 +4,7 @@ import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -22,19 +23,27 @@ object Ongoing {
     fun on(ctx: Context) = sp(ctx).getBoolean("ongoing", false)
     fun setOn(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("ongoing", v).apply()
 
-    private fun tick(ctx: Context) = PendingIntent.getBroadcast(
-        ctx, 1010, Intent(ctx, AlertReceiver::class.java).setAction(ACTION_TICK),
+    /** Request codes: the tick, and the inexact one behind it. */
+    private const val RC_TICK = 1010
+    private const val RC_TICK_BACKUP = 1011
+
+    private fun tick(ctx: Context, code: Int = RC_TICK) = PendingIntent.getBroadcast(
+        ctx, code, Intent(ctx, AlertReceiver::class.java).setAction(ACTION_TICK),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
-    /** Posts (or removes) the notification and sets the alarm for its next change. */
+    /**
+     * Posts (or removes) the notification and sets the alarm for its next change. Without a chosen
+     * city there is none: it would count down to another city's prayer.
+     */
     @android.annotation.SuppressLint("MissingPermission")  // checked by Notifier.canNotify
     fun update(ctx: Context) {
         val nm = NotificationManagerCompat.from(ctx)
         val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        if (!on(ctx) || !Notifier.canNotify(ctx)) {
+        if (!on(ctx) || !AppPrefs.hasChosenLocation(ctx) || !Notifier.canNotify(ctx)) {
             nm.cancel(ID)
             am.cancel(tick(ctx))
+            am.cancel(tick(ctx, RC_TICK_BACKUP))
             return
         }
         nm.createNotificationChannel(
@@ -89,7 +98,10 @@ object Ongoing {
         runCatching { nm.notify(ID, n) }
         // On to the next count when this one ends (delivered when the phone wakes, if asleep).
         val at = target + 1_000L
-        if (UpdateScheduler.canExact(ctx)) am.setExact(AlarmManager.RTC, at, tick(ctx))
-        else am.set(AlarmManager.RTC, at, tick(ctx))
+        if (UpdateScheduler.canExact(ctx)) {
+            am.setExact(AlarmManager.RTC, at, tick(ctx))
+            // Android drops exact alarms with their permission, saying nothing; this one stays, and moves on with each tick.
+            if (Build.VERSION.SDK_INT >= 31) am.set(AlarmManager.RTC, at + 60_000L, tick(ctx, RC_TICK_BACKUP))
+        } else am.set(AlarmManager.RTC, at, tick(ctx))
     }
 }

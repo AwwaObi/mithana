@@ -52,6 +52,11 @@ object CoachTour {
     /** A tour is on screen (the screen isn't redrawn under it). */
     fun isRunning() = active?.get() != null
 
+    /** Ends the tour on screen, as «تخطي» does. */
+    fun end() {
+        active?.get()?.finish()
+    }
+
     /**
      * [onDone] is called after the last step or after Skip/Back. [single]: one place pointed at, as
      * an answer of the assistant does, not the tour: no step count, no «skip», no «don't show again».
@@ -383,7 +388,7 @@ object CoachTour {
             }.start()
         }
 
-        private fun finish() {
+        fun finish() {
             if (!isAttachedToWindow) return
             generation += 1
             handler.removeCallbacksAndMessages(null)

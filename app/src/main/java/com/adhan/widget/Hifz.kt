@@ -64,25 +64,13 @@ object Hifz {
 
     // ---- repeating a range ----
 
-    /**
-     * The ayah ids to play [from]..[to] (one surah), each ayah [each] times in a row and the whole
-     * range [rounds] times; [basmala] (an id, or null) is said once before the first round.
-     */
-    fun repeatIds(ayahId: (Int) -> String, from: Int, to: Int, rounds: Int, each: Int, basmala: String?): List<String> {
-        val out = ArrayList<String>()
-        if (basmala != null) out += basmala
-        repeat(rounds.coerceIn(1, MAX_ROUNDS)) {
-            for (a in from..to) repeat(each.coerceIn(1, MAX_EACH)) { out += ayahId(a) }
-        }
-        return out
-    }
-
     const val MAX_ROUNDS = 50
     const val MAX_EACH = 20
 
     /**
-     * A repeat ([repeatIds]) as a plan read item by item: it can reach 286,001 items, so the player
-     * is given them in batches ([HifzQueue]) and never holds them all. Same order as [repeatIds].
+     * Ayahs [first]..[last] (one surah), each [each] times in a row and the whole range [rounds]
+     * times, after one basmala ([basmalaSura]'s, 0: none). Read item by item: it can reach 286,001
+     * items, so the player is given them in batches ([HifzQueue]) and never holds them all.
      */
     data class Plan(val first: Int, val last: Int, val rounds: Int, val each: Int, val basmalaSura: Int) {
         private val ayahs get() = last - first + 1

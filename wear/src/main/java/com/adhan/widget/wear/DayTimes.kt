@@ -20,8 +20,8 @@ data class Place(
 )
 
 /**
- * The phone's settings as last synced to the watch (see [SyncService]). Before the first sync
- * the times are Makkah's, and the app says to open Mithana on the phone.
+ * The phone's settings as last synced to the watch (see [SyncService]). Before the first sync,
+ * or with no city chosen on the phone, the times are Makkah's, and the app says to open Mithana on the phone.
  */
 object WearSettings {
     const val MODE_BOTH = 0
@@ -34,9 +34,15 @@ object WearSettings {
 
     fun synced(ctx: Context) = sp(ctx).contains("lat_s")
 
+    /** Whether a city is chosen on the phone; until then what it sends is only its default one. */
+    internal const val PLACED = "placed"
+
+    /** The place is the user's own. */
+    fun hasPlace(ctx: Context) = synced(ctx) && sp(ctx).getBoolean(PLACED, true)
+
     fun place(ctx: Context): Place {
         val p = sp(ctx)
-        if (!p.contains("lat_s")) return MAKKAH
+        if (!hasPlace(ctx)) return MAKKAH
         return Place(
             lat = p.getString("lat_s", null)?.toDoubleOrNull() ?: 0.0,
             lng = p.getString("lng_s", null)?.toDoubleOrNull() ?: 0.0,
@@ -63,13 +69,13 @@ object WearSettings {
     fun anyAlert(ctx: Context) = (0..5).any { alertOn(ctx, it) } ||
         !muted(ctx) && ((0..5).any { reminder(ctx, it) > 0 || iqama(ctx, it) } || WatchPlan.NUDGES.any { nudge(ctx, it) })
 
-    /** No alerts from the watch: nothing synced yet, or the phone's choice is «phone only». */
-    fun muted(ctx: Context) = !synced(ctx) || sp(ctx).getInt("mode", MODE_BOTH) == MODE_PHONE
+    /** No alerts from the watch: no place from the phone yet, or the phone's choice is «phone only». */
+    fun muted(ctx: Context) = !hasPlace(ctx) || sp(ctx).getInt("mode", MODE_BOTH) == MODE_PHONE
 
     // ---- The method and minutes: one setting with the phone ([SharedTimes]) ----
 
     /** They can be changed here: the phone's app is one that takes the change. */
-    fun canSetTimes(ctx: Context) = synced(ctx) && sp(ctx).contains(SharedTimes.SEEN)
+    fun canSetTimes(ctx: Context) = hasPlace(ctx) && sp(ctx).contains(SharedTimes.SEEN)
 
     fun setMethod(ctx: Context, m: CalcMethod?) = changeTimes(ctx) { if (m == null) remove("method") else putString("method", m.name) }
 

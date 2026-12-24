@@ -45,6 +45,9 @@ class MonthTableFragment : Fragment(), WidePage, Refreshable {
     private lateinit var toolbar: MaterialToolbar
     /** Any day of the month on show. */
     private var anchor: LocalDate? = null
+    /** The day marked as today when the table was filled, and whether its month is the one on show. */
+    private var drawn: LocalDate? = null
+    private var onCurrentMonth = true
     /** A picture is being made: a second tap waits for it. */
     private var sharing = false
 
@@ -86,12 +89,23 @@ class MonthTableFragment : Fragment(), WidePage, Refreshable {
         if (view != null) bind()
     }
 
+    /** Left open since another day: today's row moves on, and its month with it unless another was chosen. */
+    override fun onResume() {
+        super.onResume()
+        val today = PrayerRepo.today(requireContext())
+        if (today == drawn) return
+        if (onCurrentMonth) anchor = today
+        bind()
+    }
+
     private fun bind() {
         val ctx = requireContext()
         val loc = AppPrefs.location(ctx)
         val zone = loc.zoneId
         val today = PrayerRepo.today(ctx)
         val days = HijriMonth.days(anchor ?: today) { Hijri.parts(it, zone).month }
+        drawn = today
+        onCurrentMonth = today in days
         val first = days.first()
         val parts = Hijri.parts(first, zone)
         val ramadan = parts.month == 9

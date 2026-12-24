@@ -236,9 +236,9 @@ object CommandSearch {
         val sounds = listOf("makkah" to "مكه مكي حرم makkah mecca", "madina" to "مدينه مدني مسجد نبوي حرم madinah", "aqsa" to "مسجد اقصي قدس aqsa",
             "afasy" to "عفاسي afasy", "abdelbaset" to "عبدالباسط abdelbaset", "minshawi" to "منشاوي minshawi", "maghribi" to "مغربي maghribi",
             "takbir" to "تكبير تكبيره takbir", "chime" to "اشعار نغمه chime", "silent" to "صامت سكوت silent mute")
-        family("صوت اذان مؤذن sound adhan muezzin", sounds.map { (k, w) -> choice("sound", k, w) },
+        family("صوت اذان مؤذن صلوات sound adhan muezzin all prayers", sounds.map { (k, w) -> choice("sound", k, w) },
             must = "صوت مؤذن sound muezzin " + sounds.filter { it.first != "silent" }.joinToString(" ") { it.second })
-        family("طول مده اذان length adhan", listOf(choice("length", "full", "كامل full"), choice("length", "short", "قصير مختصر short")), must = "طول مده length كامل قصير مختصر full short")
+        family("طول مده اذان صلوات length adhan all prayers", listOf(choice("length", "full", "كامل full"), choice("length", "short", "قصير مختصر short")), must = "طول مده length كامل قصير مختصر full short")
         family("تذكير ذكرني قبل اذان reminders reminder before", onOff("reminders"), must = "تذكير ذكرني reminder reminders")
         family("اقامه تنبيه iqama iqamah", onOff("iqama"))
         family("اهتزاز هزاز vibrate vibration", onOff("vibrate"))

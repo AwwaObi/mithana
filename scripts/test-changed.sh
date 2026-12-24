@@ -14,6 +14,7 @@
 #   - a changed resource (res/values/themes.xml) runs every test that mentions it;
 #   - any changed Kotlin, strings.xml or i18n file also runs TranslationsTest (new t("…") phrases);
 #   - the tests that read every source or layout run whenever one of those changed;
+#   - a changed test resource runs every test that mentions it; the pages of docs/ that name the commands, CommandsTest;
 #   - app/build.gradle.kts runs ContentFilesTest (its version against the changelog).
 # The watch app (wear/) has no unit tests of its own: its rules are in core/.
 set -euo pipefail
@@ -22,6 +23,7 @@ export MSYS_NO_PATHCONV=1
 
 TEST_DIR=app/src/test/java/com/adhan/widget
 PKG=com.adhan.widget
+DOCS="docs/assistant.html docs/skill/mithana/SKILL.md"  # the pages CommandsTest reads
 base=HEAD
 list_only=0
 for a in "$@"; do
@@ -36,8 +38,8 @@ git rev-parse --verify --quiet "$base^{commit}" > /dev/null || { echo "Unknown c
 
 # Edited files, plus new ones, whether the .gitignore hides them or not.
 changed=$( {
-  git diff --name-only "$base" -- app/src core/src app/build.gradle.kts
-  git ls-files --others --exclude-standard -- app/src core/src
+  git diff --name-only "$base" -- app/src core/src app/build.gradle.kts $DOCS
+  git ls-files --others --exclude-standard -- app/src core/src $DOCS
   git ls-files --others --ignored --exclude-standard -- app/src core/src ':(exclude)*.otf'  # the fonts, always there
 } | sort -u)
 if [ -z "$changed" ]; then echo "No changes since $base."; exit 0; fi
@@ -57,6 +59,8 @@ while IFS= read -r f; do
   name=$(basename "$f"); stem=${name%.*}
   case "$f" in
     app/src/test/*.kt) add "$stem" ;;
+    app/src/test/resources/*) for t in $(mentions "$name"); do add "$t"; done ;;
+    docs/*) add CommandsTest ;;
     app/src/main/*.kt)
       add "${stem}Test"
       for t in $(mentions "$stem"); do add "$t"; done
