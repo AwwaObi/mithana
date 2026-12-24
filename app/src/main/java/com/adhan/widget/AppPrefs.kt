@@ -236,7 +236,7 @@ object Cities {
                     City(label(it.getJSONObject("name")), it.getDouble("lat"), it.getDouble("lng"), it.getString("zone"),
                         label(it.getJSONObject("country")), it.optInt("pop"))
                 }
-        }.getOrDefault(emptyList())
+        }.getOrDefault(emptyList()).filter { c -> runCatching { ZoneId.of(c.zone) }.isSuccess }  // an old phone lacks the newest zones
         val out = mutableListOf<City>()
         for (c in home + abroad.sortedByDescending { it.pop }) {
             if (out.none { TimeAdjust.distanceKm(it.lat, it.lng, c.lat, c.lng) < 100 }) out += c

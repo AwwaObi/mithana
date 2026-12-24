@@ -651,7 +651,8 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
         fun iqamaOf(i: Int) = PrayerRepo.iqamaMillis(i, times[i], dayOf(i), iqamaMinutes)?.let {
             t("الإقامة") + " " + PrayerRepo.formatTime(ctx, it, withAmPm = true).replace(' ', ' ')
         }
-        fun text(s: String, appearance: Int, color: Int, sp: Float? = null) = TextView(ctx).apply {
+        // AppCompat's: a plain one can't shrink its text to fit before Android 8.1.
+        fun text(s: String, appearance: Int, color: Int, sp: Float? = null): TextView = androidx.appcompat.widget.AppCompatTextView(ctx).apply {
             text = s
             setTextAppearance(appearance)
             setTextColor(color)

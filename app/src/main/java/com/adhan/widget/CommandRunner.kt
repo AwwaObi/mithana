@@ -262,7 +262,8 @@ object CommandRunner {
         others.sortedBy { when (it) { is Action.CityName -> 0; is Action.Method -> 1; is Action.HijriOffset -> 2; else -> 3 } }
             .forEach { set(main, it, plan.city) }
         if (others.any { it.level == Commands.Level.ALERT }) AlertScheduler.scheduleNext(main)
-        if (others.any { it.level == Commands.Level.TIMES }) {
+        // The widgets show the iqama's time too.
+        if (others.any { it.level == Commands.Level.TIMES || it is Action.IqamaMinutes }) {
             main.onSettingsChanged()
             WearLink.push(main)
         }
@@ -288,8 +289,11 @@ object CommandRunner {
             Backup.flush(main, COMMAND_FILES)  // the restart ends the process at once
             val command = left.takeIf { it.isNotEmpty() }?.joinToString("&", "v=${Commands.VERSION}&") { "${it.first}=${it.second}" }
             main.changeLanguage(language.choice, command) {
-                // Not restarted now: the new look still has to show, then the rest.
-                val rest = { m: MainActivity -> command?.let { handle(m, it) } ?: Unit }
+                // Not restarted now: what changed still has to show, then the rest.
+                val rest = { m: MainActivity ->
+                    m.refreshShown()
+                    command?.let { handle(m, it) } ?: Unit
+                }
                 if (changed.isEmpty()) rest(main)
                 else {
                     pending = Pending(changed, rest, System.identityHashCode(main), System.currentTimeMillis())

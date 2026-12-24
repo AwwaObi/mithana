@@ -250,15 +250,15 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="0.64"
-                        android:autoSizeMaxTextSize="46sp"
-                        android:autoSizeMinTextSize="16sp"
-                        android:autoSizeStepGranularity="1sp"
-                        android:autoSizeTextType="uniform"
                         android:fontFeatureSettings="tnum"
                         android:maxLines="1"
                         android:textColor="@color/hero_text"
                         android:textSize="46sp"
-                        android:textStyle="bold" />
+                        android:textStyle="bold"
+                        app:autoSizeMaxTextSize="46sp"
+                        app:autoSizeMinTextSize="16sp"
+                        app:autoSizeStepGranularity="1sp"
+                        app:autoSizeTextType="uniform" />
 
                     <ImageView
                         android:layout_width="0dp"
