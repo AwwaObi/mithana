@@ -255,10 +255,12 @@ object AppPrefs {
     fun travel(ctx: Context): LocationInfo? {
         val p = sp(ctx)
         val name = p.getString("travel_city", null) ?: return null
+        val lat = p.getString("travel_lat", null)?.toDoubleOrNull() ?: return null
+        val lng = p.getString("travel_lng", null)?.toDoubleOrNull() ?: return null
         return LocationInfo(
-            name = name,
-            lat = p.getString("travel_lat", null)?.toDoubleOrNull() ?: return null,
-            lng = p.getString("travel_lng", null)?.toDoubleOrNull() ?: return null,
+            name = listedName(lat, lng) ?: name,
+            lat = lat,
+            lng = lng,
             zoneId = p.getString("travel_zone", null)?.let { runCatching { ZoneId.of(it) }.getOrNull() }
                 ?: ZoneId.systemDefault(),
         )
@@ -307,7 +309,6 @@ object AppPrefs {
     fun theme(ctx: Context) = sp(ctx).getInt("theme", THEME_SYSTEM)
     fun setTheme(ctx: Context, v: Int) = sp(ctx).edit().putInt("theme", v).apply()
     fun darkGold(ctx: Context) = sp(ctx).getBoolean("dark_gold", true)
-    fun setDarkGold(ctx: Context, gold: Boolean) = sp(ctx).edit().putBoolean("dark_gold", gold).apply()
 
     /** How the home page's «أوقات اليوم» is laid out (the «المظهر» dialog). */
     const val TODAY_ROWS = 0

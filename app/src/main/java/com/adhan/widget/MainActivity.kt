@@ -904,6 +904,25 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * Alerts are on but there is no city (a restored copy comes without the place): asked for, once
+     * each time the app starts, when nothing else is on screen.
+     */
+    private fun askMissingPlace() {
+        if (placeAsked || isFinishing || !hasWindowFocus() || CoachTour.isRunning() || GuideFragment.shouldShow(this)) return
+        if (AppPrefs.hasChosenLocation(this)) return
+        if (!AlertPrefs.enabled(this) && !AlertPrefs.remindersEnabled(this) && !Silencer.enabled(this) && !Nudges.anyOn(this)) return
+        placeAsked = true
+        withCity(t("اختر مدينتك لتأتي التنبيهات في أوقاتها")) {}
+    }
+
+    /** The window has the focus again whenever a dialog or the permission sheet over it is gone. */
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // A moment later: one dialog may be opening the next.
+        if (hasFocus && !placeAsked) window.decorView.postDelayed({ askMissingPlace() }, 400)
+    }
+
     private fun placeReady() {
         val then = afterPlace ?: return
         afterPlace = null
@@ -1160,6 +1179,9 @@ class MainActivity : AppCompatActivity() {
     companion object {
         /** The pending language was offered over a paused recitation once in this run of the app. */
         private var pausedLanguageAsked = false
+
+        /** The missing city was asked for once in this run of the app ([askMissingPlace]). */
+        private var placeAsked = false
 
         /**
          * A last known fix still worth using when no new one comes: from the last day and within

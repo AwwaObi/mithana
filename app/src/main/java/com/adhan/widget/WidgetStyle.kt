@@ -102,6 +102,8 @@ data class WidgetStyle(
     var naqshTopOffset: Int = 0,
     var naqshBottomOffset: Int = 0,
     var naqshNextMode: Int = NAQSH_NEXT_TIME,
+    /** ص/م beside the top line's prayer time (apart from [showAmPm]: on in every Naqsh made before it). */
+    var naqshAmPm: Boolean = true,
     /** A soft shadow under the lines, as in the preset. */
     var naqshShadow: Boolean = true,
     /** The clock's face (see [NaqshFonts.clock]). */
@@ -317,6 +319,7 @@ data class WidgetStyle(
             .putInt(k + "roofaTopOffset", naqshTopOffset)
             .putInt(k + "roofaBottomOffset", naqshBottomOffset)
             .putInt(k + "roofaNextMode", naqshNextMode)
+            .putBoolean(k + "roofaAmPm", naqshAmPm)
             .putBoolean(k + "roofaShadow", naqshShadow)
             .putString(k + "roofaClockFont", naqshClockFont)
             .putInt(k + "roofaClockWeight", naqshClockWeight)
@@ -572,6 +575,7 @@ data class WidgetStyle(
                 naqshTopOffset = p.getInt(k + "roofaTopOffset", d.naqshTopOffset),
                 naqshBottomOffset = p.getInt(k + "roofaBottomOffset", d.naqshBottomOffset),
                 naqshNextMode = p.getInt(k + "roofaNextMode", d.naqshNextMode),
+                naqshAmPm = p.getBoolean(k + "roofaAmPm", d.naqshAmPm),
                 naqshShadow = p.getBoolean(k + "roofaShadow", d.naqshShadow),
                 naqshClockFont = p.getString(k + "roofaClockFont", d.naqshClockFont) ?: d.naqshClockFont,
                 naqshClockWeight = p.getInt(k + "roofaClockWeight", d.naqshClockWeight),
@@ -615,41 +619,82 @@ data class WidgetStyle(
         }
 
         /**
+         * The designs as they came from the old phone, kept for a day under "-<old id>." (never a
+         * real id; [Backup] leaves such keys out like any widget's): Android tells of the new ids one
+         * picker entry at a time, and an old id may be a widget's new id in an earlier call.
+         */
+        private const val COPY = "-"
+        private const val COPY_AT = "-0.at"
+        private const val COPY_DONE = "-0.done"
+        private const val COPY_KEPT = 24 * 60 * 60_000L
+
+        private fun copiedImage(ctx: Context, id: Int) = File(ctx.filesDir, "bg_$id.restored")
+
+        private fun android.content.SharedPreferences.Editor.putAny(k: String, value: Any?) {
+            when (value) {
+                is Int -> putInt(k, value)
+                is Long -> putLong(k, value)
+                is Float -> putFloat(k, value)
+                is Boolean -> putBoolean(k, value)
+                is String -> putString(k, value)
+                is Set<*> -> putStringSet(k, value.filterIsInstance<String>().toSet())
+            }
+        }
+
+        private fun copyIsFresh(p: android.content.SharedPreferences) =
+            System.currentTimeMillis() - p.getLong(COPY_AT, 0) in 0 until COPY_KEPT
+
+        /**
          * After a backup is restored the launcher binds the widgets again under new ids: each
          * widget's saved design and picture move from [oldIds] to the matching [newIds].
          */
         fun moveRestored(ctx: Context, oldIds: IntArray, newIds: IntArray) {
-            val n = minOf(oldIds.size, newIds.size)
-            if (n == 0) return
+            if (minOf(oldIds.size, newIds.size) == 0) return
             val p = prefs(ctx)
-            val all = p.all
-            val editor = p.edit()
-            // Every old key goes first, then the new ones: an old id may be another widget's new id.
-            for (i in 0 until n) all.keys.filter { it.startsWith("${oldIds[i]}.") }.forEach { editor.remove(it) }
-            for (i in 0 until n) {
-                val from = "${oldIds[i]}."
-                val to = "${newIds[i]}."
-                for ((key, value) in all) {
-                    if (!key.startsWith(from)) continue
-                    val k = to + key.substring(from.length)
-                    when (value) {
-                        is Int -> editor.putInt(k, value)
-                        is Long -> editor.putLong(k, value)
-                        is Float -> editor.putFloat(k, value)
-                        is Boolean -> editor.putBoolean(k, value)
-                        is String -> editor.putString(k, value)
-                        is Set<*> -> editor.putStringSet(k, value.filterIsInstance<String>().toSet())
-                    }
+            if (!copyIsFresh(p)) {
+                deleteCopy(ctx)
+                val copy = p.edit().putLong(COPY_AT, System.currentTimeMillis())
+                for ((key, value) in p.all) if (key.first().isDigit()) copy.putAny(COPY + key, value)
+                copy.apply()
+                ctx.filesDir.listFiles().orEmpty().forEach { f ->
+                    val id = Regex("bg_(\\d+)\\.jpg").matchEntire(f.name)?.groupValues?.get(1)?.toIntOrNull()
+                    if (id != null) runCatching { f.copyTo(copiedImage(ctx, id), overwrite = true) }
                 }
             }
-            editor.apply()
-            // The pictures through a temporary name, for the same reason.
-            val moving = (0 until n).mapNotNull { i ->
-                val f = imageFile(ctx, oldIds[i])
-                val tmp = File(ctx.filesDir, "bg_${oldIds[i]}.restoring")
-                if (f.exists() && f.renameTo(tmp)) tmp to newIds[i] else null
+            val before = p.getStringSet(COPY_DONE, emptySet()).orEmpty().mapNotNull { it.toIntOrNull() }.toSet()
+            val pairs = oldIds.zip(newIds).filter { (_, new) -> new !in before }
+            val done = before + pairs.map { it.second }
+            val all = p.all
+            val editor = p.edit().putStringSet(COPY_DONE, done.map { it.toString() }.toSet())
+            fun clear(id: Int) = all.keys.filter { it.startsWith("$id.") }.forEach { editor.remove(it) }
+            for ((old, new) in pairs) {
+                if (old !in done) {
+                    clear(old)
+                    imageFile(ctx, old).delete()
+                }
+                clear(new)
             }
-            moving.forEach { (tmp, id) -> tmp.renameTo(imageFile(ctx, id).also { it.delete() }) }
+            for ((old, new) in pairs) {
+                val from = "$COPY$old."
+                for ((key, value) in all) if (key.startsWith(from)) editor.putAny("$new." + key.substring(from.length), value)
+                val image = copiedImage(ctx, old)
+                if (image.exists()) runCatching { image.copyTo(imageFile(ctx, new), overwrite = true) } else imageFile(ctx, new).delete()
+            }
+            editor.apply()
+        }
+
+        /** The copy [moveRestored] keeps goes once every widget has long been told its new id. */
+        fun dropRestoreCopy(ctx: Context) {
+            val p = prefs(ctx)
+            if (p.contains(COPY_AT) && !copyIsFresh(p)) deleteCopy(ctx)
+        }
+
+        private fun deleteCopy(ctx: Context) {
+            val p = prefs(ctx)
+            val editor = p.edit()
+            p.all.keys.filter { it.startsWith(COPY) }.forEach { editor.remove(it) }
+            editor.apply()
+            ctx.filesDir.listFiles().orEmpty().filter { it.name.endsWith(".restored") }.forEach { it.delete() }
         }
 
         /** The phone's own light/dark mode (not the app's theme choice). */

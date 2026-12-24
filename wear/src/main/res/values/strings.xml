@@ -72,7 +72,7 @@
     <string name="earlier_fmt">%1$s a minute earlier</string>
     <string name="later_fmt">%1$s a minute later</string>
     <plurals name="minutes">
-        <item quantity="one">%d minute</item>
-        <item quantity="other">%d minutes</item>
+        <item quantity="one">%s minute</item>
+        <item quantity="other">%s minutes</item>
     </plurals>
 </resources>

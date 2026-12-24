@@ -176,17 +176,32 @@ class SettingsFragment : GroupedFragment() {
             val text = runCatching { app.contentResolver.openInputStream(uri)!!.use { Backup.readLimited(it) } }.getOrNull()
             val result = if (text == null) Backup.Result.INVALID else Backup.import(app, text)
             // Sounds that stayed on the old phone: back to the app's adhan, and the user is told.
-            if (result == Backup.Result.OK) AlertPrefs.repairSoundsAfterRestore(app)
+            if (result == Backup.Result.OK) {
+                AlertPrefs.repairSoundsAfterRestore(app)
+                Backup.flush(app, listOf("alerts"))
+            }
             android.os.Handler(android.os.Looper.getMainLooper()).post {
+                // This screen may be gone by now (the phone was turned): the result still counts.
+                fun toast(msg: String) = android.widget.Toast.makeText(app, msg, android.widget.Toast.LENGTH_SHORT).show()
                 when (result) {
                     Backup.Result.OK -> {
+                        // The widgets are drawn before the restart, so what is kept in memory is read again first.
+                        L.applyRestoredLanguage(app)
+                        L.init(app)
+                        Hijri.load(app)
                         AlertScheduler.scheduleNext(app)
                         PrayerWidgetProvider.timesChanged(app)  // the restored place, plan and times
-                        (activity as? MainActivity)?.restartApp()
+                        val main = activity as? MainActivity
+                        if (main != null) main.restartApp()
+                        else {
+                            app.startActivity(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+                            PrayerWidgetProvider.updateAllNow(app)
+                            Runtime.getRuntime().exit(0)
+                        }
                     }
-                    Backup.Result.INVALID -> (activity as? MainActivity)?.toast(t("هذا الملف ليس نسخة احتياطية من مِئذنة"))
-                    Backup.Result.WRITE_FAILED -> (activity as? MainActivity)?.toast(t("تعذّر استرجاع النسخة، وبقيت إعداداتك كما هي"))
-                    Backup.Result.PARTLY_WRITTEN -> (activity as? MainActivity)?.toast(t("تعذّر استرجاع النسخة كاملة، وقد تكون بعض الإعدادات تغيّرت"))
+                    Backup.Result.INVALID -> toast(t("هذا الملف ليس نسخة احتياطية من مِئذنة"))
+                    Backup.Result.WRITE_FAILED -> toast(t("تعذّر استرجاع النسخة، وبقيت إعداداتك كما هي"))
+                    Backup.Result.PARTLY_WRITTEN -> toast(t("تعذّر استرجاع النسخة كاملة، وقد تكون بعض الإعدادات تغيّرت"))
                 }
             }
         }.start()
@@ -261,7 +276,7 @@ class SettingsFragment : GroupedFragment() {
                     L.setDigits(ctx, it)
                     // Every widget follows the choice too (each can still be changed in its editor).
                     WidgetStyle.followDigits(ctx)
-                    PrayerWidgetProvider.updateAll(ctx)
+                    PrayerWidgetProvider.timesChanged(ctx)  // the khatma page's widget too
                     main.recreate()
                 }
             }
@@ -428,7 +443,7 @@ class SettingsFragment : GroupedFragment() {
                 t("فعّله فقط إذا ظهر الويدجت مقصوصاً أو بمقاس غلط"),
             ) { enabled ->
                 AppPrefs.setLegacyWidgetCompatibility(ctx, enabled)
-                PrayerWidgetProvider.updateAll(ctx)
+                PrayerWidgetProvider.timesChanged(ctx)  // the khatma page's widget too
             }
         }
 

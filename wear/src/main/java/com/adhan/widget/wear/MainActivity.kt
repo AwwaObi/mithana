@@ -2,6 +2,7 @@ package com.adhan.widget.wear
 
 import android.Manifest
 import android.content.Intent
+import android.content.SharedPreferences
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -14,6 +15,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -122,6 +124,11 @@ fun WearApp(onAllowExact: () -> Unit, onAllowNotifications: () -> Unit, onSwipeC
     // Settings synced while the app is open, or permission given in Settings: read them again.
     var version by remember { mutableIntStateOf(0) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { version++; now = System.currentTimeMillis() }
+    DisposableEffect(ctx) {
+        val saved = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> version++ }
+        WearSettings.sp(ctx).registerOnSharedPreferenceChangeListener(saved)
+        onDispose { WearSettings.sp(ctx).unregisterOnSharedPreferenceChangeListener(saved) }
+    }
     // Move on at each minute so the next prayer and the faded ones stay right.
     LaunchedEffect(Unit) {
         while (true) {

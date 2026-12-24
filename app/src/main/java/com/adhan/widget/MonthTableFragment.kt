@@ -19,6 +19,7 @@ import com.google.android.material.button.MaterialButton
 import java.io.File
 import java.time.DayOfWeek
 import java.time.LocalDate
+import kotlin.concurrent.thread
 
 /** The days of a Hijri month (pure, tested). */
 object HijriMonth {
@@ -37,13 +38,15 @@ object HijriMonth {
  * «جدول الشهر»: the prayer times of a whole Hijri month, one row a day, today marked; in Ramadan
  * it is the imsakiya. Shared as an image of the table.
  */
-class MonthTableFragment : Fragment(), WidePage {
+class MonthTableFragment : Fragment(), WidePage, Refreshable {
     override val pageDp get() = 800
 
     private lateinit var box: LinearLayout
     private lateinit var toolbar: MaterialToolbar
     /** Any day of the month on show. */
     private var anchor: LocalDate? = null
+    /** A picture is being made: a second tap waits for it. */
+    private var sharing = false
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
@@ -77,6 +80,10 @@ class MonthTableFragment : Fragment(), WidePage {
     override fun onSaveInstanceState(out: Bundle) {
         super.onSaveInstanceState(out)
         anchor?.let { out.putLong("anchor", it.toEpochDay()) }
+    }
+
+    override fun refresh() {
+        if (view != null) bind()
     }
 
     private fun bind() {
@@ -214,6 +221,7 @@ class MonthTableFragment : Fragment(), WidePage {
 
     /** The month as a picture: its title, the table and where it is for, shared through the chooser. */
     private fun share() {
+        if (sharing) return
         val ctx = requireContext()
         val width = box.width.takeIf { it > 0 } ?: return
         val title = TextView(ctx).apply {
@@ -236,18 +244,29 @@ class MonthTableFragment : Fragment(), WidePage {
             box.draw(it)
         }
         steps.forEach { it.visibility = View.VISIBLE }
-        val dir = File(ctx.cacheDir, "share").apply { mkdirs() }
-        val file = File(dir, "mithana-month.png")
-        file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        bitmap.recycle()
-        val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file)
-        val send = Intent(Intent.ACTION_SEND).apply {
-            type = "image/png"
-            putExtra(Intent.EXTRA_STREAM, uri)
-            putExtra(Intent.EXTRA_TEXT, toolbar.title.toString() + " · " + t("من تطبيق مِئذنة"))
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        val text = toolbar.title.toString() + " · " + t("من تطبيق مِئذنة")
+        val main = requireActivity()
+        sharing = true
+        // Packing the picture takes a moment: off the main thread.
+        thread {
+            val file = runCatching {
+                File(File(ctx.cacheDir, "share").apply { mkdirs() }, "mithana-month.png").apply {
+                    outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                }
+            }.getOrNull()
+            bitmap.recycle()
+            main.runOnUiThread {
+                sharing = false
+                if (file == null || !isResumed) return@runOnUiThread
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = "image/png"
+                    putExtra(Intent.EXTRA_STREAM, FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file))
+                    putExtra(Intent.EXTRA_TEXT, text)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                startActivity(Intent.createChooser(send, t("مشاركة الجدول")))
+            }
         }
-        startActivity(Intent.createChooser(send, t("مشاركة الجدول")))
     }
 
     private companion object {

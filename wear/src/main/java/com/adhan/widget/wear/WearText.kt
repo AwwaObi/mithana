@@ -34,7 +34,7 @@ object WearText {
     fun timeLine(ctx: Context, ms: Long, zone: ZoneId): String = time(ctx, ms, zone).let { (n, s) -> if (s == null) n else "$n $s" }
 
     /** «10 دقائق» */
-    fun minutes(ctx: Context, m: Int): String = digits(ctx, ctx.resources.getQuantityString(R.plurals.minutes, m, m))
+    fun minutes(ctx: Context, m: Int): String = ctx.resources.getQuantityString(R.plurals.minutes, m, digits(ctx, "$m"))
 
     fun nudgeName(ctx: Context, kind: Int): String = ctx.getString(
         when (kind) {

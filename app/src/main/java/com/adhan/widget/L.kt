@@ -130,10 +130,23 @@ object L {
     /** Sets the app's own language; the caller restarts the app so everything is read again in it. */
     fun setLanguage(ctx: Context, choice: Int) {
         sp(ctx).edit().putInt("lang", choice).commit()
-        AppCompatDelegate.setApplicationLocales(
-            LANGS.getOrNull(choice - 1)?.let { LocaleListCompat.forLanguageTags(if (it == "in") "id" else it) }
-                ?: LocaleListCompat.getEmptyLocaleList(),
-        )
+        val tag = LANGS.getOrNull(choice - 1)?.let { if (it == "in") "id" else it }
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            // Told directly: AppCompat passes it on only while a screen is open, and a language
+            // left for later is applied before there is one.
+            ctx.getSystemService(android.app.LocaleManager::class.java)?.applicationLocales =
+                tag?.let { android.os.LocaleList.forLanguageTags(it) } ?: android.os.LocaleList.getEmptyLocaleList()
+            return
+        }
+        AppCompatDelegate.setApplicationLocales(tag?.let { LocaleListCompat.forLanguageTags(it) } ?: LocaleListCompat.getEmptyLocaleList())
+    }
+
+    /** After a backup was restored: the language saved in it becomes the app's; the caller restarts the app. */
+    fun applyRestoredLanguage(ctx: Context) {
+        setPendingLanguage(ctx, null)
+        // On Android 13+ an older backup may hold none (set only in the phone's settings): this phone's stays.
+        if (android.os.Build.VERSION.SDK_INT >= 33 && !sp(ctx).contains("lang")) return
+        setLanguage(ctx, sp(ctx).getInt("lang", LANG_AUTO))
     }
 
     /**

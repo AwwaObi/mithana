@@ -72,6 +72,6 @@
     <string name="earlier_fmt">%1$s semenit lebih awal</string>
     <string name="later_fmt">%1$s semenit lebih lambat</string>
     <plurals name="minutes">
-        <item quantity="other">%d menit</item>
+        <item quantity="other">%s menit</item>
     </plurals>
 </resources>

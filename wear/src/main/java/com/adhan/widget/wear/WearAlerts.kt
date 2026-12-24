@@ -94,10 +94,17 @@ object WearAlerts {
     fun scheduleNext(ctx: Context) {
         val am = ctx.getSystemService(AlarmManager::class.java)
         val now = System.currentTimeMillis()
+        val events = events(ctx, now)
+        // The alarm still set, whose time has come but which hasn't arrived (held back, or cleared by
+        // a restart): replacing it with the next one would lose its alerts. It goes off at once
+        // instead, from its own time.
+        val pendingAt = WearSettings.sp(ctx).getLong(ALARM_AT, 0L)
+        val overdue = pendingAt in 1..now && due(ctx, events, pendingAt, now).isNotEmpty()
         // Every prayer (the tile and complication move on at it), and the other alerts between them.
         val prayer = DayTimes.upcoming(now, WearSettings.place(ctx)).firstOrNull()?.second
-        val alert = events(ctx, now).firstOrNull { it.at > now }?.at
-        val next = listOfNotNull(prayer, alert).minOrNull()
+        val alert = events.firstOrNull { it.at > now }?.at
+        val next = if (overdue) pendingAt else listOfNotNull(prayer, alert).minOrNull()
+        WearSettings.sp(ctx).edit().putLong(ALARM_AT, next ?: 0L).apply()
         val intent = Intent(ctx, PrayerAlarmReceiver::class.java).setAction(ACTION)
         if (next != null) intent.putExtra("at", next)
         fun pending(code: Int) =
@@ -111,16 +118,34 @@ object WearAlerts {
         // Taking the exact-alarm permission away also removes its alarms, and tells no one. This
         // inexact one stays: it alerts for the prayer, tells the phone and sets the next. Normally
         // the exact one comes first and moves it on.
-        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next + BACKUP_MS, backup)
-        // Exact only when an alert depends on it; the tile and complication have their own timelines.
-        if (WearSettings.anyAlert(ctx) && canExact(ctx)) {
-            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, pi)
-        } else {
-            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, pi)
+        val time = maxOf(next, now)
+        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, time + BACKUP_MS, backup)
+        val adhan = events.any { it.type == WatchPlan.Type.ADHAN && it.at == next }
+        when {
+            // Wear OS 3 lets an app wake a dozing watch once in nine minutes: a reminder just before
+            // the adhan would hold it back. An alarm-clock alarm has no such limit (as on the phone).
+            Build.VERSION.SDK_INT < 31 && adhan && time - now < DOZE_GAP_MS -> am.setAlarmClock(
+                AlarmManager.AlarmClockInfo(
+                    time, PendingIntent.getActivity(ctx, 0, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE),
+                ),
+                pi,
+            )
+            // Exact only when an alert depends on it; the tile and complication have their own timelines.
+            WearSettings.anyAlert(ctx) && canExact(ctx) -> am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, time, pi)
+            else -> am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, time, pi)
         }
     }
 
     private const val BACKUP_MS = 60_000L
+    private const val DOZE_GAP_MS = 10 * 60_000L
+
+    /** The time the alarm now set is for, until its alerts are taken ([takeDue]). */
+    private const val ALARM_AT = "alarm_at"
+
+    private fun due(ctx: Context, events: List<WatchPlan.Event>, from: Long, now: Long): List<WatchPlan.Event> {
+        val sp = WearSettings.sp(ctx)
+        return WatchPlan.due(events, from, now, sp.getStringSet("given", null).orEmpty(), sp.getLong(WearSettings.PLACE_CHANGED, 0L))
+    }
 
     /**
      * The alerts due now for an alarm set for [at], each given once: the exact alarm and its
@@ -131,7 +156,8 @@ object WearAlerts {
         val sp = WearSettings.sp(ctx)
         val done = sp.getStringSet("given", null).orEmpty()
         // An alarm can come a moment before its own time by the clock.
-        val due = WatchPlan.due(events(ctx, now), at, maxOf(now, at), done)
+        val due = due(ctx, events(ctx, now), at, maxOf(now, at))
+        sp.edit().remove(ALARM_AT).apply()  // settled, what it gives and what it leaves out
         if (due.isNotEmpty()) {
             val kept = done.filter { kotlin.math.abs(now - (it.substringAfterLast('|').toLongOrNull() ?: 0L)) < 2 * 86_400_000L }
             sp.edit().putStringSet("given", kept.toSet() + due.map { it.key }).apply()
@@ -204,7 +230,9 @@ object WearAlerts {
                 },
             )
             .build()
-        ctx.getSystemService(NotificationManager::class.java).notify(1001 + e.type.ordinal, n)
+        // An id for each nudge: two can come together (Duha and al-Kahf on Fridays).
+        val id = if (e.type == WatchPlan.Type.NUDGE) 1010 + e.id else 1001 + e.type.ordinal
+        ctx.getSystemService(NotificationManager::class.java).notify(id, n)
     }
 }
 

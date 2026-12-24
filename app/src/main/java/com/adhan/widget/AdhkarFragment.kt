@@ -506,8 +506,9 @@ class AdhkarFragment : Fragment(), KeyHandler, WidePage {
         list.adapter?.notifyItemRangeChanged(0, pos)
         updateProgress()
         val chapter = current
+        // On the page itself: the list's own layout runs past the bottom of the screen ([readingLayout]).
         com.google.android.material.snackbar.Snackbar
-            .make(list, t("تم احتساب {0} {1} قبله", skipped.size, if (skipped.size in 3..10) t("أذكار") else t("ذكر")), 5000)
+            .make(activity?.findViewById(R.id.content) ?: list, t("تم احتساب {0} {1} قبله", skipped.size, if (skipped.size in 3..10) t("أذكار") else t("ذكر")), 5000)
             .setAction(t("تراجع")) {
                 if (chapter != current) return@setAction
                 saved.forEach { (i, left) -> items[i].left = left }
@@ -610,10 +611,13 @@ class AdhkarFragment : Fragment(), KeyHandler, WidePage {
     }
 
     private fun saveCounts() {
+        val now = System.currentTimeMillis()
         val e = prefs().edit().putString("day", PrayerRepo.today(requireContext()).toString())
         chapters.forEachIndexed { c, ch ->
             e.putString("c$c", ch.items.joinToString(",") { it.left.toString() })
-            e.putLong("t$c", sinceOf(c))
+            // The moment itself, not the period's start: that one moves with the city, the method and
+            // the user's minutes, and the counts would then look older than their own period.
+            e.putLong("t$c", now)
         }
         e.apply()
     }

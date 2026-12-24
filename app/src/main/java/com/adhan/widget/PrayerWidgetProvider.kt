@@ -22,6 +22,7 @@ open class PrayerWidgetProvider : AppWidgetProvider() {
         runInBackground(this) {
             try {
                 ids.forEach { updateSafely(ctx, mgr, it) }
+                runCatching { WidgetStyle.dropRestoreCopy(ctx) }
             } finally {
                 UpdateScheduler.scheduleNext(ctx)
                 // Every half hour: the alerts' alarm too, should it have been dropped meanwhile.

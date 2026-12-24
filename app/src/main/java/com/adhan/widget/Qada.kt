@@ -17,6 +17,15 @@ object Qada {
     fun set(ctx: Context, prayer: Int, n: Int) = sp(ctx).edit().putInt("p$prayer", n.coerceIn(0, 99_999)).apply()
     fun total(ctx: Context) = PRAYERS.sumOf { count(ctx, it) }
 
+    /** «قضاء الفوائت: ٣ صلوات», or the name alone when none is owed. */
+    fun label(owed: Int): String = when {
+        owed == 0 -> t("قضاء الفوائت")
+        owed == 1 -> t("قضاء الفوائت: صلاة واحدة")
+        owed == 2 -> t("قضاء الفوائت: صلاتان")
+        owed % 100 in 3..10 -> t("قضاء الفوائت: {0} صلوات", owed)
+        else -> t("قضاء الفوائت: {0} صلاة", owed)
+    }
+
     /** «−  ١٢  +» for each prayer: add what was missed, take away each one made up. */
     fun show(ctx: Context, onChange: () -> Unit) {
         val d = ctx.resources.displayMetrics.density
@@ -32,7 +41,7 @@ object Qada {
             setTextColor(ctx.getColor(R.color.on_surface_variant))
             setPadding(0, 0, 0, dp(8))
         })
-        val today = PrayerRepo.today(ctx)
+        val plainDay = java.time.LocalDate.of(2026, 1, 1)  // a Thursday: Dhuhr, never «الجمعة»
         for (p in PRAYERS) {
             val num = TextView(ctx).apply {
                 gravity = Gravity.CENTER
@@ -41,7 +50,7 @@ object Qada {
             }
             fun step(by: Int) = MaterialButton(ctx, null, com.google.android.material.R.attr.materialIconButtonOutlinedStyle).apply {
                 text = if (by > 0) "+" else "−"
-                contentDescription = if (by > 0) t("زيادة {0}", PrayerRepo.name(p, today)) else t("قضيت صلاة {0}", PrayerRepo.name(p, today))
+                contentDescription = if (by > 0) t("زيادة {0}", PrayerRepo.name(p, plainDay)) else t("قضيت صلاة {0}", PrayerRepo.name(p, plainDay))
                 setOnClickListener {
                     set(ctx, p, count(ctx, p) + by)
                     num.text = L.digits(count(ctx, p).toString())
@@ -51,7 +60,7 @@ object Qada {
             box.addView(LinearLayout(ctx).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 addView(TextView(ctx).apply {
-                    text = PrayerRepo.name(p, java.time.LocalDate.of(2026, 1, 1))  // a Thursday: Dhuhr, never «الجمعة»
+                    text = PrayerRepo.name(p, plainDay)
                     setTextAppearance(R.style.Text_TitleMedium)
                 }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
                 addView(step(-1))

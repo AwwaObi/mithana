@@ -79,21 +79,28 @@ object WatchPlan {
         }
     }
 
+    /** The prayers of [days] after [now], in order (sunrise isn't one). Of two in one minute, far north, the first alone. */
+    fun coming(days: List<Pair<LocalDate, LongArray>>, now: Long): List<Triple<Int, Long, LocalDate>> = days.flatMap { (date, t) ->
+        t.indices.filter { it != PrayerCalculator.SUNRISE }.map { Triple(it, t[it], date) }
+    }.filter { it.second > now }.sortedBy { it.second }.distinctBy { it.second }
+
     /**
      * What an alarm set for [from] gives when it comes at [now], perhaps late: every event since,
      * not in [done], that still means something. One adhan at most (far north two can share a
-     * minute): the latest, and of two at once the first.
+     * minute): the latest, and of two at once the first. Adhans given up to [placeChangedAt] were for
+     * another city: the same prayer's here is a new one.
      */
-    fun due(events: List<Event>, from: Long, now: Long, done: Set<String>): List<Event> {
-        val open = events.filter { it.at in from..now && it.key !in done && !given(it, done) && fresh(it, now) }
+    fun due(events: List<Event>, from: Long, now: Long, done: Set<String>, placeChangedAt: Long = 0L): List<Event> {
+        val open = events.filter { it.at in from..now && it.key !in done && !given(it, done, placeChangedAt) && fresh(it, now) }
         val adhan = open.filter { it.type == Type.ADHAN }.maxByOrNull { it.at }
         return open.filter { it.type != Type.ADHAN || it == adhan }
     }
 
     /** An adhan already given whose time moved a little since (its minutes, the method): not once more, as on the phone. */
-    private fun given(e: Event, done: Set<String>) = e.type == Type.ADHAN && done.any { k ->
-        val (type, id, at) = k.split('|').takeIf { it.size == 3 } ?: return@any false
-        type == e.type.name && id == "${e.id}" && kotlin.math.abs(e.at - (at.toLongOrNull() ?: return@any false)) <= 30 * MIN
+    private fun given(e: Event, done: Set<String>, placeChangedAt: Long) = e.type == Type.ADHAN && done.any { k ->
+        val (type, id, time) = k.split('|').takeIf { it.size == 3 } ?: return@any false
+        val at = time.toLongOrNull() ?: return@any false
+        type == e.type.name && id == "${e.id}" && at > placeChangedAt && kotlin.math.abs(e.at - at) <= 30 * MIN
     }
 
     private fun fresh(e: Event, now: Long) = when (e.type) {

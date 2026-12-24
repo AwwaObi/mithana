@@ -1,7 +1,6 @@
 package com.adhan.widget
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
@@ -32,12 +31,24 @@ class HighLatitudeTest {
         val london = ZoneId.of("Europe/London")
         val day = LocalDate.of(2026, 6, 21)
         assertEquals(
-            PrayerCalculator.Approximation.TWILIGHT,
+            PrayerCalculator.Approximation.TWILIGHT_FAJR,
             PrayerCalculator.approximation(day, 51.5074, -0.1278, london, CalcMethod.UMM_AL_QURA, false),
         )
-        assertTrue(PrayerCalculator.isApproximate(day, 51.5074, -0.1278, london, CalcMethod.UMM_AL_QURA, false))
+        // With an angle for Isha as well, neither is reached.
+        assertEquals(
+            PrayerCalculator.Approximation.TWILIGHT_BOTH,
+            PrayerCalculator.approximation(day, 51.5074, -0.1278, london, CalcMethod.MWL, false),
+        )
+        // Paris is a little lower: 17° is reached that night, 18° is not.
+        assertEquals(
+            PrayerCalculator.Approximation.TWILIGHT_FAJR,
+            PrayerCalculator.approximation(day, 48.8566, 2.3522, ZoneId.of("Europe/Paris"), CalcMethod.MWL, false),
+        )
         // In winter the angle is reached: nothing approximate.
-        assertFalse(PrayerCalculator.isApproximate(LocalDate.of(2026, 12, 21), 51.5074, -0.1278, london, CalcMethod.UMM_AL_QURA, false))
+        assertEquals(
+            PrayerCalculator.Approximation.NONE,
+            PrayerCalculator.approximation(LocalDate.of(2026, 12, 21), 51.5074, -0.1278, london, CalcMethod.UMM_AL_QURA, false),
+        )
         assertEquals(
             PrayerCalculator.Approximation.NONE,
             PrayerCalculator.approximation(day, 24.7136, 46.6753, ZoneId.of("Asia/Riyadh"), CalcMethod.UMM_AL_QURA, false),
@@ -49,11 +60,10 @@ class HighLatitudeTest {
     }
 
     @Test fun approximateOnlyWhenNeeded() {
-        val tromso = ZoneId.of("Europe/Oslo")
-        assertTrue(PrayerCalculator.isApproximate(LocalDate.of(2026, 6, 21), 69.6492, 18.9553, tromso, CalcMethod.UMM_AL_QURA, false))
-        assertTrue(PrayerCalculator.isApproximate(LocalDate.of(2026, 12, 21), 69.6492, 18.9553, tromso, CalcMethod.UMM_AL_QURA, false))
-        val riyadh = ZoneId.of("Asia/Riyadh")
-        assertFalse(PrayerCalculator.isApproximate(LocalDate.of(2026, 6, 21), 24.7136, 46.6753, riyadh, CalcMethod.UMM_AL_QURA, false))
+        fun of(month: Int, lat: Double, lng: Double, zone: String) =
+            PrayerCalculator.approximation(LocalDate.of(2026, month, 21), lat, lng, ZoneId.of(zone), CalcMethod.UMM_AL_QURA, false)
+        for (month in listOf(6, 12)) assertTrue(of(month, 69.6492, 18.9553, "Europe/Oslo") != PrayerCalculator.Approximation.NONE)
+        assertEquals(PrayerCalculator.Approximation.NONE, of(6, 24.7136, 46.6753, "Asia/Riyadh"))
     }
 
     @Test fun riyadhIsUnchanged() {

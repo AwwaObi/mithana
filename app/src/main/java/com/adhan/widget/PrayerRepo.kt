@@ -271,7 +271,6 @@ object IqamaPrefs {
     private fun sp(ctx: Context) = ctx.getSharedPreferences("iqama", Context.MODE_PRIVATE)
     fun minutes(ctx: Context, i: Int): Int = sp(ctx).getInt("m$i", PrayerRepo.DEFAULT_IQAMA_MINUTES[i])
     fun setMinutes(ctx: Context, i: Int, v: Int) = sp(ctx).edit().putInt("m$i", v).apply()
-    fun isEstimated(ctx: Context, i: Int) = !sp(ctx).contains("m$i")
     fun isDefault(ctx: Context) = (0..5).all { minutes(ctx, it) == PrayerRepo.DEFAULT_IQAMA_MINUTES[it] }
     fun reset(ctx: Context) = sp(ctx).edit().clear().apply()
 }
@@ -321,6 +320,16 @@ object Hijri {
             timeZone = TimeZone.getTimeZone(zone.id)
         }.format(Date(noonMillis(date, zone)))
         return Parts(cal.get(Calendar.DAY_OF_MONTH), cal.get(Calendar.MONTH) + 1, monthName)
+    }
+
+    /** Hijri month and day of many dates in a row: one calendar for all of them. */
+    fun monthDays(zone: ZoneId): (LocalDate) -> Pair<Int, Int> {
+        val cal = Calendar.getInstance(locale)
+        cal.timeZone = TimeZone.getTimeZone(zone.id)
+        return { date ->
+            cal.timeInMillis = noonMillis(date, zone)
+            (cal.get(Calendar.MONTH) + 1) to cal.get(Calendar.DAY_OF_MONTH)
+        }
     }
 
     /** [withYear] false gives the short form used on small widgets, e.g. "13 جمادى الأولى". */

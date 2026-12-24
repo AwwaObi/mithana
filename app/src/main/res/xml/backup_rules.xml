@@ -1,11 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Android 6–11 backup: settings are kept, but not the saved location (city, latitude, longitude),
      nor files that hold it too: the minutes per time (kept with their place) and the watch link
-     (what it last sent carries the place). -->
+     (what it last sent carries the place), and the alerts kept for before the first unlock, which
+     name the city. A quiet time going on is this phone's own. Downloaded recitations are far over
+     the 25 MB limit of the cloud backup, and past it nothing at all is backed up. -->
 <full-backup-content>
     <exclude domain="sharedpref" path="global.xml" />
     <exclude domain="sharedpref" path="weather.xml" />
     <exclude domain="sharedpref" path="mosques.xml" />
     <exclude domain="sharedpref" path="time_adjust.xml" />
     <exclude domain="sharedpref" path="wear.xml" />
+    <exclude domain="sharedpref" path="silence_state.xml" />
+    <exclude domain="device_sharedpref" path="locked_alerts.xml" />
+    <exclude domain="file" path="recitations" />
 </full-backup-content>

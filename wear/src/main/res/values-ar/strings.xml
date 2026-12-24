@@ -72,11 +72,11 @@
     <string name="earlier_fmt">تقديم %1$s دقيقة</string>
     <string name="later_fmt">تأخير %1$s دقيقة</string>
     <plurals name="minutes">
-        <item quantity="zero">%d دقيقة</item>
+        <item quantity="zero">%s دقيقة</item>
         <item quantity="one">دقيقة</item>
         <item quantity="two">دقيقتان</item>
-        <item quantity="few">%d دقائق</item>
-        <item quantity="many">%d دقيقة</item>
-        <item quantity="other">%d دقيقة</item>
+        <item quantity="few">%s دقائق</item>
+        <item quantity="many">%s دقيقة</item>
+        <item quantity="other">%s دقيقة</item>
     </plurals>
 </resources>

@@ -84,6 +84,8 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
     /** The day the screen was last bound for: a new day (midnight) binds it again. */
     private var boundDay: java.time.LocalDate? = null
     private var startMillis = 0L
+    /** When the sunnah of now gives way to another: its card is bound again. */
+    private var sunnahChange = Long.MAX_VALUE
     private val handler = Handler(Looper.getMainLooper())
     private val tick = object : Runnable {
         override fun run() {
@@ -253,8 +255,6 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
             setOnClickListener { (activity as? MainActivity)?.push(PrayerStatsFragment()) }
         }
         view.findViewById<MaterialButton>(R.id.monthTableShortcut).apply {
-            val zone = AppPrefs.location(requireContext()).zoneId
-            text = if (Hijri.isRamadan(PrayerRepo.today(requireContext()), zone)) t("إمساكية رمضان") else t("جدول الشهر")
             setOnClickListener { (activity as? MainActivity)?.push(MonthTableFragment()) }
         }
         // The date opens the coming occasions (Ramadan, the Eids, Arafah, Ashura…).
@@ -366,6 +366,8 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
         view?.findViewById<View>(R.id.cityPill)?.contentDescription =
             t("{0} · تغيير المدينة", tvCity.text)
         bindWeather()
+        view?.findViewById<MaterialButton>(R.id.monthTableShortcut)?.text =
+            if (Hijri.isRamadan(today, loc.zoneId)) t("إمساكية رمضان") else t("جدول الشهر")
         // The day and the Hijri date, then the Gregorian date.
         val hijri = Hijri.parts(today, loc.zoneId)
         val hijriYear = Hijri.year(today, loc.zoneId)
@@ -383,7 +385,9 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
             ) +
             when (approx) {
                 PrayerCalculator.Approximation.NEAREST_LATITUDE -> t("خط عرض مرتفع: بعض الأوقات اليوم تقريبية (حسب أقرب خط عرض ٤٨٫٥°)\n")
-                PrayerCalculator.Approximation.TWILIGHT -> t("الفجر اليوم تقريبي: الشمس لا تنزل ١٨٫٥° تحت الأفق، فحُسب من جزء من الليل\n")
+                PrayerCalculator.Approximation.TWILIGHT_FAJR -> t("الفجر اليوم تقريبي: الشمس لا تنزل {0}° تحت الأفق، فحُسب من جزء من الليل\n", angle(method.fajrAngle))
+                PrayerCalculator.Approximation.TWILIGHT_ISHA -> t("العشاء اليوم تقريبي: الشمس لا تنزل {0}° تحت الأفق، فحُسب من جزء من الليل\n", angle(method.ishaAngle))
+                PrayerCalculator.Approximation.TWILIGHT_BOTH -> t("الفجر والعشاء اليوم تقريبيان: الشمس لا تنزل تحت الأفق {0}° للفجر و{1}° للعشاء، فحُسبا من جزء من الليل\n", angle(method.fajrAngle), angle(method.ishaAngle))
                 PrayerCalculator.Approximation.NONE -> ""
             } +
             if (IqamaPrefs.isDefault(ctx)) t("مدة الإقامة افتراضية، وتقدر تعدّلها لمسجدك من التنبيهات") else t("مدة الإقامة حسب ما ضبطته في التنبيهات")
@@ -563,6 +567,9 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
         dressHomeCards(shade)
         updateCountdown()
     }
+
+    /** «18» or «18.5». */
+    private fun angle(a: Double) = if (a % 1.0 == 0.0) a.toInt().toString() else a.toString()
 
     /** A long press on time [i] moves it by the user's own minutes, to match their mosque. */
     private fun adjustable(v: View, i: Int) {
@@ -902,6 +909,7 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
         val v = view ?: return
         val ctx = requireContext()
         val show = Sunnah.shown(ctx)
+        sunnahChange = if (show) Sunnah.nextChange(ctx, System.currentTimeMillis()) else Long.MAX_VALUE
         v.findViewById<View>(R.id.tvSunnahTitle).visibility = if (show) View.VISIBLE else View.GONE
         val card = v.findViewById<MaterialCardView>(R.id.sunnahCard)
         card.visibility = if (show) View.VISIBLE else View.GONE
@@ -987,9 +995,8 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
         })
 
         // Missed prayers to make up.
-        val owed = Qada.total(ctx)
         box.addView(com.google.android.material.button.MaterialButton(ctx, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-            text = if (owed > 0) t("قضاء الفوائت: {0} صلاة", owed) else t("قضاء الفوائت")
+            text = Qada.label(Qada.total(ctx))
             setTextColor(ctx.getColor(R.color.primary))
             strokeColor = ColorStateList.valueOf(ctx.getColor(R.color.outline))
             setOnClickListener { Qada.show(ctx) { bindSunnah(today); dressHomeCards(TodayColors.shade(ctx)) } }
@@ -1028,6 +1035,10 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
         if (now >= targetMillis || (view != null && boundDay != null && PrayerRepo.today(requireContext()) != boundDay)) {
             refresh()
             return
+        }
+        if (now >= sunnahChange && view != null) {
+            bindSunnah(Sunnah.day(requireContext()))
+            dressHomeCards(TodayColors.shade(requireContext()))
         }
         val left = (targetMillis - now) / 1000
         tvCountdown.text = L.digits(String.format(java.util.Locale.ROOT, "%d:%02d:%02d", left / 3600, left / 60 % 60, left % 60))

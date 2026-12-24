@@ -770,6 +770,7 @@ class WidgetConfigActivity : AppCompatActivity() {
         style.naqshDayStroke = d.naqshDayStroke
         style.showNaqshNext = d.showNaqshNext
         style.naqshNextMode = d.naqshNextMode
+        style.naqshAmPm = d.naqshAmPm
         style.naqshTopOffset = d.naqshTopOffset
         style.showNaqshDetails = d.showNaqshDetails
         style.showNaqshWeather = d.showNaqshWeather

@@ -56,9 +56,6 @@ object PrayerLog {
     fun weekCount(ctx: Context, endDate: LocalDate): Int =
         (0..6).sumOf { java.lang.Integer.bitCount(mask(ctx, endDate.minusDays(it.toLong()))) }
 
-    fun checkedTodayCount(ctx: Context, date: LocalDate): Int =
-        java.lang.Integer.bitCount(mask(ctx, date))
-
     private fun mask(ctx: Context, date: LocalDate): Int =
         ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getInt(key(date), 0)
 

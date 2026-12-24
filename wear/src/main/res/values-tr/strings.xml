@@ -72,7 +72,7 @@
     <string name="earlier_fmt">%1$s bir dakika erken</string>
     <string name="later_fmt">%1$s bir dakika geç</string>
     <plurals name="minutes">
-        <item quantity="one">%d dakika</item>
-        <item quantity="other">%d dakika</item>
+        <item quantity="one">%s dakika</item>
+        <item quantity="other">%s dakika</item>
     </plurals>
 </resources>

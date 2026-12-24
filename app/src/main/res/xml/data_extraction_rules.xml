@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Android 12+ cloud backup and device transfer: the saved location stays on this phone, with the
      files that hold it too (the minutes per time, kept with their place; the watch link, whose last
-     message carries the place). -->
+     message carries the place; the alerts kept for before the first unlock, which name the city),
+     and so does a quiet time going on. Downloaded recitations stay out of the cloud: they are far
+     over its 25 MB limit, and past it nothing at all is backed up. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="global.xml" />
@@ -9,6 +11,9 @@
         <exclude domain="sharedpref" path="mosques.xml" />
         <exclude domain="sharedpref" path="time_adjust.xml" />
         <exclude domain="sharedpref" path="wear.xml" />
+        <exclude domain="sharedpref" path="silence_state.xml" />
+        <exclude domain="device_sharedpref" path="locked_alerts.xml" />
+        <exclude domain="file" path="recitations" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="global.xml" />
@@ -16,5 +21,7 @@
         <exclude domain="sharedpref" path="mosques.xml" />
         <exclude domain="sharedpref" path="time_adjust.xml" />
         <exclude domain="sharedpref" path="wear.xml" />
+        <exclude domain="sharedpref" path="silence_state.xml" />
+        <exclude domain="device_sharedpref" path="locked_alerts.xml" />
     </device-transfer>
 </data-extraction-rules>

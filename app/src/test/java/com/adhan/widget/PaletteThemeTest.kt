@@ -7,6 +7,12 @@ import kotlin.math.max
 import kotlin.math.min
 
 class PaletteThemeTest {
+    /** Relative brightness 0..1. */
+    private fun luminance(c: Int): Double {
+        fun lin(v: Int): Double = (v / 255.0).let { if (it <= 0.03928) it / 12.92 else Math.pow((it + 0.055) / 1.055, 2.4) }
+        return 0.2126 * lin(c shr 16 and 255) + 0.7152 * lin(c shr 8 and 255) + 0.0722 * lin(c and 255)
+    }
+
     /** The colour styles chosen in «المظهر» (themes.xml): their text stays legible on their ground. */
     @Test fun colourStylesStayLegible() {
         val xml = File("src/main/res/values/themes.xml").readText()
@@ -16,8 +22,8 @@ class PaletteThemeTest {
             val c = Regex("""<item name="(\w+)">#([0-9A-Fa-f]{6})</item>""").findAll(body)
                 .associate { it.groupValues[1] to it.groupValues[2].toInt(16) }
             for (text in listOf("palOnSurface", "palOnSurfaceVariant")) for (ground in listOf("palBg", "palSurface")) {
-                val a = SkyColors.luminance(c.getValue(text))
-                val b = SkyColors.luminance(c.getValue(ground))
+                val a = luminance(c.getValue(text))
+                val b = luminance(c.getValue(ground))
                 assertTrue("$name: $text on $ground", (max(a, b) + 0.05) / (min(a, b) + 0.05) >= 4.5)
             }
         }
@@ -38,8 +44,8 @@ class PaletteThemeTest {
                 "app_on_primary_container" to "app_primary_container",
             )
             for ((text, background) in pairs) {
-                val a = SkyColors.luminance(colors.getValue(text))
-                val b = SkyColors.luminance(colors.getValue(background))
+                val a = luminance(colors.getValue(text))
+                val b = luminance(colors.getValue(background))
                 assertTrue("$folder: $text on $background", (max(a, b) + 0.05) / (min(a, b) + 0.05) >= 4.5)
             }
         }

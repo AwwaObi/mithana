@@ -10,6 +10,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.fragment.app.Fragment
 import com.google.android.material.appbar.MaterialToolbar
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
@@ -59,6 +60,17 @@ class EventsFragment : Fragment(), WidePage {
             }
             return null
         }
+
+        /** The next Monday or Thursday whose fast is a voluntary one (see [Fasting.reasons]). */
+        fun nextMondayOrThursday(from: LocalDate, hijri: (LocalDate) -> Pair<Int, Int>): LocalDate? {
+            var d = from
+            repeat(60) {
+                val (m, day) = hijri(d)
+                if ((d.dayOfWeek == DayOfWeek.MONDAY || d.dayOfWeek == DayOfWeek.THURSDAY) && Fasting.reasons(d, m, day).isNotEmpty()) return d
+                d = d.plusDays(1)
+            }
+            return null
+        }
     }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
@@ -67,7 +79,7 @@ class EventsFragment : Fragment(), WidePage {
         fun dp(v: Int) = (v * d).toInt()
         val zone = AppPrefs.location(ctx).zoneId
         val today = PrayerRepo.today(ctx)
-        val hijri = { day: LocalDate -> Hijri.parts(day, zone).let { it.month to it.day } }
+        val hijri = Hijri.monthDays(zone)
 
         val toolbar = MaterialToolbar(ctx).apply {
             title = t("المناسبات")
@@ -142,7 +154,7 @@ class EventsFragment : Fragment(), WidePage {
                         setTextColor(if (next) fg else ctx.getColor(R.color.primary))
                     })
                     if (left > 0) addView(TextView(ctx).apply {
-                        text = t("يوم متبقي")
+                        text = if (left == 2 || left % 100 in 3..10) t("أيام متبقية") else t("يوم متبقي")
                         gravity = Gravity.CENTER
                         setTextAppearance(R.style.Text_LabelSmall)
                         setTextColor(dim)
@@ -155,7 +167,7 @@ class EventsFragment : Fragment(), WidePage {
 
         // From the start of this Hijri year, through the next one's first months.
         var yearStart = today
-        repeat(360) { if (hijri(yearStart) != (1 to 1)) yearStart = yearStart.minusDays(1) }
+        for (i in 0 until 360) if (hijri(yearStart) == (1 to 1)) break else yearStart = yearStart.minusDays(1)
         val events = upcoming(yearStart, hijri) + upcoming(yearStart.plusDays(390), hijri).filter { it.date < today.plusDays(400) }
         val nextDate = events.firstOrNull { it.date >= today }?.date
         var year: String? = null
@@ -176,9 +188,7 @@ class EventsFragment : Fragment(), WidePage {
             setPadding(dp(8), dp(20), dp(8), dp(4))
         })
         nextWhiteDays(today, hijri)?.let { card(t("الأيام البيض"), it, t("الثالث عشر والرابع عشر والخامس عشر"), next = false) }
-        var mt = today
-        while (mt.dayOfWeek != java.time.DayOfWeek.MONDAY && mt.dayOfWeek != java.time.DayOfWeek.THURSDAY) mt = mt.plusDays(1)
-        card(PrayerRepo.dayName(mt), mt, t("صيام الاثنين والخميس"), next = false)
+        nextMondayOrThursday(today, hijri)?.let { card(PrayerRepo.dayName(it), it, t("صيام الاثنين والخميس"), next = false) }
 
         box.addView(TextView(ctx).apply {
             text = t("بحسب تقويم أم القرى، وقد يختلف يومًا عن رؤية الهلال.")

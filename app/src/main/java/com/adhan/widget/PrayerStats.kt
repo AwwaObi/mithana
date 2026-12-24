@@ -102,12 +102,20 @@ class PrayerStatsFragment : Fragment(), WidePage {
             setTextColor(requireContext().getColor(color))
         }
 
+    private fun fastedText(n: Int): String = when (n) {
+        1 -> t("صمت يومًا من رمضان")
+        2 -> t("صمت يومين من رمضان")
+        in 3..10 -> t("صمت {0} أيام من رمضان", n)
+        else -> t("صمت {0} يوم من رمضان", n)
+    }
+
     private fun bind() {
         val ctx = requireContext()
         val d = resources.displayMetrics.density
         fun dp(v: Int) = (v * d).toInt()
         box.removeAllViews()
-        val today = PrayerRepo.today(ctx)
+        // After midnight and before Fajr the prayers are still the evening's, as with the sunan.
+        val today = Sunnah.day(ctx)
         val s = PrayerStats.summarise(today) { date, i -> PrayerLog.isChecked(ctx, date, i) }
 
         // Today: a button per prayer.
@@ -129,9 +137,9 @@ class PrayerStatsFragment : Fragment(), WidePage {
                         insetBottom = 0
                         contentDescription = PrayerRepo.name(p, today) + if (on) t("، مسجّلة") else ""
                         setOnClickListener {
-                            // Left open past midnight: the buttons are another day's now, so they're
+                            // Left open past Fajr: the buttons are another day's now, so they're
                             // drawn again for today first, and this tap does nothing.
-                            if (PrayerRepo.today(ctx) != today) return@setOnClickListener bind()
+                            if (Sunnah.day(ctx) != today) return@setOnClickListener bind()
                             PrayerLog.toggle(ctx, today, p)
                             if (PrayerLog.isChecked(ctx, today, p)) PrayerCheck.dismiss(ctx, today, p)
                             PrayerWidgetProvider.updateAll(ctx)
@@ -145,11 +153,12 @@ class PrayerStatsFragment : Fragment(), WidePage {
         // Fasting, in Ramadan only: today and yesterday to mark (a fast is often logged after
         // Maghrib; yesterday only once it was Ramadan too), and the days fasted of the month.
         val zone = AppPrefs.location(ctx).zoneId
-        if (Hijri.isRamadan(today, zone)) box.addView(card().apply {
+        val date = PrayerRepo.today(ctx)
+        if (Hijri.isRamadan(date, zone)) box.addView(card().apply {
             addView(label(t("صيامي")))
             val days = listOfNotNull(
-                today to t("صمت اليوم"),
-                (today.minusDays(1) to t("صمت أمس")).takeIf { Hijri.isRamadan(today.minusDays(1), zone) },
+                date to t("صمت اليوم"),
+                (date.minusDays(1) to t("صمت أمس")).takeIf { Hijri.isRamadan(date.minusDays(1), zone) },
             )
             addView(LinearLayout(ctx).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -160,7 +169,7 @@ class PrayerStatsFragment : Fragment(), WidePage {
                         text = (if (on) "✓ " else "") + name
                         contentDescription = name + if (on) t("، مسجّل") else ""
                         setOnClickListener {
-                            if (PrayerRepo.today(ctx) != today) return@setOnClickListener bind()
+                            if (PrayerRepo.today(ctx) != date) return@setOnClickListener bind()
                             FastLog.toggle(ctx, day)
                             bind()
                         }
@@ -168,7 +177,7 @@ class PrayerStatsFragment : Fragment(), WidePage {
                 }
             })
             addView(label(
-                t("صمت {0} يوم من رمضان", L.digits(FastLog.countHijriMonth(ctx, today, zone).toString())),
+                fastedText(FastLog.countHijriMonth(ctx, date, zone)),
                 R.style.Text_BodySmall, R.color.on_surface_variant,
             ).apply { setPadding(0, dp(10), 0, 0) })
         })
@@ -232,13 +241,15 @@ class PrayerStatsFragment : Fragment(), WidePage {
         // Each prayer over the month.
         box.addView(card().apply {
             addView(label(t("كل صلاة في آخر {0} يوماً", s.days)))
+            // Not a Friday: these are the month's Dhuhrs, not «الجمعة».
+            val plainDay = today.with(java.time.temporal.TemporalAdjusters.nextOrSame(java.time.DayOfWeek.MONDAY))
             PrayerStats.PRAYERS.forEachIndexed { i, p ->
                 val n = s.perPrayer[i]
                 addView(LinearLayout(ctx).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                     setPadding(0, dp(12), 0, 0)
-                    addView(label(PrayerRepo.name(p, today), R.style.Text_BodyLarge, R.color.on_surface), LinearLayout.LayoutParams(dp(84), ViewGroup.LayoutParams.WRAP_CONTENT))
+                    addView(label(PrayerRepo.name(p, plainDay), R.style.Text_BodyLarge, R.color.on_surface), LinearLayout.LayoutParams(dp(84), ViewGroup.LayoutParams.WRAP_CONTENT))
                     addView(android.widget.ProgressBar(ctx, null, android.R.attr.progressBarStyleHorizontal).apply {
                         max = s.days
                         progress = n

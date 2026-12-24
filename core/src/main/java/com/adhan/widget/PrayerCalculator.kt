@@ -145,8 +145,10 @@ object PrayerCalculator {
         NONE,
         /** Times of the nearest latitude where they all exist (48.5°), see [compute]. */
         NEAREST_LATITUDE,
-        /** The sun doesn't reach the Fajr (or Isha) angle tonight: that time is a share of the night. */
-        TWILIGHT,
+        /** The sun doesn't reach the Fajr angle, the Isha angle, or either tonight: that time is a share of the night. */
+        TWILIGHT_FAJR,
+        TWILIGHT_ISHA,
+        TWILIGHT_BOTH,
     }
 
     fun approximation(date: LocalDate, lat: Double, lng: Double, zone: ZoneId, method: CalcMethod, ramadan: Boolean): Approximation {
@@ -156,12 +158,13 @@ object PrayerCalculator {
         val jd = julian(date.year, date.monthValue, date.dayOfMonth) - lng / (15.0 * 24.0)
         val fajrMissing = sunAngleTime(jd, lat, method.fajrAngle, 5.0 / 24, ccw = true).isNaN()
         val ishaMissing = method.ishaMinutes <= 0 && sunAngleTime(jd, lat, method.ishaAngle, 18.0 / 24, ccw = false).isNaN()
-        return if (fajrMissing || ishaMissing) Approximation.TWILIGHT else Approximation.NONE
+        return when {
+            fajrMissing && ishaMissing -> Approximation.TWILIGHT_BOTH
+            fajrMissing -> Approximation.TWILIGHT_FAJR
+            ishaMissing -> Approximation.TWILIGHT_ISHA
+            else -> Approximation.NONE
+        }
     }
-
-    /** Whether some of the times shown for this place and day are approximate (see [Approximation]). */
-    fun isApproximate(date: LocalDate, lat: Double, lng: Double, zone: ZoneId, method: CalcMethod, ramadan: Boolean): Boolean =
-        approximation(date, lat, lng, zone, method, ramadan) != Approximation.NONE
 
     /** The six times as hours of the local day (may be NaN where the sun doesn't reach an angle). */
     private fun hours(

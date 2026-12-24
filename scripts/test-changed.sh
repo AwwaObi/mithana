@@ -12,7 +12,10 @@
 #   - a changed file of core/ (the prayer times, shared with the watch) runs every test: all of it rests on them;
 #   - a changed asset (assets/x/y.json) runs every test that mentions its name or folder;
 #   - a changed resource (res/values/themes.xml) runs every test that mentions it;
-#   - any changed Kotlin, strings.xml or i18n file also runs TranslationsTest (new t("…") phrases).
+#   - any changed Kotlin, strings.xml or i18n file also runs TranslationsTest (new t("…") phrases);
+#   - the tests that read every source or layout run whenever one of those changed;
+#   - app/build.gradle.kts runs ContentFilesTest (its version against the changelog).
+# The watch app (wear/) has no unit tests of its own: its rules are in core/.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export MSYS_NO_PATHCONV=1
@@ -29,11 +32,13 @@ for a in "$@"; do
   esac
 done
 
+git rev-parse --verify --quiet "$base^{commit}" > /dev/null || { echo "Unknown commit: $base" >&2; exit 1; }
+
 # Edited files, plus new ones, whether the .gitignore hides them or not.
 changed=$( {
-  git diff --name-only "$base" -- app/src core/src
+  git diff --name-only "$base" -- app/src core/src app/build.gradle.kts
   git ls-files --others --exclude-standard -- app/src core/src
-  git ls-files --others --ignored --exclude-standard -- app/src core/src
+  git ls-files --others --ignored --exclude-standard -- app/src core/src ':(exclude)*.otf'  # the fonts, always there
 } | sort -u)
 if [ -z "$changed" ]; then echo "No changes since $base."; exit 0; fi
 
@@ -55,9 +60,11 @@ while IFS= read -r f; do
     app/src/main/*.kt)
       add "${stem}Test"
       for t in $(mentions "$stem"); do add "$t"; done
-      add TranslationsTest ;;
+      add TranslationsTest; add HelpSearchTest; add FragmentLifecycleGuardTest ;;
+    app/build.gradle.kts) add ContentFilesTest ;;
     app/src/main/assets/i18n/*|app/src/main/res/values*/strings.xml) add TranslationsTest ;;
     app/src/main/res/*)
+      case "$f" in */layout*) add PhotographedProblemsTest; add ContentFilesTest ;; esac
       for t in $(mentions "$name") $(mentions "$stem"); do add "$t"; done ;;
     app/src/main/assets/*)
       for t in $(mentions "$name") $(mentions "$(basename "$(dirname "$f")")"); do add "$t"; done

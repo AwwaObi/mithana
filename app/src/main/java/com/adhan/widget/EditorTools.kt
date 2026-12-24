@@ -166,10 +166,11 @@ internal class EditorTools(private val a: WidgetConfigActivity, private val kit:
         EditorPage(t("النص"), listOf(
             // Naqsh follows the wallpaper's colour until a colour of its own is picked.
             kit.switch(t("لون من خلفية الجوال"), { s.naqshDynamic }, { s.naqshDynamic = it }) { naqsh },
-            textColour { hinted() },
+            // Over the Haram's photo all the text is white.
+            textColour { hinted() && !haram },
         )),
-        EditorPage(t("الأوقات"), listOf(numbersColour { caps.numbers })),
-        EditorPage(t("التمييز"), listOf(accentColour { caps.accent }, highlight())),
+        EditorPage(t("الأوقات"), listOf(numbersColour { caps.numbers && !haram })),
+        EditorPage(t("التمييز"), listOf(accentColour { caps.accent && !haram }, highlight())),
         EditorPage(t("حدّ النص"), listOf(
             kit.slider(t("السماكة"), 0..5, { s.textOutline }, { s.textOutline = it }, ::orNone),
             kit.choices(null, { listOf("" to t("الكل")) + outlineParts.filter { it.first in a.outlined } }, { outlinePart }, { outlinePart = it }) { s.textOutline > 0 && a.outlined.size > 1 },
@@ -282,6 +283,7 @@ internal class EditorTools(private val a: WidgetConfigActivity, private val kit:
             EditorPage(t("السطر العلوي"), listOf(
                 kit.switch(t("إظهار السطر العلوي"), top, { s.showNaqshNext = it }),
                 kit.choices(t("يعرض"), { listOf(0 to t("وقت الصلاة القادمة"), 1 to t("الوقت الباقي عليها")) }, { s.naqshNextMode }, { s.naqshNextMode = it }, top),
+                kit.switch(t("ص / م بجانب الأوقات"), { s.naqshAmPm }, { s.naqshAmPm = it }) { top() && s.naqshNextMode == WidgetStyle.NAQSH_NEXT_TIME && !AppPrefs.use24h(a) },
                 kit.slider(t("المكان (أعلى / أسفل)"), -40..40, { s.naqshTopOffset }, { s.naqshTopOffset = it }, ::signed, shown = top),
             )),
             EditorPage(t("السطر السفلي"), listOf(
@@ -337,14 +339,15 @@ internal class EditorTools(private val a: WidgetConfigActivity, private val kit:
         // The colour this very text is written in, whichever of the three it is.
         val colour = (view as? TextView)?.currentTextColor?.and(0xFFFFFF)
         val l = look
-        val inAccent = colour != null && colour == l.accentColor and 0xFFFFFF
+        // The weather card's title is in the accent, though the weather may colour it for now.
+        val inAccent = colour != null && colour == l.accentColor and 0xFFFFFF || name == "weather_title"
         val inNumbers = colour != null && !inAccent && l.numberColor != 0 && colour == l.numberColor and 0xFFFFFF
         val times = name.endsWith("_time") || name.endsWith("_cell")
         val outline = WidgetOutline.partOf(name)
         val rows = (sized?.let { sizes(it, t("الحجم")) } ?: listOf(scale())) + listOfNotNull(
-            textColour { !inAccent && !inNumbers && !times },
-            numbersColour { caps.numbers && (inNumbers || times) },
-            accentColour { caps.accent && (inAccent || times) },
+            textColour { !haram && !inAccent && !inNumbers && !times },
+            numbersColour { !haram && caps.numbers && (inNumbers || times) },
+            accentColour { !haram && caps.accent && (inAccent || times) },
             outline?.let { o -> outlineColour({ o }) { s.textOutline > 0 && o in a.outlined } },
             when {
                 name == "header_title" -> city()

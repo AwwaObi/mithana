@@ -33,13 +33,26 @@ object Backup {
     /**
      * What belongs to this phone and the moment, not to the settings: a quiet time going on, alerts
      * already given, the alarm set now, what the watch link last sent (the place in it too) and
-     * knows. Never in a backup; restoring keeps this phone's own.
+     * knows, the adhans it gave, its downloads and copies. Never in a backup; restoring keeps this
+     * phone's own. A name ending in * stands for every key that starts so.
      */
     val DEVICE_STATE = mapOf(
+        "silence_state" to setOf("*"),
+        // Where the quiet time was kept before it had a file of its own: still in older backups.
         "silence" to setOf("prev", "set", "until", "index"),
         "alerts" to setOf("delivered", "dua_pending", "dua_pending_at", "alarm_at", "check_shown", "end_shown", "place_changed_at", "planned_exact"),
         "wear" to setOf("last_sent", "has_watch", "watch_ready", "watch_reachable", "nodes", "ready_nodes", "asks_nodes", "extras_nodes", "times_at", "times_changed"),
+        "global" to setOf("adhan_log", "auto_location_at"),
+        "app" to setOf("lang_pending"),
+        "auto_backup" to setOf("at", "tried"),
+        "widgets_drawn" to setOf("*"),
+        "downloads" to setOf("complete_*", "message_*"),
+        "khatma_widget" to setOf("part_*"),
     )
+
+    private fun deviceKey(file: String, key: String) = DEVICE_STATE[file].orEmpty().any {
+        if (it.endsWith("*")) key.startsWith(it.dropLast(1)) else it == key
+    }
 
     /** The most a backup file may be: far above a real one, so a wrong file is refused before it fills the memory. */
     const val MAX_BYTES = 20 * 1024 * 1024
@@ -72,7 +85,7 @@ object Backup {
             val values = LinkedHashMap<String, Any>()
             for ((k, v) in ctx.getSharedPreferences(name, Context.MODE_PRIVATE).all) {
                 if (!withPlace && name == "global" && k in PLACE_KEYS) continue
-                if (DEVICE_STATE[name]?.contains(k) == true) continue
+                if (deviceKey(name, k)) continue
                 val e = when (v) {
                     is Boolean -> JSONObject().put("t", "b").put("v", v)
                     is Int -> JSONObject().put("t", "i").put("v", v)
@@ -84,6 +97,12 @@ object Backup {
                 } ?: continue
                 entries.put(k, e)
                 values[k] = v ?: continue
+            }
+            if (name == "app") {
+                // As it is now: chosen in the phone's settings too, or left for the next start.
+                val lang = L.pendingLanguage(ctx) ?: L.languageChoice(ctx)
+                entries.put("lang", JSONObject().put("t", "i").put("v", lang))
+                values["lang"] = lang
             }
             all.put(name, entries)
             typed[name] = values
@@ -195,16 +214,27 @@ object Backup {
         // A value of another type than this phone keeps under the same name would break every
         // read of it (and the app with it): such a file is refused, nothing written.
         if (!typesAgree(data) { name -> ctx.getSharedPreferences(name, Context.MODE_PRIVATE).all }) return Result.INVALID
-        return write(data, { name -> PrefsStore(ctx.getSharedPreferences(name, Context.MODE_PRIVATE)) })
+        val sounds = AlertPrefs.library(ctx)
+        val result = write(data, { name -> PrefsStore(ctx.getSharedPreferences(name, Context.MODE_PRIVATE)) })
+        // The user's own sounds added since the backup was made: their files are still here.
+        if (result == Result.OK) {
+            val restored = AlertPrefs.library(ctx).map { it.id }
+            sounds.filter { it.id !in restored }.forEach { AlertPrefs.addToLibrary(ctx, it.id, it.name) }
+        }
+        return result
     }
+
+    /** Writes to disk what was changed in [files] a moment ago: ending the process at once would lose it. */
+    @android.annotation.SuppressLint("ApplySharedPref")
+    fun flush(ctx: Context, files: List<String>) = files.forEach { ctx.getSharedPreferences(it, Context.MODE_PRIVATE).edit().commit() }
 
     /** [data] without the backup's [DEVICE_STATE] keys, with this phone's own ([here]) in their place. */
     fun keepDevice(data: Map<String, Map<String, Any>>, here: (String) -> Map<String, Any?>): Map<String, Map<String, Any>> {
         var out = data
-        for ((name, keys) in DEVICE_STATE) {
+        for (name in DEVICE_STATE.keys) {
             val values = data[name] ?: continue
-            val mine = here(name).filterKeys { it in keys }.filterValues { it != null }.mapValues { it.value!! }
-            out = out + (name to (values.filterKeys { it !in keys } + mine))
+            val mine = here(name).filterKeys { deviceKey(name, it) }.filterValues { it != null }.mapValues { it.value!! }
+            out = out + (name to (values.filterKeys { !deviceKey(name, it) } + mine))
         }
         return out
     }
@@ -324,12 +354,15 @@ object AutoBackup {
     /** When the last copy was saved (ms), 0 before the first. */
     fun lastAt(ctx: Context) = sp(ctx).getLong("at", 0L)
 
+    /** Pure, for the tests: a last time in the future (the clock was once ahead) counts as long ago. */
+    fun due(at: Long, tried: Long, now: Long) = now - at !in 0 until WEEK && now - tried !in 0 until RETRY
+
     /** Saves a copy in the background when a week has passed since the last one. */
     fun maybeRun(ctx: Context) {
         if (!supported() || !on(ctx)) return
         val now = System.currentTimeMillis()
         val p = sp(ctx)
-        if (now - p.getLong("at", 0L) < WEEK || now - p.getLong("tried", 0L) < RETRY) return
+        if (!due(p.getLong("at", 0L), p.getLong("tried", 0L), now)) return
         if (!running.compareAndSet(false, true)) return
         p.edit().putLong("tried", now).apply()
         val app = ctx.applicationContext

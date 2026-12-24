@@ -72,6 +72,25 @@ class WatchPlanTest {
         assertEquals(1, WatchPlan.due(moved(24 * h), 36 * h, 36 * h, given).size)
     }
 
+    @Test fun anotherCitysAdhanIsANewOne() {
+        val given = setOf("ADHAN|2|${12 * h}")
+        val there = listOf(WatchPlan.Event(12 * h + 20 * min, Type.ADHAN, 2, 12 * h + 20 * min, thursday))
+        val at = 12 * h + 20 * min
+        assertEquals(1, WatchPlan.due(there, at, at, given, placeChangedAt = 12 * h + 5 * min).size)
+        // The place changed before that adhan: it was already this city's.
+        assertTrue(WatchPlan.due(there, at, at, given, placeChangedAt = 11 * h).isEmpty())
+    }
+
+    @Test fun noTwoComingPrayersShareAMoment() {
+        // Tromso, when the sun comes back: Dhuhr and Asr fall on one minute.
+        val oslo = ZoneId.of("Europe/Oslo")
+        val days = (0L until 60L).map { LocalDate.of(2027, 1, 1).plusDays(it) }
+            .map { it to PrayerCalculator.compute(it, 69.6492, 18.9553, oslo, CalcMethod.forZone(oslo.id), false, false) }
+        assertTrue(days.any { (_, t) -> t[PrayerCalculator.DHUHR] == t[PrayerCalculator.ASR] })
+        val coming = WatchPlan.coming(days, 0L).map { it.second }
+        assertTrue(coming.zipWithNext().all { (a, b) -> a < b })
+    }
+
     @Test fun anAlarmHeldBackGivesOnlyWhatStillMeansSomething() {
         val events = WatchPlan.events(listOf(thursday to times), all)
         // The reminder's alarm comes 12 minutes late, after the adhan: the adhan alone.

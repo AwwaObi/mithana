@@ -500,7 +500,7 @@ object NaqshRenderer {
             val left = if (minutes >= 60) "%d:%02d".format(java.util.Locale.ENGLISH, minutes / 60, minutes % 60) else t("{0} د", minutes)
             t("{0} بعد {1}", name, left)
         } else {
-            "${name} ${PrayerRepo.formatTime(ctx, next.millis, withAmPm = true)}"
+            "${name} ${PrayerRepo.formatTime(ctx, next.millis, withAmPm = style.naqshAmPm)}"
         }
         return listOf(Piece.Icon(R.drawable.ic_nav_alerts), Piece.Text(WidgetRenderer.convertDigits(text, style.digits)))
     }

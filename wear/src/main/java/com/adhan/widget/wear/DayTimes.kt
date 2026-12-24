@@ -84,6 +84,16 @@ object WearSettings {
             .apply()
     }
 
+    /** When the phone's place last became another city. */
+    internal const val PLACE_CHANGED = "place_changed_at"
+
+    /** Another city, not the same one moved a little (as on the phone). */
+    internal fun otherCity(from: Place, lat: Double, lng: Double): Boolean {
+        val meters = FloatArray(1)
+        android.location.Location.distanceBetween(from.lat, from.lng, lat, lng, meters)
+        return meters[0] > 50_000f
+    }
+
     /** When the change that still waits for the phone was made. */
     internal const val CHANGED = "own_times"
 
@@ -232,15 +242,11 @@ class DayTimes(val times: LongArray, val next: Int, val zone: ZoneId, val date: 
 
         /**
          * Prayer times from [nowMs] on (yesterday's after-midnight Isha, as on the phone, then today's
-         * and tomorrow's) in order; sunrise only [withSunrise].
+         * and tomorrow's) in order, no two at the same moment ([WatchPlan.coming]).
          */
-        fun upcoming(nowMs: Long, p: Place, withSunrise: Boolean = false): List<Triple<Int, Long, LocalDate>> {
+        fun upcoming(nowMs: Long, p: Place): List<Triple<Int, Long, LocalDate>> {
             val today = Instant.ofEpochMilli(nowMs).atZone(p.zone).toLocalDate()
-            return (-1L..1L).flatMap { d ->
-                val date = today.plusDays(d)
-                val t = compute(date, p)
-                t.indices.filter { withSunrise || it != PrayerCalculator.SUNRISE }.map { Triple(it, t[it], date) }
-            }.filter { it.second > nowMs }.sortedBy { it.second }
+            return WatchPlan.coming((-1L..1L).map { today.plusDays(it) }.map { it to compute(it, p) }, nowMs)
         }
     }
 }

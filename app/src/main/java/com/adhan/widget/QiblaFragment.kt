@@ -45,6 +45,8 @@ class QiblaFragment : Fragment(R.layout.activity_qibla), SensorEventListener, Re
     private var aligned = false
     /** The user's own city is known, so there is a direction to give. */
     private var placed = true
+    /** The phone has no compass: the status line says so instead of where to turn. */
+    private var noCompass = false
     private var chooseCity: View? = null
     private val rotation = FloatArray(9)
     /** [rotation] turned to the screen's own up, when the screen isn't upright. */
@@ -136,6 +138,7 @@ class QiblaFragment : Fragment(R.layout.activity_qibla), SensorEventListener, Re
         bearing = bearingTo(loc.lat, loc.lng, KAABA_LAT, KAABA_LNG)
         declination = GeomagneticField(loc.lat.toFloat(), loc.lng.toFloat(), 0f, System.currentTimeMillis()).declination
         compass.qibla = bearing
+        if (noCompass) lblStatus.text = t("جوالك ما فيه بوصلة. استخدم الزاوية المكتوبة مع بوصلة أخرى.")
         val km = distanceKm(loc.lat, loc.lng, KAABA_LAT, KAABA_LNG)
         view.findViewById<TextView>(R.id.lblBearing).text = degrees(bearing.roundToInt())
         view.findViewById<TextView>(R.id.lblCity).text = t("المسافة من {0}", loc.name)
@@ -166,7 +169,9 @@ class QiblaFragment : Fragment(R.layout.activity_qibla), SensorEventListener, Re
                 sensors.registerListener(this, mag, SensorManager.SENSOR_DELAY_GAME)
             }
             else -> {
-                if (placed) lblStatus.text = t("جوالك ما فيه بوصلة. استخدم الزاوية المكتوبة مع بوصلة أخرى.")
+                noCompass = true
+                lblAccuracy.visibility = View.GONE
+                view?.let(::showPlace)
                 return
             }
         }

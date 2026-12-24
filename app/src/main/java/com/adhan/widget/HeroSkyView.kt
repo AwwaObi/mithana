@@ -9,7 +9,6 @@ import android.util.AttributeSet
 import android.view.View
 import android.view.ViewGroup
 import kotlin.math.PI
-import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.floor
 
@@ -43,55 +42,10 @@ object MoonPhase {
     }
 }
 
-/**
- * The card's sky colours through the whole day, blended smoothly (pure, so it is unit-tested).
- * [at] takes the place in the day: 0 = sunrise, 0.5 = sunset, back to 1 = next sunrise.
- */
+/** Place in the day: 0 = sunrise, 0.5 = sunset, back to 1 = next sunrise. */
 object SkyColors {
-    /** Place in the day and three gradient colours (top corner to bottom corner). */
-    private class Key(val p: Float, val colors: IntArray)
-
-    private fun k(p: Float, a: Long, b: Long, c: Long) = Key(p, intArrayOf(a.toInt(), b.toInt(), c.toInt()))
-
-    // By day soft gold, by night black and mauve, through muted amber and plum at the edges of
-    // the day. Kept calm (low saturation), and dark behind the text so it stands out clearly.
-    private val KEYS = listOf(
-        k(0.00f, 0xFF231E18, 0xFF473826, 0xFF92754C),  // sunrise: muted amber
-        k(0.08f, 0xFF2A2215, 0xFF4E3F23, 0xFFA2874B),  // morning: soft gold
-        k(0.25f, 0xFF322A17, 0xFF564728, 0xFFB29751),  // midday: warm sand gold
-        k(0.40f, 0xFF2A2116, 0xFF4E3C25, 0xFF97744B),  // afternoon
-        k(0.50f, 0xFF1C1519, 0xFF392830, 0xFF7B594A),  // sunset: dusty plum
-        k(0.58f, 0xFF100E13, 0xFF1F1823, 0xFF45374A),  // dusk: soft mauve
-        k(0.75f, 0xFF060607, 0xFF120F15, 0xFF302636),  // midnight: black and mauve
-        k(0.92f, 0xFF0A090C, 0xFF1C161F, 0xFF473844),  // before dawn
-        k(1.00f, 0xFF231E18, 0xFF473826, 0xFF92754C),
-    )
-
     /** Place in the day from the sun's / moon's progress. */
     fun place(c: SunProgress.Cycle): Float = if (c.day) c.fraction * 0.5f else 0.5f + c.fraction * 0.5f
-
-    fun at(p: Float): IntArray = blendKeys(p) { it.colors.toList() }.toIntArray()
-
-    private fun blendKeys(p0: Float, pick: (Key) -> List<Int>): List<Int> {
-        val p = p0 - kotlin.math.floor(p0)
-        val i = KEYS.indexOfLast { it.p <= p }.coerceIn(0, KEYS.size - 2)
-        val a = KEYS[i]
-        val b = KEYS[i + 1]
-        // Linear: the colour moves at an even pace from one moment of the day to the next.
-        val t = ((p - a.p) / (b.p - a.p)).coerceIn(0f, 1f)
-        return pick(a).zip(pick(b)) { x, y -> mix(x, y, t) }
-    }
-
-    fun mix(a: Int, b: Int, t: Float): Int {
-        fun ch(s: Int) = (((a shr s) and 255) + (((b shr s) and 255) - ((a shr s) and 255)) * t).toInt()
-        return (0xFF shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
-    }
-
-    /** Relative brightness 0..1 (for tests and contrast checks). */
-    fun luminance(c: Int): Double {
-        fun lin(v: Int): Double = (v / 255.0).let { if (it <= 0.03928) it / 12.92 else Math.pow((it + 0.055) / 1.055, 2.4) }
-        return 0.2126 * lin(c shr 16 and 255) + 0.7152 * lin(c shr 8 and 255) + 0.0722 * lin(c and 255)
-    }
 }
 
 /** The prayer card's gradient, joined to the ground at the bottom of the sky banner. */

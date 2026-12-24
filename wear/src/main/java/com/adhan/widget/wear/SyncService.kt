@@ -87,6 +87,7 @@ object Sync {
         val seen = if (m.containsKey(SharedTimes.SEEN)) m.getLong(SharedTimes.SEEN) else null
         val own = sp.getLong(WearSettings.CHANGED, 0L)
         val keep = seen != null && SharedTimes.waiting(own, seen)
+        val moved = WearSettings.synced(ctx) && WearSettings.otherCity(WearSettings.place(ctx), m.getDouble("lat"), m.getDouble("lng"))
         sp.edit()
             .putLong("stamp", stamp)
             .putString("lat_s", m.getDouble("lat").toString())
@@ -94,6 +95,7 @@ object Sync {
             .putString("zone", m.getString("zone"))
             .putString("city", m.getString("city"))
             .putInt("hijri_offset", m.getInt("hijri_offset"))
+            .apply { if (moved) putLong(WearSettings.PLACE_CHANGED, System.currentTimeMillis()) }
             .apply {
                 if (seen == null) remove(SharedTimes.SEEN) else putLong(SharedTimes.SEEN, seen)
                 if (keep) return@apply

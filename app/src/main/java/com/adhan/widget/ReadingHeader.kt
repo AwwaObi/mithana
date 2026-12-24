@@ -128,11 +128,9 @@ internal fun readingLayout(context: Context, toolbar: MaterialToolbar, header: L
                 scroller.setPadding(scroller.paddingLeft, scroller.paddingTop, scroller.paddingRight, baseBottom + room)
             }
         }
-        var last = 0
-        val onScroll = { now: Int ->
+        val onScroll = { moved: Int, atTop: Boolean ->
             val room = (card.height + gap).toFloat()
-            val t = if (now <= 0) 0f else (card.translationY - (now - last)).coerceIn(-room, 0f)
-            last = now
+            val t = if (atTop) 0f else (card.translationY - moved).coerceIn(-room, 0f)
             card.translationY = t
             card.invalidate()
             coordinator.translationY = t
@@ -141,11 +139,13 @@ internal fun readingLayout(context: Context, toolbar: MaterialToolbar, header: L
         // with the screen's views and never pile up across visits.
         if (scroller is androidx.recyclerview.widget.RecyclerView) {
             scroller.addOnScrollListener(object : androidx.recyclerview.widget.RecyclerView.OnScrollListener() {
+                // The distance itself, not the difference of two offsets: a list's offset is an estimate
+                // from the rows on screen, and falls while scrolling down when a tall row leaves.
                 override fun onScrolled(rv: androidx.recyclerview.widget.RecyclerView, dx: Int, dy: Int) =
-                    onScroll(rv.computeVerticalScrollOffset())
+                    onScroll(dy, !rv.canScrollVertically(-1))
             })
         } else {
-            scroller.setOnScrollChangeListener { _, _, y, _, _ -> onScroll(y) }
+            scroller.setOnScrollChangeListener { _, _, y, _, oldY -> onScroll(y - oldY, y <= 0) }
         }
     }
 

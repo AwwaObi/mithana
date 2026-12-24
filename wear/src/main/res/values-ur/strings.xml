@@ -72,7 +72,7 @@
     <string name="earlier_fmt">%1$s ایک منٹ پہلے</string>
     <string name="later_fmt">%1$s ایک منٹ بعد</string>
     <plurals name="minutes">
-        <item quantity="one">%d منٹ</item>
-        <item quantity="other">%d منٹ</item>
+        <item quantity="one">%s منٹ</item>
+        <item quantity="other">%s منٹ</item>
     </plurals>
 </resources>

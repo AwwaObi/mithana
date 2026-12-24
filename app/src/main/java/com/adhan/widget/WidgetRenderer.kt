@@ -202,6 +202,21 @@ object WidgetRenderer {
         return kind != Kind.STRIP && (kind != Kind.SMALL || hDp >= 150)
     }
 
+    /**
+     * Whether the design is about a bar of the time passed (the day's progress, the horizontal
+     * line, Ramadan's fast), redrawn as often as «شريط التقدم» so it doesn't stand still.
+     */
+    fun showsMovingBar(ctx: Context, style: WidgetStyle, wDp: Int, hDp: Int): Boolean = when (drawnLayout(style, wDp, hDp)) {
+        WidgetStyle.LAYOUT_DAY_PROGRESS, WidgetStyle.LAYOUT_HORIZONTAL -> true
+        // Outside Ramadan its bar is empty. Tomorrow too: the last evening of Sha'ban has one.
+        WidgetStyle.LAYOUT_RAMADAN -> {
+            val zone = AppPrefs.location(ctx).zoneId
+            val today = LocalDate.now(zone)
+            Hijri.isRamadan(today, zone) || Hijri.isRamadan(today.plusDays(1), zone)
+        }
+        else -> false
+    }
+
     /** Whether a widget of this style and size shows the bar between an adhan and its iqama. */
     fun showsIqamaBar(style: WidgetStyle, wDp: Int, hDp: Int): Boolean {
         if (drawnLayout(style, wDp, hDp) in NO_EXTRAS) return false
@@ -368,14 +383,15 @@ object WidgetRenderer {
             Kind.LIST, Kind.LARGE -> true
         }
         val noHeader = layout == WidgetStyle.LAYOUT_MINIMAL || layout == WidgetStyle.LAYOUT_M_FRIEZE || layout == WidgetStyle.LAYOUT_M_DHIKR
-        // The board and the seal show the date only (no city).
-        val dateOnly = layout == WidgetStyle.LAYOUT_M_BOARD || layout == WidgetStyle.LAYOUT_M_SEAL
-        if (!noHeader && headerFits && ((style.showCity && !dateOnly) || style.showHijri || style.showGregorian)) result += SizeTarget.HEADER
+        if (!noHeader && headerFits && ((style.showCity && !dateOnly(layout)) || style.showHijri || style.showGregorian || style.showWeather)) result += SizeTarget.HEADER
         // «شريط التقدم» writes its prayer names at the iqama's size, and has no dhikr.
         if (showsIqamaBar(style, wDp, hDp) || showsProgress(style, wDp, hDp)) result += SizeTarget.IQAMA
         if (style.showDhikr && style.footer != WidgetStyle.FOOTER_PROGRESS && layout != WidgetStyle.LAYOUT_M_FRIEZE && dhikrHeight(layout, kind, wDp, hDp) > 0) result += SizeTarget.DHIKR
         return result
     }
+
+    /** The board and the seal have a line for the date only (no city; the weather goes on it). */
+    private fun dateOnly(layout: Int) = layout == WidgetStyle.LAYOUT_M_BOARD || layout == WidgetStyle.LAYOUT_M_SEAL
 
     /**
      * Designs whose builders give their text fixed sizes and no weight: the general size and
@@ -444,18 +460,16 @@ object WidgetRenderer {
         val times = SizeTarget.PRAYER_TIMES in targets
         val calendar = layout == WidgetStyle.LAYOUT_HIJRI_CALENDAR || layout == WidgetStyle.LAYOUT_CALENDAR_SUMMARY
         val naqsh = layout == WidgetStyle.LAYOUT_NAQSH
-        // The board and the seal have a line for the date only.
-        val dateOnly = layout == WidgetStyle.LAYOUT_M_BOARD || layout == WidgetStyle.LAYOUT_M_SEAL
         return EditorCaps(
             font = true,
             // Naqsh has its own weights and sizes for its clock, day and lines.
             weight = !naqsh,
             scale = !naqsh,
             numbers = layout !in NO_NUMBERS,
-            accent = layout != WidgetStyle.LAYOUT_WEATHER,
+            accent = true,
             amPm = times || SizeTarget.NEXT in targets || layout in TIMED,
             dates = header || calendar,
-            city = header && !dateOnly,
+            city = header && !dateOnly(layout),
             sunrise = SizeTarget.PRAYER_NAMES in targets && !calendar,
             countdown = SizeTarget.COUNTDOWN in targets,
             // Only where there are prayer cells to mark (the day tables included).
@@ -472,7 +486,7 @@ object WidgetRenderer {
             weather = when {
                 layout == WidgetStyle.LAYOUT_WEATHER || naqsh -> false
                 layout in FIXED_TEXT || calendar -> true
-                else -> header && !dateOnly
+                else -> header
             },
             // «ذكر الوقت» is the dhikr itself: no bottom line to choose.
             footer = SizeTarget.DHIKR in targets && layout != WidgetStyle.LAYOUT_M_DHIKR,
@@ -620,6 +634,9 @@ object WidgetRenderer {
         var background: android.graphics.Bitmap? = null
         val views = try {
             buildViews(ctx, style, innerW, innerH, imageFile, forHomeScreen, sampleIqama).also {
+                // The general size and weight for designs whose text sizes are fixed in their builder:
+                // before the ornament is cleared round the words, which they move.
+                if (suits && style.layout in FIXED_TEXT) WidgetText.applySizeAndWeight(ctx, it, style, innerW, innerH)
                 // Not the exact size (the picture is stretched to the launcher's own): wider round the letters.
                 background = WidgetOutline.maskOrnament(
                     ctx, it, style, reachDp = if (forHomeScreen && !exactSize) 12f else 6f,
@@ -632,8 +649,6 @@ object WidgetRenderer {
             BackgroundRenderer.pending.set(null)
         }
         return views.apply {
-            // The general size and weight for designs whose text sizes are fixed in their builder.
-            if (suits && style.layout in FIXED_TEXT) WidgetText.applySizeAndWeight(ctx, this, style, innerW, innerH)
             if (behind && layoutId != R.layout.widget_bitmap) {
                 // The letters go into the stretched picture only where its size is exact.
                 val whole = WidgetOutline.addBehind(ctx, this, style, innerW, innerH, bake = exactSize, background = background)
@@ -1003,7 +1018,7 @@ object WidgetRenderer {
                     visible(R.id.header_title, false)
                     visible(R.id.header_date, false)
                 } else {
-                    fillHeader(rv, style, loc, today, ::setText, ::visible, weatherText(ctx, style), fastNote(ctx, loc, today)?.let { (evening, names) -> if (evening) t("صيام غدًا: {0}", names) else t("صيام اليوم: {0}", names) })
+                    fillHeader(rv, style, loc, today, ::setText, ::visible, weatherText(ctx, style), fastNote(ctx, loc, today)?.let { (evening, names) -> if (evening) t("صيام غدًا: {0}", names) else t("صيام اليوم: {0}", names) }, cityLine = !dateOnly(visualLayout))
                 }
 
                 if (style.showCountdown) {
@@ -1097,7 +1112,10 @@ object WidgetRenderer {
             ctx, rv, wDp, hDp,
             sameLine = (renderKind == Kind.LARGE && visualLayout != WidgetStyle.LAYOUT_SPLIT) || renderKind == Kind.STRIP,
             dates = if (renderKind == Kind.SMALL || renderKind == Kind.STRIP) emptyList() else
-                shorterDates(style, loc, today, fastNote(ctx, loc, today)?.let { (evening, _) -> if (evening) t("صيام غدًا") else t("صيام اليوم") })
+                shorterDates(
+                    style, loc, today, fastNote(ctx, loc, today)?.let { (evening, _) -> if (evening) t("صيام غدًا") else t("صيام اليوم") },
+                    weather = if (style.showWeather && !(style.showCity && !dateOnly(visualLayout))) weatherText(ctx, style) else null,
+                )
                     .map { styled(convertDigits(it, style.digits), style, false, phoneFont = font == null) },
         )
         WidgetText.keepWhole(ctx, rv, style, wDp, hDp)
@@ -2300,7 +2318,8 @@ object WidgetRenderer {
         val rv = RemoteViews(ctx.packageName, R.layout.widget_prayer_log)
         rv.setImageViewBitmap(R.id.bg, BackgroundRenderer.render(ctx, style, imageFile, wDp, hDp))
         ornamentStrip(ctx, rv, style, wDp, hDp)
-        val today = PrayerRepo.today(ctx)
+        // After midnight and before Fajr, still the evening's: its Isha is logged on its own day.
+        val today = Sunnah.day(ctx)
         val ids = intArrayOf(R.id.plog0, R.id.plog1, R.id.plog2, R.id.plog3, R.id.plog4)
         val indices = intArrayOf(
             PrayerCalculator.FAJR, PrayerCalculator.DHUHR, PrayerCalculator.ASR,
@@ -2587,9 +2606,13 @@ object WidgetRenderer {
         return rv
     }
 
+    /** The accents a widget has before one is picked: a plain style's, and the app's own look by day and night. */
+    private val DEFAULT_ACCENTS by lazy { setOf(WidgetStyle().accentColor, Presets.MITHANA_LIGHT.accentColor, Presets.MITHANA_DARK.accentColor) }
+
     private fun buildWeather(ctx: Context, style: WidgetStyle, wDp: Int, hDp: Int, imageFile: File): RemoteViews {
         val report = WeatherRepo.cached(ctx)
-        val wstyle = if (report != null) style.copy(accentColor = WeatherRepo.accent(report.code, report.temp)) else style
+        // The weather's own colour, until the user picks one (or takes the time of day's).
+        val wstyle = if (report != null && style.accentColor in DEFAULT_ACCENTS) style.copy(accentColor = WeatherRepo.accent(report.code, report.temp)) else style
         val wide = wDp >= WIDE_DP
         val rv = RemoteViews(ctx.packageName, if (wide) R.layout.widget_weather_wide else R.layout.widget_weather)
         rv.setImageViewBitmap(R.id.bg, BackgroundRenderer.render(ctx, wstyle, imageFile, wDp, hDp))
@@ -2923,11 +2946,13 @@ object WidgetRenderer {
         visible: (Int, Boolean) -> Unit,
         weather: String?,
         fast: String? = null,
+        /** false where the city's line isn't shown: the weather goes with the date. */
+        cityLine: Boolean = true,
     ) {
         visible(R.id.header_title, style.showCity)
         // The weather beside the city, where there is room; the date line under it stays short
         // enough not to run into the countdown.
-        val weatherByCity = style.showCity && style.showWeather && weather != null
+        val weatherByCity = cityLine && style.showCity && style.showWeather && weather != null
         if (weatherByCity) setText(R.id.header_title, loc.name + " · " + weather, true)
         val dateParts = buildList {
             if (style.showHijri) add(Hijri.format(today, loc.zoneId))
@@ -2941,15 +2966,17 @@ object WidgetRenderer {
 
     /**
      * Shorter forms of the header's date line, longest first, for a widget too narrow for all of it:
-     * the names of the fast go first, then the Hijri year, the weekday, and last the fast itself.
+     * the names of the fast go first, then the Hijri year, the weekday, the fast itself, and last
+     * the [weather] (when it is on this line).
      */
-    private fun shorterDates(style: WidgetStyle, loc: LocationInfo, today: LocalDate, fast: String?): List<String> {
+    private fun shorterDates(style: WidgetStyle, loc: LocationInfo, today: LocalDate, fast: String?, weather: String?): List<String> {
         val day = PrayerRepo.dayName(today)
         val hijri = if (style.showHijri) Hijri.format(today, loc.zoneId, withYear = false) else null
         val greg = if (style.showGregorian) PrayerRepo.gregorian(today) else null
         val short = fast?.takeIf { style.showHijri }?.substringBefore(":")
         return listOf(
-            listOf(day, hijri, greg, short), listOf(hijri, greg, short), listOf(day, hijri, greg), listOf(hijri, greg), listOf(hijri ?: greg),
+            listOf(day, hijri, greg, short, weather), listOf(hijri, greg, short, weather), listOf(day, hijri, greg, weather),
+            listOf(hijri, greg, weather), listOf(hijri ?: greg, weather), listOf(hijri ?: greg),
         ).map { it.filterNotNull().joinToString(" · ") }.distinct().filter { it.isNotEmpty() }
     }
 

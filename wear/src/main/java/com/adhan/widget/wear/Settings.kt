@@ -128,6 +128,7 @@ fun ChoiceScreen(choice: Choice, onDone: () -> Unit) {
                 OptionRow(s, stringResource(name), i == WearSettings.strength(ctx)) {
                     WearSettings.setStrength(ctx, i)
                     WearAlerts.feel(ctx)
+                    WearAlerts.reportReady(ctx)  // the new strength's channel may be on where the last one's was off
                     onDone()
                 }
             }

@@ -42,6 +42,15 @@ object TimeAdjustDialog {
     /** One time's minutes: − and + a minute at a time, or the number typed in. */
     fun show(ctx: Context, i: Int, onChanged: () -> Unit) {
         val today = PrayerRepo.today(ctx)
+        val place = AppPrefs.location(ctx)
+        // The place changed while this was open (a location just found): these minutes were chosen
+        // over the other city's times, so it opens again on the new one's instead of saving.
+        fun save(minutes: Int) {
+            val now = AppPrefs.location(ctx)
+            if (now.lat != place.lat || now.lng != place.lng) return show(ctx, i, onChanged)
+            TimeAdjust.set(ctx, i, minutes)
+            onChanged()
+        }
         val raw = PrayerRepo.rawTimesFor(ctx, today)[i]
         val range = TimeAdjust.range(ctx, i)
         var value = TimeAdjust.minutes(ctx, i).coerceIn(range)
@@ -144,16 +153,10 @@ object TimeAdjustDialog {
             .setTitle(t("تعديل وقت {0}", PrayerRepo.name(i, today)))
             .setView(body)
             .setPositiveButton(t("حفظ")) { _, _ ->
-                if (value != TimeAdjust.minutes(ctx, i)) {
-                    TimeAdjust.set(ctx, i, value)
-                    onChanged()
-                }
+                if (value != TimeAdjust.minutes(ctx, i)) save(value)
             }
             .setNegativeButton(t("إلغاء"), null)
-        if (TimeAdjust.minutes(ctx, i) != 0) b.setNeutralButton(t("بدون تعديل")) { _, _ ->
-            TimeAdjust.set(ctx, i, 0)
-            onChanged()
-        }
+        if (TimeAdjust.minutes(ctx, i) != 0) b.setNeutralButton(t("بدون تعديل")) { _, _ -> save(0) }
         b.show()
     }
 }

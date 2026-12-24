@@ -20,6 +20,9 @@ object CommandRunner {
     /** The settings files a look may change; an undo puts back what the command changed in them. */
     private val LOOK_FILES = listOf("global", "app", "widgets")
 
+    /** The settings files any command may change ([set]). */
+    private val COMMAND_FILES = LOOK_FILES + listOf("alerts", "iqama", "time_adjust")
+
     /**
      * What is left to show once the screen is made again with a new look: the undo ([changed])
      * and the rest of the command ([then]: a dialog or a page shown before that would be lost
@@ -115,7 +118,7 @@ object CommandRunner {
             AppPrefs.THEME_DARK -> Configuration.UI_MODE_NIGHT_YES
             else -> system
         }
-        PrayerWidgetProvider.updateAll(main)
+        PrayerWidgetProvider.timesChanged(main)  // the khatma page's widget too
         WearLink.push(main)
         AdhanApp.applyTheme(theme)
         // A new light/dark mode makes the screen again by itself; anything else needs it here.
@@ -282,6 +285,7 @@ object CommandRunner {
             val left = (if (ready) emptyList() else ons.map { it.key to it.value }) +
                 (if (needsAdhan) listOf("adhan" to "on") else emptyList()) +
                 listOfNotNull(open?.let { "open" to it.target }, open?.sura?.let { "sura" to it.toString() })
+            Backup.flush(main, COMMAND_FILES)  // the restart ends the process at once
             main.changeLanguage(language.choice, left.takeIf { it.isNotEmpty() }?.joinToString("&", "v=${Commands.VERSION}&") { "${it.first}=${it.second}" })
             return
         }
