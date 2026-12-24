@@ -64,7 +64,7 @@ while IFS= read -r f; do
     app/src/main/*.kt)
       add "${stem}Test"
       for t in $(mentions "$stem"); do add "$t"; done
-      add TranslationsTest; add HelpSearchTest; add FragmentLifecycleGuardTest ;;
+      add TranslationsTest; add HelpSearchTest; add FragmentLifecycleGuardTest; add WidgetCallsGuardTest; add NoWidgetServiceTest ;;
     app/build.gradle.kts) add ContentFilesTest ;;
     app/src/main/assets/i18n/*|app/src/main/res/values*/strings.xml) add TranslationsTest ;;
     app/src/main/res/*)
