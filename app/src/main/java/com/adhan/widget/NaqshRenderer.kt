@@ -207,7 +207,7 @@ object NaqshRenderer {
         }
         // Never wider than the widget.
         val maxWidth = (canvas.width - 2 * margin)
-        val width = paint.measureText(text) + weightPx(paint, style.naqshClockWeight)
+        val width = paint.measureText(text) + weightPx(paint, style.naqshClockWeight, style.naqshClockInk)
         if (width > maxWidth) paint.textSize *= maxWidth / width
         val fm = paint.fontMetrics
         val baseline = cy - (fm.ascent + fm.descent) / 2f
@@ -222,7 +222,7 @@ object NaqshRenderer {
             Shader.TileMode.CLAMP,
         )
         paint.color = color
-        val weight = weightPx(paint, style.naqshClockWeight)
+        val weight = weightPx(paint, style.naqshClockWeight, style.naqshClockInk)
         if (knockout) knockOut(canvas, text, cx, baseline, paint, style.naqshKnockGap, weight)
         glow(canvas, text, cx, baseline, paint, style.naqshGlow, weight)
         if (edged(style)) canvas.drawText(text, cx, baseline, edgePaint(paint, color, weight, paint.textSize * 0.045f))
@@ -250,10 +250,10 @@ object NaqshRenderer {
             textScaleX = style.naqshDayWidth.coerceIn(40, 250) / 100f
         }
         val maxWidth = min(DAY_WIDTH * unit * scale * paint.textScaleX, (canvas.width - 2 * margin))
-        val width = paint.measureText(text) + weightPx(paint, style.naqshDayWeight)
+        val width = paint.measureText(text) + weightPx(paint, style.naqshDayWeight, style.naqshDayInk)
         if (width > maxWidth) paint.textSize *= maxWidth / width
         val baseline = cy - (paint.ascent() + paint.descent()) / 2f
-        val weight = weightPx(paint, style.naqshDayWeight)
+        val weight = weightPx(paint, style.naqshDayWeight, style.naqshDayInk)
         if (knockout) knockOut(canvas, text, cx, baseline, paint, style.naqshKnockGap, weight)
         glow(canvas, text, cx, baseline, paint, style.naqshGlow, weight)
         if (edged(style)) canvas.drawText(text, cx, baseline, edgePaint(paint, color, weight, paint.textSize * 0.06f))
@@ -436,7 +436,9 @@ object NaqshRenderer {
     }
 
     /** The extra stroke that makes a face heavier: [weight] 0–20, in two-hundredths of its size. */
-    private fun weightPx(paint: Paint, weight: Int) = paint.textSize * weight.coerceIn(0, 20) / 200f
+    /** Extra thickness; none for an outline alone ([ink]), whose own thickness decides. */
+    private fun weightPx(paint: Paint, weight: Int, ink: Int) =
+        if (ink == WidgetStyle.INK_STROKE) 0f else paint.textSize * weight.coerceIn(0, 20) / 200f
 
     /** A soft shadow under the big text, [percent] 0–100 of its strength; the text itself is drawn next. */
     private fun glow(canvas: Canvas, text: String, x: Float, baseline: Float, paint: Paint, percent: Int, weight: Float) {
@@ -478,7 +480,8 @@ object NaqshRenderer {
         }
         if (ink != WidgetStyle.INK_FILL) {
             paint.style = Paint.Style.STROKE
-            paint.strokeWidth = stroke + if (ink == WidgetStyle.INK_STROKE) weight else 0f
+            // Outline-only ink is as thick as its own setting says: the weight is the fill's.
+            paint.strokeWidth = stroke
             canvas.drawText(text, x, baseline, paint)
         }
     }

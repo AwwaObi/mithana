@@ -8,6 +8,7 @@ import android.widget.TextView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -86,6 +87,22 @@ class WidgetDrawingTest {
             val own = text.typeface
             WidgetRenderer.applyMithanaFont(app, root, style)
             assertSame(own, text.typeface)
+        }
+    }
+
+    @Test fun theGeneralSizeReachesTheLongText() {
+        for ((layout, id) in listOf(
+            WidgetStyle.LAYOUT_AYAH to R.id.ayah_text, WidgetStyle.LAYOUT_PARENTS to R.id.parents_body,
+            WidgetStyle.LAYOUT_SEASON to R.id.season_body, WidgetStyle.LAYOUT_DAILY_SUNNAH to R.id.daily_text,
+        )) {
+            fun text(scale: Int): TextView {
+                val style = WidgetStyle(followSystem = false, layout = layout, textScale = scale)
+                return WidgetText.layOut(app, drawn(style, 400, 400), 400, 400, style).findViewById(id)
+            }
+            val normal = text(100)
+            assertTrue("smaller", text(70).textSize < normal.textSize)
+            assertTrue("larger", text(160).autoSizeMaxTextSize > normal.autoSizeMaxTextSize)
+            assertTrue("never smaller when enlarged", text(160).textSize >= normal.textSize)
         }
     }
 

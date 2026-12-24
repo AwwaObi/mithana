@@ -125,6 +125,25 @@ class AdhanDeliveryTest {
         assertNull("once", posted())
     }
 
+    /** Its time may be moved after the unlock: by then it counts as delivered under the time it was given at. */
+    @Test fun anAdhanGivenBeforeUnlockIsKeptAsDelivered() {
+        val e = AlertScheduler.events(app).filter { AlertPlan.isAdhan(it) && it.at <= System.currentTimeMillis() }.maxByOrNull { it.at }!!
+        app.createDeviceProtectedStorageContext().getSharedPreferences("locked_alerts", Context.MODE_PRIVATE)
+            .edit().putStringSet("given", setOf(e.at.toString())).commit()
+        AlertScheduler.scheduleNext(app)
+        val delivered = AlertPrefs.delivered(app)
+        assertTrue(AlertPlan.key(e) in delivered)
+        val moved = e.copy(at = e.at + 5 * 60_000L, prayerAt = e.at + 5 * 60_000L)
+        assertTrue(AlertPlan.key(moved) in AlertPlan.withMoved(delivered, listOf(moved)))
+    }
+
+    /** An iqama long after its adhan: its alert stays a while, not one minute. */
+    @Test fun aLateIqamasAlertStays() {
+        IqamaPrefs.setMinutes(app, index, 70)
+        Notifier.iqama(app, index, System.currentTimeMillis())
+        assertTrue(nm.getNotification(Notifier.ID_IQAMA).timeoutAfter >= 15 * 60_000L)
+    }
+
     // ---- a restart ----
 
     @Test fun aRestartPlansTheAdhanAgain() {

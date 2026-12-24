@@ -372,6 +372,10 @@ object WidgetRenderer {
     val QURAN_TEXT = setOf(R.id.ayah_text, R.id.parents_body)
     private val QURAN_DESIGNS = setOf(WidgetStyle.LAYOUT_AYAH, WidgetStyle.LAYOUT_PARENTS)
 
+    /** The long texts that fit themselves to their box, and their designs: the general size reaches them by [applyMainTextSize]. */
+    val MAIN_TEXT = setOf(R.id.ayah_text, R.id.parents_body, R.id.season_body, R.id.daily_text)
+    private val MAIN_TEXT_DESIGNS = QURAN_DESIGNS + setOf(WidgetStyle.LAYOUT_SEASON, WidgetStyle.LAYOUT_DAILY_SUNNAH)
+
     /** Designs that show a time beside which ص/م can be written. */
     private val TIMED = setOf(
         WidgetStyle.LAYOUT_RAMADAN, WidgetStyle.LAYOUT_FRIDAY, WidgetStyle.LAYOUT_QIBLA,
@@ -424,7 +428,8 @@ object WidgetRenderer {
         val footer: Boolean,
     )
 
-    fun editorCaps(style: WidgetStyle, wDp: Int, hDp: Int): EditorCaps {
+    /** [mainSized]: whether this phone's widgets can take a chosen size for their [MAIN_TEXT] ([sizesMainText]). */
+    fun editorCaps(style: WidgetStyle, wDp: Int, hDp: Int, mainSized: Boolean = Build.VERSION.SDK_INT !in 26..30): EditorCaps {
         val layout = style.layout.takeIf { extraLayoutSuits(it, wDp, hDp) } ?: WidgetStyle.LAYOUT_AUTO
         // What this layout has room for whatever is switched on now (a switch must stay in place
         // after it is turned off, or the part could never come back).
@@ -451,7 +456,7 @@ object WidgetRenderer {
             font = true,
             // Naqsh has its own weights and sizes for its clock, day and lines.
             weight = !naqsh,
-            scale = !naqsh,
+            scale = !naqsh && (mainSized || layout !in MAIN_TEXT_DESIGNS),
             numbers = layout !in NO_NUMBERS,
             accent = !noAccent || progress || iqamaBar,
             accentOnBar = noAccent && !progress && iqamaBar,
@@ -626,7 +631,9 @@ object WidgetRenderer {
         // text drawn into their background picture (the home screen can't use the app's fonts, nor
         // the Quran's own, whatever the widget's font).
         val fontText = suits && (style.layout in QURAN_DESIGNS || style.layout in FONT_PASS && FontCatalog.byKey(fontKey(ctx, style)) != null)
-        val behind = forHomeScreen && (style.textOutline > 0 || fontText) && style.layout != WidgetStyle.LAYOUT_NAQSH
+        // And a long text of a chosen size: the launcher would fit it to its box whatever the choice.
+        val sizedText = suits && exactSize && style.textScale != 100 && style.layout in MAIN_TEXT_DESIGNS
+        val behind = forHomeScreen && (style.textOutline > 0 || fontText || sizedText) && style.layout != WidgetStyle.LAYOUT_NAQSH
         BackgroundRenderer.deferOrnament.set(true)
         // That background picture replaces the plain one: the plain one is held back, not sent too.
         BackgroundRenderer.deferAny.set(behind)
@@ -908,6 +915,11 @@ object WidgetRenderer {
                 rv.setOnClickPendingIntent(R.id.dhikr, nextDua)
                 rv.setOnClickPendingIntent(R.id.dhikr_box, nextDua)
                 dhikrTap = nextDua
+            } else {
+                // Said here too: a home screen may reuse the views of a drawing with a dhikr, and its tap.
+                val home = homeTap(ctx, style)
+                rv.setOnClickPendingIntent(R.id.dhikr, home)
+                rv.setOnClickPendingIntent(R.id.dhikr_box, home)
             }
         }
 
@@ -1225,6 +1237,38 @@ object WidgetRenderer {
         })
     }
 
+    /** Whether the general size can reach [MAIN_TEXT] here: before Android 8 it doesn't fit itself, and later it has to be drawn in the app, at an exact size. */
+    fun sizesMainText(ctx: Context) = Build.VERSION.SDK_INT < 26 ||
+        supportsExactWidgetSizes(AppPrefs.legacyWidgetCompatibility(ctx), Build.VERSION.SDK_INT)
+
+    /** The general size on a [MAIN_TEXT], as [applyDhikrSize]: above 100% it may grow further where there is room, below it is that much smaller than what fits. */
+    private fun applyMainTextSize(ctx: Context, root: View, style: WidgetStyle) {
+        val pct = style.textScale.coerceIn(50, 200)
+        if (pct == 100 || !sizesMainText(ctx)) return
+        val tv = MAIN_TEXT.firstNotNullOfOrNull { root.findViewById<android.widget.TextView>(it) } ?: return
+        if (androidx.core.widget.TextViewCompat.getAutoSizeTextType(tv) == androidx.core.widget.TextViewCompat.AUTO_SIZE_TEXT_TYPE_NONE) return
+        if (pct > 100) {
+            androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+                tv,
+                androidx.core.widget.TextViewCompat.getAutoSizeMinTextSize(tv),
+                androidx.core.widget.TextViewCompat.getAutoSizeMaxTextSize(tv) * pct / 100,
+                androidx.core.widget.TextViewCompat.getAutoSizeStepGranularity(tv).coerceAtLeast(1),
+                TypedValue.COMPLEX_UNIT_PX,
+            )
+            return
+        }
+        tv.addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
+            override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
+                if (r <= l || b <= t) return
+                tv.removeOnLayoutChangeListener(this)
+                val least = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 8f, tv.resources.displayMetrics)
+                // The one size it may have, taken at once: it is laid out again here.
+                val px = maxOf(least, tv.textSize * pct / 100f).roundToInt()
+                androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithPresetSizes(tv, intArrayOf(px), TypedValue.COMPLEX_UNIT_PX)
+            }
+        })
+    }
+
     /** The largest the dhikr may grow, in sp, for the chosen size (percent). */
     fun dhikrMaxSp(sizePercent: Int): Int = (30 * sizePercent / 100).coerceIn(9, 90)
 
@@ -1239,8 +1283,11 @@ object WidgetRenderer {
      * laid out in the app (the fitting passes, the picture for the home screen, the preview).
      */
     fun applyMithanaFont(ctx: Context, root: View, style: WidgetStyle? = null) {
-        // Everywhere the widget is laid out in the app, its dhikr also takes the chosen size.
-        if (style != null) applyDhikrSize(root, style)
+        // Everywhere the widget is laid out in the app, its dhikr also takes the chosen size, and its long text.
+        if (style != null) {
+            applyDhikrSize(root, style)
+            applyMainTextSize(ctx, root, style)
+        }
         val mithanaRoot = root.findViewById<View>(R.id.m_strip) != null || root.findViewById<View>(R.id.m_seal) != null ||
             root.findViewById<View>(R.id.m_joint0) != null
         // The designs with their own fixed layout (Ramadan, the calendars…) take the font the same way.

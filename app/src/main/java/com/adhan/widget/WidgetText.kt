@@ -44,7 +44,8 @@ object WidgetText {
     fun applySizeAndWeight(ctx: Context, rv: RemoteViews, style: WidgetStyle, wDp: Int, hDp: Int) {
         // The sizes in the layouts are for a widget of about 300×150 (or a 165 square): a larger one grows its text.
         val natural = if (wDp >= 250) kotlin.math.sqrt(wDp / 300f * hDp / 150f) else kotlin.math.sqrt(wDp / 165f * hDp / 165f)
-        val scale = style.textScale.coerceIn(50, 200) / 100f * natural.coerceIn(1f, 1.8f)
+        val normal = natural.coerceIn(1f, 1.8f)
+        val scale = style.textScale.coerceIn(50, 200) / 100f * normal
         runCatching {
             val root = layOut(ctx, rv, wDp, hDp, style)
             val phoneFont = FontCatalog.byKey(WidgetRenderer.fontKey(ctx, style)) == null
@@ -71,7 +72,7 @@ object WidgetText {
             }
             // Larger or bolder text never runs out of the widget: the size is lowered to what
             // fits its height (a design already full at the normal size is left as it was).
-            val fitted = wholeScale(root, rv, base, scale) ?: fitScale(root, base, scale.coerceAtMost(style.textScale.coerceIn(50, 200) / 100f), full = needsAtNormal(root, base))
+            val fitted = wholeScale(root, rv, base, scale, normal) ?: fitScale(root, base, scale.coerceAtMost(style.textScale.coerceIn(50, 200) / 100f), full = needsAtNormal(root, base))
             // At 1 too: a home screen may reuse the views of a drawing with larger text.
             texts.forEach { v -> rv.setTextViewTextSize(v.id, TypedValue.COMPLEX_UNIT_PX, base.getValue(v) * fitted) }
         }
@@ -81,19 +82,26 @@ object WidgetText {
      * The largest scale up to [wanted] at which every text of [root] is whole at the widget's real
      * size: nothing cut, shortened or pushed out. Before the text gets small, the ornament under the
      * title goes, then the hint line. Null when no scale does it (a long hadith in a short widget).
+     * Above [normal] (the scale at 100%) the small lines grow only while the long text keeps its size.
      */
-    private fun wholeScale(root: View, rv: RemoteViews, base: Map<TextView, Float>, wanted: Float): Float? {
+    private fun wholeScale(root: View, rv: RemoteViews, base: Map<TextView, Float>, wanted: Float, normal: Float): Float? {
         val w = View.MeasureSpec.makeMeasureSpec(root.width, View.MeasureSpec.EXACTLY)
         val h = View.MeasureSpec.makeMeasureSpec(root.height, View.MeasureSpec.EXACTLY)
+        fun layAt(s: Float) {
+            base.forEach { (v, px) -> v.setTextSize(TypedValue.COMPLEX_UNIT_PX, px * s) }
+            root.measure(w, h)
+            root.layout(0, 0, root.measuredWidth, root.measuredHeight)
+        }
+        val main = if (wanted > normal) base.keys.firstOrNull { it.id in WidgetRenderer.MAIN_TEXT } else null
+        val least = main?.let { layAt(normal); it.textSize } ?: 0f
         fun largest(from: Float, to: Float): Float? {
             var s = from
             while (true) {
-                base.forEach { (v, px) -> v.setTextSize(TypedValue.COMPLEX_UNIT_PX, px * s) }
-                root.measure(w, h)
-                root.layout(0, 0, root.measuredWidth, root.measuredHeight)
-                if (isWhole(root)) return s
+                layAt(s)
+                if (isWhole(root) && (main == null || s <= normal || main.textSize >= least)) return s
                 if (s <= to) return null
-                s = maxOf(to, s * 0.93f)
+                val next = maxOf(to, s * 0.93f)
+                s = if (main != null && s > normal) maxOf(next, normal) else next
             }
         }
         val good = minOf(wanted, 1f) * 0.95f

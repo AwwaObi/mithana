@@ -282,7 +282,11 @@ class AlertsFragment : GroupedFragment() {
         group(t("وقت الصلاة")) {
             switchRow(
                 R.drawable.ic_bell_off, t("تصميت الجوال"), silenceOn,
-                summary = if (silenceOn) t("من الأذان حتى بعد الإقامة بـ{0}", AlertPrefs.minutesText(after)) else t("يصمت من الأذان حتى بعد الإقامة، ثم يرجع كما كان"),
+                summary = when {
+                    !silenceOn -> t("يصمت من الأذان حتى بعد الإقامة، ثم يرجع كما كان")
+                    after == 0 -> t("من الأذان حتى الإقامة")
+                    else -> t("من الأذان حتى بعد الإقامة بـ{0}", AlertPrefs.minutesText(after))
+                },
             ) { checked ->
                 if (checked) turnOnTimed(exact = true) { Silencer.setEnabled(ctx, true) }
                 else {
@@ -291,7 +295,7 @@ class AlertsFragment : GroupedFragment() {
                 }
             }
             if (silenceOn) {
-                row(R.drawable.ic_timer, t("يرجع الصوت"), t("بعد الإقامة بـ{0}", AlertPrefs.minutesText(after))) { chooseSilenceAfter() }
+                row(R.drawable.ic_timer, t("يرجع الصوت"), if (after == 0) t("عند الإقامة مباشرة") else t("بعد الإقامة بـ{0}", AlertPrefs.minutesText(after))) { chooseSilenceAfter() }
                 val silent = Silencer.mode(ctx) == Silencer.MODE_SILENT
                 row(
                     R.drawable.ic_vibrate, t("الوضع"),

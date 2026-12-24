@@ -386,6 +386,10 @@ object AlertPrefs {
     }
 
     fun removeFromLibrary(ctx: Context, id: String) {
+        // Where it was the adhan, the app's own takes its place (the file's stop point goes with it).
+        for (slot in SLOTS) {
+            if (sp(ctx).getInt("sound_" + key(slot), -1) == SOUND_FILE && toneUri(ctx, slot) == id) setSound(ctx, slot, SOUND_BUILTIN, BUILTINS[0].key)
+        }
         libFile(ctx, id).delete()
         val lines = sp(ctx).getString("lib", "").orEmpty().lines().filter { it.isNotBlank() && !it.startsWith("$id\t") }
         sp(ctx).edit().putString("lib", lines.joinToString("\n")).apply()
@@ -775,6 +779,10 @@ object AlertScheduler {
         val exact = UpdateScheduler.canExact(ctx)
         AlertPrefs.setPlannedExact(ctx, exact)
         val all = events(ctx)
+        // An adhan given before unlock is known by its exact time: kept with the delivered ones now,
+        // while that time is in the plan, so moving it later doesn't give it again.
+        val open = AlertPrefs.delivered(ctx)
+        AlertPlan.withLocked(open, all, LockedAlerts.given(ctx)).let { if (it.size != open.size) AlertPrefs.setDelivered(ctx, it) }
         // The quiet time follows the plan as it is now (a prayer taken off, a shorter period…).
         Silencer.follow(ctx, AlertPlan.silenceUntil(all, now))
         val e = AlertPlan.next(all, now)
@@ -1186,8 +1194,12 @@ fun Notifier.iqama(ctx: Context, index: Int, iqamaAt: Long, test: Boolean = fals
         .setVibrate(if (AlertPrefs.iqamaVibrate(ctx)) Notifier.NO_CHANNEL_VIBRATION else null)
         .setLocalOnly(WearLink.extrasStayHere(ctx))
         .setAutoCancel(true)
-        // Gone an hour after the adhan (the iqama comes its set minutes after it); a test, sooner.
-        .setTimeoutAfter(if (test) 15 * 60_000L else Notifier.untilHourAfter(iqamaAt - IqamaPrefs.minutes(ctx, index).coerceAtLeast(0) * 60_000L))
+        // Gone an hour after the adhan (the iqama comes its set minutes after it), but never within
+        // a quarter of an hour, for an iqama long after its adhan; a test, then.
+        .setTimeoutAfter(
+            if (test) 15 * 60_000L
+            else Notifier.untilHourAfter(iqamaAt - IqamaPrefs.minutes(ctx, index).coerceAtLeast(0) * 60_000L).coerceAtLeast(15 * 60_000L),
+        )
         .build()
     post(ctx, Notifier.ID_IQAMA, n)
 }
@@ -1232,7 +1244,10 @@ class AlertReceiver : BroadcastReceiver() {
                     // The sound always comes back, even late (the phone was off at that time) — but not
                     // before the end of a later period that overlapped this one ([Silencer.on]).
                     if (intent.getIntExtra("silence", 0) == AlertScheduler.SILENCE_OFF) Silencer.restoreIfDue(ctx)
-                    deliverDue(ctx, at, System.currentTimeMillis(), hold)
+                    val now = System.currentTimeMillis()
+                    deliverDue(ctx, at, now, hold)
+                    // Settled up to here: what comes due before the next planning is overdue then, not lost.
+                    AlertPrefs.setAlarmAt(ctx, now)
                 } finally {
                     // Whatever happened above, the next alarm is always planned.
                     AlertScheduler.scheduleNext(ctx)

@@ -114,8 +114,9 @@ object AlertPlan {
     fun due(events: List<AlertScheduler.Event>, from: Long, now: Long, done: Set<String>): Due {
         if (from <= 0) return Due(emptyList(), emptyList(), emptyList())
         val open = events.filter { it.at in from..(now + 1_000) && key(it) !in done }
-            // Same moment: the adhan before quieting the phone, so the silence can't hush it.
-            .sortedWith(compareBy({ it.at }, { it.silence == AlertScheduler.SILENCE_ON }))
+            // Same moment: the sound back first (an iqama alert then is heard), and quieting the phone
+            // last, so the silence can't hush the adhan.
+            .sortedWith(compareBy({ it.at }, { it.silence != AlertScheduler.SILENCE_OFF }, { it.silence == AlertScheduler.SILENCE_ON }))
         val deliver = ArrayList<AlertScheduler.Event>()
         val late = ArrayList<AlertScheduler.Event>()
         for (e in open) {
@@ -125,9 +126,9 @@ object AlertPlan {
                 e.silence == AlertScheduler.SILENCE_OFF -> deliver += e
                 // The prayer's time has come: a reminder before it means nothing now.
                 e.reminder && e.prayerAt <= now -> Unit
-                // The quiet period is already over.
-                e.silence == AlertScheduler.SILENCE_ON && e.prayerAt <= now -> Unit
-                tooLate -> if (e.nudge == 0 && e.silence == 0 && !e.reminder && !e.iqama) late += e
+                // Quieted however late, unless the quiet period is already over.
+                e.silence == AlertScheduler.SILENCE_ON -> if (e.prayerAt > now) deliver += e
+                tooLate -> if (e.nudge == 0 && !e.reminder && !e.iqama) late += e
                 else -> deliver += e
             }
         }

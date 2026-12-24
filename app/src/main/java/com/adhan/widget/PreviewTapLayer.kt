@@ -42,10 +42,13 @@ class PreviewTapLayer @JvmOverloads constructor(ctx: Context, attrs: AttributeSe
     override fun onTouchEvent(e: MotionEvent): Boolean {
         if (e.actionMasked != MotionEvent.ACTION_UP) return true
         val root = target ?: return true
-        val hit = find(root, e.rawX.toInt(), e.rawY.toInt())
+        // In the window's coordinates, as getGlobalVisibleRect gives them: the screen's differ in a split screen.
+        getLocationInWindow(loc)
+        val y = loc[1] + e.y
+        val hit = find(root, (loc[0] + e.x).toInt(), y.toInt())
         // Where in the part the finger was (0 top … 1 bottom), for parts drawn as one picture.
         lastFraction = if ((hit ?: root).getGlobalVisibleRect(tmp) && tmp.height() > 0)
-            ((e.rawY - tmp.top) / tmp.height()).coerceIn(0f, 1f) else 0.5f
+            ((y - tmp.top) / tmp.height()).coerceIn(0f, 1f) else 0.5f
         performClick()
         onPart?.invoke(hit?.id ?: NO_ID)
         return true
@@ -53,7 +56,7 @@ class PreviewTapLayer @JvmOverloads constructor(ctx: Context, attrs: AttributeSe
 
     override fun performClick(): Boolean = super.performClick()
 
-    /** The deepest visible view with an id under the point (screen coordinates). */
+    /** The deepest visible view with an id under the point (the window's coordinates). */
     private fun find(v: View, x: Int, y: Int): View? {
         if (v.visibility != VISIBLE || !v.getGlobalVisibleRect(tmp) || !tmp.contains(x, y)) return null
         if (v is ViewGroup) {
@@ -67,7 +70,7 @@ class PreviewTapLayer @JvmOverloads constructor(ctx: Context, attrs: AttributeSe
     override fun onDraw(canvas: Canvas) {
         val chosen = marked ?: return
         val root = target ?: return
-        getLocationOnScreen(loc)
+        getLocationInWindow(loc)
         outline(root, chosen, canvas)
     }
 

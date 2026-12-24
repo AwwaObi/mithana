@@ -152,8 +152,8 @@ internal class EditorTools(private val a: WidgetConfigActivity, private val kit:
 
     private fun imams() = kit.switch(t("جدول أئمة الحرم لليوم كامل"), { s.showImams }, { s.showImams = it }) { haram && a.fit.second >= 170 }
 
-    private fun outlineColour(part: () -> String, shown: () -> Boolean) = kit.colours(
-        t("لون الحدّ"), { s.outlineOverride(part()) }, { c -> s.setOutlineOverride(part(), c) },
+    private fun outlineColour(part: () -> String, then: () -> Unit = {}, shown: () -> Boolean) = kit.colours(
+        t("لون الحدّ"), { s.outlineOverride(part()) }, { c -> s.setOutlineOverride(part(), c); then() },
         t("مثل لون الحدّ العام"), { s.textOutlineColor }, shown = shown,
     )
 
@@ -181,7 +181,9 @@ internal class EditorTools(private val a: WidgetConfigActivity, private val kit:
         kit.choices(null, { listOf(WidgetStyle.BG_SOLID to t("لون"), WidgetStyle.BG_GRADIENT to t("تدرّج"), WidgetStyle.BG_IMAGE to t("صورة"), EditorRules.NONE to t("بدون")) },
             { EditorRules.background(look) }, { kind ->
                 // With no picture yet nothing changes until one is picked: the picker may be left.
-                if (kind == WidgetStyle.BG_IMAGE && !a.hasImage()) a.launchPicker() else ground { EditorRules.setBackground(it, kind) }
+                if (kind == WidgetStyle.BG_IMAGE && !a.hasImage()) a.launchPicker()
+                // The one already on show, tapped again, is no choice of the widget's own colours.
+                else if (kind != EditorRules.background(look)) ground { EditorRules.setBackground(it, kind) }
             }) { !haram },
         kit.button({ t("اختر صورة من المعرض") }, { a.launchPicker() }, icon = R.drawable.ic_image) { !haram && bg(WidgetStyle.BG_IMAGE) },
         kit.colours(t("لون الخلفية"), { look.color1 }, { c -> ground { it.color1 = c } }) { !haram && (bg(WidgetStyle.BG_SOLID) || bg(WidgetStyle.BG_GRADIENT)) },
@@ -216,7 +218,7 @@ internal class EditorTools(private val a: WidgetConfigActivity, private val kit:
                 a.sampleIqama = outlinesIqama
             }) { s.textOutline > 0 && outlinable().size > 1 },
             allOutlines { s.textOutline > 0 && outlinePart !in outlinable() },
-            outlineColour({ outlinePart }) { s.textOutline > 0 && outlinePart in outlinable() },
+            outlineColour({ outlinePart }, then = { a.sampleIqama = outlinesIqama }) { s.textOutline > 0 && outlinePart in outlinable() },
         )),
     ))
 
@@ -372,6 +374,13 @@ internal class EditorTools(private val a: WidgetConfigActivity, private val kit:
     /** The Hijri date's own line in the designs with no header. */
     private val hijriLines = setOf("ramadan_hint", "friday_date", "plog_date", "h_title", "season_hint")
 
+    /** The lines that end with the weather in the designs with no header. */
+    private val weatherLines = setOf(
+        "ramadan_city", "qibla_city", "day_city", "friday_title", "ayah_label", "week_title", "season_sub", "parents_hint",
+        "quran_title", "counter_hint", "plog_hint", "sunnah_now", "daily_label", "stats_hint", "world_title", "travel_hint",
+        "mosque_hint", "h_title", "hijri_weekday",
+    )
+
     /** The controls of the part [id] of the preview, or the tool that has them. */
     fun part(id: Int, view: View?): EditorTool {
         val name = runCatching { a.resources.getResourceEntryName(id) }.getOrDefault("")
@@ -391,26 +400,32 @@ internal class EditorTools(private val a: WidgetConfigActivity, private val kit:
             name.startsWith("hijri_") -> sizeParts[7]
             else -> null
         }?.takeIf { it.target in a.possible }
-        if (view !is TextView && sized == null) return if (a.drawn == WidgetStyle.LAYOUT_MOSQUE || a.drawn == WidgetStyle.LAYOUT_TRAVEL) content else background
+        // Bars are drawn in the times' colour (Android 12+, where it can be set), these two icons in the accent.
+        val bar = sized == null && view is android.widget.ProgressBar && android.os.Build.VERSION.SDK_INT >= 31
+        val icon = name == "qibla_icon" || name == "ramadan_moon"
+        if (view !is TextView && sized == null && !bar && !icon) return if (a.drawn == WidgetStyle.LAYOUT_MOSQUE || a.drawn == WidgetStyle.LAYOUT_TRAVEL) content else background
         // The colour this very text is written in, whichever of the three it is.
         val colour = (view as? TextView)?.currentTextColor?.and(0xFFFFFF)
         val l = look
         // The weather card's title is in the accent, though the weather may colour it for now; so is the counter's button.
-        val inAccent = star || colour != null && colour == l.accentColor and 0xFFFFFF || name == "weather_title" || name == "counter_inc" ||
+        val onAccent = star || icon || name == "weather_title" || name == "counter_inc" ||
             // The countdown written on the star takes the star's own ink.
             name == "next_countdown" && (a.drawn == WidgetStyle.LAYOUT_M_SEAL || a.drawn == WidgetStyle.LAYOUT_M_DHIKR)
-        val inNumbers = colour != null && !inAccent && l.numberColor != 0 && colour == l.numberColor and 0xFFFFFF
+        // Two of the colours may be the same: each that matches is offered, as either may be this text's.
+        val inAccent = onAccent || colour != null && colour == l.accentColor and 0xFFFFFF
+        val inNumbers = bar || colour != null && !onAccent && l.numberColor != 0 && colour == l.numberColor and 0xFFFFFF
+        val inText = colour != null && !onAccent && colour == l.textColor and 0xFFFFFF
         val times = name.endsWith("_time") || name.endsWith("_cell")
         val outline = WidgetOutline.partOf(name)
-        val rows = (sized?.let { sizes(it, listOf(t("الحجم") to { true })) } ?: listOf(scale())) + listOfNotNull(
-            textColour { !haram && !inAccent && !inNumbers && !times },
+        val rows = (sized?.let { sizes(it, listOf(t("الحجم") to { true })) } ?: if (bar || icon) emptyList<EditorRow>() else listOf(scale())) + listOfNotNull(
+            textColour { !haram && (inText || !inAccent && !inNumbers) && !times },
             numbersColour { !haram && caps.numbers && (inNumbers || times && !star) },
             accentColour { !haram && caps.accent && (inAccent || times) },
             // A live countdown never takes the line.
             outline?.takeIf { name != "next_countdown" }?.let { o -> outlineColour({ o }) { s.textOutline > 0 && o in a.outlined } },
             when {
                 name == "header_title" || name.endsWith("_city") || name == "world_local_label" -> city()
-                name.startsWith("header") || name in hijriLines -> hijri()
+                name.startsWith("header") || name in hijriLines || name.startsWith("hijri_") -> hijri()
                 name == "next_countdown" -> countdown()
                 name.startsWith("iqama") -> if (a.progress) footer() else iqama()
                 name.startsWith("dhikr") -> footer()
@@ -418,9 +433,10 @@ internal class EditorTools(private val a: WidgetConfigActivity, private val kit:
                 times -> amPm()
                 else -> null
             },
-            gregorian().takeIf { name.startsWith("header") && name != "header_title" },
+            gregorian().takeIf { name.startsWith("header") && name != "header_title" || name.startsWith("hijri_") },
             fast().takeIf { name == "header_date" },
-            weather().takeIf { name.startsWith("header") },
+            weather().takeIf { name.startsWith("header") || name in weatherLines },
+            imams().takeIf { name == "mosque_imams" || name == "mosque_hint" },
             highlight().takeIf { times || name.endsWith("_name") },
             travelCity(), mosque(),
         ) + worldCities()
@@ -428,6 +444,8 @@ internal class EditorTools(private val a: WidgetConfigActivity, private val kit:
             name == "header_title" -> t("اسم المدينة")
             name.startsWith("header") -> t("التاريخ")
             sized != null -> names(sized).first { it.second() }.first
+            bar -> t("شريط التقدم")
+            icon -> t("لون التمييز")
             else -> t("النص")
         }
         return EditorTool(PART, title, 0, listOf(EditorPage(title, rows)))

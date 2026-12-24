@@ -140,6 +140,29 @@ class AlertPlanTest {
         assertEquals(AlertScheduler.SILENCE_ON, due.deliver.last().silence)
     }
 
+    @Test fun theSoundIsBackBeforeAnIqamaAlertOfTheSameMoment() {
+        val events = AlertPlan.events(
+            days, adhan = { it == PrayerCalculator.DHUHR }, iqama = true, reminderMinutes = { 0 },
+            silence = { it == PrayerCalculator.DHUHR }, silenceAfter = 0,
+        )
+        val at = times[2] + 20 * min
+        val due = AlertPlan.due(events, at, at, emptySet()).deliver
+        assertEquals(AlertScheduler.SILENCE_OFF, due.first().silence)
+        assertTrue(due.last().iqama)
+    }
+
+    @Test fun aLateQuietTimeStillStartsWhileItLasts() {
+        val events = AlertPlan.events(
+            days, adhan = { false }, iqama = false, reminderMinutes = { 0 },
+            silence = { it == PrayerCalculator.DHUHR }, silenceAfter = 10,
+        )
+        // Quiet for 30 minutes from the adhan.
+        val late = AlertPlan.due(events, times[2], times[2] + 18 * min, emptySet())
+        assertEquals(listOf(AlertScheduler.SILENCE_ON), late.deliver.map { it.silence })
+        val over = AlertPlan.due(events, times[2], times[2] + 31 * min, emptySet())
+        assertEquals(listOf(AlertScheduler.SILENCE_OFF), over.deliver.map { it.silence })
+    }
+
     @Test fun tooLateAdhanIsLoggedNotSounded() {
         val events = fajrWithReminder()
         val due = AlertPlan.due(events, times[0] - 5 * min, times[0] + 20 * min, emptySet())

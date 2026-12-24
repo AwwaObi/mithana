@@ -207,7 +207,8 @@ class WidgetConfigActivity : AppCompatActivity() {
 
     // ---- the change, undo and redo ----
 
-    internal class Step(val style: WidgetStyle, val picture: File?)
+    /** [own]: the user's own colours kept at that moment ([Session.own]). */
+    internal class Step(val style: WidgetStyle, val picture: File?, val own: WidgetStyle?)
 
     /** What goes on when a turned screen makes this one again, beside the draft. */
     internal class Session : ViewModel() {
@@ -244,7 +245,7 @@ class WidgetConfigActivity : AppCompatActivity() {
             inks = null
         }
         this.slide = slide
-        val before = Step(style.copy(), picture)
+        val before = Step(style.copy(), picture, session.own)
         sampleFast = false
         // Its own outline colour is picked on it, one after the other.
         sampleIqama = sampleIqama && if (part != null) partKind == WidgetStyle.OUTLINE_IQAMA else open == "colours" && tools.outlinesIqama
@@ -268,10 +269,11 @@ class WidgetConfigActivity : AppCompatActivity() {
 
     private fun step(from: ArrayDeque<Step>, to: ArrayDeque<Step>) {
         val target = from.removeLastOrNull() ?: return
-        to.addLast(Step(style.copy(), picture))
+        to.addLast(Step(style.copy(), picture, session.own))
         // The screen may have gone dark or light since.
         style = target.style.resolveAppearance(this)
         picture = target.picture
+        session.own = target.own
         slide = null
         refresh()
     }
@@ -324,7 +326,7 @@ class WidgetConfigActivity : AppCompatActivity() {
         fit = WidgetRenderer.innerSize(this, look, w, h)
         val placed = WidgetRenderer.placed(this, look, w, h)
         drawn = placed.layout
-        caps = WidgetRenderer.editorCaps(placed, fit.first, fit.second)
+        caps = WidgetRenderer.editorCaps(placed, fit.first, fit.second, WidgetRenderer.sizesMainText(this))
         targets = WidgetRenderer.visibleSizeTargets(placed, fit.first, fit.second)
         // A switch must stay in place after it is turned off, or the part could never come back.
         possible = WidgetRenderer.visibleSizeTargets(
@@ -503,10 +505,10 @@ class WidgetConfigActivity : AppCompatActivity() {
             return
         }
         handles.post {
-            // The picture's place on screen, as the handles' view sees it (the preview is scaled).
+            // The picture's place in the window, as the handles' view sees it (the preview is scaled).
             val r = Rect()
             if (!canvasView.getGlobalVisibleRect(r)) return@post
-            val at = IntArray(2).also { handles.getLocationOnScreen(it) }
+            val at = IntArray(2).also { handles.getLocationInWindow(it) }
             val pic = RectF(r).apply { offset(-at[0].toFloat(), -at[1].toFloat()) }
             val (frac, baseFrac) = found
             val box = RectF(

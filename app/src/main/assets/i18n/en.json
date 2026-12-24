@@ -2111,5 +2111,6 @@
   "كان محفوظًا في جوالك السابق، فرجع إلى صوت التطبيق. اختر صوتك مرة أخرى من التنبيهات.": "It was stored on your previous phone, so the app’s own sound is back. Choose yours again in Alerts.",
   "+ تسبيح": "+ Tasbih",
   "الأيام": "Day",
-  "{0}.\n\nالحجم المقترح: {1}×{2} dp. تجده في «تخصيص الويدجت ← التصميم»، ويمكنك تغيير الألوان والخط والحجم بعد الإضافة.": "{0}.\n\nSuggested size: {1}×{2} dp. Find it in “Widget settings → Design”; you can change its colours, font and size after adding it."
+  "{0}.\n\nالحجم المقترح: {1}×{2} dp. تجده في «تخصيص الويدجت ← التصميم»، ويمكنك تغيير الألوان والخط والحجم بعد الإضافة.": "{0}.\n\nSuggested size: {1}×{2} dp. Find it in “Widget settings → Design”; you can change its colours, font and size after adding it.",
+  "من الأذان حتى الإقامة": "From the adhan until the iqama"
 }
