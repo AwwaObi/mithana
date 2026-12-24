@@ -505,6 +505,12 @@ object WidgetRenderer {
         else -> RamadanPhase.EVENING
     }
 
+    /** Whether [now] is in the last ten of Ramadan: from the [maghrib] before its 21st day to that of its last. */
+    fun inLastTen(now: Long, maghrib: Long, today: LocalDate, zone: java.time.ZoneId): Boolean {
+        val parts = Hijri.parts(if (now >= maghrib) today.plusDays(1) else today, zone)
+        return parts.month == 9 && parts.day >= 21
+    }
+
     /** Whether [now] is in the last third of the night from [nightStart] (Maghrib) to [fajr]. */
     fun inLastThird(now: Long, nightStart: Long, fajr: Long): Boolean {
         if (fajr <= nightStart) return false
@@ -785,12 +791,15 @@ object WidgetRenderer {
         // Held by the side next to its label («الظهر بعد» before it): a home screen whose own
         // digits come out wider than the room measured for them (seen on One UI with Arabic-Indic
         // digits) then spills them away from the label, never over it. Absolute sides, since digits
-        // alone give the text no direction of its own.
-        rv.setInt(
-            R.id.next_countdown, "setGravity",
-            (if (L.direction == View.LAYOUT_DIRECTION_RTL) android.view.Gravity.RIGHT else android.view.Gravity.LEFT) or
-                android.view.Gravity.CENTER_VERTICAL,
-        )
+        // alone give the text no direction of its own. Before Android 12 a text view refuses this
+        // from a widget, and the whole widget with it.
+        if (Build.VERSION.SDK_INT >= 31) {
+            rv.setInt(
+                R.id.next_countdown, "setGravity",
+                (if (L.direction == View.LAYOUT_DIRECTION_RTL) android.view.Gravity.RIGHT else android.view.Gravity.LEFT) or
+                    android.view.Gravity.CENTER_VERTICAL,
+            )
+        }
         rv.setTextColor(R.id.next_countdown, accent)
         visible(R.id.next_countdown, style.showCountdown)
 
@@ -878,7 +887,10 @@ object WidgetRenderer {
                 // The two names at the bar's ends, drawn with it in the widget's own font.
                 visible(R.id.iqama_text, false)
                 val face = font?.let { runCatching { ResourcesCompat.getFont(ctx, it.font) }.getOrNull() }
-                val (bmp, hBar) = progressBar(ctx, wDp, done, accent, subText, prevName, nextName, sp, face)
+                val (bmp, hBar) = progressBar(
+                    ctx, wDp, done, accent, subText, prevName, nextName, sp, face,
+                    if (style.textOutline > 0) style.textOutline.coerceIn(1, 5) else 0, style.outlineColorFor(WidgetStyle.OUTLINE_IQAMA),
+                )
                 // Exactly the picture's size: fitXY would otherwise stretch the names with it.
                 rv.setViewLayoutHeight(R.id.iqama_bar, hBar, TypedValue.COMPLEX_UNIT_DIP)
                 rv.setViewLayoutWidth(R.id.iqama_bar, bmp.width / ctx.resources.displayMetrics.density, TypedValue.COMPLEX_UNIT_DIP)
@@ -1492,38 +1504,49 @@ object WidgetRenderer {
     /**
      * «شريط التقدم»: the prayer that passed at the bar's start, the next one at its end (in the
      * accent), and the bar under them, filled by [done] from the start — the right in Arabic and
-     * Urdu. Returns the picture and its height in dp. [sp] is the names' size; [face] their font.
+     * Urdu. Returns the picture and its height in dp. [sp] is the names' size; [face] their font;
+     * [outline] the line round their letters in dp (0 = none), as [WidgetOutline] draws the other texts'.
      */
     private fun progressBar(
         ctx: Context, wDp: Int, done: Float, fill: Int, ink: Int,
         prevName: String, nextName: String, sp: Float, face: Typeface?,
+        outline: Int = 0, outlineColor: Int = 0,
     ): Pair<android.graphics.Bitmap, Float> {
         val d = ctx.resources.displayMetrics.density
-        val scaled = ctx.resources.displayMetrics.scaledDensity
+        val line = outline * d
         val w = ((wDp - 32) * d).toInt().coerceAtLeast(8)
         val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
         p.typeface = face ?: Typeface.DEFAULT
-        p.textSize = sp * scaled
+        p.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, ctx.resources.displayMetrics)
         val fm = p.fontMetrics
-        val textH = fm.descent - fm.ascent
+        val textH = fm.descent - fm.ascent + 2 * line
         val gap = 3 * d
         val barH = (5 * d).coerceAtLeast(2f)
         val h = (textH + gap + barH).toInt() + 1
         val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
         val c = android.graphics.Canvas(bmp)
         val rtl = L.rtl
-        val baseline = -fm.ascent
+        val baseline = line - fm.ascent
         // Each name keeps to its own half, shortened with «…» if the widget is narrow.
-        val half = w / 2f - 4 * d
+        val half = w / 2f - 4 * d - 2 * line
         fun fit(s: String) = android.text.TextUtils.ellipsize(s, android.text.TextPaint(p), half, android.text.TextUtils.TruncateAt.END).toString()
-        p.color = ink
+        fun name(s: String, color: Int, atRight: Boolean) {
+            val x = if (atRight) w - p.measureText(s) - line else line
+            if (line > 0) {
+                p.style = android.graphics.Paint.Style.STROKE
+                p.strokeJoin = android.graphics.Paint.Join.ROUND
+                p.strokeWidth = line * 2
+                p.color = outlineColor
+                c.drawText(s, x, baseline, p)
+                p.style = android.graphics.Paint.Style.FILL
+            }
+            p.color = color
+            c.drawText(s, x, baseline, p)
+        }
         p.isFakeBoldText = false
-        val prev = fit(prevName)
-        c.drawText(prev, if (rtl) w - p.measureText(prev) else 0f, baseline, p)
-        p.color = fill
+        name(fit(prevName), ink, atRight = rtl)
         p.isFakeBoldText = face == null
-        val nxt = fit(nextName)
-        c.drawText(nxt, if (rtl) 0f else w - p.measureText(nxt), baseline, p)
+        name(fit(nextName), fill, atRight = !rtl)
         val top = textH + gap
         val r = barH / 2f
         p.color = ColorUtils.setAlphaComponent(ink, 0x40)
@@ -2149,7 +2172,7 @@ object WidgetRenderer {
         // null: the Hijri date, turned off.
         var hint = if (style.showHijri) Hijri.format(today, loc.zoneId, withYear = false) else null
         val eid = (parts.month == 10 && parts.day == 1) || (parts.month == 12 && parts.day == 10)
-        val laylat = parts.month == 9 && parts.day >= 21
+        val laylat = inLastTen(now, times[PrayerCalculator.MAGHRIB], today, loc.zoneId)
         // The night around now (the Maghrib and Fajr either side of it); none in the daytime.
         val night = when {
             now < times[PrayerCalculator.FAJR] ->

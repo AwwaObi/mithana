@@ -106,6 +106,22 @@ class WidgetDrawingTest {
         }
     }
 
+    @Test fun theLastTenOfRamadanGoByTheNight() {
+        val zone = java.time.ZoneId.of("Asia/Riyadh")
+        fun ramadan(day: Int) = java.time.LocalDate.from(java.time.chrono.HijrahDate.of(1448, 9, day))
+        fun shown(day: java.time.LocalDate, hour: Int): Boolean {
+            fun at(h: Int) = day.atTime(h, 0).atZone(zone).toInstant().toEpochMilli()
+            return WidgetRenderer.inLastTen(at(hour), at(18), day, zone)
+        }
+        assertEquals(false, shown(ramadan(20), 17))
+        assertEquals(true, shown(ramadan(20), 19))
+        assertEquals(true, shown(ramadan(21), 2))
+        assertEquals(true, shown(ramadan(28), 19))
+        val last = java.time.LocalDate.from(java.time.chrono.HijrahDate.of(1448, 10, 1)).minusDays(1)
+        assertEquals(true, shown(last, 17))
+        assertEquals("the eve of Eid", false, shown(last, 19))
+    }
+
     @Test fun theCountdownInTheStarIsNotInTheStarsColour() {
         for (layout in listOf(WidgetStyle.LAYOUT_M_SEAL, WidgetStyle.LAYOUT_M_DHIKR)) {
             val style = WidgetStyle(followSystem = false, layout = layout)

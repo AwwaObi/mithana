@@ -61,11 +61,17 @@ object UpdateScheduler {
         )
         val at = nextAt(now, nextPrayer, midnight, dhikr, waiting?.iqama, world, weather, naqsh, haram, card)
 
+        set(ctx, at)
+    }
+
+    private fun set(ctx: Context, at: Long, exact: Boolean = true) {
         val am = ctx.getSystemService(AlarmManager::class.java)
-        if (canExact(ctx)) {
-            am.setExactAndAllowWhileIdle(AlarmManager.RTC, at, pending(ctx))
-        } else {
-            am.setAndAllowWhileIdle(AlarmManager.RTC, at, pending(ctx))
+        when {
+            // Before Android 12 a dozing phone lets an app have one alarm in nine minutes: the adhan's,
+            // not a redraw no one sees. It comes when the phone wakes.
+            Build.VERSION.SDK_INT < 31 -> am.setExact(AlarmManager.RTC, at, pending(ctx))
+            exact && canExact(ctx) -> am.setExactAndAllowWhileIdle(AlarmManager.RTC, at, pending(ctx))
+            else -> am.setAndAllowWhileIdle(AlarmManager.RTC, at, pending(ctx))
         }
     }
 
@@ -106,10 +112,7 @@ object UpdateScheduler {
     }
 
     /** Redraws the widgets in a moment, in a new process if this one ends meanwhile. */
-    fun soon(ctx: Context) {
-        ctx.getSystemService(AlarmManager::class.java)
-            .setAndAllowWhileIdle(AlarmManager.RTC, System.currentTimeMillis() + 1_500, pending(ctx))
-    }
+    fun soon(ctx: Context) = set(ctx, System.currentTimeMillis() + 1_500, exact = false)
 
     fun cancel(ctx: Context) {
         ctx.getSystemService(AlarmManager::class.java).cancel(pending(ctx))

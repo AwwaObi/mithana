@@ -63,6 +63,30 @@ object EditorRules {
     fun hasEdge(s: WidgetStyle) = background(s) != NONE || s.borderDp > 0 || hasOrnament(s)
 
     /**
+     * Whether design [drawn] has tiles of the widget's corner shape, which stand there with no background too.
+     * [highlights]: the ways it can mark a prayer; [dhikrBox]: its bottom line is on show.
+     */
+    fun hasTiles(s: WidgetStyle, drawn: Int, highlights: List<Int>, dhikrBox: Boolean, sdk: Int = android.os.Build.VERSION.SDK_INT) = when (drawn) {
+        WidgetStyle.LAYOUT_M_BOARD, WidgetStyle.LAYOUT_M_FRIEZE, WidgetStyle.LAYOUT_PRAYER_LOG,
+        WidgetStyle.LAYOUT_SUNNAH, WidgetStyle.LAYOUT_FRIDAY -> true
+        // Its button takes the shape where it can be coloured.
+        WidgetStyle.LAYOUT_DHIKR_COUNTER -> sdk >= 31
+        else -> s.highlight == WidgetStyle.HIGHLIGHT_BOX && WidgetStyle.HIGHLIGHT_BOX in highlights ||
+            // «ذكر الوقت» has its dhikr on the widget itself, in no box.
+            dhikrBox && drawn != WidgetStyle.LAYOUT_M_DHIKR
+    }
+
+    /** Whether Naqsh's bottom line has anything in it. */
+    fun naqshBottom(s: WidgetStyle) = s.showNaqshDetails && (s.showNaqshWeather || s.showNaqshDate || s.showNaqshHijri || s.showNaqshCity)
+
+    /**
+     * Whether letters of [size] are the largest a text fitting itself between [min] and [max] in steps of [step] takes
+     * (all in pixels): the last step can fall short of [max].
+     */
+    fun atLargest(size: Float, min: Float, max: Float, step: Float) =
+        size >= min + kotlin.math.floor((max - min) / step) * step - step / 2
+
+    /**
      * What [s]'s words stand on: its background, with the phone's wallpaper ([wall]) seen through
      * it; null where that can't be told (a picture whose average colour, [photo], isn't known).
      */

@@ -34,12 +34,12 @@ class ChoiceBar @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = n
         if (now == fitted) return
         fitted = now
         val side = (SIDE_DP * d).toInt()
-        val sp = resources.displayMetrics.scaledDensity
         fun icon(b: MaterialButton) = if (b.icon == null) 0 else b.iconSize.coerceAtLeast((18 * d).toInt()) + b.iconPadding
-        fun own(sp: Float) = AppFonts.ownSize(buttons[0], sp)
+        // As setTextSize converts it: with a large system text Android enlarges small and big letters differently.
+        fun px(sp: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, AppFonts.ownSize(buttons[0], sp), resources.displayMetrics)
         fun fits(size: Float, lines: Int, room: Int) = buttons.all { b ->
             val left = room - 2 * side - icon(b)
-            linesOf(b.text, TextPaint(b.paint).apply { textSize = own(size) * sp }, left) <= lines
+            linesOf(b.text, TextPaint(b.paint).apply { textSize = px(size) }, left) <= lines
         }
         val room = width / buttons.size
         val tried = ONE_LINE_SP.map { it to 1 } + TWO_LINES_SP.map { it to 2 }
@@ -48,7 +48,7 @@ class ChoiceBar @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = n
         val (size, _) = found ?: (tried.firstOrNull { (size, lines) -> fits(size, lines, width) } ?: tried.last())
         if ((orientation == VERTICAL) != stacked) orientation = if (stacked) VERTICAL else HORIZONTAL
         val tall = buttons.maxOf { b ->
-            val paint = TextPaint(b.paint).apply { textSize = own(size) * sp }
+            val paint = TextPaint(b.paint).apply { textSize = px(size) }
             val n = linesOf(b.text, paint, (if (stacked) width else room) - 2 * side - icon(b)).coerceIn(1, 2)
             ceil(n * paint.fontSpacing).toInt()
         }

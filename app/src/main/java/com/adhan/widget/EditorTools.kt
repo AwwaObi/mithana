@@ -228,7 +228,7 @@ internal class EditorTools(private val a: WidgetConfigActivity, private val kit:
             when { s.fontKey.isEmpty() -> t("مثل خط التطبيق ({0})", AppFonts.label(AppFonts.key(a))); else -> f?.label ?: t("خط الجوال") }
         }, {
             AppFonts.pick(a, s.fontKey, title = t("خط الويدجت"), followApp = true) { key -> a.edit { s.fontKey = key; if (!phoneFont() && s.fontStyle > WidgetStyle.FONT_BOLD) s.fontStyle = WidgetStyle.FONT_NORMAL } }
-        }, { FontCatalog.byKey(WidgetRenderer.fontKey(a, s))?.let { f -> runCatching { androidx.core.content.res.ResourcesCompat.getFont(a, f.font) }.getOrNull() } }) { !naqsh || s.showNaqshNext || s.showNaqshDetails },
+        }, { FontCatalog.byKey(WidgetRenderer.fontKey(a, s))?.let { f -> runCatching { androidx.core.content.res.ResourcesCompat.getFont(a, f.font) }.getOrNull() } }) { !naqsh || naqshLines() },
         // Light and condensed are variants of the phone's font only.
         kit.choices(t("السماكة"), { (listOf(0 to t("عادي"), 1 to t("عريض")) + if (phoneFont()) listOf(2 to t("رفيع"), 3 to t("مكثّف")) else emptyList()) }, { s.fontStyle }, { s.fontStyle = it }) { caps.weight },
         kit.choices(t("الأرقام"), { listOf(0 to "123", 1 to "١٢٣") }, { s.digits }, { s.digits = it }) { a.writesDigits() },
@@ -236,7 +236,9 @@ internal class EditorTools(private val a: WidgetConfigActivity, private val kit:
 
     /** Naqsh's clock, day or lines take the general colour (the wallpaper's, or the text's). */
     private fun naqshTakesGeneral() = s.naqshClockShow && s.naqshClockColor == 0 || s.naqshDayShow && s.naqshDayColor == 0 ||
-        (s.showNaqshNext || s.showNaqshDetails) && s.naqshLinesColor == 0
+        naqshLines() && s.naqshLinesColor == 0
+
+    private fun naqshLines() = s.showNaqshNext || EditorRules.naqshBottom(s)
 
     /** Naqsh's lines show an icon in a colour of ours (the weather's picture has its own). */
     private fun naqshIcons() = s.showNaqshNext || s.showNaqshDetails && s.showNaqshCity
@@ -250,7 +252,7 @@ internal class EditorTools(private val a: WidgetConfigActivity, private val kit:
     )))
 
     private val shape = EditorTool("shape", t("الشكل"), R.drawable.ic_corners, listOf(EditorPage(t("الشكل"), listOf(
-        kit.choices(t("شكل الزوايا"), { listOf(true to t("مشطوفة"), false to t("دائرية")) }, { s.cut }, { s.cut = it }) { edged() },
+        kit.choices(t("شكل الزوايا"), { listOf(true to t("مشطوفة"), false to t("دائرية")) }, { s.cut }, { s.cut = it }) { edged() || EditorRules.hasTiles(s, a.drawn, caps.highlights, a.seen(R.id.dhikr_box)) },
         kit.switch(t("زوايا النظام (تطابق جوالك)"), { s.radiusDp < 0 }, { s.radiusDp = if (it) -1 else 24 }) { edged() },
         kit.slider(t("حجم الزوايا"), 0..40, { s.radiusDp }, { s.radiusDp = it }, ::plain) { edged() && s.radiusDp >= 0 },
         kit.slider(t("الإطار"), 0..6, { look.borderDp }, { a.setBorder(it) }, ::orNone) { !haram },
@@ -329,7 +331,7 @@ internal class EditorTools(private val a: WidgetConfigActivity, private val kit:
     private val lines = EditorTool("lines", t("السطران"), R.drawable.ic_tune, run {
         val top = { s.showNaqshNext }
         val foot = { s.showNaqshDetails }
-        val any = { top() || foot() }
+        val any = { naqshLines() }
         listOf(
             EditorPage(t("السطر العلوي"), listOf(
                 kit.switch(t("إظهار السطر العلوي"), top, { s.showNaqshNext = it }),
@@ -343,7 +345,7 @@ internal class EditorTools(private val a: WidgetConfigActivity, private val kit:
                 kit.switch(t("التاريخ الميلادي"), { s.showNaqshDate }, { s.showNaqshDate = it }, foot),
                 kit.switch(t("التاريخ الهجري"), { s.showNaqshHijri }, { s.showNaqshHijri = it }, foot),
                 kit.switch(t("المدينة"), { s.showNaqshCity }, { s.showNaqshCity = it }, foot),
-                kit.slider(t("المكان (أعلى / أسفل)"), -40..40, { s.naqshBottomOffset }, { s.naqshBottomOffset = it }, ::signed, shown = foot),
+                kit.slider(t("المكان (أعلى / أسفل)"), -40..40, { s.naqshBottomOffset }, { s.naqshBottomOffset = it }, ::signed) { EditorRules.naqshBottom(s) },
             )),
             EditorPage(t("اللون والحجم"), listOf(
                 kit.colours(t("لون النص"), { s.naqshLinesColor }, { s.naqshLinesColor = it }, sameGeneral, ::general, shown = any),

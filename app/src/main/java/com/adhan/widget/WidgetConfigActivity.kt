@@ -14,6 +14,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -62,7 +63,6 @@ class WidgetConfigActivity : AppCompatActivity() {
     /** Size (dp) being previewed; starts at the widget's real size when the launcher reports it. */
     private var previewSize = 320 to 150
     private var ownSize = 320 to 150
-    private var ownIsReal = false
 
     // ---- what the widget is now, worked out once after each change ([study]) ----
 
@@ -166,8 +166,7 @@ class WidgetConfigActivity : AppCompatActivity() {
         WidgetStyle.deleteDraft(this, widgetId)
         session.onPicture = ::pictureRead
 
-        val (launcherSizes, exact) = PrayerWidgetProvider.sizesOf(this, AppWidgetManager.getInstance(this), widgetId)
-        ownIsReal = exact
+        val launcherSizes = PrayerWidgetProvider.sizesOf(this, AppWidgetManager.getInstance(this), widgetId).first
         ownSize = WidgetRenderer.previewSizeFor(
             launcherSizes.map { it.width.toInt() to it.height.toInt() },
             resources.configuration.screenWidthDp, resources.configuration.screenHeightDp,
@@ -370,15 +369,19 @@ class WidgetConfigActivity : AppCompatActivity() {
     /** Whether the preview shows the view [id]: some designs drop a line where it has no room. */
     internal fun seen(id: Int) = previewView?.findViewById<View>(id)?.visibility == View.VISIBLE
 
-    /** The preview's dhikr letters at 100%, in sp; 0 with none shown. */
-    private fun dhikrSp() = previewView?.findViewById<TextView>(R.id.dhikr)
-        ?.let { it.textSize / resources.displayMetrics.scaledDensity * 100f / look.sizeDhikr.coerceAtMost(100) } ?: 0f
+    /** The preview's dhikr letters at 100%, in pixels; 0 with none shown. */
+    private fun dhikrPx() = previewView?.findViewById<TextView>(R.id.dhikr)
+        ?.let { it.textSize * 100f / look.sizeDhikr.coerceAtMost(100) } ?: 0f
+
+    /** As the text itself is sized: with a large system text, big letters grow less than small ones. */
+    private fun spPx(sp: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, resources.displayMetrics)
 
     /** Not already at its smallest letters. */
-    internal fun dhikrCanShrink() = look.sizeDhikr < 100 || dhikrSp() > 8.5f
+    internal fun dhikrCanShrink() = look.sizeDhikr < 100 || dhikrPx() > spPx(8.5f)
 
     /** At the largest letters it takes at 100%, so there may be room for more. */
-    internal fun dhikrCanGrow() = look.sizeDhikr > 100 || dhikrSp() >= WidgetRenderer.dhikrMaxSp(100) - 0.5f
+    internal fun dhikrCanGrow() = look.sizeDhikr > 100 ||
+        EditorRules.atLargest(dhikrPx(), spPx(8f), spPx(WidgetRenderer.dhikrMaxSp(100).toFloat()), spPx(1f))
 
     private fun refresh() {
         study()
@@ -436,7 +439,7 @@ class WidgetConfigActivity : AppCompatActivity() {
         }
         previewArea.removeAllViews()
         previewArea.addView(frame, FrameLayout.LayoutParams(dp(w), dp(h), Gravity.CENTER))
-        // Laid out at once: the panel asks how large the dhikr came out ([dhikrSp]).
+        // Laid out at once: the panel asks how large the dhikr came out ([dhikrPx]).
         frame.measure(View.MeasureSpec.makeMeasureSpec(dp(w), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(dp(h), View.MeasureSpec.EXACTLY))
         frame.layout(0, 0, dp(w), dp(h))
         previewView = view
@@ -447,7 +450,7 @@ class WidgetConfigActivity : AppCompatActivity() {
         outlined = if (naqsh) setOfNotNull(
             WidgetStyle.OUTLINE_CLOCK.takeIf { style.naqshClockShow },
             WidgetStyle.OUTLINE_DAY.takeIf { style.naqshDayShow },
-            WidgetStyle.OUTLINE_LINES.takeIf { style.showNaqshNext || style.showNaqshDetails },
+            WidgetStyle.OUTLINE_LINES.takeIf { style.showNaqshNext || EditorRules.naqshBottom(style) },
         ) else texts(view).filter { it.text.isNotBlank() }.mapNotNull { WidgetOutline.partOf(nameOf(it)) }.toSet()
         placeDayHandles(view)
     }

@@ -142,6 +142,40 @@ class EditorRulesTest {
         assertTrue(EditorRules.hasEdge(WidgetStyle(opacity = 50)))
     }
 
+    @Test fun theCornerShapeIsOfferedWhereTilesStandWithNoBackground() {
+        val box = listOf(WidgetStyle.HIGHLIGHT_BOX, WidgetStyle.HIGHLIGHT_COLOR, WidgetStyle.HIGHLIGHT_NONE)
+        val s = WidgetStyle(highlight = WidgetStyle.HIGHLIGHT_BOX)
+        val plain = WidgetStyle(highlight = WidgetStyle.HIGHLIGHT_NONE)
+        fun tiles(of: WidgetStyle, drawn: Int, highlights: List<Int> = box, dhikr: Boolean = false, sdk: Int = 35) =
+            EditorRules.hasTiles(of, drawn, highlights, dhikr, sdk)
+        assertTrue(tiles(s, WidgetStyle.LAYOUT_ROW))
+        assertFalse(tiles(plain, WidgetStyle.LAYOUT_ROW))
+        assertFalse("nothing is boxed here", tiles(s, WidgetStyle.LAYOUT_HORIZONTAL, listOf(WidgetStyle.HIGHLIGHT_COLOR)))
+        assertTrue(tiles(plain, WidgetStyle.LAYOUT_ROW, dhikr = true))
+        assertFalse(tiles(plain, WidgetStyle.LAYOUT_M_DHIKR, dhikr = true))
+        assertTrue(tiles(plain, WidgetStyle.LAYOUT_M_BOARD))
+        assertTrue(tiles(plain, WidgetStyle.LAYOUT_SUNNAH, emptyList()))
+        assertFalse(tiles(plain, WidgetStyle.LAYOUT_DAILY_SUNNAH, emptyList()))
+        assertTrue(tiles(plain, WidgetStyle.LAYOUT_DHIKR_COUNTER, emptyList()))
+        assertFalse(tiles(plain, WidgetStyle.LAYOUT_DHIKR_COUNTER, emptyList(), sdk = 30))
+    }
+
+    @Test fun naqshsBottomLineCountsOnlyWithSomethingInIt() {
+        val empty = WidgetStyle(showNaqshDetails = true, showNaqshWeather = false, showNaqshDate = false, showNaqshHijri = false, showNaqshCity = false)
+        assertFalse(EditorRules.naqshBottom(empty))
+        assertTrue(EditorRules.naqshBottom(empty.copy(showNaqshCity = true)))
+        assertFalse(EditorRules.naqshBottom(empty.copy(showNaqshCity = true, showNaqshDetails = false)))
+    }
+
+    /** 8 to 30 sp in steps of 1, as Android turns them into dp at the usual and at larger system text sizes. */
+    @Test fun theLargestLettersAreKnownAtEverySystemTextSize() {
+        for ((min, max, step) in listOf(Triple(8f, 30f, 1f), Triple(9.2f, 30f, 1.15f), Triple(10.4f, 30f, 1.3f), Triple(14.4f, 34.8f, 1.8f), Triple(16f, 38f, 2f))) {
+            val sizes = generateSequence(min) { it + step }.takeWhile { it <= max + 0.01f }.toList()
+            assertTrue("$step", EditorRules.atLargest(sizes.last(), min, max, step))
+            assertFalse("$step", EditorRules.atLargest(sizes[sizes.size - 2], min, max, step))
+        }
+    }
+
     @Test fun wordsStayReadableWhenTheBackgroundChanges() {
         val dark = 0xFF101018.toInt()
         val s = Presets.MITHANA_LIGHT.copy()
