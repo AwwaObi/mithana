@@ -378,7 +378,6 @@
 "الترتيب": "Sıra",
 "التشغيل المتواصل: موقوف": "Sürekli okuma: kapalı",
 "التشغيل المتواصل: يعمل": "Sürekli okuma: açık",
-"التصاميم المتوفرة ({0})": "Mevcut tasarımlar ({0})",
 "التعبئة": "Dolgu",
 "التفسير الميسر": "el-Müyesser tefsiri",
 "التكرار: الآية": "Tekrar: ayet",
@@ -1780,7 +1779,6 @@
 "اختر التصميم، وبعدها المقاسات اللي تناسبه": "Bir tasarım seçin, sonra uygun boyutlar",
 "المقاس بعدد خانات الشاشة الرئيسية: العرض × الارتفاع.": "Boyutlar ana ekran hücresi olarak: genişlik × yükseklik.",
 "{0} تصميم": "{0} tasarım",
-"كل التصاميم اللي تركب على مقاس {0}. اضغط على التصميم لإضافته.": "{0} boyutuna uyan tüm tasarımlar. Eklemek için bir tasarıma dokunun.",
 "بعرض الشاشة": "Tam genişlik",
 "لوحة بعرض الشاشة": "Tam genişlik pano",
 "شاشة كاملة": "Tam ekran",
@@ -2114,5 +2112,6 @@
   "، محدد": ", seçili",
   "ذهبي فاتح": "Açık altın",
   "اضغط المسبحة أو زر الصوت للعد": "Saymak için tespihe veya ses tuşuna dokunun",
-  "بوصلة القبلة يتغير لونها عندما تكون باتجاه الكعبة.": "Kâbe’ye yöneldiğinizde kıble pusulasının rengi değişir."
+  "بوصلة القبلة يتغير لونها عندما تكون باتجاه الكعبة.": "Kâbe’ye yöneldiğinizde kıble pusulasının rengi değişir.",
+  "اضغط على التصميم لإضافته.": "Eklemek için bir tasarıma dokunun."
 }

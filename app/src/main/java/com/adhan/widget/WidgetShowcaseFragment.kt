@@ -90,8 +90,9 @@ class WidgetShowcaseFragment : Fragment(R.layout.fragment_widget_showcase), Wide
         // Only what fits a size on this phone: another would open an empty list of sizes.
         val fitting = sizes.flatMap(::designsFor).toSet()
         val designs = designs.filter { it in fitting }
-        title.text =
-            if (pick) t("اختر تصميم الويدجت، وبعدها المقاس ({0} تصميماً)", designs.size) else t("التصاميم المتوفرة ({0})", designs.size)
+        // The page's title and the sections' own headings say the rest.
+        title.visibility = View.GONE
+        if (pick) intro.text = t("اختر تصميم الويدجت، وبعدها المقاس ({0} تصميماً)", designs.size) else intro.visibility = View.GONE
         // The most useful designs first; the other ideas open with a button below them.
         // The app's own designs come first, in a section of their own.
         val own = designs.filter { it.mithana }
@@ -185,7 +186,7 @@ class WidgetShowcaseFragment : Fragment(R.layout.fragment_widget_showcase), Wide
 
     /** Every design that fits [size], previewed at that size; a tap adds it. */
     private fun showDesignsFor(size: WidgetPin.Size, intro: TextView, title: TextView, gallery: LinearLayout) {
-        intro.text = t("كل التصاميم اللي تركب على مقاس {0}. اضغط على التصميم لإضافته.", WidgetsFragment.cells(size.cells))
+        intro.text = t("اضغط على التصميم لإضافته.")
         val list = designsFor(size)
         title.text = t("مقاس {0} ({1})", WidgetsFragment.cells(size.cells), designsText(list.size))
         addInBatches(gallery, list.map { it.copy(w = size.wDp, h = size.hDp) }, size) {}

@@ -378,7 +378,6 @@
 "الترتيب": "Susunan",
 "التشغيل المتواصل: موقوف": "Main berterusan: mati",
 "التشغيل المتواصل: يعمل": "Main berterusan: hidup",
-"التصاميم المتوفرة ({0})": "Reka bentuk tersedia ({0})",
 "التعبئة": "Isian",
 "التفسير الميسر": "Tafsir Al-Muyassar",
 "التكرار: الآية": "Ulang: ayat",
@@ -1780,7 +1779,6 @@
 "اختر التصميم، وبعدها المقاسات اللي تناسبه": "Pilih reka bentuk, kemudian saiz yang sesuai",
 "المقاس بعدد خانات الشاشة الرئيسية: العرض × الارتفاع.": "Saiz dalam petak skrin utama: lebar × tinggi.",
 "{0} تصميم": "{0} reka bentuk",
-"كل التصاميم اللي تركب على مقاس {0}. اضغط على التصميم لإضافته.": "Semua reka bentuk yang muat {0}. Ketik reka bentuk untuk menambahnya.",
 "بعرض الشاشة": "Selebar skrin",
 "لوحة بعرض الشاشة": "Papan selebar skrin",
 "شاشة كاملة": "Skrin penuh",
@@ -2114,5 +2112,6 @@
   "، محدد": ", dipilih",
   "ذهبي فاتح": "Emas muda",
   "اضغط المسبحة أو زر الصوت للعد": "Ketik tasbih atau butang kelantangan untuk mengira",
-  "بوصلة القبلة يتغير لونها عندما تكون باتجاه الكعبة.": "Kompas kiblat bertukar warna apabila anda menghadap Kaabah."
+  "بوصلة القبلة يتغير لونها عندما تكون باتجاه الكعبة.": "Kompas kiblat bertukar warna apabila anda menghadap Kaabah.",
+  "اضغط على التصميم لإضافته.": "Ketik reka bentuk untuk menambahnya."
 }

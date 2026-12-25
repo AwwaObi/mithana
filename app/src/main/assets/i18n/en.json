@@ -378,7 +378,6 @@
 "الترتيب": "Order",
 "التشغيل المتواصل: موقوف": "Continuous play: off",
 "التشغيل المتواصل: يعمل": "Continuous play: on",
-"التصاميم المتوفرة ({0})": "Available designs ({0})",
 "التعبئة": "Fill",
 "التفسير الميسر": "Tafsir Al-Muyassar",
 "التكرار: الآية": "Repeat: ayah",
@@ -1780,7 +1779,6 @@
 "اختر التصميم، وبعدها المقاسات اللي تناسبه": "Pick a design, then the sizes it suits",
 "المقاس بعدد خانات الشاشة الرئيسية: العرض × الارتفاع.": "Sizes in home-screen cells: width × height.",
 "{0} تصميم": "{0} designs",
-"كل التصاميم اللي تركب على مقاس {0}. اضغط على التصميم لإضافته.": "Every design that fits {0}. Tap a design to add it.",
 "بعرض الشاشة": "Full width",
 "لوحة بعرض الشاشة": "Full-width board",
 "شاشة كاملة": "Full screen",
@@ -2114,5 +2112,6 @@
   "، محدد": ", selected",
   "ذهبي فاتح": "Light gold",
   "اضغط المسبحة أو زر الصوت للعد": "Tap the beads or a volume button to count",
-  "بوصلة القبلة يتغير لونها عندما تكون باتجاه الكعبة.": "The qibla compass changes colour when you face the Kaaba."
+  "بوصلة القبلة يتغير لونها عندما تكون باتجاه الكعبة.": "The qibla compass changes colour when you face the Kaaba.",
+  "اضغط على التصميم لإضافته.": "Tap a design to add it."
 }

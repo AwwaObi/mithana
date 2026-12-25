@@ -185,11 +185,9 @@
                     app:autoSizeMaxTextSize="14sp"
                     app:autoSizeMinTextSize="9sp"
                     app:autoSizeTextType="uniform" />
-                <View
-                    android:layout_width="1dp"
-                    android:layout_height="match_parent"
-                    android:background="@color/outline"
-                    android:importantForAccessibility="no" />
+                <com.adhan.widget.HairlineView
+                    android:layout_width="0.75dp"
+                    android:layout_height="match_parent" />
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnJuz"
                     style="@style/Widget.Adhan.Press.Text"
@@ -205,11 +203,9 @@
                     app:autoSizeMaxTextSize="14sp"
                     app:autoSizeMinTextSize="9sp"
                     app:autoSizeTextType="uniform" />
-                <View
-                    android:layout_width="1dp"
-                    android:layout_height="match_parent"
-                    android:background="@color/outline"
-                    android:importantForAccessibility="no" />
+                <com.adhan.widget.HairlineView
+                    android:layout_width="0.75dp"
+                    android:layout_height="match_parent" />
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnGoto"
                     style="@style/Widget.Adhan.Press.Text"

@@ -378,7 +378,6 @@
 "الترتيب": "Ordre",
 "التشغيل المتواصل: موقوف": "Lecture continue : désactivée",
 "التشغيل المتواصل: يعمل": "Lecture continue : activée",
-"التصاميم المتوفرة ({0})": "Designs disponibles ({0})",
 "التعبئة": "Remplissage",
 "التفسير الميسر": "Tafsir Al-Muyassar",
 "التكرار: الآية": "Répéter : verset",
@@ -1780,7 +1779,6 @@
 "اختر التصميم، وبعدها المقاسات اللي تناسبه": "Choisissez un design, puis les tailles qui lui conviennent",
 "المقاس بعدد خانات الشاشة الرئيسية: العرض × الارتفاع.": "Tailles en cases de l'écran d'accueil : largeur × hauteur.",
 "{0} تصميم": "{0} designs",
-"كل التصاميم اللي تركب على مقاس {0}. اضغط على التصميم لإضافته.": "Tous les designs qui tiennent en {0}. Touchez un design pour l'ajouter.",
 "بعرض الشاشة": "Pleine largeur",
 "لوحة بعرض الشاشة": "Tableau pleine largeur",
 "شاشة كاملة": "Plein écran",
@@ -2114,5 +2112,6 @@
   "، محدد": ", sélectionné",
   "ذهبي فاتح": "Or clair",
   "اضغط المسبحة أو زر الصوت للعد": "Touchez le chapelet ou un bouton de volume pour compter",
-  "بوصلة القبلة يتغير لونها عندما تكون باتجاه الكعبة.": "La boussole de la qibla change de couleur quand vous faites face à la Kaaba."
+  "بوصلة القبلة يتغير لونها عندما تكون باتجاه الكعبة.": "La boussole de la qibla change de couleur quand vous faites face à la Kaaba.",
+  "اضغط على التصميم لإضافته.": "Touchez un design pour l’ajouter."
 }

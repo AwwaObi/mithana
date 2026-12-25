@@ -83,6 +83,8 @@ class PageScrubber @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? 
     private val tabW = 24 * d
     private val tabH = 34 * d
     private var tabDown = false
+    /** What is seen of it: down the edge, the rest of the view is only the room of the page bubble. */
+    val barWidth get() = if (horizontal) width.toFloat() else tabW
     /**
      * Vertical: the tab sits at the top, always on screen (the bar's lower end can be under the
      * bottom navigation while the reader's controls are open); the thumb runs below it.

@@ -18,6 +18,8 @@
     <color name="on_zellige">#FFFFFF</color>
     <!-- The navigation rail on wide screens (both modes). -->
     <color name="rail_navy">#13284A</color>
+    <!-- Its open tab, under white words: the rail is the same navy by night. -->
+    <color name="rail_teal">#2F7F78</color>
 
     <!-- Times card: a sky that follows the time of day (drawn by HeroSkyView), white text.
          Light cream gold reads on the gold day sky as well as the dark night. -->

@@ -262,7 +262,7 @@ class MainActivity : AppCompatActivity() {
             rail.itemBackground = android.graphics.drawable.StateListDrawable().apply {
                 // Set in from the item's edges by a layer, not an inset drawable: that one counts as
                 // padding and squeezes the names.
-                val tile = Shapes.cut(this@MainActivity, Shapes.MEDIUM, getColor(R.color.zellige), getColor(R.color.quran_gold), 1f)
+                val tile = Shapes.cut(this@MainActivity, Shapes.MEDIUM, getColor(R.color.rail_teal), getColor(R.color.quran_gold), 1f)
                 addState(intArrayOf(android.R.attr.state_checked), android.graphics.drawable.LayerDrawable(arrayOf(tile)).apply {
                     setLayerInset(0, (6 * d).toInt(), (2 * d).toInt(), (6 * d).toInt(), (2 * d).toInt())
                 })

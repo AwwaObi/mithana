@@ -304,6 +304,7 @@ object CoachTour {
                 // With room above it for the header that stays on top of a scrolled page.
                 runCatching { it.requestRectangleOnScreen(Rect(0, -dp(96f), it.width, it.height), true) }
                 RectF(rectOf(it)).apply {
+                    if (it is PageScrubber) right = left + it.barWidth
                     inset(-dpf(8f), -dpf(8f))
                     // A tall target is lit only where it shows on screen.
                     top = max(top, safeTop.toFloat() - dpf(8f))
