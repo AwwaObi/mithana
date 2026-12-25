@@ -853,7 +853,7 @@ object WidgetRenderer {
             style.footer == WidgetStyle.FOOTER_NEXT ->
                 WidgetDhikr.Dhikr("${nextName} ${time(next.millis)}", t("الصلاة القادمة"))
             style.footer == WidgetStyle.FOOTER_WEATHER ->
-                WidgetDhikr.Dhikr(weatherText(ctx, style) ?: "🌡️ —", t("الطقس"))
+                WidgetDhikr.Dhikr(weatherText(ctx, style) ?: "—", t("الطقس"))
             // The bar takes the iqama bar's place below, not the dhikr's box.
             style.footer == WidgetStyle.FOOTER_PROGRESS -> null
             style.footer == WidgetStyle.FOOTER_DHIKR || style.showDhikr ->
@@ -2623,7 +2623,7 @@ object WidgetRenderer {
     /** The compact weather string shown by the optional weather line/header. */
     private fun weatherText(ctx: Context, style: WidgetStyle): String? {
         val report = WeatherRepo.cached(ctx) ?: return null
-        return "${WeatherRepo.emoji(ctx, report.code)} \u2066${convertDigits(report.temp.toString(), style.digits)}°\u2069"
+        return "${WeatherRepo.shortLabel(report.code)} \u2066${convertDigits(report.temp.toString(), style.digits)}°\u2069"
     }
 
     /** The city's line in the designs that have one ([CITY_LINE]): the city and the weather, as switched on. */
@@ -2684,13 +2684,11 @@ object WidgetRenderer {
         return rv
     }
 
-    /** The accents a widget has before one is picked: a plain style's, and the app's own look by day and night. */
-    private val DEFAULT_ACCENTS by lazy { setOf(WidgetStyle().accentColor, Presets.MITHANA_LIGHT.accentColor, Presets.MITHANA_DARK.accentColor) }
-
     private fun buildWeather(ctx: Context, style: WidgetStyle, wDp: Int, hDp: Int, imageFile: File): RemoteViews {
         val report = WeatherRepo.cached(ctx)
-        // The weather's own colour, until the user picks one (or takes the time of day's).
-        val wstyle = if (report != null && style.accentColor in DEFAULT_ACCENTS) style.copy(accentColor = WeatherRepo.accent(report.code, report.temp)) else style
+        // A plain style's old blue, never picked by the user in this design: the app's teal instead.
+        val wstyle = if (style.accentColor != WidgetStyle.OLD_BLUE) style
+            else style.copy(accentColor = (if (ColorUtils.calculateLuminance(style.textColor) < 0.4) Presets.MITHANA_LIGHT else Presets.MITHANA_DARK).accentColor)
         val rv = RemoteViews(ctx.packageName, R.layout.widget_weather_wide)
         rv.setImageViewBitmap(R.id.bg, BackgroundRenderer.render(ctx, wstyle, imageFile, wDp, hDp))
         ornamentStrip(ctx, rv, wstyle, wDp, hDp)

@@ -124,7 +124,7 @@ class CommandsTest {
             TodayColors.all.map { it.key } + TodayColors.DEFAULT +
             AlertPrefs.BUILTINS.map { it.key } + listOf("chime", "silent", "same") +
             CalcMethod.entries.map { it.name.lowercase() } +
-            listOf(AppPrefs.LIGHT_CLASSIC, AppPrefs.LIGHT_IVORY, AppPrefs.DARK_GOLD, AppPrefs.DARK_PURPLE, AppPrefs.DARK_NAVY) +
+            listOf(AppPrefs.DARK_GOLD, AppPrefs.DARK_NAVY) +
             Commands.PRAYERS
         for (path in listOf("../docs/assistant.html", "../docs/skill/mithana/SKILL.md")) {
             val doc = java.io.File(path).readText()

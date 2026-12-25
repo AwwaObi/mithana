@@ -25,6 +25,7 @@ import java.time.LocalTime
 
 private const val KEY_FILL_ABOVE = "fill_above"
 private const val KEY_VERSE_COLOR = "verse_color"
+private val VERSE_COLORS = listOf(0, 2, 4)
 private const val KEY_AUTO_RESET = "auto_reset"
 private const val KEY_SECTION = "section"
 private const val KEY_PLACE = "place"
@@ -433,14 +434,12 @@ class AdhkarFragment : Fragment(), KeyHandler, WidePage {
 
     private var quranFont: Typeface? = null
 
-    /** The verses' colour: 0 the app's gold, 1 green, 2 blue, 3 red, 4 like the rest. */
-    private fun verseColorChoice() = options().getInt(KEY_VERSE_COLOR, 1)
+    /** The verses' colour: 0 the app's gold, 2 navy, 4 like the rest. The old green (1) and red (3) read as gold. */
+    private fun verseColorChoice() = options().getInt(KEY_VERSE_COLOR, 0).takeIf { it in VERSE_COLORS } ?: 0
 
     private fun verseColor(): Int? = when (verseColorChoice()) {
         0 -> getColor(R.color.primary)
-        1 -> 0xFF2E8B57.toInt()
-        2 -> 0xFF2F7FC1.toInt()
-        3 -> 0xFFB23A48.toInt()
+        2 -> getColor(R.color.verse_navy)
         else -> null
     }
 
@@ -472,11 +471,11 @@ class AdhkarFragment : Fragment(), KeyHandler, WidePage {
     }
 
     private fun chooseVerseColor() {
-        val labels = arrayOf(t("ذهبي"), t("أخضر"), t("أزرق"), t("أحمر"), t("بدون تمييز (الخط فقط)"))
+        val labels = arrayOf(t("ذهبي"), t("كحلي"), t("بدون تمييز (الخط فقط)"))
         com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
             .setTitle(t("لون الآيات في الأذكار"))
-            .setSingleChoiceItems(labels, verseColorChoice()) { d, i ->
-                options().edit().putInt(KEY_VERSE_COLOR, i).apply()
+            .setSingleChoiceItems(labels, VERSE_COLORS.indexOf(verseColorChoice())) { d, i ->
+                options().edit().putInt(KEY_VERSE_COLOR, VERSE_COLORS[i]).apply()
                 list.adapter?.notifyDataSetChanged()
                 d.dismiss()
             }

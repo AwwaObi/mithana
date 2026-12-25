@@ -255,9 +255,9 @@ class SettingsFragment : GroupedFragment() {
             }
             val themes = themeLabels()
             val theme = AppPrefs.theme(ctx)
-            // The mode and both colour styles (light and dark) are chosen in one place.
-            val styleNow = if (requireContext().isDarkAppearance()) darkStyleLabel(AppPrefs.darkStyle(ctx)) else lightStyleLabel(AppPrefs.lightStyle(ctx))
-            row(R.drawable.ic_theme, t("المظهر"), themes[theme] + " · " + styleNow) {
+            // The mode and the dark colours are chosen in one place.
+            val styleNow = if (requireContext().isDarkAppearance()) " · " + darkStyleLabel(AppPrefs.darkStyle(ctx)) else ""
+            row(R.drawable.ic_theme, t("المظهر"), themes[theme] + styleNow) {
                 chooseTheme(themes, theme)
             }
             // The rawatib card's show/hide lives here now, with the other home blocks.
@@ -471,10 +471,7 @@ class SettingsFragment : GroupedFragment() {
 
     private fun themeLabels() = listOf(t("تلقائي (حسب الجوال)"), t("فاتح"), t("داكن"))
 
-    private fun lightStyleLabel(key: String) = if (key == AppPrefs.LIGHT_IVORY) t("أخضر زيتي") else t("كريمي ذهبي")
-
     private fun darkStyleLabel(key: String) = when (key) {
-        AppPrefs.DARK_PURPLE -> getString(R.string.dark_accent_purple)
         AppPrefs.DARK_NAVY -> t("كحلي ليلي")
         else -> getString(R.string.dark_accent_gold)
     }
@@ -489,13 +486,13 @@ class SettingsFragment : GroupedFragment() {
         val mask = Configuration.UI_MODE_NIGHT_MASK
         val systemMode = ctx.applicationContext.resources.configuration.uiMode and mask
         val currentMode = resources.configuration.uiMode and mask
-        // A pick only moves the ✓ here; the screen takes the new look once the dialog closes,
+        // A pick only moves the mark here; the screen takes the new look once the dialog closes,
         // so the dialog doesn't vanish and come back on every tap.
         var changed = false
         fun fill() {
         list.removeAllViews()
         val current = AppPrefs.theme(ctx)
-        // Three separate choices: the mode, then the colours used by day and those used by night.
+        // Two separate choices: the mode, then the colours used by night.
         fun section(title: String) = list.addView(TextView(ctx).apply {
             text = title
             setTextAppearance(R.style.Text_LabelLarge)
@@ -519,13 +516,10 @@ class SettingsFragment : GroupedFragment() {
                 cutCorners(dp(10).toFloat())
                 setCardBackgroundColor(background)
                 strokeWidth = dp(if (i == current) 2 else 1)
-                strokeColor = previewContext.getColor(when {
-                    i != current -> R.color.app_outline
-                    mode == Configuration.UI_MODE_NIGHT_YES && AppPrefs.darkStyle(ctx) != AppPrefs.DARK_PURPLE -> R.color.quran_gold
-                    else -> R.color.app_primary
-                })
+                strokeColor = previewContext.getColor(if (i == current) R.color.app_primary else R.color.app_outline)
                 addView(TextView(ctx).apply {
-                    text = label + if (i == current) " ✓" else ""
+                    text = label
+                    contentDescription = label + if (i == current) t("، محدد") else ""
                     setTextAppearance(R.style.Text_LabelMedium)
                     setTextColor(foreground)
                     gravity = android.view.Gravity.CENTER
@@ -566,7 +560,8 @@ class SettingsFragment : GroupedFragment() {
                             background = Shapes.cut(ctx, Shapes.SMALL, c[1], c[2], 2f)
                         }, LinearLayout.LayoutParams(dp(44), dp(24)))
                         addView(TextView(ctx).apply {
-                            text = label + if (key == chosen) " ✓" else ""
+                            text = label
+                            contentDescription = label + if (key == chosen) t("، محدد") else ""
                             setTextAppearance(R.style.Text_LabelMedium)
                             setTextColor(c[3])
                             gravity = android.view.Gravity.CENTER
@@ -588,18 +583,9 @@ class SettingsFragment : GroupedFragment() {
             list.addView(row)
         }
         styles(
-            t("ألوان الفاتح"),
-            listOf(
-                Triple(AppPrefs.LIGHT_CLASSIC, lightStyleLabel(AppPrefs.LIGHT_CLASSIC), intArrayOf(0xFFF6F1E7.toInt(), 0xFFFFFCF7.toInt(), 0xFF81611F.toInt(), 0xFF211D17.toInt())),
-                Triple(AppPrefs.LIGHT_IVORY, lightStyleLabel(AppPrefs.LIGHT_IVORY), intArrayOf(0xFFEEF1E8.toInt(), 0xFFFBFCF8.toInt(), 0xFF4E6B3A.toInt(), 0xFF1E241A.toInt())),
-            ),
-            AppPrefs.lightStyle(ctx),
-        ) { AppPrefs.setLightStyle(ctx, it) }
-        styles(
             t("ألوان الداكن"),
             listOf(
                 Triple(AppPrefs.DARK_GOLD, darkStyleLabel(AppPrefs.DARK_GOLD), intArrayOf(0xFF000000.toInt(), 0xFF141414.toInt(), 0xFFE7C475.toInt(), 0xFFF3EDE4.toInt())),
-                Triple(AppPrefs.DARK_PURPLE, darkStyleLabel(AppPrefs.DARK_PURPLE), intArrayOf(0xFF000000.toInt(), 0xFF141414.toInt(), 0xFFD4BAF7.toInt(), 0xFFF4EDF9.toInt())),
                 Triple(AppPrefs.DARK_NAVY, darkStyleLabel(AppPrefs.DARK_NAVY), intArrayOf(0xFF0A1020.toInt(), 0xFF121A2B.toInt(), 0xFFE7C475.toInt(), 0xFFEEF1F8.toInt())),
             ),
             AppPrefs.darkStyle(ctx),
@@ -636,7 +622,7 @@ class SettingsFragment : GroupedFragment() {
                         setPadding(0, dp(8), 0, 0)
                     })
                 })
-                contentDescription = label + if (on) " ✓" else ""
+                contentDescription = label + if (on) t("، محدد") else ""
                 setOnClickListener {
                     if (!on) {
                         AppPrefs.setTodayStyle(ctx, key)
@@ -680,7 +666,7 @@ class SettingsFragment : GroupedFragment() {
                     maxLines = 1
                     setPadding(0, dp(4), 0, 0)
                 })
-                contentDescription = t("لون البطاقات") + ": " + label + if (on) " ✓" else ""
+                contentDescription = t("لون البطاقات") + ": " + label + if (on) t("، محدد") else ""
                 setOnClickListener {
                     if (!on) {
                         AppPrefs.setTodayColor(ctx, key)

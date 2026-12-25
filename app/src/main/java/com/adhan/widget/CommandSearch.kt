@@ -147,7 +147,7 @@ object CommandSearch {
             "time_adjust" -> R.drawable.ic_timer
             else -> R.drawable.ic_help
         }
-        is Action.Theme, is Action.LightStyle, is Action.DarkStyle -> R.drawable.ic_theme
+        is Action.Theme, is Action.DarkStyle -> R.drawable.ic_theme
         is Action.Cards -> R.drawable.ic_palette
         is Action.Font -> R.drawable.ic_font
         is Action.Digits -> R.drawable.ic_digits
@@ -220,10 +220,9 @@ object CommandSearch {
             choice("theme", "light", "فاتح نهاري ابيض light day"),
             choice("theme", "dark", "داكن غامق ليلي اسود dark night"),
             choice("theme", "auto", "تلقائي auto system")))
-        family("الوان فاتح نهاري light colors", listOf(choice("light", AppPrefs.LIGHT_CLASSIC), choice("light", AppPrefs.LIGHT_IVORY)), must = "الوان لون colors color ذهبي زيتي كريمي اخضر")
         family("الوان داكن ليلي dark colors", listOf(
-            choice("dark", AppPrefs.DARK_PURPLE, "بنفسجي purple"), choice("dark", AppPrefs.DARK_GOLD, "ذهبي gold"),
-            choice("dark", AppPrefs.DARK_NAVY, "كحلي ازرق navy blue")), must = "الوان لون colors color بنفسجي ذهبي كحلي ازرق purple gold navy blue")
+            choice("dark", AppPrefs.DARK_GOLD, "ذهبي gold"),
+            choice("dark", AppPrefs.DARK_NAVY, "كحلي ازرق navy blue")), must = "الوان لون colors color ذهبي كحلي ازرق gold navy blue")
         family("خط font", FontCatalog.all.map { choice("font", it.key, it.key) })
         family("ارقام digits numbers", listOf(choice("digits", "latin", "انجليزي 123 english"), choice("digits", "arabic", "عربي arabic")))
         family("ساعه نظام clock hour", listOf(choice("clock", "24", "24", plain = ON), choice("clock", "12", "12", plain = OFF)))

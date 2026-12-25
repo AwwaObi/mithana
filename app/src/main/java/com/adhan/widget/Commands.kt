@@ -34,7 +34,6 @@ object Commands {
     sealed class Action(val key: String, val value: String, val level: Level) {
         class Open(val target: String, val sura: Int?) : Action("open", target, Level.OPEN)
         class Theme(v: String, val mode: Int) : Action("theme", v, Level.LOOK)
-        class LightStyle(v: String) : Action("light", v, Level.LOOK)
         class DarkStyle(v: String) : Action("dark", v, Level.LOOK)
         class Font(v: String) : Action("font", v, Level.LOOK)
         class Digits(v: String, val arabic: Boolean) : Action("digits", v, Level.LOOK)
@@ -137,8 +136,7 @@ object Commands {
     private fun prayer(k: String, prefix: String) = PRAYERS.indexOf(k.removePrefix("$prefix."))
     private fun minutes(v: String, range: IntRange) = v.toIntOrNull()?.takeIf { it in range }
 
-    private val LIGHT = setOf(AppPrefs.LIGHT_CLASSIC, AppPrefs.LIGHT_IVORY)
-    private val DARK = setOf(AppPrefs.DARK_PURPLE, AppPrefs.DARK_GOLD, AppPrefs.DARK_NAVY)
+    private val DARK = setOf(AppPrefs.DARK_GOLD, AppPrefs.DARK_NAVY)
     private val TODAY = listOf("rows", "list", "grid", "strip")
     /** The public language codes, as [L.LANGS] in order («id» is Indonesian, stored as «in»). */
     private val LANGS = listOf("ar", "en", "ur", "id", "tr", "fr", "ms")
@@ -150,7 +148,6 @@ object Commands {
             "dark" -> Action.Theme(v, AppPrefs.THEME_DARK)
             else -> null
         }
-        k == "light" -> if (v in LIGHT) Action.LightStyle(v) else null
         k == "dark" -> if (v in DARK) Action.DarkStyle(v) else null
         k == "font" -> if (v == AppFonts.SYSTEM || FontCatalog.byKey(v) != null) Action.Font(v) else null
         k == "digits" -> when (v) { "latin" -> Action.Digits(v, false); "arabic" -> Action.Digits(v, true); else -> null }
@@ -220,9 +217,7 @@ object Commands {
         is Action.Open -> Pair(targetName(a), "")
         // The same words as the «المظهر» dialog in the settings.
         is Action.Theme -> Pair(t("المظهر"), listOf(t("تلقائي (حسب الجوال)"), t("فاتح"), t("داكن"))[a.mode])
-        is Action.LightStyle -> Pair(t("ألوان الفاتح"), if (a.value == AppPrefs.LIGHT_IVORY) t("أخضر زيتي") else t("كريمي ذهبي"))
         is Action.DarkStyle -> Pair(t("ألوان الداكن"), when (a.value) {
-            AppPrefs.DARK_PURPLE -> ctx.getString(R.string.dark_accent_purple)
             AppPrefs.DARK_NAVY -> t("كحلي ليلي")
             else -> ctx.getString(R.string.dark_accent_gold)
         })

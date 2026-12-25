@@ -9,7 +9,7 @@ import java.time.ZoneId
 data class WidgetStyle(
     var bgType: Int = BG_SOLID,
     var color1: Int = 0xFFFFFFFF.toInt(),
-    var color2: Int = 0xFF3E91FF.toInt(),
+    var color2: Int = 0xFF13284A.toInt(),
     var gradientDir: Int = GRADIENT_DIAGONAL,
     /** 0 = fully transparent, 100 = opaque. */
     var opacity: Int = 92,
@@ -35,7 +35,7 @@ data class WidgetStyle(
     var textColor: Int = 0xFF1C1C1E.toInt(),
     /** Colour of the prayer times; 0 = same as [textColor]. */
     var numberColor: Int = 0,
-    var accentColor: Int = 0xFF3E91FF.toInt(),
+    var accentColor: Int = 0xFF2F7F78.toInt(),
     /** Percent, 70..160. */
     var textScale: Int = 100,
     var fontStyle: Int = FONT_NORMAL,
@@ -218,26 +218,13 @@ data class WidgetStyle(
         val times = PrayerRepo.timesFor(ctx, today)
         val now = System.currentTimeMillis()
         val p = TimePalette.current(now, times, systemNight(ctx))
-        val next = PrayerRepo.next(ctx)
-        val accent = if (today.dayOfWeek.value == 5) {
-            0xFFB08A3E.toInt()
-        } else {
-            when (next.index) {
-                PrayerCalculator.FAJR -> 0xFF6C8FAE.toInt()
-                PrayerCalculator.DHUHR -> 0xFFB08A3E.toInt()
-                PrayerCalculator.ASR -> 0xFFB26B3E.toInt()
-                PrayerCalculator.MAGHRIB -> 0xFFA65C6B.toInt()
-                PrayerCalculator.ISHA -> 0xFF6B5A8E.toInt()
-                else -> p.primary
-            }
-        }
         bgType = BG_SOLID
         color1 = p.bg
         color2 = p.bg
         opacity = 100
         textColor = p.text
         numberColor = p.primary
-        accentColor = if (p.dark) p.primary else accent
+        accentColor = p.primary
         borderColor = p.outline
         followSystem = false
     }
@@ -369,6 +356,9 @@ data class WidgetStyle(
     }
 
     companion object {
+        /** The accent every widget had before one was picked, up to 5.4. */
+        const val OLD_BLUE = 0xFF3E91FF.toInt()
+
         const val BG_SOLID = 0
         const val BG_GRADIENT = 1
         const val BG_IMAGE = 2
@@ -783,11 +773,11 @@ object Presets {
 
     val ONE_UI_LIGHT = WidgetStyle(
         color1 = c(0xFFFFFFFF), opacity = 92, radiusDp = -1,
-        textColor = c(0xFF1C1C1E), accentColor = c(0xFF3E91FF),
+        textColor = c(0xFF1C1C1E), accentColor = c(0xFF2F7F78),
     )
     val ONE_UI_DARK = WidgetStyle(
         color1 = c(0xFF1F1F21), opacity = 92, radiusDp = -1,
-        textColor = c(0xFFFFFFFF), accentColor = c(0xFF6FB1FF),
+        textColor = c(0xFFFFFFFF), accentColor = c(0xFF6FC2B8),
     )
 
     val all: List<Pair<String, WidgetStyle>> = listOf(
@@ -797,32 +787,32 @@ object Presets {
         t("داكن") to ONE_UI_DARK,
         t("شفاف") to WidgetStyle(
             color1 = c(0xFF000000), opacity = 0,
-            textColor = c(0xFFFFFFFF), accentColor = c(0xFFFFD54F),
+            textColor = c(0xFFFFFFFF), accentColor = c(0xFFFFE3A3),
         ),
         t("زجاجي") to WidgetStyle(
             color1 = c(0xFF000000), opacity = 35, borderDp = 1, borderColor = c(0x66FFFFFF),
-            textColor = c(0xFFFFFFFF), accentColor = c(0xFF80DEEA),
+            textColor = c(0xFFFFFFFF), accentColor = c(0xFFE7C475),
         ),
         t("إطار") to WidgetStyle(
             color1 = c(0xFF000000), opacity = 0, borderDp = 2, borderColor = c(0xFFFFFFFF),
-            textColor = c(0xFFFFFFFF), accentColor = c(0xFFFFD54F),
+            textColor = c(0xFFFFFFFF), accentColor = c(0xFFFFE3A3),
         ),
         t("ليلي") to WidgetStyle(
-            bgType = WidgetStyle.BG_GRADIENT, color1 = c(0xFF0F2027), color2 = c(0xFF2C5364), opacity = 100,
-            textColor = c(0xFFFFFFFF), accentColor = c(0xFFFFD54F),
+            bgType = WidgetStyle.BG_GRADIENT, color1 = c(0xFF0A1020), color2 = c(0xFF1C2F57), opacity = 100,
+            textColor = c(0xFFFFFFFF), accentColor = c(0xFFFFE3A3),
         ),
         t("غروب") to WidgetStyle(
             bgType = WidgetStyle.BG_GRADIENT, gradientDir = WidgetStyle.GRADIENT_VERTICAL,
-            color1 = c(0xFF2D1B4E), color2 = c(0xFFE07A5F), opacity = 100,
-            textColor = c(0xFFFFFFFF), accentColor = c(0xFFFFE0A3),
+            color1 = c(0xFF2A1E12), color2 = c(0xFF83631F), opacity = 100,
+            textColor = c(0xFFFFFFFF), accentColor = c(0xFFFFE3A3),
         ),
         t("صحراوي") to WidgetStyle(
-            bgType = WidgetStyle.BG_GRADIENT, color1 = c(0xFF5D4037), color2 = c(0xFFD7A86E), opacity = 100,
-            textColor = c(0xFFFFFFFF), accentColor = c(0xFFFFF3C4),
+            bgType = WidgetStyle.BG_GRADIENT, color1 = c(0xFFF3E4C2), color2 = c(0xFFE2CDA0), opacity = 100,
+            textColor = c(0xFF211D17), numberColor = c(0xFF5C4511), accentColor = c(0xFF6B4F12),
         ),
         t("أخضر") to WidgetStyle(
-            bgType = WidgetStyle.BG_GRADIENT, color1 = c(0xFF004D40), color2 = c(0xFF26A69A), opacity = 100,
-            textColor = c(0xFFFFFFFF), accentColor = c(0xFFFFE082),
+            bgType = WidgetStyle.BG_GRADIENT, color1 = c(0xFF0F3F3B), color2 = c(0xFF23645E), opacity = 100,
+            textColor = c(0xFFFFFFFF), accentColor = c(0xFFFFE3A3),
         ),
         t("ذهبي") to WidgetStyle(
             color1 = c(0xFF14110B), opacity = 95, borderDp = 1, borderColor = c(0xFFC9A44C),

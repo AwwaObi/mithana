@@ -3,8 +3,10 @@
     <color name="base_surface">#FFFFFF</color>
     <color name="base_on_surface">#1C1B19</color>
     <color name="base_on_surface_variant">#6B655A</color>
-    <color name="qibla_ok">#2E7D32</color>
-    <color name="qibla_warn">#C62828</color>
+    <!-- What needs attention: a warm brick beside the gold, never a bright red. -->
+    <color name="alert">#A33B2A</color>
+    <!-- The verses inside the adhkar, when navy is chosen for them. -->
+    <color name="verse_navy">#13284A</color>
     <color name="base_primary">#83631F</color>
     <color name="base_on_primary">#FFFFFF</color>
     <color name="base_outline">#DDD5C6</color>

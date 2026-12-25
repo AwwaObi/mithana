@@ -341,7 +341,6 @@ object CommandRunner {
         when (a) {
             is Action.Open -> Unit
             is Action.Theme -> AppPrefs.setTheme(ctx, a.mode)
-            is Action.LightStyle -> AppPrefs.setLightStyle(ctx, a.value)
             is Action.DarkStyle -> AppPrefs.setDarkStyle(ctx, a.value)
             is Action.Font -> AppFonts.setKey(ctx, a.value)
             is Action.Digits -> {

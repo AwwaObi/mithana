@@ -16,7 +16,7 @@ class PaletteThemeTest {
     /** The colour styles chosen in «المظهر» (themes.xml): their text stays legible on their ground. */
     @Test fun colourStylesStayLegible() {
         val xml = File("src/main/res/values/themes.xml").readText()
-        for (name in listOf("ThemeOverlay.Adhan.DarkNavy", "ThemeOverlay.Adhan.LightIvory")) {
+        for (name in listOf("ThemeOverlay.Adhan.DarkNavy")) {
             val body = Regex("""<style name="${Regex.escape(name)}"[^>]*>(.*?)</style>""", RegexOption.DOT_MATCHES_ALL)
                 .find(xml)?.groupValues?.get(1) ?: error("$name missing from themes.xml")
             val c = Regex("""<item name="(\w+)">#([0-9A-Fa-f]{6})</item>""").findAll(body)

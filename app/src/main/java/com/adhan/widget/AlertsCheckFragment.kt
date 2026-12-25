@@ -31,7 +31,7 @@ class AlertsCheckFragment : GroupedFragment() {
         clearGroups()
         val checks = checks(ctx, this)
         val problems = checks.count { it.ok == false }
-        group(if (problems == 0) t("كل شيء جاهز للأذان ✓") else t("يحتاج انتباهك: {0}", L.digits(problems.toString()))) {
+        group(if (problems == 0) t("كل شيء جاهز للأذان") else t("يحتاج انتباهك: {0}", L.digits(problems.toString()))) {
             checks.forEach { c ->
                 mark(row(c.icon, c.title, c.summary, chevron = c.fix != null) { c.fix?.invoke() }, c.ok)
             }
@@ -80,7 +80,7 @@ class AlertsCheckFragment : GroupedFragment() {
         }
         row.findViewById<TextView>(R.id.summary).apply {
             val sign = ContextCompat.getDrawable(ctx, icon)!!.mutate()
-            sign.setTint(ctx.getColor(if (ok == false) R.color.qibla_warn else R.color.on_surface_variant))
+            sign.setTint(ctx.getColor(if (ok == false) R.color.alert else R.color.on_surface_variant))
             sign.setBounds(0, 0, dp(16), dp(16))
             setCompoundDrawablesRelative(sign, null, null, null)
             compoundDrawablePadding = dp(6)
