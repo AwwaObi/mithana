@@ -161,14 +161,6 @@ class GuideFragment : Fragment(R.layout.fragment_guide) {
             setTextColor(ContextCompat.getColor(ctx, R.color.on_surface_variant))
             gravity = Gravity.CENTER
         })
-        box.addView(TextView(ctx).apply {
-            text = t("هذه الصفحة تشرح المزايا من داخل التطبيق. تقدر ترجع لها من الإعدادات.")
-            setTextAppearance(R.style.Text_BodyMedium)
-            setTextColor(ContextCompat.getColor(ctx, R.color.on_surface_variant))
-            gravity = Gravity.CENTER
-            setLineSpacing(0f, 1.2f)
-            setPadding(0, dp(12), 0, 0)
-        })
         card.addView(box)
         card.layoutParams = cardParams()
         return card
@@ -197,7 +189,7 @@ class GuideFragment : Fragment(R.layout.fragment_guide) {
         }, LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginEnd = dp(12) })
         head.addView(TextView(ctx).apply {
             text = section.title
-            setTextAppearance(R.style.Text_TitleLarge)
+            setTextAppearance(R.style.Text_TitleMedium)
             setTextColor(ContextCompat.getColor(ctx, R.color.on_surface))
         }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         box.addView(head)

@@ -140,7 +140,7 @@ class MosquesFragment : Fragment(), WidePage {
         val toolbar = MaterialToolbar(ctx).apply {
             title = t("أقرب المساجد")
             subtitle = loc.name
-            setTitleTextAppearance(ctx, R.style.Text_TitleLarge)
+            setTitleTextAppearance(ctx, R.style.Text_PageTitle)
         }
         backOnToolbar(toolbar)
         val box = ColumnsLayout(ctx).apply {

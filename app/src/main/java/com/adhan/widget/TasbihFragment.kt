@@ -49,7 +49,7 @@ class TasbihFragment : Fragment(), KeyHandler, WidePage {
         fun dp(v: Int) = (v * d).toInt()
         val toolbar = MaterialToolbar(ctx).apply {
             title = t("المسبحة")
-            setTitleTextAppearance(ctx, R.style.Text_TitleLarge)
+            setTitleTextAppearance(ctx, R.style.Text_PageTitle)
             menu.add(t("إعادة العد")).apply {
                 setIcon(R.drawable.ic_restore)
                 androidx.core.view.MenuItemCompat.setIconTintList(this, android.content.res.ColorStateList.valueOf(ctx.getColor(R.color.on_surface)))
@@ -87,7 +87,7 @@ class TasbihFragment : Fragment(), KeyHandler, WidePage {
                     count = 0
                     show()
                 })
-                addView(thinStrip(ctx, top = 8, bottom = 6))
+                addView(hairline(ctx, top = 12, bottom = 12))
                 addView(label(t("هدف العد")))
                 val labels = targets.map { if (it == 0) t("بلا حد") else L.digits(it.toString()) }
                 addView(choices(labels, targets.indexOf(target)) { index ->
@@ -144,7 +144,7 @@ class TasbihFragment : Fragment(), KeyHandler, WidePage {
         val body = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), 0, dp(16), dp(8))
-            addView(label(t("اضغط على الدائرة أو زر الصوت للعد")).apply {
+            addView(label(t("اضغط المسبحة أو زر الصوت للعد")).apply {
                 gravity = Gravity.CENTER
                 setPadding(0, 0, 0, dp(12))
             })

@@ -86,7 +86,6 @@ object AppUpdates {
         val latest = ChangelogFragment.load(activity).firstOrNull() ?: return false
         var reading = false
         MaterialAlertDialogBuilder(activity)
-            .setIcon(R.drawable.ic_sparkle)
             .setTitle(t("ما الجديد في {0}", latest.name))
             .setMessage(latest.items.joinToString("\n\n") { "•  $it" })
             .setPositiveButton(t("تمام"), null)

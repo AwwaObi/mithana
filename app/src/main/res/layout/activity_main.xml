@@ -17,7 +17,6 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@drawable/main_navigation_bg"
-        android:elevation="8dp"
         app:labelVisibilityMode="labeled"
         app:itemIconSize="23dp"
         app:itemActiveIndicatorStyle="@style/Widget.Adhan.BottomNavIndicator"

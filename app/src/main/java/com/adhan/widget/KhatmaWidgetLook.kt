@@ -89,7 +89,7 @@ object KhatmaWidgetLook {
                 isChecked = KhatmaPageWidget.paperKey(ctx) == p.key
                 if (p.paper != 0) {
                     chipIcon = GradientDrawable().apply {
-                        shape = GradientDrawable.OVAL
+                        shape = GradientDrawable.RECTANGLE
                         setColor(p.paper)
                         setStroke(dp(1), p.accent)
                         setSize(dp(18), dp(18))

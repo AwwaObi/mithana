@@ -428,7 +428,7 @@ class SettingsFragment : GroupedFragment() {
         }
 
         group(t("المساعدة")) {
-            row(R.drawable.ic_sparkle, t("الجولة التفاعلية"), t("يعرّفك على كل ميزة في مكانها")) { main.startTour() }
+            row(R.drawable.ic_play, t("الجولة التفاعلية"), t("يعرّفك على كل ميزة في مكانها")) { main.startTour() }
             row(R.drawable.ic_help, t("الدليل"), t("ملخص سريع لأهم الميزات")) { main.push(GuideFragment()) }
             if (exact && !battery && !blocked && !restricted) {
                 row(R.drawable.ic_list_check, t("فحص التنبيهات"), t("تأكد أن لا شيء يمنع الأذان، وشاهد آخر الأذانات")) {
@@ -495,8 +495,7 @@ class SettingsFragment : GroupedFragment() {
         // Two separate choices: the mode, then the colours used by night.
         fun section(title: String) = list.addView(TextView(ctx).apply {
             text = title
-            setTextAppearance(R.style.Text_LabelLarge)
-            setTextColor(ctx.getColor(R.color.primary))
+            setTextAppearance(R.style.Text_Section)
             setPadding(dp(4), dp(16), dp(4), dp(8))
         })
         section(t("الوضع"))

@@ -92,8 +92,7 @@ class EventsFragment : Fragment(), WidePage, Refreshable {
 
         val toolbar = MaterialToolbar(ctx).apply {
             title = t("المناسبات")
-            subtitle = t("المناسبات والأيام الفاضلة في السنة الهجرية")
-            setTitleTextAppearance(ctx, R.style.Text_TitleLarge)
+            setTitleTextAppearance(ctx, R.style.Text_PageTitle)
         }
         backOnToolbar(toolbar)
         box = ColumnsLayout(ctx).apply {
@@ -199,7 +198,7 @@ class EventsFragment : Fragment(), WidePage, Refreshable {
         fun section(title: String, rows: List<View>) {
             if (rows.isEmpty()) return
             if (box.childCount > 0) box.addView(ColumnsLayout.span(thinStrip(ctx, top = 20, bottom = 0)))
-            box.addView(line(title, R.style.Text_LabelLarge, ctx.getColor(R.color.primary)).apply {
+            box.addView(line(title, R.style.Text_Section, ctx.getColor(R.color.primary)).apply {
                 setPadding(dp(8), dp(if (box.childCount > 0) 10 else 20), dp(8), dp(8))
             })
             val each = if (WideScreen.twoColumns(ctx)) (rows.size + 1) / 2 else rows.size
@@ -209,14 +208,7 @@ class EventsFragment : Fragment(), WidePage, Refreshable {
                 background = Shapes.cut(ctx, Shapes.MEDIUM, ctx.getColor(R.color.surface), ctx.getColor(R.color.outline))
                 part.forEachIndexed { i, r ->
                     // No line against the marked one: its own edge parts it.
-                    if (i > 0 && r.background == null && part[i - 1].background == null) addView(View(ctx).apply {
-                        setBackgroundColor(ctx.getColor(R.color.outline))
-                        alpha = 0.55f
-                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                    }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1).coerceAtLeast(1)).apply {
-                        marginStart = dp(80)
-                        marginEnd = dp(8)
-                    })
+                    if (i > 0 && r.background == null && part[i - 1].background == null) addView(hairline(ctx, start = 80, end = 8))
                     addView(r)
                 }
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))

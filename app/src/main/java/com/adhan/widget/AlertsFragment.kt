@@ -114,7 +114,7 @@ class AlertsFragment : GroupedFragment() {
                 summary = namesOf((0..5).filter { AlertPrefs.prayerOn(ctx, it) }, today) + " · " + AlertPrefs.soundLabel(ctx, AlertPrefs.MAIN),
             ) {
                 switchActionRow(
-                    R.drawable.ic_sparkle, t("دعاء بعد الأذان"), AlertPrefs.duaOn(ctx),
+                    R.drawable.ic_m_adhkar, t("دعاء بعد الأذان"), AlertPrefs.duaOn(ctx),
                     if (AlertPrefs.duaOn(ctx)) duaWhenText(AlertPrefs.duaMinutes(ctx)) + t(" · صامت") else t("موقوف"),
                     onToggle = {
                         AlertPrefs.setDuaOn(ctx, it)

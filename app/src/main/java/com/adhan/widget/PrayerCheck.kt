@@ -197,7 +197,7 @@ object PrayerCheck {
             .setContentText(t("سجّلها في «صلواتي» بضغطة"))
             .setContentIntent(openApp(ctx))
             .setAutoCancel(true)
-            .addAction(0, t("صلّيت ✓"), pending(ctx, RC_DONE, ACTION_DONE, index, date))
+            .addAction(0, t("صلّيت"), pending(ctx, RC_DONE, ACTION_DONE, index, date))
             .build()
         runCatching { nm.notify(ID, n) }.onSuccess { sp(ctx).edit().putString(SHOWN_ASK, tag(date, index)).apply() }
     }
@@ -232,7 +232,7 @@ object PrayerCheck {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setTimeoutAfter((end - System.currentTimeMillis()).coerceAtLeast(60_000L))
-            .addAction(0, t("صلّيت ✓"), pending(ctx, RC_END_DONE, ACTION_DONE, index, date))
+            .addAction(0, t("صلّيت"), pending(ctx, RC_END_DONE, ACTION_DONE, index, date))
             .build()
         runCatching { nm.notify(ID_END, n) }.onSuccess { sp(ctx).edit().putString(SHOWN_END, tag(date, index)).apply() }
     }

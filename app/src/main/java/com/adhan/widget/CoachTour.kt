@@ -417,7 +417,7 @@ object CoachTour {
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             if (width == 0 || height == 0) return
-            val radius = dpf(18f)
+            val radius = dpf(Shapes.SMALL)
             canvas.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), null)
             dim.color = 0xDE0B0E12.toInt()
             canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), dim)
@@ -427,14 +427,9 @@ object CoachTour {
             val primary = color(R.color.primary)
             // A faint gold wash over the lit control, so it reads as "this one".
             glow.color = primary
-            glow.alpha = (26 + 18 * (1f - pulse)).toInt()
+            glow.alpha = 26
             canvas.drawRoundRect(hole, radius, radius, glow)
             ring.color = primary
-            ring.alpha = (170 * (1f - pulse)).toInt().coerceIn(0, 255)
-            val grow = dpf(10f) * pulse
-            val r = RectF(hole)
-            r.inset(-grow, -grow)
-            canvas.drawRoundRect(r, radius + grow, radius + grow, ring)
             ring.alpha = 235
             canvas.drawRoundRect(hole, radius, radius, ring)
             drawArrow(canvas, primary)

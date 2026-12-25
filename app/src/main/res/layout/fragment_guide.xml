@@ -10,7 +10,7 @@
         android:layout_width="match_parent"
         android:layout_height="?attr/actionBarSize"
         app:title="@string/ui_057"
-        app:titleTextAppearance="@style/Text.TitleLarge" />
+        app:titleTextAppearance="@style/Text.PageTitle" />
 
     <!-- The zellige frieze under the title. -->
     <com.adhan.widget.ZelligeStripView

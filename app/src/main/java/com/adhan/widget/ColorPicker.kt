@@ -7,7 +7,6 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.drawable.GradientDrawable
 import android.text.Editable
 import android.text.TextWatcher
 import android.util.AttributeSet
@@ -78,7 +77,7 @@ object ColorPicker {
             wheel.set(hsv[0], hsv[1], hsv[2])
             brightness.value = (hsv[2] * 100).roundToInt().toFloat().coerceIn(0f, 100f)
             opacity.value = (alpha * 100f / 255).roundToInt().toFloat().coerceIn(0f, 100f)
-            (newSwatch.background as GradientDrawable).setColor(c)
+            newSwatch.background = tile(activity, c)
             if (!fromHex) {
                 hex.setText(if (withAlpha && alpha < 255) String.format("#%08X", c) else String.format("#%06X", c and 0xFFFFFF))
             }
@@ -191,12 +190,11 @@ object ColorPicker {
     private fun swatch(ctx: Context, color: Int, size: Int) = View(ctx).apply {
         minimumWidth = size
         minimumHeight = size
-        background = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(color)
-            setStroke((ctx.resources.displayMetrics.density).toInt().coerceAtLeast(1), 0x55888888)
-        }
+        background = tile(ctx, color)
     }
+
+    /** A colour as a small tile with the app's cut, like the swatches of the editor. */
+    private fun tile(ctx: Context, color: Int) = Shapes.cut(ctx, Shapes.SMALL, color, ctx.getColor(R.color.outline))
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("colors", Context.MODE_PRIVATE)
 

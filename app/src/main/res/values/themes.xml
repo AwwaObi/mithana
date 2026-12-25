@@ -302,6 +302,18 @@
         <item name="android:stateListAnimator">@animator/press_scale</item>
     </style>
 
+    <!-- An inner screen's title, and the heading over a card or a part of a page: the same Kufi as the tabs. -->
+    <style name="Text.PageTitle" parent="Text.TitleLarge">
+        <item name="android:fontFamily">?attr/headingFont</item>
+        <item name="fontFamily">?attr/headingFont</item>
+        <item name="android:textColor">@color/on_surface</item>
+    </style>
+    <style name="Text.Section" parent="Text.LabelLarge">
+        <item name="android:fontFamily">?attr/headingFont</item>
+        <item name="fontFamily">?attr/headingFont</item>
+        <item name="android:textColor">@color/primary</item>
+    </style>
+
     <!-- Page title at the top of each screen. -->
     <!-- [ScreenTitle]'s text alone, for a toolbar title (the adhkar tab). -->
     <style name="Text.ScreenTitle" parent="Text.HeadlineMedium">

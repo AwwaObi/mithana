@@ -61,7 +61,7 @@ class MonthTableFragment : Fragment(), WidePage, Refreshable {
         anchor = savedInstanceState?.getLong("anchor")?.takeIf { it != 0L }?.let(LocalDate::ofEpochDay)
             ?: anchor.takeIf { !onCurrentMonth } ?: PrayerRepo.today(ctx)
         toolbar = MaterialToolbar(ctx).apply {
-            setTitleTextAppearance(ctx, R.style.Text_TitleLarge)
+            setTitleTextAppearance(ctx, R.style.Text_PageTitle)
             menu.add(t("مشاركة الجدول")).apply {
                 setIcon(R.drawable.ic_share)
                 androidx.core.view.MenuItemCompat.setIconTintList(this, android.content.res.ColorStateList.valueOf(ctx.getColor(R.color.on_surface)))
@@ -204,7 +204,7 @@ class MonthTableFragment : Fragment(), WidePage, Refreshable {
             val plainDay = today.with(java.time.temporal.TemporalAdjusters.nextOrSame(DayOfWeek.MONDAY))
             val head = listOf(t("الهجري"), t("الميلادي")) + (0..5).map { PrayerRepo.name(it, plainDay) }
             addView(rowOf(head.mapIndexed { i, s -> cell(s, cols[i], bold = true, color = R.color.on_surface_variant) }, null))
-            addView(thinStrip(ctx, top = 0, bottom = 4, side = 4))
+            addView(hairline(ctx, start = 4, end = 4, bottom = 4))
             for (d in days) {
                 val times = PrayerRepo.timesFor(ctx, d)
                 val h = Hijri.parts(d, zone)

@@ -174,7 +174,7 @@ internal class EditorTools(private val a: WidgetConfigActivity, private val kit:
         note { a.unsuitable()?.let { t("تخطيط «{0}» ما يناسب هذا الحجم، فيظهر التخطيط التلقائي بداله.", it) } },
     )) { a.designGrid }))
 
-    private val looks = EditorTool("look", t("المظهر"), R.drawable.ic_sparkle, listOf(EditorPage(t("المظهر"), listOf(
+    private val looks = EditorTool("look", t("المظهر"), R.drawable.ic_theme, listOf(EditorPage(t("المظهر"), listOf(
         kit.choices(t("الألوان"), { listOf(Source.PHONE to t("مثل الجوال"), Source.DAY to t("حسب وقت اليوم"), Source.OWN to t("مخصص")) },
             { EditorRules.source(s) }, { a.takeColoursFrom(it) }),
     )) { a.lookGrid })) { !haram }

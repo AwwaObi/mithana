@@ -62,8 +62,7 @@ class PrayerStatsFragment : Fragment(), WidePage {
         val ctx = requireContext()
         val toolbar = MaterialToolbar(ctx).apply {
             title = t("صلواتي")
-            subtitle = t("سجّل صلواتك وتابع التزامك")
-            setTitleTextAppearance(ctx, R.style.Text_TitleLarge)
+            setTitleTextAppearance(ctx, R.style.Text_PageTitle)
         }
         backOnToolbar(toolbar)
         val d = resources.displayMetrics.density
@@ -101,7 +100,7 @@ class PrayerStatsFragment : Fragment(), WidePage {
         }
     }
 
-    private fun label(text: String, style: Int = R.style.Text_LabelLarge, color: Int = R.color.primary) =
+    private fun label(text: String, style: Int = R.style.Text_Section, color: Int = R.color.primary) =
         TextView(requireContext()).apply {
             this.text = text
             setTextAppearance(style)
@@ -144,6 +143,11 @@ class PrayerStatsFragment : Fragment(), WidePage {
                     val on = PrayerLog.isChecked(ctx, today, p)
                     addView(MaterialButton(ctx, null, if (on) com.google.android.material.R.attr.materialButtonStyle else com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
                         text = PrayerRepo.name(p, today)
+                        // Logged: the soft gold of every chosen box. Five solid ones would outweigh the page.
+                        if (on) {
+                            backgroundTintList = android.content.res.ColorStateList.valueOf(ctx.getColor(R.color.primary_container))
+                            setTextColor(ctx.getColor(R.color.on_primary_container))
+                        }
                         textSize = 13f
                         maxLines = 1
                         // The tick stands over the name, faint until the prayer is logged.
@@ -151,7 +155,7 @@ class PrayerStatsFragment : Fragment(), WidePage {
                         iconGravity = MaterialButton.ICON_GRAVITY_TOP
                         iconSize = dp(20)
                         iconPadding = dp(2)
-                        iconTint = android.content.res.ColorStateList.valueOf(ctx.getColor(if (on) R.color.on_primary else R.color.outline))
+                        iconTint = android.content.res.ColorStateList.valueOf(ctx.getColor(if (on) R.color.on_primary_container else R.color.outline))
                         minWidth = 0
                         minimumWidth = 0
                         setPadding(dp(2), dp(9), dp(2), dp(9))

@@ -165,33 +165,9 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
             for (i in 0 until row2.childCount) row2.getChildAt(i).let { now += listOf(it.left, it.width, it.visibility) }
             if (now == placed) return@addOnLayoutChangeListener
             placed = now
-            // Midway in the gap between the two rows (the divider is 22dp).
-            star.translationY = (row1.bottom + top) / 2f - 11 * d
+            // Midway in the gap between the two rows, which is wide enough for the star to stand clear of both.
+            star.translationY = (row1.bottom + top) / 2f - star.layoutParams.height / 2f
             star.visibility = View.VISIBLE
-            row2.post { notchUnderStar(row2, star, (top - row1.bottom) / 2f) }
-        }
-    }
-
-    /**
-     * The card of [row] under the divider's star gets a notch in its top edge for the star to sit
-     * in, [halfGap] being half the gap between the two rows; the other cards keep a plain edge.
-     */
-    private fun notchUnderStar(row: ViewGroup, star: ZelligeDividerView, halfGap: Float) {
-        val at = IntArray(2)
-        star.getLocationOnScreen(at)
-        val cx = at[0] + star.width / 2f
-        val r = star.starRadius
-        val margin = 2 * resources.displayMetrics.density
-        val depth = r - halfGap + margin
-        for (i in 0 until row.childCount) {
-            val card = row.getChildAt(i) as? MaterialCardView ?: continue
-            card.getLocationOnScreen(at)
-            val under = card.visibility == View.VISIBLE && depth > 0 && cx > at[0] && cx < at[0] + card.width
-            // The top edge's path starts where the top-left corner's cut ends.
-            val corner = card.shapeAppearanceModel.topLeftCornerSize
-                .getCornerSize(android.graphics.RectF(0f, 0f, card.width.toFloat(), card.height.toFloat()))
-            val edge = if (under) StarNotchEdge(cx - at[0] - corner, r * 0.75f, depth) else com.google.android.material.shape.EdgeTreatment()
-            card.shapeAppearanceModel = card.shapeAppearanceModel.toBuilder().setTopEdge(edge).build()
         }
     }
 
@@ -450,6 +426,8 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
             updateCountdown()
             return
         }
+        // The rows with a ground or an outline of their own: the prayer of now, and the next one.
+        fun stands(i: Int) = window?.index == i && window.adhan == times[i] || i == n.index && (n.date == today || window == null)
         times.forEachIndexed { i, todays ->
             // After Isha the next prayer is tomorrow's Fajr: its row shows tomorrow's time, says
             // «غدًا», and is marked as the next one (not faded as a past prayer).
@@ -458,17 +436,8 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
             val row = layoutInflater.inflate(R.layout.item_prayer, prayers, false)
             val card = row.findViewById<View>(R.id.card)
             val d = resources.displayMetrics.density
-            // A thin line between prayers, starting after the icon.
-            if (i > 0) {
-                prayers.addView(View(ctx).apply {
-                    setBackgroundColor(shade?.muted ?: ctx.getColor(R.color.outline))
-                    alpha = if (shade != null) 0.3f else 0.55f
-                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, d.toInt().coerceAtLeast(1)).apply {
-                    marginStart = (74 * d).toInt()
-                    marginEnd = (20 * d).toInt()
-                })
-            }
+            // A thin line between prayers, from the names' edge to the times'; none against a marked row.
+            if (i > 0 && !stands(i) && !stands(i - 1)) prayers.addView(hairline(ctx, start = 76, end = 24, color = shade?.muted))
             val name = row.findViewById<TextView>(R.id.name)
             val time = row.findViewById<TextView>(R.id.time)
             val iqama = row.findViewById<TextView>(R.id.iqama)
@@ -542,7 +511,7 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
                 }
             } else if (soft) {
                 val mark = shade?.accent ?: ctx.getColor(R.color.zellige)
-                card.background = Shapes.cut(ctx, Shapes.MEDIUM, android.graphics.Color.TRANSPARENT, mark, 1.5f)
+                card.background = Shapes.cut(ctx, Shapes.MEDIUM, android.graphics.Color.TRANSPARENT, mark)
                 badge.apply {
                     text = t("القادمة")
                     visibility = View.VISIBLE
@@ -652,12 +621,8 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
             maxLines = 1
             androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(this, least, most, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
         }
-        fun hairline() = View(ctx).apply {
-            setBackgroundColor(shade?.muted ?: ctx.getColor(R.color.outline))
-            alpha = if (shade != null) 0.3f else 0.55f
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        }
-        val hair = px(1f).coerceAtLeast(1)
+        fun line(side: Int = 0) = hairline(ctx, start = side, end = side, color = shade?.muted)
+        val hair = hairlinePx(d)
 
         when (style) {
             AppPrefs.TODAY_LIST -> {
@@ -665,10 +630,7 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
                 val shown = times.indices.filter { it != PrayerCalculator.SUNRISE }
                 shown.forEachIndexed { k, i ->
                     if (k > 0 && !marked(i) && !marked(shown[k - 1])) {
-                        prayers.addView(hairline(), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, hair).apply {
-                            marginStart = px(12f)
-                            marginEnd = px(12f)
-                        })
+                        prayers.addView(line(side = 12))
                     }
                     val on = marked(i)
                     val row = LinearLayout(ctx).apply {
@@ -706,7 +668,7 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
                     if (r > 0) prayers.addView(View(ctx).apply {
                         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                         background = GridCrossing(
-                            d, hair.toFloat(), hair + 2f * px(3f), shade?.muted ?: ctx.getColor(R.color.outline), if (shade != null) 0.3f else 0.55f,
+                            d, hair.toFloat(), hair + 2f * px(3f), shade?.muted ?: ctx.getColor(R.color.outline), if (shade != null) HAIRLINE_ALPHA_ON_COLOUR else HAIRLINE_ALPHA,
                             accent, if (shade != null) accent else teal,
                         )
                     }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(GridCrossing.HEIGHT_DP)))
@@ -717,14 +679,14 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
                     for (c in 0..2) {
                         val i = r * 3 + c
                         val on = marked(i)
-                        if (c > 0) row.addView(hairline(), LinearLayout.LayoutParams(hair, LinearLayout.LayoutParams.MATCH_PARENT).apply {
+                        if (c > 0) row.addView(line(), LinearLayout.LayoutParams(hair, LinearLayout.LayoutParams.MATCH_PARENT).apply {
                             setMargins(px(3f), px(12f), px(3f), px(12f))
                         })
                         val cell = LinearLayout(ctx).apply {
                             orientation = LinearLayout.VERTICAL
                             gravity = android.view.Gravity.CENTER_HORIZONTAL
                             setPadding(px(4f), px(12f), px(4f), px(10f))
-                            if (on) background = Shapes.cut(ctx, Shapes.MEDIUM, nowFill, teal, 1.5f)
+                            if (on) background = Shapes.cut(ctx, Shapes.MEDIUM, nowFill)
                             else if (past(i)) alpha = PAST_ALPHA
                         }
                         cell.addView(android.widget.FrameLayout(ctx).apply {
@@ -762,7 +724,7 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
                         orientation = LinearLayout.VERTICAL
                         gravity = android.view.Gravity.CENTER
                         setPadding(px(2f), px(10f), px(2f), px(10f))
-                        if (on) background = Shapes.cut(ctx, Shapes.SMALL, nowFill, teal, 1.5f)
+                        if (on) background = Shapes.cut(ctx, Shapes.SMALL, nowFill)
                         else if (past(i)) alpha = PAST_ALPHA
                         contentDescription = spoken(i)
                         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
@@ -780,7 +742,7 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
                 val i = times.indices.firstOrNull { marked(it) }
                 val iq = i?.let { iqamaOf(it) }
                 if (i != null && iq != null) {
-                    prayers.addView(thinStrip(ctx, top = 8, bottom = 0, side = 10).apply { if (shade != null) tint(accent) })
+                    prayers.addView(hairline(ctx, start = 10, end = 10, top = 10, bottom = 2, color = shade?.muted))
                     prayers.addView(text("${nameOf(i)} · $iq", R.style.Text_BodyMedium, quiet).apply {
                         gravity = android.view.Gravity.CENTER
                         setPadding(0, px(8f), 0, px(4f))
@@ -899,11 +861,17 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
             val done = Sunnah.isDone(ctx, today, item)
             val due = current?.now == true && current.item === item
             val into = if (item.extra != 0) others else chips
-            into.addView(ChoiceChips.make(into, (if (done) "✓ " else "") + Sunnah.short(item, today)).apply {
+            into.addView(ChoiceChips.make(into, Sunnah.short(item, today)).apply {
                 isCheckable = false
+                if (done) {
+                    setChipIconResource(R.drawable.ic_check)
+                    chipIconSize = 16 * d
+                    chipIconTint = ColorStateList.valueOf(ctx.getColor(R.color.on_primary_container))
+                    isChipIconVisible = true
+                }
                 chipBackgroundColor = ColorStateList.valueOf(if (done) ctx.getColor(R.color.primary_container) else ctx.getColor(R.color.surface_variant))
                 setTextColor(if (done) ctx.getColor(R.color.on_primary_container) else ctx.getColor(R.color.on_surface))
-                chipStrokeWidth = if (due) 1.5f * d else 0f
+                chipStrokeWidth = if (due) d else 0f
                 chipStrokeColor = ColorStateList.valueOf(ctx.getColor(R.color.primary))
                 contentDescription = Sunnah.name(item, today) + if (done) t("، صلّيتها") else ""
                 setOnClickListener {
