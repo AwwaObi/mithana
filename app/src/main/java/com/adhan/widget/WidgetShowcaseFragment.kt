@@ -225,7 +225,6 @@ class WidgetShowcaseFragment : Fragment(R.layout.fragment_widget_showcase), Wide
             strokeWidth = dp(1)
             isClickable = true
             isFocusable = true
-            foreground = ContextCompat.getDrawable(ctx, R.drawable.row_ripple)
             contentDescription = "$title. $line"
             setOnClickListener { onClick() }
         }
@@ -303,7 +302,6 @@ class WidgetShowcaseFragment : Fragment(R.layout.fragment_widget_showcase), Wide
             setContentPadding(dp(12), dp(12), dp(12), dp(12))
             isClickable = true
             isFocusable = true
-            foreground = ContextCompat.getDrawable(ctx, R.drawable.row_ripple)
         }
         val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         val preview = FrameLayout(ctx).apply {
@@ -366,7 +364,7 @@ class WidgetShowcaseFragment : Fragment(R.layout.fragment_widget_showcase), Wide
             setPadding(0, dp(8), 0, 0)
         })
         box.addView(TextView(ctx).apply {
-            text = if (size != null) design.subtitle else "${design.subtitle} · ${design.w}×${design.h} dp"
+            text = design.subtitle
             setTextAppearance(R.style.Text_BodySmall)
             setTextColor(ContextCompat.getColor(ctx, R.color.on_surface_variant))
             setPadding(0, dp(4), 0, 0)

@@ -175,7 +175,7 @@ class MonthTableFragment : Fragment(), WidePage, Refreshable {
     private fun table(days: List<LocalDate>, today: LocalDate): LinearLayout {
         val ctx = requireContext()
         val zone = AppPrefs.location(ctx).zoneId
-        val cols = listOf(1.25f, 1.1f, 1f, 1f, 1f, 1f, 1f, 1f)
+        val cols = listOf(1.55f, 1.1f, 1f, 1f, 1f, 1f, 1f, 1f)
         fun cell(text: String, weight: Float, bold: Boolean = false, color: Int = R.color.on_surface) = TextView(ctx).apply {
             this.text = text
             textSize = cellSp
@@ -188,12 +188,13 @@ class MonthTableFragment : Fragment(), WidePage, Refreshable {
         fun rowOf(cells: List<TextView>, background: Int?) = LinearLayout(ctx).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(4), dp(9), dp(4), dp(9))
-            if (background != null) this.background = cutShape(ctx.getColor(background), dp(6).toFloat())
+            if (background != null) this.background = Shapes.cut(ctx, Shapes.SMALL, ctx.getColor(background))
             cells.forEach { addView(it) }
         }
         return LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(ctx.getColor(R.color.bg))
+            setPadding(dp(6), dp(6), dp(6), dp(6))
+            background = Shapes.cut(ctx, Shapes.MEDIUM, ctx.getColor(R.color.surface), ctx.getColor(R.color.outline))
             // Once the width is known: with large text (or long day names) the whole table is set
             // a little smaller, one size for all of it, so no time is ever cut off.
             addOnLayoutChangeListener { v, left, _, right, _, oldLeft, _, oldRight, _ ->
@@ -202,18 +203,20 @@ class MonthTableFragment : Fragment(), WidePage, Refreshable {
             // The column names of an ordinary day: on a Friday name() calls Dhuhr «الجمعة».
             val plainDay = today.with(java.time.temporal.TemporalAdjusters.nextOrSame(DayOfWeek.MONDAY))
             val head = listOf(t("الهجري"), t("الميلادي")) + (0..5).map { PrayerRepo.name(it, plainDay) }
-            addView(rowOf(head.mapIndexed { i, s -> cell(s, cols[i], bold = true, color = R.color.on_primary_container) }, R.color.primary_container))
+            addView(rowOf(head.mapIndexed { i, s -> cell(s, cols[i], bold = true, color = R.color.on_surface_variant) }, null))
+            addView(thinStrip(ctx, top = 0, bottom = 4, side = 4))
             for (d in days) {
                 val times = PrayerRepo.timesFor(ctx, d)
                 val h = Hijri.parts(d, zone)
                 val isToday = d == today
                 val friday = d.dayOfWeek == DayOfWeek.FRIDAY
-                val textColor = if (isToday) R.color.on_primary else R.color.on_surface
+                // Today is the table's «now»: teal, as the next prayer is at home.
+                val textColor = if (isToday) R.color.on_zellige_container else R.color.on_surface
                 val cells = listOf(
                     cell(L.digits("${h.day}") + " " + java.time.format.DateTimeFormatter.ofPattern("EEE", L.locale).format(d), cols[0], bold = friday || isToday, color = textColor),
-                    cell(L.digits("${d.dayOfMonth}/${d.monthValue}"), cols[1], color = if (isToday) R.color.on_primary else R.color.on_surface_variant),
+                    cell(L.digits("${d.dayOfMonth}/${d.monthValue}"), cols[1], color = if (isToday) R.color.on_zellige_container else R.color.on_surface_variant),
                 ) + (0..5).map { i -> cell(PrayerRepo.formatTime(ctx, times[i]), cols[i + 2], bold = isToday, color = textColor) }
-                addView(rowOf(cells, if (isToday) R.color.primary else if (friday) R.color.surface_variant else null).apply {
+                addView(rowOf(cells, if (isToday) R.color.zellige_container else if (friday) R.color.surface_variant else null).apply {
                     contentDescription = t("{0}: {1}", PrayerRepo.dayName(d), cells.drop(2).joinToString(" · ") { it.text })
                 }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                     topMargin = dp(2)
@@ -224,9 +227,9 @@ class MonthTableFragment : Fragment(), WidePage, Refreshable {
 
     /** Sets the [table]'s text at the size where every cell fits its column (never above the usual one). */
     private fun fitCells(table: LinearLayout, cols: List<Float>) {
-        val rows = (0 until table.childCount).map { table.getChildAt(it) as LinearLayout }
+        val rows = (0 until table.childCount).mapNotNull { table.getChildAt(it) as? LinearLayout }
         val first = rows.firstOrNull() ?: return
-        val room = table.width - first.paddingLeft - first.paddingRight
+        val room = first.width - first.paddingLeft - first.paddingRight
         if (room <= 0) return
         val full = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, cellSp, resources.displayMetrics)
         var fit = 1f

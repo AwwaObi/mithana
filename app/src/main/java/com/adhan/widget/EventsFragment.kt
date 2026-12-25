@@ -131,76 +131,95 @@ class EventsFragment : Fragment(), WidePage, Refreshable {
         drawn = today
         box.removeAllViews()
 
-        /** «عام ١٤٤٨ هجري» between two lines. */
-        fun yearHeading(year: String) = box.addView(LinearLayout(ctx).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(24), dp(16), dp(24), dp(8))
-            ColumnsLayout.span(this)
-            fun line() = View(ctx).apply { setBackgroundColor(ctx.getColor(R.color.outline)) }
-            addView(line(), LinearLayout.LayoutParams(0, dp(1), 1f))
-            addView(TextView(ctx).apply {
-                text = t("عام {0} هجري", year)
-                setTextAppearance(R.style.Text_TitleMedium)
-                setTextColor(ctx.getColor(R.color.on_surface))
-                setPadding(dp(16), 0, dp(16), 0)
-            })
-            addView(line(), LinearLayout.LayoutParams(0, dp(1), 1f))
-        })
+        fun line(value: CharSequence, style: Int, color: Int) = TextView(ctx).apply {
+            text = value
+            setTextAppearance(style)
+            setTextColor(color)
+        }
 
-        /** One occasion: past ones faded, the next one filled, later ones with the days left beside. */
-        fun card(title: String, date: LocalDate, note: String?, next: Boolean) {
+        /**
+         * One occasion: its Hijri day on a leaf, its name and date, and the days left. Past ones
+         * fade; the next one is the page's «now», in teal like the next prayer at home.
+         */
+        fun row(title: String, date: LocalDate, note: String?, next: Boolean): View {
             val left = (date.toEpochDay() - today.toEpochDay()).toInt()
             val past = left < 0
-            val fg = ctx.getColor(if (next) R.color.on_primary else R.color.on_surface)
-            val dim = if (next) fg else ctx.getColor(R.color.on_surface_variant)
-            box.addView(LinearLayout(ctx).apply {
+            val ink = ctx.getColor(if (next) R.color.on_zellige_container else R.color.on_surface)
+            val quiet = ctx.getColor(if (next) R.color.on_zellige_container else R.color.on_surface_variant)
+            val h = Hijri.parts(date, zone)
+            return LinearLayout(ctx).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(20), dp(16), dp(16), dp(16))
-                alpha = if (past) 0.55f else 1f
-                background = cutShape(
-                    ctx.getColor(if (next) R.color.primary else R.color.surface), 12 * d,
-                    if (next) 0f else d, ctx.getColor(R.color.outline),
-                )
+                setPadding(dp(8), dp(10), dp(8), dp(10))
+                if (past) alpha = 0.55f
+                if (next) background = Shapes.cut(ctx, Shapes.MEDIUM, ctx.getColor(R.color.zellige_container))
                 addView(LinearLayout(ctx).apply {
                     orientation = LinearLayout.VERTICAL
-                    addView(TextView(ctx).apply {
-                        text = title
-                        setTextAppearance(R.style.Text_TitleMedium)
-                        setTextColor(fg)
+                    gravity = Gravity.CENTER
+                    minimumHeight = dp(52)
+                    background = Shapes.cut(ctx, Shapes.SMALL, ctx.getColor(if (next) R.color.zellige else R.color.surface_variant))
+                    val onLeaf = ctx.getColor(if (next) R.color.on_zellige else R.color.on_surface)
+                    addView(line(L.digits(h.day.toString()), R.style.Text_TitleMedium, onLeaf).apply {
+                        textSize = 19f
+                        includeFontPadding = false
+                        gravity = Gravity.CENTER
                     })
-                    addView(TextView(ctx).apply {
-                        text = t("{0} ({1})", PrayerRepo.dayName(date), L.digits(DateTimeFormatter.ofPattern("d MMMM yyyy", PrayerRepo.AR).format(date)))
-                        setTextAppearance(R.style.Text_BodyMedium)
-                        setTextColor(dim)
-                    })
-                    if (note != null && !past) addView(TextView(ctx).apply {
-                        text = note
-                        setTextAppearance(R.style.Text_BodySmall)
-                        setTextColor(if (next) fg else ctx.getColor(R.color.primary))
-                    })
+                    addView(androidx.appcompat.widget.AppCompatTextView(ctx).apply {
+                        text = h.monthName
+                        setTextAppearance(R.style.Text_LabelSmall)
+                        setTextColor(if (next) onLeaf else quiet)
+                        gravity = Gravity.CENTER
+                        maxLines = 1
+                        androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(this, 7, 11, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+                    }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (18 * d * resources.configuration.fontScale.coerceAtLeast(1f)).toInt()))
+                }, LinearLayout.LayoutParams(dp(58), ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(14) })
+                addView(LinearLayout(ctx).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(line(title, R.style.Text_TitleMedium, ink))
+                    addView(line(
+                        t("{0} ({1})", PrayerRepo.dayName(date), L.digits(DateTimeFormatter.ofPattern("d MMMM yyyy", PrayerRepo.AR).format(date))),
+                        R.style.Text_BodySmall, quiet,
+                    ))
+                    if (note != null && !past) addView(line(note, R.style.Text_BodySmall, quiet))
                 }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 if (!past) addView(LinearLayout(ctx).apply {
                     orientation = LinearLayout.VERTICAL
                     gravity = Gravity.CENTER
                     minimumWidth = dp(64)
-                    addView(TextView(ctx).apply {
-                        text = if (left == 0) t("اليوم") else L.digits(left.toString())
+                    addView(line(if (left == 0) t("اليوم") else L.digits(left.toString()), R.style.Text_TitleLarge, ink).apply {
                         gravity = Gravity.CENTER
-                        textSize = if (left == 0) 18f else 26f
-                        setTypeface(typeface, android.graphics.Typeface.BOLD)
-                        setTextColor(if (next) fg else ctx.getColor(R.color.primary))
+                        textSize = if (left == 0) 17f else 22f
                     })
-                    if (left > 0) addView(TextView(ctx).apply {
-                        text = leftText(left)
-                        gravity = Gravity.CENTER
-                        setTextAppearance(R.style.Text_LabelSmall)
-                        setTextColor(dim)
-                    })
-                })
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                setMargins(0, dp(5), 0, dp(5))
+                    if (left > 0) addView(line(leftText(left), R.style.Text_LabelSmall, quiet).apply { gravity = Gravity.CENTER })
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(8) })
+            }
+        }
+
+        /** A heading and its occasions in one card, parted by thin lines; in two columns, two cards. */
+        fun section(title: String, rows: List<View>) {
+            if (rows.isEmpty()) return
+            if (box.childCount > 0) box.addView(ColumnsLayout.span(thinStrip(ctx, top = 20, bottom = 0)))
+            box.addView(line(title, R.style.Text_LabelLarge, ctx.getColor(R.color.primary)).apply {
+                setPadding(dp(8), dp(if (box.childCount > 0) 10 else 20), dp(8), dp(8))
             })
+            val each = if (WideScreen.twoColumns(ctx)) (rows.size + 1) / 2 else rows.size
+            for (part in rows.chunked(each)) box.addView(LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(8), dp(8), dp(8), dp(8))
+                background = Shapes.cut(ctx, Shapes.MEDIUM, ctx.getColor(R.color.surface), ctx.getColor(R.color.outline))
+                part.forEachIndexed { i, r ->
+                    // No line against the marked one: its own edge parts it.
+                    if (i > 0 && r.background == null && part[i - 1].background == null) addView(View(ctx).apply {
+                        setBackgroundColor(ctx.getColor(R.color.outline))
+                        alpha = 0.55f
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1).coerceAtLeast(1)).apply {
+                        marginStart = dp(80)
+                        marginEnd = dp(8)
+                    })
+                    addView(r)
+                }
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
 
         // From the start of this Hijri year, through the next one's first months.
@@ -208,25 +227,15 @@ class EventsFragment : Fragment(), WidePage, Refreshable {
         for (i in 0 until 360) if (hijri(yearStart) == (1 to 1)) break else yearStart = yearStart.minusDays(1)
         val events = upcoming(yearStart, hijri) + upcoming(yearStart.plusDays(390), hijri).filter { it.date < today.plusDays(400) }
         val nextDate = events.firstOrNull { it.date >= today }?.date
-        var year: String? = null
-        for (e in events) {
-            val y = Hijri.year(e.date, zone)
-            if (y != year) {
-                yearHeading(y)
-                year = y
-            }
-            card(e.name, e.date, e.note, next = e.date == nextDate)
+        for ((year, ofYear) in events.groupBy { Hijri.year(it.date, zone) }) {
+            section(t("عام {0} هجري", year), ofYear.map { row(it.name, it.date, it.note, next = it.date == nextDate) })
         }
 
         // The next voluntary fasts.
-        box.addView(TextView(ctx).apply {
-            text = t("صيام التطوع القادم")
-            setTextAppearance(R.style.Text_LabelLarge)
-            setTextColor(ctx.getColor(R.color.primary))
-            setPadding(dp(8), dp(20), dp(8), dp(4))
-        })
-        nextWhiteDays(today, hijri)?.let { card(t("الأيام البيض"), it, t("الثالث عشر والرابع عشر والخامس عشر"), next = false) }
-        nextMondayOrThursday(today, hijri)?.let { card(PrayerRepo.dayName(it), it, t("صيام الاثنين والخميس"), next = false) }
+        section(t("صيام التطوع القادم"), listOfNotNull(
+            nextWhiteDays(today, hijri)?.let { row(t("الأيام البيض"), it, t("الثالث عشر والرابع عشر والخامس عشر"), next = false) },
+            nextMondayOrThursday(today, hijri)?.let { row(PrayerRepo.dayName(it), it, t("صيام الاثنين والخميس"), next = false) },
+        ))
 
         box.addView(TextView(ctx).apply {
             text = t("بحسب تقويم أم القرى، وقد يختلف يومًا عن رؤية الهلال.")

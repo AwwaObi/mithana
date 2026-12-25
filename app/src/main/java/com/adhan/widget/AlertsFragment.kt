@@ -875,7 +875,7 @@ class AlertsFragment : GroupedFragment() {
             descendantFocusability = android.widget.NumberPicker.FOCUS_BLOCK_DESCENDANTS
             setFormatter { L.digits(it.toString()) }
         }
-        val field = com.google.android.material.textfield.TextInputEditText(ctx).apply {
+        val field = com.google.android.material.textfield.TextInputEditText(ctx.outlinedField()).apply {
             inputType = android.text.InputType.TYPE_CLASS_NUMBER
             setText(value.toString())
             setSelectAllOnFocus(true)

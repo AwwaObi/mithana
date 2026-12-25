@@ -100,12 +100,13 @@ class QiblaFragment : Fragment(R.layout.activity_qibla), SensorEventListener, Re
             root.addView(com.google.android.material.button.MaterialButton(requireContext(), null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
                 text = t("أقرب المساجد")
                 setIconResource(R.drawable.ic_mosque)
+                iconGravity = com.google.android.material.button.MaterialButton.ICON_GRAVITY_TEXT_START
                 setOnClickListener { (activity as? MainActivity)?.push(MosquesFragment()) }
             }, root.childCount - 1, android.widget.LinearLayout.LayoutParams(
                 android.widget.LinearLayout.LayoutParams.MATCH_PARENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
             ).apply {
-                marginStart = (24 * d).toInt()
-                marginEnd = (24 * d).toInt()
+                marginStart = (16 * d).toInt()
+                marginEnd = (16 * d).toInt()
                 topMargin = (8 * d).toInt()
             })
         }

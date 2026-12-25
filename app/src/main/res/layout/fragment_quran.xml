@@ -13,226 +13,237 @@
         android:stateListAnimator="@null"
         app:elevation="0dp"
         app:liftOnScroll="false">
+        <!-- Two rows (the user, 2026-12-25): the place and the tools, which stay while scrolling, and under
+             them where to go and the text's size, which fold away. A wide screen joins them in one strip. -->
         <LinearLayout
             android:id="@+id/quranHeaderContainer"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
             app:layout_scrollFlags="scroll|enterAlways|snap">
-
+        <LinearLayout
+            android:id="@+id/infoBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="4dp"
+            android:paddingEnd="8dp">
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnBack"
+                style="@style/Widget.Adhan.Press.Icon"
+                android:layout_width="@dimen/quran_tool"
+                android:layout_height="48dp"
+                android:padding="0dp"
+                android:insetLeft="0dp"
+                android:insetRight="0dp"
+                app:iconGravity="textStart"
+                android:visibility="gone"
+                android:contentDescription="@string/ui_058"
+                app:icon="@drawable/ic_arrow_back" />
+            <LinearLayout
+                android:id="@+id/placeBox"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:minHeight="52dp"
+                android:layout_weight="1"
+                android:background="@drawable/row_ripple"
+                android:gravity="center_vertical"
+                android:orientation="vertical"
+                android:paddingHorizontal="8dp">
+                <TextView
+                    android:id="@+id/lblSura"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:drawablePadding="2dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:textAppearance="?attr/textAppearanceTitleMedium"
+                    android:textColor="@color/on_surface"
+                    app:drawableEndCompat="@drawable/ic_expand_more"
+                    app:drawableTint="@color/on_surface_variant" />
+                <TextView
+                    android:id="@+id/lblPos"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:textAppearance="?attr/textAppearanceLabelMedium"
+                    android:textColor="@color/on_surface_variant" />
+            </LinearLayout>
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnSearch"
+                style="@style/Widget.Adhan.Press.Icon"
+                android:layout_width="@dimen/quran_tool"
+                android:layout_height="48dp"
+                android:padding="0dp"
+                android:insetLeft="0dp"
+                android:insetRight="0dp"
+                app:iconGravity="textStart"
+                android:contentDescription="@string/ui_059"
+                app:icon="@drawable/ic_search" />
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnMarks"
+                style="@style/Widget.Adhan.Press.Icon"
+                android:layout_width="@dimen/quran_tool"
+                android:layout_height="48dp"
+                android:padding="0dp"
+                android:insetLeft="0dp"
+                android:insetRight="0dp"
+                app:iconGravity="textStart"
+                android:contentDescription="@string/ui_068"
+                app:icon="@drawable/ic_bookmark" />
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnFullscreen"
+                style="@style/Widget.Adhan.Press.Icon"
+                android:layout_width="@dimen/quran_tool"
+                android:layout_height="48dp"
+                android:padding="0dp"
+                android:insetLeft="0dp"
+                android:insetRight="0dp"
+                app:iconGravity="textStart"
+                android:contentDescription="@string/ui_fullscreen"
+                app:icon="@drawable/ic_fullscreen" />
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnReading"
+                style="@style/Widget.Adhan.Press.Icon.Tonal"
+                android:layout_width="@dimen/quran_tool"
+                android:layout_height="48dp"
+                android:padding="0dp"
+                android:insetLeft="2dp"
+                android:insetRight="2dp"
+                android:insetTop="4dp"
+                android:insetBottom="4dp"
+                app:iconGravity="textStart"
+                android:contentDescription="@string/ui_069"
+                app:icon="@drawable/ic_tune" />
+            <!-- «المتشابهات» and folding the row below; on a wide screen, what the strip has no room for. -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnStripMore"
+                style="@style/Widget.Adhan.Press.Icon"
+                android:layout_width="@dimen/quran_tool"
+                android:layout_height="48dp"
+                android:padding="0dp"
+                android:insetLeft="0dp"
+                android:insetRight="0dp"
+                app:iconGravity="textStart"
+                app:icon="@drawable/ic_more_horiz" />
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnHeaderToggle"
+                style="@style/Widget.Adhan.Press.Icon"
+                android:layout_width="@dimen/quran_tool"
+                android:layout_height="48dp"
+                android:padding="0dp"
+                android:insetLeft="0dp"
+                android:insetRight="0dp"
+                app:iconGravity="textStart"
+                android:visibility="gone"
+                android:contentDescription="@string/hide_upper_controls"
+                app:icon="@drawable/ic_expand_less" />
+        </LinearLayout>
         <LinearLayout
             android:id="@+id/readingHeader"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
             android:paddingBottom="8dp">
-
-    <!-- Quran shortcuts share one row, with the reading position action centered. -->
-    <LinearLayout
-        android:id="@+id/topBar"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingStart="12dp"
-        android:paddingTop="8dp"
-        android:paddingEnd="12dp">
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnSimilarPage"
-            style="@style/Widget.Adhan.Button.Outlined"
-            android:layout_width="0dp"
-            android:layout_height="48dp"
-            android:layout_marginHorizontal="4dp"
-            android:layout_weight="1"
-            android:ellipsize="end"
-            android:maxLines="2"
-            android:minWidth="0dp"
-            android:paddingHorizontal="4dp"
-            app:autoSizeMaxTextSize="14sp"
-            app:autoSizeMinTextSize="9sp"
-            app:autoSizeTextType="uniform" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnResume"
-            style="@style/Widget.Adhan.Button.Outlined"
-            android:layout_width="0dp"
-            android:layout_height="48dp"
-            android:layout_marginHorizontal="4dp"
-            android:layout_weight="1"
-            android:ellipsize="end"
-            android:maxLines="2"
-            android:minWidth="0dp"
-            android:paddingHorizontal="4dp"
-            app:autoSizeMaxTextSize="14sp"
-            app:autoSizeMinTextSize="9sp"
-            app:autoSizeTextType="uniform"
-            android:text="@string/ui_063"
-            android:visibility="invisible" />
-
-        <include
-            android:id="@+id/readerFontControls"
-            layout="@layout/quran_font_controls"
-            android:layout_width="0dp"
-            android:layout_height="48dp"
-            android:layout_marginHorizontal="4dp"
-            android:layout_weight="1" />
-    </LinearLayout>
-
-    <!-- Surahs along the top; it follows the reading position. -->
-    <com.google.android.material.tabs.TabLayout
-        android:id="@+id/tabs"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="@android:color/transparent"
-        app:tabGravity="start"
-        app:tabMode="scrollable"
-        app:tabTextAppearance="@style/Text.TitleSmall" />
-
-    <LinearLayout
-        android:id="@+id/infoBar"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingHorizontal="12dp">
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnSearch"
-            style="@style/Widget.Adhan.Press.Icon"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:contentDescription="@string/ui_059"
-            app:icon="@drawable/ic_search" />
-
-        <Space
-            android:layout_width="0dp"
-            android:layout_height="1dp"
-            android:layout_weight="1" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnMarks"
-            style="@style/Widget.Adhan.Press.Icon"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:contentDescription="@string/ui_068"
-            app:icon="@drawable/ic_bookmark" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnFullscreen"
-            style="@style/Widget.Adhan.Press.Icon"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:contentDescription="@string/ui_fullscreen"
-            app:icon="@drawable/ic_fullscreen" />
-
-        <!-- Wide screens only: holds «المتشابهات» and «آخر قراءة» when the strip runs out of room. -->
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnStripMore"
-            style="@style/Widget.Adhan.Press.Icon"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:visibility="gone"
-            app:icon="@drawable/ic_more_horiz" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btnReading"
-            style="@style/Widget.Adhan.Press.Tonal"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:text="@string/ui_069"
-            app:icon="@drawable/ic_tune"
-            app:iconGravity="textStart"
-            app:iconPadding="6dp"
-            app:iconSize="18dp"
-            app:strokeColor="@color/primary"
-            app:strokeWidth="1dp" />
-    </LinearLayout>
-
-            <View
-                android:id="@+id/readingDivider"
-                android:layout_width="match_parent"
-                android:layout_height="1dp"
-                android:layout_marginStart="16dp"
-                android:layout_marginTop="8dp"
-                android:layout_marginEnd="16dp"
-                android:background="@color/outline"
-                android:importantForAccessibility="no" />
-        </LinearLayout>
-
-        </LinearLayout>
-
         <LinearLayout
             android:id="@+id/readerQuickControls"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="8dp"
-            android:paddingEnd="4dp">
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnBack"
-                style="@style/Widget.Adhan.Press.Icon"
-                android:layout_width="48dp"
-                android:layout_height="40dp"
-                android:contentDescription="@string/ui_058"
-                android:visibility="gone"
-                app:icon="@drawable/ic_arrow_back" />
-
-            <TextView
-                android:id="@+id/lblPos"
+            android:layout_height="40dp"
+            android:layout_marginHorizontal="12dp"
+            android:baselineAligned="false"
+            android:orientation="horizontal">
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/goBox"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
+                android:layout_height="match_parent"
+                android:layout_marginEnd="8dp"
                 android:layout_weight="1"
-                android:textAppearance="?attr/textAppearanceLabelMedium"
-                android:textColor="@color/on_surface_variant" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnSuras"
-                style="@style/Widget.Adhan.Press.Text"
-                android:minHeight="40dp"
-                android:insetTop="0dp"
-                android:insetBottom="0dp"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:minWidth="0dp"
-                android:text="@string/ui_064" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnJuz"
-                style="@style/Widget.Adhan.Press.Text"
-                android:minHeight="40dp"
-                android:insetTop="0dp"
-                android:insetBottom="0dp"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:minWidth="0dp"
-                android:text="@string/ui_065" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnGoto"
-                style="@style/Widget.Adhan.Press.Text"
-                android:minHeight="40dp"
-                android:insetTop="0dp"
-                android:insetBottom="0dp"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:contentDescription="@string/ui_066"
-                android:minWidth="0dp"
-                android:text="@string/ui_067" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnHeaderToggle"
-                style="@style/Widget.Adhan.Press.Icon"
-                android:layout_width="48dp"
-                android:layout_height="40dp"
-                android:contentDescription="@string/hide_upper_controls"
-                app:icon="@drawable/ic_expand_less" />
+                app:cardBackgroundColor="@android:color/transparent"
+                app:cardCornerRadius="5dp"
+                app:cardElevation="0dp"
+                app:shapeAppearanceOverlay="@style/ShapeAppearanceOverlay.Adhan.Cut"
+                app:strokeColor="@color/outline"
+                app:strokeWidth="1dp">
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:orientation="horizontal">
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnSuras"
+                    style="@style/Widget.Adhan.Press.Text"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:maxLines="1"
+                    android:minWidth="0dp"
+                    android:paddingHorizontal="2dp"
+                    android:text="@string/ui_064"
+                    app:autoSizeMaxTextSize="14sp"
+                    app:autoSizeMinTextSize="9sp"
+                    app:autoSizeTextType="uniform" />
+                <View
+                    android:layout_width="1dp"
+                    android:layout_height="match_parent"
+                    android:background="@color/outline"
+                    android:importantForAccessibility="no" />
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnJuz"
+                    style="@style/Widget.Adhan.Press.Text"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:maxLines="1"
+                    android:minWidth="0dp"
+                    android:paddingHorizontal="2dp"
+                    android:text="@string/ui_065"
+                    app:autoSizeMaxTextSize="14sp"
+                    app:autoSizeMinTextSize="9sp"
+                    app:autoSizeTextType="uniform" />
+                <View
+                    android:layout_width="1dp"
+                    android:layout_height="match_parent"
+                    android:background="@color/outline"
+                    android:importantForAccessibility="no" />
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnGoto"
+                    style="@style/Widget.Adhan.Press.Text"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:contentDescription="@string/ui_066"
+                    android:maxLines="1"
+                    android:minWidth="0dp"
+                    android:paddingHorizontal="2dp"
+                    android:text="@string/ui_067"
+                    app:autoSizeMaxTextSize="14sp"
+                    app:autoSizeMinTextSize="9sp"
+                    app:autoSizeTextType="uniform" />
+            </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+            <include
+                android:id="@+id/readerFontControls"
+                layout="@layout/quran_font_controls"
+                android:layout_width="124dp"
+                android:layout_height="match_parent" />
         </LinearLayout>
-
+            <!-- In «⋯» on the phone; a button of the wide strip. -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnSimilarPage"
+                style="@style/Widget.Adhan.Button.Outlined"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:maxLines="1"
+                android:visibility="gone" />
+        </LinearLayout>
+        </LinearLayout>
         <LinearLayout
             android:id="@+id/fullscreenTools"
             android:layout_width="match_parent"
@@ -240,9 +251,22 @@
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:paddingStart="12dp"
-            android:paddingEnd="12dp"
+            android:paddingEnd="8dp"
+            android:paddingTop="8dp"
+            android:paddingBottom="4dp"
             android:visibility="gone">
 
+
+            <include
+                android:id="@+id/fullscreenFontControls"
+                layout="@layout/quran_font_controls"
+                android:layout_width="124dp"
+                android:layout_height="40dp" />
+
+            <Space
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnFullscreenColor"
                 style="@style/Widget.Adhan.Press.Text"
@@ -253,21 +277,6 @@
                 app:iconPadding="6dp"
                 app:iconSize="18dp" />
 
-            <Space
-                android:layout_width="0dp"
-                android:layout_height="1dp"
-                android:layout_weight="1" />
-
-            <include
-                android:id="@+id/fullscreenFontControls"
-                layout="@layout/quran_font_controls"
-                android:layout_width="112dp"
-                android:layout_height="48dp" />
-
-            <Space
-                android:layout_width="0dp"
-                android:layout_height="1dp"
-                android:layout_weight="1" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnExitFullscreen"
@@ -324,6 +333,21 @@
             android:layout_height="wrap_content"
             android:layout_gravity="center" />
 
+        <!-- Back to where reading stopped last time, until it is used; in the strip on a wide screen. -->
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnResume"
+            style="@style/Widget.Adhan.Button.Outlined"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:layout_gravity="bottom|center_horizontal"
+            android:layout_marginBottom="64dp"
+            android:ellipsize="end"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:maxLines="1"
+            android:text="@string/ui_063"
+            android:visibility="gone"
+            app:strokeColor="@color/primary" />
         <!-- A light shadow under the reading row, between it and the text (the user, 2026-12-03). -->
         <View
             android:layout_width="match_parent"

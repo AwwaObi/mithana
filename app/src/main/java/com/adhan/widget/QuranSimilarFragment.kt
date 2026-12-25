@@ -3,7 +3,6 @@ package com.adhan.widget
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.text.SpannableString
@@ -242,16 +241,13 @@ open class QuranSimilarFragment : QuranThemedFragment() {
     private fun spaced(top: Int = 10) =
         LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(top) }
 
-    /** A round badge with a number in it. */
+    /** A small cut-corner badge with a number in it. */
     private fun badge(n: Int, size: Int = 40) = TextView(requireContext()).apply {
         text = digits(n)
         gravity = Gravity.CENTER
         setTextAppearance(if (size < 40) R.style.Text_LabelLarge else R.style.Text_TitleMedium)
         setTextColor(context.getColor(R.color.on_primary_container))
-        background = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(context.getColor(R.color.primary_container))
-        }
+        background = Shapes.cut(context, Shapes.MEDIUM, context.getColor(R.color.primary_container))
         layoutParams = LinearLayout.LayoutParams(dp(size), dp(size))
     }
 

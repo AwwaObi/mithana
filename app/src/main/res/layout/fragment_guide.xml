@@ -10,7 +10,6 @@
         android:layout_width="match_parent"
         android:layout_height="?attr/actionBarSize"
         app:title="@string/ui_057"
-        app:titleCentered="true"
         app:titleTextAppearance="@style/Text.TitleLarge" />
 
     <!-- The zellige frieze under the title. -->

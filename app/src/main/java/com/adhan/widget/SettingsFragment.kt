@@ -44,7 +44,7 @@ class SettingsFragment : GroupedFragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        val search = TextInputEditText(requireContext()).apply {
+        val search = TextInputEditText(requireContext().outlinedField()).apply {
             isSingleLine = true
             inputType = android.text.InputType.TYPE_CLASS_TEXT
             setText(searchQuery)
@@ -53,9 +53,8 @@ class SettingsFragment : GroupedFragment() {
                 if (CommandSearch.normalize(searchQuery).isBlank()) refresh() else filterSettings()
             }
         }
-        groups.addView(TextInputLayout(requireContext()).apply {
+        groups.addView(TextInputLayout(requireContext(), null, com.google.android.material.R.attr.textInputOutlinedStyle).apply {
             hint = t("ابحث أو اكتب أمرًا")
-            boxBackgroundMode = TextInputLayout.BOX_BACKGROUND_OUTLINE
             setStartIconDrawable(R.drawable.ic_search)
             addView(search)
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -362,7 +361,7 @@ class SettingsFragment : GroupedFragment() {
                 t("اسم المسجد"),
                 AppPrefs.mosqueName(ctx).ifBlank { t("غير محدد — يظهر في ويدجت المسجد") },
             ) {
-                val input = TextInputEditText(ctx).apply {
+                val input = TextInputEditText(ctx.outlinedField()).apply {
                     setText(AppPrefs.mosqueName(ctx))
                     setSelection(text?.length ?: 0)
                     hint = t("مثال: مسجد الحي")
@@ -372,7 +371,7 @@ class SettingsFragment : GroupedFragment() {
                     .setView(android.widget.LinearLayout(ctx).apply {
                         orientation = android.widget.LinearLayout.VERTICAL
                         setPadding(dp(24), dp(8), dp(24), 0)
-                        addView(input)
+                        addView(outlinedBox(ctx, input))
                         // Either Haram: its photo and its imams in the mosque widget.
                         addView(ChoiceChips(ctx).apply {
                             listOf(t("المسجد الحرام"), t("المسجد النبوي")).forEach { n ->
@@ -609,7 +608,7 @@ class SettingsFragment : GroupedFragment() {
         // «أوقات اليوم» on the home page: how it is laid out, and the colour of its cards.
         section(t("أوقات اليوم في الرئيسية"))
         val todayStyle = AppPrefs.todayStyle(ctx)
-        val zellige = ctx.getColor(R.color.zellige)
+        val gold = ctx.getColor(R.color.primary)
         val layouts = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
         listOf(
             AppPrefs.TODAY_ROWS to t("الحالي"), AppPrefs.TODAY_LIST to t("قائمة"),
@@ -619,19 +618,23 @@ class SettingsFragment : GroupedFragment() {
             layouts.addView(MaterialCardView(ctx).apply {
                 cutCorners(dp(8).toFloat())
                 cardElevation = 0f
-                // Chosen as in the sections above: a stronger line and a ✓ (a teal fill under
-                // white text read poorly in dark).
-                setCardBackgroundColor(ctx.getColor(R.color.surface))
-                strokeWidth = dp(if (on) 2 else 1)
-                strokeColor = if (on) zellige else ctx.getColor(R.color.outline)
-                addView(TextView(ctx).apply {
-                    text = if (on) "✓ $label" else label
-                    setTextAppearance(R.style.Text_LabelMedium)
-                    setTextColor(if (on) zellige else ctx.getColor(R.color.on_surface))
-                    gravity = android.view.Gravity.CENTER
-                    maxLines = 1
-                    minHeight = dp(40)
-                    setPadding(dp(4), dp(8), dp(4), dp(8))
+                // Chosen as every choice box: filled in the soft gold, with its line.
+                setCardBackgroundColor(ctx.getColor(if (on) R.color.primary_container else R.color.surface))
+                strokeWidth = dp(1)
+                strokeColor = ctx.getColor(if (on) R.color.primary else R.color.outline)
+                addView(LinearLayout(ctx).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = android.view.Gravity.CENTER_HORIZONTAL
+                    setPadding(dp(4), dp(12), dp(4), dp(8))
+                    addView(TodayStyleSketch(ctx, key), LinearLayout.LayoutParams(dp(44), dp(32)))
+                    addView(TextView(ctx).apply {
+                        text = label
+                        setTextAppearance(R.style.Text_LabelMedium)
+                        setTextColor(ctx.getColor(if (on) R.color.on_primary_container else R.color.on_surface))
+                        gravity = android.view.Gravity.CENTER
+                        maxLines = 1
+                        setPadding(0, dp(8), 0, 0)
+                    })
                 })
                 contentDescription = label + if (on) " ✓" else ""
                 setOnClickListener {
@@ -665,14 +668,14 @@ class SettingsFragment : GroupedFragment() {
                 orientation = LinearLayout.VERTICAL
                 gravity = android.view.Gravity.CENTER_HORIZONTAL
                 addView(View(ctx).apply {
-                    background = cutShape(fill, dp(10).toFloat(), dp(if (on) 3 else 1).toFloat(), if (on) zellige else ctx.getColor(R.color.outline))
+                    background = cutShape(fill, dp(10).toFloat(), dp(if (on) 3 else 1).toFloat(), if (on) gold else ctx.getColor(R.color.outline))
                 }, LinearLayout.LayoutParams(dp(36), dp(36)))
                 addView(TextView(ctx).apply {
-                    // The name alone (a ✓ before it didn't fit «افتراضي»): the chosen one is in teal
+                    // The name alone (a ✓ before it didn't fit «افتراضي»): the chosen one is in gold
                     // under its thicker line.
                     text = label
                     setTextAppearance(R.style.Text_LabelSmall)
-                    setTextColor(ctx.getColor(if (on) R.color.zellige else R.color.on_surface_variant))
+                    setTextColor(ctx.getColor(if (on) R.color.primary else R.color.on_surface_variant))
                     gravity = android.view.Gravity.CENTER
                     maxLines = 1
                     setPadding(0, dp(4), 0, 0)

@@ -475,7 +475,7 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
             val icon = row.findViewById<ImageView>(R.id.icon)
             val iconWrap = row.findViewById<View>(R.id.iconWrap)
             name.text = PrayerRepo.name(i, if (tomorrowNext) n.date else today) + if (tomorrowNext) t(" غدًا") else ""
-            time.text = PrayerRepo.formatTime(ctx, t, withAmPm = true)
+            time.text = clock(t)
             icon.setImageResource(icons[i])
             val badge = row.findViewById<TextView>(R.id.badge)
             // In a column the row is narrow: «القادمة» goes under the name rather than beside the time.
@@ -552,7 +552,7 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
                 }
             } else if (t < now) {
                 // Faded once past (whatever the card colour).
-                row.alpha = 0.55f
+                row.alpha = PAST_ALPHA
             }
             iqamaBar?.let { bar ->
                 bar.setIndicatorColor(ctx.getColor(R.color.primary))
@@ -582,39 +582,17 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
         )
     }
 
-    /** The depth of the app's cut card corners (?attr/adhanCardCorner), in px. */
-    private fun cardCorner(): Float {
-        val tv = android.util.TypedValue()
-        requireContext().theme.resolveAttribute(R.attr.adhanCardCorner, tv, true)
-        return tv.getDimension(resources.displayMetrics)
-    }
-
-    /**
-     * The card that holds «أوقات اليوم», for the chosen style and colour: one card for the rows,
-     * the list and the strip; for the grid each prayer is its own card, so the outer one steps back.
-     */
+    /** The one card that holds «أوقات اليوم», in every style, for the chosen colour. */
     private fun dressTodayCard(style: Int, shade: TodayColors.Shade?) {
         val card = view?.findViewById<MaterialCardView>(R.id.todayCard) ?: return
         val ctx = requireContext()
         val d = resources.displayMetrics.density
-        if (style == AppPrefs.TODAY_GRID) {
-            card.setCardBackgroundColor(android.graphics.Color.TRANSPARENT)
-            card.strokeWidth = 0
-            // No inner room for the cut corners: the panel lines up with the cards below.
-            card.preventCornerOverlap = false
-            // One gold panel behind the six cards: it shows in the frame and the thin gaps.
-            prayers.background = PrayerPanelFrame(cut = 7 * d, starAt = 7 * d, star = 7 * d, line = 1.2f * d, base = shade?.accent ?: ctx.getColor(R.color.primary))
-            val frame = (GRID_FRAME * d).toInt()
-            prayers.setPadding(frame, frame, frame, frame)
-            return
-        }
-        prayers.background = null
-        card.preventCornerOverlap = true
         card.setCardBackgroundColor(shade?.card ?: ctx.getColor(R.color.surface))
         card.strokeWidth = (1 * d).toInt().coerceAtLeast(1)
         card.strokeColor = shade?.let { androidx.core.graphics.ColorUtils.setAlphaComponent(it.text, 36) } ?: ctx.getColor(R.color.outline)
         val (h, v) = when (style) {
-            AppPrefs.TODAY_LIST -> 8 to 6
+            AppPrefs.TODAY_LIST -> 8 to 8
+            AppPrefs.TODAY_GRID -> 6 to 6
             AppPrefs.TODAY_STRIP -> 6 to 8
             else -> 0 to 8
         }
@@ -622,10 +600,9 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
     }
 
     /**
-     * «أوقات اليوم» in the shorter styles chosen in «المظهر»: a short list, a grid of cards, or
-     * one strip. Every box keeps the app's cut corners, a step smaller inside a card than the
-     * card's own, so the cuts sit parallel. The marked prayer is the one waiting for its iqama,
-     * else the next one today, as in the default rows.
+     * «أوقات اليوم» in the shorter styles chosen in «المظهر»: a short list, a grid, or one strip.
+     * All three speak the default rows' language: one card, thin lines between the prayers, past
+     * ones faded, and the marked prayer (the one waiting for its iqama, else the next) in teal.
      */
     private fun bindTodayCompact(
         style: Int, times: LongArray, n: PrayerRepo.Next, window: PrayerRepo.IqamaWindow?,
@@ -634,10 +611,15 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
         val ctx = requireContext()
         val d = resources.displayMetrics.density
         fun px(v: Float) = (v * d).toInt()
+        // The height of a line of text: grows with the phone's text size, so nothing is cut.
+        fun line(v: Float) = (v * d * resources.configuration.fontScale.coerceAtLeast(1f)).toInt()
         val ink = shade?.text ?: ctx.getColor(R.color.on_surface)
         val quiet = shade?.muted ?: ctx.getColor(R.color.on_surface_variant)
-        val mark = shade?.accent ?: ctx.getColor(R.color.zellige)
-        val corner = cardCorner()
+        val accent = shade?.accent ?: ctx.getColor(R.color.primary)
+        // «Now» is teal on every card colour, as in the default rows.
+        val teal = ctx.getColor(R.color.zellige)
+        val nowFill = ctx.getColor(R.color.zellige_container)
+        val nowInk = ctx.getColor(R.color.on_zellige_container)
         // After Isha the next prayer is tomorrow's Fajr: its cell shows tomorrow's time, says
         // «غدًا», and is marked as the next one (not faded as a past prayer).
         val tomorrowIndex = if (window == null && n.date.isAfter(today)) n.index else -1
@@ -648,26 +630,34 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
         // Waiting for the iqama of today's own prayer (after midnight it can be yesterday's Isha).
         fun waiting(i: Int) = window != null && window.index == i && window.adhan == times[i]
         fun marked(i: Int) = waiting(i) || (window == null && i == n.index && (n.date == today || i == tomorrowIndex))
+        fun past(i: Int) = !marked(i) && times[i] < now
         fun tag(i: Int) = if (waiting(i)) t("الإقامة") else t("القادمة")
         fun iqamaOf(i: Int) = PrayerRepo.iqamaMillis(i, times[i], dayOf(i), iqamaMinutes)?.let {
-            t("الإقامة") + " " + PrayerRepo.formatTime(ctx, it, withAmPm = true).replace(' ', ' ')
+            t("الإقامة") + " " + PrayerRepo.formatTime(ctx, it, withAmPm = true).replace(' ', '\u00A0')
         }
+        fun spoken(i: Int, vararg more: String?) =
+            listOfNotNull(nameOf(i), PrayerRepo.formatTime(ctx, times[i], withAmPm = true), if (marked(i)) tag(i) else null, *more)
+                .joinToString(if (L.rtl) "، " else ", ")
         // AppCompat's: a plain one can't shrink its text to fit before Android 8.1.
-        fun text(s: String, appearance: Int, color: Int, sp: Float? = null): TextView = androidx.appcompat.widget.AppCompatTextView(ctx).apply {
+        fun text(s: CharSequence, appearance: Int, color: Int, sp: Float? = null): TextView = androidx.appcompat.widget.AppCompatTextView(ctx).apply {
             text = s
             setTextAppearance(appearance)
             setTextColor(color)
             sp?.let { textSize = it }
             fontFeatureSettings = "tnum"
         }
-        // A marked box: the app's soft fill with the default colours; on a chosen colour, a soft wash
-        // of its accent with a line in that accent (the card colour still shows through the wash).
-        // [depth] comes from the theme's card corner, already the halved size: taken as is.
-        fun markedBackground(depth: Float) =
-            if (shade == null) exactCutShape(ctx.getColor(R.color.primary_container), depth)
-            else exactCutShape(androidx.core.graphics.ColorUtils.blendARGB(shade.card, mark, 0.24f), depth, 1.5f * d, mark)
-        val markedInk = if (shade == null) ctx.getColor(R.color.on_primary_container) else ink
-        val markedTag = if (shade == null) ctx.getColor(R.color.primary) else mark
+        /** One centred line that shrinks from [most] to [least] sp only where it would not fit. */
+        fun fitted(s: CharSequence, appearance: Int, color: Int, least: Int, most: Int) = text(s, appearance, color).apply {
+            gravity = android.view.Gravity.CENTER
+            maxLines = 1
+            androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(this, least, most, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+        }
+        fun hairline() = View(ctx).apply {
+            setBackgroundColor(shade?.muted ?: ctx.getColor(R.color.outline))
+            alpha = if (shade != null) 0.3f else 0.55f
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        val hair = px(1f).coerceAtLeast(1)
 
         when (style) {
             AppPrefs.TODAY_LIST -> {
@@ -675,175 +665,138 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
                 val shown = times.indices.filter { it != PrayerCalculator.SUNRISE }
                 shown.forEachIndexed { k, i ->
                     if (k > 0 && !marked(i) && !marked(shown[k - 1])) {
-                        prayers.addView(View(ctx).apply {
-                            setBackgroundColor(quiet)
-                            alpha = 0.3f
-                            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(1f).coerceAtLeast(1)).apply {
+                        prayers.addView(hairline(), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, hair).apply {
                             marginStart = px(12f)
                             marginEnd = px(12f)
                         })
                     }
                     val on = marked(i)
-                    val name = nameOf(i)
-                    val time = PrayerRepo.formatTime(ctx, times[i], withAmPm = true)
                     val row = LinearLayout(ctx).apply {
                         orientation = LinearLayout.HORIZONTAL
                         gravity = android.view.Gravity.CENTER_VERTICAL
-                        minimumHeight = px(48f)
+                        minimumHeight = px(52f)
                         setPadding(px(12f), px(8f), px(12f), px(8f))
-                        if (on) background = markedBackground(corner * 0.7f)
-                        else if (times[i] < now) alpha = 0.55f  // past: faded, as in the default rows
+                        if (on) background = Shapes.cut(ctx, Shapes.MEDIUM, nowFill)
+                        else if (past(i)) alpha = PAST_ALPHA
                     }
-                    val left = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-                    left.addView(text(if (on) "$name · ${tag(i)}" else name, R.style.Text_TitleMedium, if (on) markedInk else ink))
+                    val side = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+                    side.addView(text(nameOf(i), R.style.Text_BodyLarge, if (on) nowInk else ink, 17f))
                     val iq = if (on) iqamaOf(i) else null
-                    iq?.let { left.addView(text(it, R.style.Text_BodySmall, if (shade == null) markedInk else quiet)) }
-                    row.addView(left, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-                    row.addView(text(time, R.style.Text_TitleLarge, if (on) markedInk else ink, 19f))
-                    row.contentDescription = listOfNotNull(name, time, if (on) tag(i) else null, iq).joinToString(if (L.rtl) "، " else ", ")
+                    iq?.let { side.addView(text(it, R.style.Text_BodySmall, nowInk)) }
+                    row.addView(side, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                    if (on) row.addView(text(tag(i), R.style.Text_LabelMedium, ctx.getColor(R.color.on_zellige)).apply {
+                        setPadding(px(10f), px(4f), px(10f), px(4f))
+                        background = Shapes.cut(ctx, Shapes.SMALL, teal)
+                    }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = px(16f) })
+                    row.addView(text(clock(times[i]), R.style.Text_TitleLarge, if (on) nowInk else ink, 21f))
+                    row.contentDescription = spoken(i, iq)
                     adjustable(row, i)
                     prayers.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
                 }
             }
 
             AppPrefs.TODAY_GRID -> {
-                // One gold panel (its frame drawn by [dressTodayCard]) holding six cards, three by
-                // two, in reading order (Fajr, sunrise, Dhuhr; Asr, Maghrib, Isha: right to left in
-                // Arabic). The gold shows through thin gaps; the cards' 45° cuts meet there in small
-                // diamonds, and each panel corner's card is cut deeper, leaving room for its star.
-                val gap = px(GRID_GAP)
-                val innerCut = px(5f).toFloat()
-                val outerCut = px(13f).toFloat()
-                // The app's direction (the views' own isn't resolved yet while they are built).
-                val rtl = L.rtl
-                // The cards in the chosen colour (or the app's own): its card, text and accent.
-                val cardFill = shade?.card ?: ctx.getColor(R.color.surface)
-                val cardInk = shade?.text ?: ctx.getColor(R.color.on_surface)
-                val cardIcon = shade?.accent ?: ctx.getColor(R.color.primary)
-                val cardTime = cardInk
-                // The next prayer's card is filled with a soft wash of the accent, as the default
-                // rows fill theirs; the line round it is the accent itself.
-                // (On a dark card, gold mixed in turns grey: a lighter shade of the card itself instead.)
-                val darkCard = androidx.core.graphics.ColorUtils.calculateLuminance(cardFill) < 0.25
-                val nextFill = if (darkCard) androidx.core.graphics.ColorUtils.blendARGB(cardFill, android.graphics.Color.WHITE, 0.16f)
-                    else androidx.core.graphics.ColorUtils.blendARGB(cardFill, cardIcon, 0.24f)
+                // Six equal cells, three by two, in reading order (Fajr, sunrise, Dhuhr; Asr,
+                // Maghrib, Isha: right to left in Arabic). Every cell has the same four lines at
+                // the same heights (icon, name, time, iqama), so the two rows always sit level,
+                // whichever prayer is marked.
                 for (r in 0..1) {
-                    val line = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+                    // The line between the rows, a small woven star where the columns' lines meet it.
+                    // Tall enough to hold the stars, so they never reach the marked cell.
+                    if (r > 0) prayers.addView(View(ctx).apply {
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                        background = GridCrossing(
+                            d, hair.toFloat(), hair + 2f * px(3f), shade?.muted ?: ctx.getColor(R.color.outline), if (shade != null) 0.3f else 0.55f,
+                            accent, if (shade != null) accent else teal,
+                        )
+                    }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(GridCrossing.HEIGHT_DP)))
+                    val row = LinearLayout(ctx).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        isBaselineAligned = false
+                    }
                     for (c in 0..2) {
                         val i = r * 3 + c
                         val on = marked(i)
-                        val name = nameOf(i)
-                        // With its ص/م, as the app's time setting writes it (24 hours writes none).
-                        val time = PrayerRepo.formatTime(ctx, times[i], withAmPm = true).replace(' ', ' ')
-                        // Which of the card's corners are the panel's own (absolute left/right).
-                        val visualCol = if (rtl) 2 - c else c
-                        fun cutOf(top: Boolean, left: Boolean): Float {
-                            val outer = (r == 0) == top && (if (left) visualCol == 0 else visualCol == 2)
-                            return if (outer) outerCut else innerCut
-                        }
-                        val cell = MaterialCardView(ctx).apply {
-                            shapeAppearanceModel = com.google.android.material.shape.ShapeAppearanceModel.builder()
-                                .setTopLeftCorner(com.google.android.material.shape.CornerFamily.CUT, cutOf(top = true, left = true))
-                                .setTopRightCorner(com.google.android.material.shape.CornerFamily.CUT, cutOf(top = true, left = false))
-                                .setBottomLeftCorner(com.google.android.material.shape.CornerFamily.CUT, cutOf(top = false, left = true))
-                                .setBottomRightCorner(com.google.android.material.shape.CornerFamily.CUT, cutOf(top = false, left = false))
-                                .build()
-                            cardElevation = 0f
-                            preventCornerOverlap = false
-                            setCardBackgroundColor(if (on) nextFill else cardFill)
-                            // The next prayer (or the one waiting for its iqama): filled, and a line in the accent.
-                            strokeWidth = if (on) px(2f) else 0
-                            strokeColor = if (on) cardIcon else android.graphics.Color.TRANSPARENT
-                            contentDescription = listOfNotNull(name, PrayerRepo.formatTime(ctx, times[i], withAmPm = true), if (on) tag(i) else null).joinToString(if (L.rtl) "، " else ", ")
-                        }
-                        val box = LinearLayout(ctx).apply {
-                            orientation = LinearLayout.VERTICAL
-                            gravity = android.view.Gravity.CENTER
-                            setPadding(px(6f), px(14f), px(6f), px(14f))
-                            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-                            // A prayer already past fades, as in the default rows (the card stays solid).
-                            if (!on && times[i] < now) alpha = 0.5f
-                        }
-                        box.addView(ImageView(ctx).apply {
-                            setImageResource(icons[i])
-                            imageTintList = ColorStateList.valueOf(cardIcon)
-                        }, LinearLayout.LayoutParams(px(28f), px(28f)))
-                        box.addView(text(name, R.style.Text_TitleMedium, cardInk).apply {
-                            gravity = android.view.Gravity.CENTER
-                            maxLines = 1
-                            setPadding(0, px(6f), 0, 0)
-                            androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(this, 10, 16, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
-                        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(28f)))
-                        // The time: the largest thing on the card, shrinking only to fit a narrow one.
-                        box.addView(text(time, R.style.Text_TitleLarge, cardTime).apply {
-                            gravity = android.view.Gravity.CENTER
-                            maxLines = 1
-                            setTypeface(typeface, android.graphics.Typeface.BOLD)
-                            androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(this, 12, 26, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
-                        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(36f)))
-                        // «القادمة / الإقامة» only on the marked card.
-                        if (on) box.addView(text(tag(i), R.style.Text_LabelSmall, cardIcon).apply { gravity = android.view.Gravity.CENTER })
-                        // The whole card's height, its content in the middle (the row's cards share one height).
-                        cell.addView(box, android.widget.FrameLayout.LayoutParams(
-                            android.widget.FrameLayout.LayoutParams.MATCH_PARENT, android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
-                        ))
-                        adjustable(cell, i)
-                        line.addView(cell, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply {
-                            if (c > 0) marginStart = gap
+                        if (c > 0) row.addView(hairline(), LinearLayout.LayoutParams(hair, LinearLayout.LayoutParams.MATCH_PARENT).apply {
+                            setMargins(px(3f), px(12f), px(3f), px(12f))
                         })
+                        val cell = LinearLayout(ctx).apply {
+                            orientation = LinearLayout.VERTICAL
+                            gravity = android.view.Gravity.CENTER_HORIZONTAL
+                            setPadding(px(4f), px(12f), px(4f), px(10f))
+                            if (on) background = Shapes.cut(ctx, Shapes.MEDIUM, nowFill, teal, 1.5f)
+                            else if (past(i)) alpha = PAST_ALPHA
+                        }
+                        cell.addView(android.widget.FrameLayout(ctx).apply {
+                            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+                            if (on) background = Shapes.cut(ctx, Shapes.SMALL, teal)
+                            addView(ImageView(ctx).apply {
+                                setImageResource(icons[i])
+                                imageTintList = ColorStateList.valueOf(if (on) ctx.getColor(R.color.on_zellige) else accent)
+                            }, android.widget.FrameLayout.LayoutParams(px(if (on) 22f else 26f), px(if (on) 22f else 26f), android.view.Gravity.CENTER))
+                        }, LinearLayout.LayoutParams(px(36f), px(36f)))
+                        fun addLine(v: TextView, height: Float, top: Float) = cell.addView(v.apply {
+                            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, line(height)).apply { topMargin = px(top) })
+                        addLine(fitted(nameOf(i), R.style.Text_BodyMedium, if (on) nowInk else quiet, 10, 15), 24f, 4f)
+                        addLine(fitted(clock(times[i]), R.style.Text_TitleLarge, if (on) nowInk else ink, 13, 25), 36f, 0f)
+                        addLine(fitted(iqamaOf(i).orEmpty(), R.style.Text_BodySmall, if (on) nowInk else quiet, 8, 12), 20f, 0f)
+                        cell.contentDescription = spoken(i, iqamaOf(i))
+                        cell.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+                        adjustable(cell, i)
+                        row.addView(cell, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
                     }
-                    prayers.addView(line, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                        if (r > 0) topMargin = gap
-                    })
+                    prayers.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
                 }
             }
 
             else -> {
-                // All six in one strip; the marked cell is cut a little shallower than the card,
-                // and its iqama is said in one line under the strip.
-                val strip = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+                // All six in one strip, and the marked one's iqama in a line under it.
+                val strip = LinearLayout(ctx).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    isBaselineAligned = false
+                }
                 for (i in times.indices) {
                     val on = marked(i)
-                    val name = nameOf(i)
-                    val time = PrayerRepo.formatTime(ctx, times[i])
                     val cell = LinearLayout(ctx).apply {
                         orientation = LinearLayout.VERTICAL
                         gravity = android.view.Gravity.CENTER
-                        setPadding(px(2f), px(6f), px(2f), px(6f))
-                        if (on) background = markedBackground(corner * 0.5f)
-                        else if (times[i] < now) alpha = 0.55f  // past: faded, as in the default rows
-                        contentDescription = listOfNotNull(name, PrayerRepo.formatTime(ctx, times[i], withAmPm = true), if (on) tag(i) else null).joinToString(if (L.rtl) "، " else ", ")
+                        setPadding(px(2f), px(10f), px(2f), px(10f))
+                        if (on) background = Shapes.cut(ctx, Shapes.SMALL, nowFill, teal, 1.5f)
+                        else if (past(i)) alpha = PAST_ALPHA
+                        contentDescription = spoken(i)
                         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
                     }
-                    cell.addView(text(name, R.style.Text_LabelMedium, if (on) markedInk else quiet).apply {
-                        gravity = android.view.Gravity.CENTER
-                        maxLines = 1
+                    cell.addView(fitted(nameOf(i), R.style.Text_BodyMedium, if (on) nowInk else quiet, 8, 14).apply {
                         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                        androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(this, 8, 12, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
-                    }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(18f)))
-                    cell.addView(text(time, R.style.Text_TitleSmall, if (on) markedInk else ink).apply {
-                        gravity = android.view.Gravity.CENTER
-                        maxLines = 1
+                    }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, line(22f)))
+                    cell.addView(fitted(PrayerRepo.formatTime(ctx, times[i]), R.style.Text_TitleLarge, if (on) nowInk else ink, 10, 19).apply {
                         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                        androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(this, 9, 15, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
-                    }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(22f)))
+                    }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, line(28f)))
                     adjustable(cell, i)
-                    strip.addView(cell, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                        marginStart = px(1f)
-                        marginEnd = px(1f)
-                    })
+                    strip.addView(cell, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
                 }
                 prayers.addView(strip)
-                val i = (times.indices).firstOrNull { marked(it) }
+                val i = times.indices.firstOrNull { marked(it) }
                 val iq = i?.let { iqamaOf(it) }
                 if (i != null && iq != null) {
-                    prayers.addView(text("${nameOf(i)} · $iq", R.style.Text_BodySmall, quiet).apply {
+                    prayers.addView(thinStrip(ctx, top = 8, bottom = 0, side = 10).apply { if (shade != null) tint(accent) })
+                    prayers.addView(text("${nameOf(i)} · $iq", R.style.Text_BodyMedium, quiet).apply {
                         gravity = android.view.Gravity.CENTER
-                        setPadding(0, px(6f), 0, 0)
+                        setPadding(0, px(8f), 0, px(4f))
                     }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
                 }
             }
+        }
+    }
+
+    /** A prayer's time with its ص/م small beside the digits: the digits are what is read. */
+    private fun clock(millis: Long): CharSequence {
+        val whole = PrayerRepo.formatTime(requireContext(), millis, withAmPm = true).replace(' ', '\u00A0')
+        val at = whole.indexOf('\u00A0')
+        if (at < 0) return whole
+        return android.text.SpannableString(whole).apply {
+            setSpan(android.text.style.RelativeSizeSpan(0.66f), at + 1, whole.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
     }
 
@@ -1056,6 +1009,5 @@ class TimesFragment : Fragment(R.layout.fragment_times), Refreshable {
     }
 }
 
-/** The «شبكة» panel: the gold frame round the six cards, and the thin gap between them (dp). */
-private const val GRID_FRAME = 8f
-private const val GRID_GAP = 3f
+/** How faint a prayer already past is, in every style. */
+private const val PAST_ALPHA = 0.55f

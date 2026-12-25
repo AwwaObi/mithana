@@ -45,6 +45,8 @@
         <item name="bottomSheetDialogTheme">@style/ThemeOverlay.Adhan.BottomSheet</item>
         <item name="borderlessButtonStyle">@style/Widget.Adhan.Press.Text</item>
         <item name="materialCardViewStyle">@style/Widget.Adhan.Card</item>
+        <item name="materialSwitchStyle">@style/Widget.Adhan.Switch</item>
+        <item name="toolbarStyle">@style/Widget.Adhan.Toolbar</item>
         <!-- Popup menus («⋯», the adhkar sections…): the cards' cut corners as well. -->
         <item name="popupMenuStyle">@style/Widget.Adhan.PopupMenu</item>
 
@@ -70,6 +72,19 @@
         <item name="textAppearanceLabelLarge">@style/Text.LabelLarge</item>
         <item name="textAppearanceLabelMedium">@style/Text.LabelMedium</item>
         <item name="textAppearanceLabelSmall">@style/Text.LabelSmall</item>
+    </style>
+
+    <!-- The line under a page's title is quieter than the title, and stops short of the edge. -->
+    <style name="Widget.Adhan.Toolbar" parent="Widget.Material3.Toolbar">
+        <item name="subtitleTextAppearance">@style/Text.BodyMedium</item>
+        <item name="subtitleTextColor">@color/on_surface_variant</item>
+        <item name="titleMarginEnd">16dp</item>
+    </style>
+
+    <style name="Widget.Adhan.Switch" parent="Widget.Material3.CompoundButton.MaterialSwitch">
+        <item name="thumbTint">@color/switch_thumb</item>
+        <item name="trackTint">@color/switch_track</item>
+        <item name="trackDecorationTint">@color/switch_edge</item>
     </style>
 
     <style name="ThemeOverlay.Adhan.GoldAccent" parent="">
@@ -357,7 +372,8 @@
     </style>
 
     <!-- An action under the selected ayah. -->
-    <style name="AyahAction" parent="Widget.Material3.Button.TonalButton">
+    <!-- Five in a row on the ayah panel: no box round each, the icon in gold. -->
+    <style name="AyahAction" parent="Widget.Material3.Button.TextButton">
         <item name="android:layout_width">0dp</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="android:layout_weight">1</item>
@@ -369,7 +385,8 @@
         <item name="android:textAppearance">@style/Text.LabelMedium</item>
         <item name="iconGravity">top</item>
         <item name="iconPadding">2dp</item>
-        <item name="iconSize">20dp</item>
+        <item name="iconSize">22dp</item>
+        <item name="android:textColor">@color/ayah_action_text</item>
         <item name="cornerRadius">?attr/adhanButtonCorner</item>
         <item name="shapeAppearanceOverlay">@style/ShapeAppearanceOverlay.Adhan.Cut</item>
     </style>

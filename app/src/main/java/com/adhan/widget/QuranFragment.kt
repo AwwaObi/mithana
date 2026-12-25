@@ -45,20 +45,20 @@ import com.google.android.material.card.MaterialCardView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.slider.Slider
-import com.google.android.material.tabs.TabLayout
 import com.google.common.util.concurrent.ListenableFuture
 import kotlin.concurrent.thread
 
 /**
  * The whole Quran offline, with the printed page breaks in continuous scroll and pages sized
- * to the reading area in sideways mode. Surahs are tabs along the top, with a search box, and
- * a button returns to where reading stopped. Tapping an ayah selects it: listen to it, read its
+ * to the reading area in sideways mode. The place and the tools stay on top, with the
+ * ways to go under them, and a button returns to where reading stopped. Tapping an ayah selects it: listen to it, read its
  * tafsir, bookmark or copy it. Recitation plays in the background (see [QuranPlaybackService]).
  */
 class QuranFragment : QuranThemedFragment(), KeyHandler {
     companion object {
         /** Opens at this sura (0-based) instead of the last reading place. */
         const val ARG_SURA = "sura"
+        private const val RESUME_PASSED = -2
         /** The panel's size (a new key: the sizes kept before start again at the original). */
         private const val PANEL_KEY = "quran_panel_scale"
         private const val PANEL_MIN = 0.6f
@@ -102,7 +102,7 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
     private var scrubberOn: Boolean
         get() = prefs.getBoolean("scrubber", true)
         set(v) = prefs.edit().putBoolean("scrubber", v).apply()
-    private lateinit var tabs: TabLayout
+    private lateinit var lblSura: TextView
     private lateinit var lblPos: TextView
     private var quickFontSizeLabels: List<TextView> = emptyList()
     private lateinit var progress: ProgressBar
@@ -171,7 +171,6 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
     private var focusMoving = false
     private var quranFont: Typeface? = null
     private var pendingSimilarJump = -1
-    private var syncingTabs = false
     private var marks: AyahMarks? = null
 
     private val prefs get() = requireContext().getSharedPreferences("quran", Context.MODE_PRIVATE)
@@ -307,8 +306,10 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         if (activity?.findViewById<View>(R.id.navScroll) != null) activity?.findViewById<View>(R.id.root)?.setBackgroundColor(bg)
         reader.findViewById<View>(R.id.readingAppBar).setBackgroundColor(bg)
         val accent = if (paperEnabled) paperAccent else ctx.getColor(R.color.primary)
-        val divider = if (paperEnabled) ColorUtils.setAlphaComponent(accent, 64) else ctx.getColor(R.color.outline)
-        reader.findViewById<View>(R.id.readingDivider).setBackgroundColor(divider)
+        // The row that stays while scrolling covers the one that goes up behind it.
+        reader.findViewById<View>(R.id.infoBar).setBackgroundColor(bg)
+        // Opaque: on the phone it lies over the page.
+        reader.findViewById<MaterialButton>(R.id.btnResume).backgroundTintList = ColorStateList.valueOf(bg)
         scrubber.setColors(accent, ink)
         rebindAll()
     }
@@ -350,11 +351,11 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         }
         // Once the last jump is laid out: the page the bar is let go on is the one being read.
         scrubber.onRelease = { scrubber.post { if (view != null) syncPosition() } }
-        tabs = view.findViewById(R.id.tabs)
+        lblSura = view.findViewById(R.id.lblSura)
         lblPos = view.findViewById(R.id.lblPos)
         progress = view.findViewById(R.id.progress)
         list.layoutManager = manager
-        if (WideScreen.isWide(view.context)) joinTopRows(view)
+        if (WideScreen.isWide(view.context)) joinTopRows(view) else setupPhoneHeader(view)
         pager.layoutManager = pageManager
         pager.itemAnimator = null
         pageSnap.attachToRecyclerView(pager)
@@ -434,14 +435,14 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
             }
             view.findViewById<LinearLayout>(R.id.readingHeader).addView(this)
         }
-        val header = view.findViewById<View>(R.id.quranHeaderContainer)
+        val header = view.findViewById<View>(R.id.readingHeader)
         view.findViewById<AppBarLayout>(R.id.readingAppBar)
             .addHeaderToggle(view.findViewById(R.id.btnHeaderToggle)) {
                 // The sideways reader uses the actual height after the header changes.
                 val expanded = header.visibility != View.VISIBLE
                 TransitionManager.beginDelayedTransition(view as ViewGroup, ChangeBounds().apply {
                     duration = 180
-                    addTarget(R.id.readerQuickControls)
+                    addTarget(R.id.readingHeader)
                     addTarget(R.id.quranBody)
                 })
                 header.visibility = if (expanded) View.VISIBLE else View.GONE
@@ -507,16 +508,6 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         quranFont = font
         marks = AyahMarks.load(requireContext())
         progress.visibility = View.GONE
-        QuranData.suras.forEachIndexed { i, s ->
-            tabs.addTab(tabs.newTab().setText("${QuranData.arabicDigits(i + 1)}. ${s.name}"), false)
-        }
-        tabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
-            override fun onTabSelected(tab: TabLayout.Tab) {
-                if (!syncingTabs) goToSura(tab.position)
-            }
-            override fun onTabUnselected(tab: TabLayout.Tab) = Unit
-            override fun onTabReselected(tab: TabLayout.Tab) = onTabSelected(tab)
-        })
         list.adapter = Adapter()
         pager.adapter = PageAdapter()
         list.addOnScrollListener(object : RecyclerView.OnScrollListener() {
@@ -557,6 +548,7 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         refreshMarks()
         // Where reading stopped last time; the button goes back there.
         val resume = requireView().findViewById<MaterialButton>(R.id.btnResume)
+        resumeFrom = -1
         val lastAyah = prefs.getInt("lastAyah", -1)
         val saved = prefs.getInt("pos", 0).coerceIn(0, items.lastIndex)
         // Read now, as the place is: leaving the app writes newer ones while the button still shows this place.
@@ -608,18 +600,21 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
     }
 
     /**
-     * While scrolling the header hides as the text goes up; it stays with the pages, and in
-     * tabletop (the hinge must stay where the reader ends).
+     * While scrolling the header hides as the text goes up (on the phone all but its first row, the
+     * place and the tools); it stays with the pages, and in tabletop (the hinge must stay where the
+     * reader ends).
      */
     private fun updateHeaderScroll() {
         val header = requireView().findViewById<View>(R.id.quranHeaderContainer)
         val headerParams = header.layoutParams as AppBarLayout.LayoutParams
         val scrollFlags = if (pageMode || tabletop) 0 else AppBarLayout.LayoutParams.SCROLL_FLAG_SCROLL or
-            AppBarLayout.LayoutParams.SCROLL_FLAG_ENTER_ALWAYS or AppBarLayout.LayoutParams.SCROLL_FLAG_SNAP
+            AppBarLayout.LayoutParams.SCROLL_FLAG_ENTER_ALWAYS or AppBarLayout.LayoutParams.SCROLL_FLAG_SNAP or
+            if (WideScreen.isWide(header.context)) 0 else AppBarLayout.LayoutParams.SCROLL_FLAG_EXIT_UNTIL_COLLAPSED
         if (headerParams.scrollFlags != scrollFlags) {
             headerParams.scrollFlags = scrollFlags
             header.layoutParams = headerParams
             if (!prefs.getBoolean("fullscreen", false)) header.visibility = View.VISIBLE
+            requireView().findViewById<View>(R.id.readingHeader).visibility = View.VISIBLE
             requireView().findViewById<AppBarLayout>(R.id.readingAppBar).setExpanded(true, false)
         }
     }
@@ -697,10 +692,10 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         prefs.edit().putBoolean("fullscreen", on).apply()
         exitFullscreenOnBack.isEnabled = on
         v.findViewById<View>(R.id.quranHeaderContainer).visibility = if (on) View.GONE else View.VISIBLE
-        v.findViewById<View>(R.id.readerQuickControls).visibility = if (on) View.GONE else View.VISIBLE
         v.findViewById<View>(R.id.fullscreenTools).visibility = if (on) View.VISIBLE else View.GONE
         v.findViewById<com.google.android.material.appbar.AppBarLayout>(R.id.readingAppBar).setExpanded(true, false)
         updateWird()
+        if (!wideReader) updateResume()
         updateFullscreenColor()
         applyPaper()
         showAppChrome(!on)
@@ -1097,8 +1092,10 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         val mushafPage = QuranData.pageOf(a)
         val displayPage = if (pageMode) currentPage() else mushafPage
         if (pageMode && !focusMoving && readerFocus?.let { posOf(pageFor(it)) != posOf(displayPage) } == true) readerFocus = null
+        lblSura.text = t("سورة {0}", QuranData.suras[sura].name)
         lblPos.text = t("صفحة {0} · الجزء {1}", QuranData.arabicDigits(displayPage + 1), QuranData.arabicDigits(QuranData.juzOf(a) + 1))
         scrubber.setPage(displayPage)
+        resumeLeftBehind(displayPage)
         if (pageMode) updatePageBar()
         // With two pages showing, the reading reaches the end of the left one.
         val lastShown = if (spread) (displayPage + 1).coerceAtMost(readerPages.lastIndex) else displayPage
@@ -1115,13 +1112,6 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
             ReadingLog.onPage(requireContext(), firstShownPage, QuranData.pageOf(lastVisibleAyah), PrayerRepo.today(requireContext()))
         }
         updateWird()
-        if (tabs.selectedTabPosition != sura) {
-            syncingTabs = true
-            tabs.getTabAt(sura)?.select()
-            syncingTabs = false
-            // Keep the surah's tab in view (scrollable tabs can lag behind in right-to-left).
-            tabs.post { tabs.setScrollPosition(sura, 0f, false) }
-        }
     }
 
     private fun resize(size: Float) {
@@ -2267,20 +2257,14 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         }
 
         var planCard: View? = null
-        fun section(title: String, info: (() -> String)? = null, build: LinearLayout.() -> Unit) {
-            val body = LinearLayout(ctx).apply {
+        /** One card for each subject, with the app's cut corners; its rows are flat, no box in a box. */
+        fun section(title: String?, info: (() -> String)? = null, build: LinearLayout.() -> Unit) {
+            val card = LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(dp(16), dp(16), dp(16), dp(16))
-                addView(if (info != null) headingInfo(title, 0, info) else heading(title, 0))
+                background = Shapes.cut(ctx, Shapes.LARGE, ctx.getColor(R.color.surface), ctx.getColor(R.color.outline))
+                setPadding(dp(16), dp(if (title == null) 8 else 14), dp(16), dp(8))
+                if (title != null) addView(if (info != null) headingInfo(title, 0, info) else heading(title, 0))
                 build()
-            }
-            val card = MaterialCardView(ctx).apply {
-                setCardBackgroundColor(ctx.getColor(R.color.surface))
-                strokeColor = ctx.getColor(R.color.outline)
-                strokeWidth = dp(1)
-                radius = dp(24).toFloat()
-                cardElevation = 0f
-                addView(body)
             }
             root.addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 topMargin = dp(12)
@@ -2289,15 +2273,62 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         }
 
         fun sectionAction(label: String, icon: Int, onClick: () -> Unit) =
-            MaterialButton(ctx, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            MaterialButton(ctx, null, com.google.android.material.R.attr.borderlessButtonStyle).apply {
                 text = label
                 minHeight = dp(48)
+                insetTop = 0
+                insetBottom = 0
+                setPadding(0, 0, 0, 0)
                 gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                setTextAppearance(R.style.Text_TitleMedium)
+                setTextColor(ctx.getColor(R.color.on_surface))
                 iconGravity = MaterialButton.ICON_GRAVITY_START
-                iconPadding = dp(10)
+                iconPadding = dp(14)
+                iconSize = dp(22)
+                iconTint = ColorStateList.valueOf(ctx.getColor(R.color.primary))
                 setIconResource(icon)
                 setOnClickListener { onClick() }
             }
+
+        /** A choice that is on or off: its name (and what to know about it), and the switch. */
+        fun LinearLayout.switchRow(title: String, on: Boolean, note: String? = null, onInfo: (() -> Unit)? = null, change: (Boolean) -> Unit) {
+            addView(LinearLayout(ctx).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = dp(52)
+                val name = TextView(ctx).apply {
+                    text = title
+                    setTextAppearance(R.style.Text_TitleMedium)
+                    setTextColor(ctx.getColor(R.color.on_surface))
+                }
+                if (onInfo != null) name.apply {
+                    val info = ctx.getDrawable(R.drawable.ic_info)?.mutate()?.apply {
+                        setTint(ctx.getColor(R.color.primary))
+                        setBounds(0, 0, dp(18), dp(18))
+                    }
+                    setCompoundDrawablesRelative(null, null, info, null)
+                    compoundDrawablePadding = dp(8)
+                    minHeight = dp(48)
+                    gravity = Gravity.CENTER_VERTICAL or Gravity.START
+                    background = ctx.getDrawable(android.R.drawable.list_selector_background)
+                    setOnClickListener { onInfo() }
+                }
+                addView(LinearLayout(ctx).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(name, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                    if (note != null) addView(TextView(ctx).apply {
+                        text = note
+                        setTextAppearance(R.style.Text_BodySmall)
+                        setTextColor(ctx.getColor(R.color.on_surface_variant))
+                    })
+                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(12) })
+                addView(MaterialSwitch(ctx).apply {
+                    contentDescription = title
+                    isChecked = on
+                    setOnCheckedChangeListener { _, v -> change(v) }
+                })
+                if (onInfo != null) name.contentDescription = t("ألوان التجويد: اضغط لمعرفة معنى كل لون")
+            })
+        }
 
         root.addView(TextView(ctx).apply {
             setText(R.string.ui_069)
@@ -2307,221 +2338,96 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
             backClosing(sheet)
         })
 
-        val sizeSlider = Slider(ctx)
-        root.addView(heading(t("حجم الخط")))
-        root.addView(sizeSlider)
-        sizeSlider.apply {
-            contentDescription = t("حجم الخط")
-            isEnabled = !fixedSize
-            valueFrom = 16f
-            valueTo = 44f
-            stepSize = 2f
-            isTickVisible = false
-            value = (Math.round(textSize / 2f) * 2f).coerceIn(16f, 44f)
-            setLabelFormatter { QuranData.arabicDigits(it.toInt()) }
-            addOnSliderTouchListener(object : Slider.OnSliderTouchListener {
-                override fun onStartTrackingTouch(s: Slider) = Unit
-                override fun onStopTrackingTouch(s: Slider) = resize(s.value)
+        section(null) {
+            val sizeSlider = Slider(ctx)
+            addView(heading(t("حجم الخط"), 8))
+            addView(sizeSlider)
+            sizeSlider.apply {
+                contentDescription = t("حجم الخط")
+                isEnabled = !fixedSize
+                valueFrom = 16f
+                valueTo = 44f
+                stepSize = 2f
+                isTickVisible = false
+                value = (Math.round(textSize / 2f) * 2f).coerceIn(16f, 44f)
+                setLabelFormatter { QuranData.arabicDigits(it.toInt()) }
+                addOnSliderTouchListener(object : Slider.OnSliderTouchListener {
+                    override fun onStartTrackingTouch(s: Slider) = Unit
+                    override fun onStopTrackingTouch(s: Slider) = resize(s.value)
+                })
+            }
+
+            addView(heading(t("طريقة العرض")))
+            // Page turning only means something page by page: it opens right below, and hides with the scroll.
+            val dirBox = LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                visibility = if (pageMode) View.VISIBLE else View.GONE
+            }
+            addView(toggles(listOf(t("تمرير متصل"), t("صفحة صفحة")), if (pageMode) 1 else 0) { i ->
+                val keep = readingPoint()
+                pageMode = i == 1
+                sizeSlider.isEnabled = !fixedSize
+                updateQuickFontSize()
+                TransitionManager.beginDelayedTransition(root, android.transition.AutoTransition().apply { duration = 220 })
+                dirBox.visibility = if (pageMode) View.VISIBLE else View.GONE
+                applyMode(keep)
             })
+            dirBox.addView(heading(t("اتجاه تقليب الصفحات")))
+            dirBox.addView(toggles(listOf(t("من اليمين إلى اليسار"), t("من اليسار إلى اليمين")), if (pagesRtl) 0 else 1) { i ->
+                pagesRtl = i == 0
+                applyMode()
+            })
+            addView(dirBox)
+
+            addView(heading(t("تقسيم الصفحات")))
+            val splitGroup = toggles(listOf(t("مصحف الملك فهد"), t("حسب الشاشة")), if (madaniPages) 0 else 1) { i ->
+                val keep = readingPoint()
+                val line = if (pageMode) null else scrollPoint()
+                madaniPages = i == 0
+                sizeSlider.isEnabled = !fixedSize
+                updateQuickFontSize()
+                pendingScroll = line
+                applyMode(keep)
+            }
+            addView(splitGroup)
+
+            addView(heading(t("تباعد الأسطر")))
+            addView(toggles(listOf(t("متقارب"), t("عادي"), t("واسع")), lineGap.coerceIn(0, 2)) { i ->
+                val keep = readingPoint()
+                val line = if (pageMode) null else scrollPoint()
+                lineGap = i
+                applyLineGap(keep, line)
+            })
+            // Room under the last of the bars, as over the first heading.
+            addView(android.widget.Space(ctx), LinearLayout.LayoutParams(1, dp(8)))
         }
 
-        root.addView(heading(t("طريقة العرض")))
-        // Page turning only means something page by page: it opens right below, and hides with the scroll.
-        val dirBox = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            visibility = if (pageMode) View.VISIBLE else View.GONE
+        section(null) {
+            switchRow(t("صفحة ورقية"), paper) {
+                paper = it
+                applyPaper()
+            }
+            switchRow(t("ألوان التجويد"), tajweed, onInfo = { tajweedGuideDialog() }) {
+                tajweed = it
+                rebindAll()
+                updateGuideBar()
+            }
+            switchRow(t("دليل الألوان أسفل الصفحة"), tajweedGuide) {
+                tajweedGuide = it
+                updateGuideBar()
+            }
+            switchRow(t("شريط التنقل السريع"), scrubberOn) {
+                scrubberOn = it
+                placeScrubber()
+                refitScrollText()
+                pager.adapter?.notifyDataSetChanged()
+            }
+            switchRow(t("التكبير والتصغير بإصبعين"), pinchOn) { pinchOn = it }
+            addView(sectionAction(t("اختيار شكل الفاصلة"), R.drawable.ic_palette) {
+                sheet.dismiss()
+                chooseMarkStyle()
+            })
         }
-        root.addView(toggles(listOf(t("تمرير متصل"), t("صفحة صفحة")), if (pageMode) 1 else 0) { i ->
-            val keep = readingPoint()
-            pageMode = i == 1
-            sizeSlider.isEnabled = !fixedSize
-            updateQuickFontSize()
-            TransitionManager.beginDelayedTransition(root, android.transition.AutoTransition().apply { duration = 220 })
-            dirBox.visibility = if (pageMode) View.VISIBLE else View.GONE
-            applyMode(keep)
-        })
-        dirBox.addView(heading(t("اتجاه تقليب الصفحات")))
-        dirBox.addView(toggles(listOf(t("من اليمين إلى اليسار"), t("من اليسار إلى اليمين")), if (pagesRtl) 0 else 1) { i ->
-            pagesRtl = i == 0
-            applyMode()
-        })
-        root.addView(dirBox)
-
-        root.addView(heading(t("تقسيم الصفحات")))
-        val splitGroup = toggles(listOf(t("مصحف الملك فهد"), t("حسب الشاشة")), if (madaniPages) 0 else 1) { i ->
-            val keep = readingPoint()
-            val line = if (pageMode) null else scrollPoint()
-            madaniPages = i == 0
-            sizeSlider.isEnabled = !fixedSize
-            updateQuickFontSize()
-            pendingScroll = line
-            applyMode(keep)
-        }
-        root.addView(splitGroup)
-
-        root.addView(heading(t("تباعد الأسطر")))
-        root.addView(toggles(listOf(t("متقارب"), t("عادي"), t("واسع")), lineGap.coerceIn(0, 2)) { i ->
-            val keep = readingPoint()
-            val line = if (pageMode) null else scrollPoint()
-            lineGap = i
-            applyLineGap(keep, line)
-        })
-
-        root.addView(LinearLayout(ctx).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(16), 0, 0)
-            addView(LinearLayout(ctx).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(TextView(ctx).apply {
-                    text = t("صفحة ورقية")
-                    setTextAppearance(R.style.Text_TitleMedium)
-                    setTextColor(ctx.getColor(R.color.on_surface))
-                })
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            addView(MaterialSwitch(ctx).apply {
-                contentDescription = t("صفحة ورقية")
-                isChecked = paper
-                setOnCheckedChangeListener { _, v ->
-                    paper = v
-                    applyPaper()
-                }
-            })
-        })
-        root.addView(LinearLayout(ctx).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(16), 0, 0)
-            addView(LinearLayout(ctx).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(TextView(ctx).apply {
-                    text = t("شريط التنقل السريع")
-                    setTextAppearance(R.style.Text_TitleMedium)
-                    setTextColor(ctx.getColor(R.color.on_surface))
-                })
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            addView(MaterialSwitch(ctx).apply {
-                contentDescription = t("شريط التنقل السريع")
-                isChecked = scrubberOn
-                setOnCheckedChangeListener { _, v ->
-                    scrubberOn = v
-                    placeScrubber()
-                    refitScrollText()
-                    pager.adapter?.notifyDataSetChanged()
-                }
-            })
-        })
-        root.addView(LinearLayout(ctx).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(16), 0, 0)
-            addView(LinearLayout(ctx).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(TextView(ctx).apply {
-                    text = t("التكبير والتصغير بإصبعين")
-                    setTextAppearance(R.style.Text_TitleMedium)
-                    setTextColor(ctx.getColor(R.color.on_surface))
-                })
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            addView(MaterialSwitch(ctx).apply {
-                contentDescription = t("التكبير والتصغير بإصبعين")
-                isChecked = pinchOn
-                setOnCheckedChangeListener { _, v -> pinchOn = v }
-            })
-        })
-        root.addView(LinearLayout(ctx).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(16), 0, 0)
-            addView(LinearLayout(ctx).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(TextView(ctx).apply {
-                    text = t("تتبّع القارئ أثناء الاستماع")
-                    setTextAppearance(R.style.Text_TitleMedium)
-                    setTextColor(ctx.getColor(R.color.on_surface))
-                })
-                addView(TextView(ctx).apply {
-                    text = t("ينتقل المصحف إلى الآية التي يقرؤها القارئ، ويقلب الصفحة معه")
-                    setTextAppearance(R.style.Text_BodySmall)
-                    setTextColor(ctx.getColor(R.color.on_surface_variant))
-                })
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            addView(MaterialSwitch(ctx).apply {
-                contentDescription = t("تتبّع القارئ أثناء الاستماع")
-                isChecked = followRecitation
-                setOnCheckedChangeListener { _, v -> followRecitation = v }
-            })
-        })
-        root.addView(LinearLayout(ctx).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(16), 0, 0)
-            // The title opens what each colour means.
-            addView(TextView(ctx).apply {
-                text = t("ألوان التجويد")
-                setTextAppearance(R.style.Text_TitleMedium)
-                setTextColor(ctx.getColor(R.color.on_surface))
-                val info = ctx.getDrawable(R.drawable.ic_info)?.mutate()?.apply {
-                    setTint(ctx.getColor(R.color.primary))
-                    setBounds(0, 0, dp(18), dp(18))
-                }
-                setCompoundDrawablesRelative(null, null, info, null)
-                compoundDrawablePadding = dp(8)
-                minHeight = dp(40)
-                gravity = Gravity.CENTER_VERTICAL or Gravity.START
-                background = ctx.getDrawable(android.R.drawable.list_selector_background)
-                contentDescription = t("ألوان التجويد: اضغط لمعرفة معنى كل لون")
-                setOnClickListener { tajweedGuideDialog() }
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-            addView(android.widget.Space(ctx), LinearLayout.LayoutParams(0, 1, 1f))
-            addView(MaterialSwitch(ctx).apply {
-                contentDescription = t("ألوان التجويد")
-                isChecked = tajweed
-                setOnCheckedChangeListener { _, v ->
-                    tajweed = v
-                    rebindAll()
-                    updateGuideBar()
-                }
-            })
-        })
-        root.addView(LinearLayout(ctx).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(12), 0, 0)
-            addView(LinearLayout(ctx).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(TextView(ctx).apply {
-                    text = t("دليل الألوان أسفل الصفحة")
-                    setTextAppearance(R.style.Text_TitleMedium)
-                    setTextColor(ctx.getColor(R.color.on_surface))
-                })
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            addView(MaterialSwitch(ctx).apply {
-                contentDescription = t("دليل الألوان أسفل الصفحة")
-                isChecked = tajweedGuide
-                setOnCheckedChangeListener { _, v ->
-                    tajweedGuide = v
-                    updateGuideBar()
-                }
-            })
-        })
-
-        root.addView(LinearLayout(ctx).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(16), 0, 0)
-            addView(LinearLayout(ctx).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(TextView(ctx).apply {
-                    text = t("وضع الحفظ")
-                    setTextAppearance(R.style.Text_TitleMedium)
-                    setTextColor(ctx.getColor(R.color.on_surface))
-                })
-            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            addView(MaterialSwitch(ctx).apply {
-                contentDescription = t("وضع الحفظ")
-                isChecked = memorize
-                setOnCheckedChangeListener { _, v ->
-                    memorize = v
-                    revealed.clear()
-                    rebindAll()
-                    updateWird()
-                }
-            })
-        })
 
         val today = PrayerRepo.today(ctx)
         section(t("خطة الختمة")) {
@@ -2714,20 +2620,18 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
                 else -> t("محفوظك: {0} سورة · {1} صفحة", QuranData.arabicDigits(memorised.size), QuranData.arabicDigits(known))
             })
         }) {
-            fun action(label: String, icon: Int, top: Int = 8, onClick: () -> Unit) =
-                addView(sectionAction(label, icon) { sheet.dismiss(); onClick() },
-                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(top) })
-            action(t("تكرار مقطع للحفظ"), R.drawable.ic_repeat, top = 0) { askHifzRepeat(selectedAyah.takeIf { it >= 0 } ?: currentAyah()) }
+            switchRow(t("وضع الحفظ"), memorize) {
+                memorize = it
+                revealed.clear()
+                rebindAll()
+                updateWird()
+            }
+            fun action(label: String, icon: Int, onClick: () -> Unit) =
+                addView(sectionAction(label, icon) { sheet.dismiss(); onClick() })
+            action(t("تكرار مقطع للحفظ"), R.drawable.ic_repeat) { askHifzRepeat(selectedAyah.takeIf { it >= 0 } ?: currentAyah()) }
             action(t("السور المحفوظة"), R.drawable.ic_list_check) { askMemorised() }
             action(t("اختبرني"), R.drawable.ic_lightbulb) { hifzTest() }
             action(t("مراجعة المحفوظ"), R.drawable.ic_nav_quran) { hifzReview() }
-        }
-
-        section(t("فواصل الآيات")) {
-            addView(sectionAction(t("اختيار شكل الفاصلة"), R.drawable.ic_palette) {
-                sheet.dismiss()
-                chooseMarkStyle()
-            })
         }
 
         section(t("القارئ")) {
@@ -2738,28 +2642,10 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
             addView(sectionAction(t("تحميل التلاوة على الجوال (بدون إنترنت)"), R.drawable.ic_download) {
                 sheet.dismiss()
                 manageDownloads()
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = dp(8)
             })
-            addView(LinearLayout(ctx).apply {
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, dp(12), 0, 0)
-                addView(LinearLayout(ctx).apply {
-                    orientation = LinearLayout.VERTICAL
-                    addView(TextView(ctx).apply {
-                        text = t("تشغيل متواصل")
-                        setTextAppearance(R.style.Text_TitleMedium)
-                        setTextColor(ctx.getColor(R.color.on_surface))
-                    })
-                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    marginEnd = dp(12)
-                })
-                addView(MaterialSwitch(ctx).apply {
-                    contentDescription = t("تشغيل متواصل")
-                    isChecked = QuranAudio.continuous(ctx)
-                    setOnCheckedChangeListener { _, v -> setContinuous(v) }
-                })
-            })
+            switchRow(t("تشغيل متواصل"), QuranAudio.continuous(ctx)) { setContinuous(it) }
+            switchRow(t("تتبّع القارئ أثناء الاستماع"), followRecitation,
+                note = t("ينتقل المصحف إلى الآية التي يقرؤها القارئ، ويقلب الصفحة معه")) { followRecitation = it }
         }
         // How much is read: four numbers side by side.
         section(t("قراءتك")) {
@@ -3543,7 +3429,7 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         line?.let(::goToLine)
     }
 
-    /** Scroll mode's text: clear of the scrubber while it shows, edge to edge once tucked in or off. */
+    /** Scroll mode's text and headings: clear of the scrubber while it shows, edge to edge once tucked in or off. */
     private fun fitScrollSides(v: View) {
         // Lines reach both edges of the text's area: on the scrubber's side that is just past its
         // thumb (24dp wide, at the left edge), on the other side close to the screen's edge.
@@ -3560,6 +3446,12 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
 
     private fun updatePageBar(lift: Int = (pageBar?.layoutParams as? android.widget.FrameLayout.LayoutParams)?.bottomMargin ?: 0) {
         val frame = scrubber.parent as? android.widget.FrameLayout ?: return
+        // While the frame is laying out its children none may be taken from it (it crashed: the pages
+        // are split again when a row over them goes, and the bar hides meanwhile): right after.
+        if (frame.isInLayout) {
+            frame.post { if (view != null) updatePageBar(lift) }
+            return
+        }
         val show = pageMode && readerPages.isNotEmpty() && pager.visibility == View.VISIBLE
         val p = if (show) currentPage() else -1
         val key = "$p/${readerPages.size}/$scrubberOn/$pagesRtl/$lift"
@@ -4378,51 +4270,7 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
 
     private inner class SurahHeader(ctx: Context) : LinearLayout(ctx) {
         private fun dp(value: Int) = (value * d).toInt()
-        // A plain TextView on purpose: it draws the surah name's glyphs itself, and the surah
-        // frame is never changed (AppCompat's text handling could move it).
-        @android.annotation.SuppressLint("AppCompatCustomView")
-        val title = object : TextView(ctx) {
-            private val glyphBounds = android.graphics.Rect()
-
-            override fun onDraw(canvas: android.graphics.Canvas) {
-                val lines = layout
-                val heading = text.toString()
-                if (lines == null || heading.isEmpty()) {
-                    super.onDraw(canvas)
-                    return
-                }
-                var inkTop = Int.MAX_VALUE
-                var inkBottom = Int.MIN_VALUE
-                val firstBaseline = baseline
-                val layoutBaseline = lines.getLineBaseline(0)
-                for (line in 0 until lines.lineCount) {
-                    paint.getTextBounds(heading, lines.getLineStart(line), lines.getLineVisibleEnd(line), glyphBounds)
-                    if (glyphBounds.isEmpty) continue
-                    val lineBaseline = firstBaseline + lines.getLineBaseline(line) - layoutBaseline
-                    inkTop = minOf(inkTop, lineBaseline + glyphBounds.top)
-                    inkBottom = maxOf(inkBottom, lineBaseline + glyphBounds.bottom)
-                }
-                if (inkTop >= inkBottom) {
-                    super.onDraw(canvas)
-                    return
-                }
-                // The frame is drawn separately; only move the visible lettering.
-                val saved = canvas.save()
-                canvas.translate(0f, (height - inkTop - inkBottom) / 2f)
-                super.onDraw(canvas)
-                canvas.restoreToCount(saved)
-            }
-        }.apply {
-            gravity = Gravity.CENTER
-            textDirection = View.TEXT_DIRECTION_RTL
-            // A surah heading has its own scale, independent of the ayah and app fonts.
-            setTag(R.id.tag_font_scaled, true)
-            textSize = 24f
-            includeFontPadding = false
-            minHeight = dp(36)
-            setPadding(dp(36), dp(1), dp(36), dp(1))
-            androidx.core.view.ViewCompat.setAccessibilityHeading(this, true)
-        }
+        val title = SurahTitleView(ctx)
         val basmala = TextView(ctx).apply {
             setTag(R.id.tag_font_scaled, true)
             gravity = Gravity.CENTER
@@ -4433,7 +4281,8 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         init {
             orientation = VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(16), dp(12), dp(16), dp(4))
+            // As the ayahs under it, so the frame ends where their lines do.
+            setPadding(dp(12), dp(12), dp(12), dp(4))
             addView(title, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
             addView(basmala, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         }
@@ -4472,7 +4321,10 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
 
     private fun bind(view: View, item: Item) {
         when (item) {
-            is Item.Header -> bindHeader(view as SurahHeader, item.sura)
+            is Item.Header -> {
+                bindHeader(view as SurahHeader, item.sura)
+                fitScrollSides(view)
+            }
             is Item.Text -> {
                 bindText(view as QuranTextView, item)
                 fitScrollSides(view)
@@ -4656,19 +4508,13 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         }
     }
 
-    private val surahTitleFont by lazy { context?.let { ResourcesCompat.getFont(it, R.font.laylathuluth) } }
 
     /** The ayahs' size on screen: the chosen one, or the fitted one with the King Fahd pages. */
     private val quranTextSize: Float
         get() = if (fixedSize && readerPages.isNotEmpty()) pageTextSize(currentPage()) else if (fixedSize) MADANI_BASE else textSize
 
     private fun bindHeader(box: SurahHeader, sura: Int) = with(box) {
-        val s = QuranData.suras[sura]
-        title.text = "سورة ${s.name}"
-        title.contentDescription = t("سورة {0}", s.name)
-        title.typeface = surahTitleFont ?: quranFont
-        title.background = SurahDividerDrawable(d, night, if (paper) pageColor else null)
-        title.setTextColor(if (paper) ink else if (night) 0xFFF1DFC0.toInt() else 0xFF4E3925.toInt())
+        title.bind(sura, quranFont, night)
         // Al-Fatiha's basmala is its first ayah; At-Tawbah has none.
         basmala.visibility = if (sura == 0 || sura == 8) View.GONE else View.VISIBLE
         basmala.text = QuranData.basmala
@@ -4860,57 +4706,35 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
     }
 
     /**
-     * A wide screen: the row of shortcuts (similar wording, last reading, text size) joins the row
-     * of tools under the surah tabs, in its empty middle, so the Quran gets that height back.
+     * A wide screen: the phone's two rows (the place and the tools; where to go and the text's size)
+     * in one, so the Quran gets that height back.
      */
     private fun joinTopRows(view: View) {
-        val top = view.findViewById<LinearLayout>(R.id.topBar) ?: return
         val tools = view.findViewById<LinearLayout>(R.id.infoBar) ?: return
-        val gap = (0 until tools.childCount).firstOrNull { tools.getChildAt(it) is android.widget.Space } ?: return
-        tools.removeViewAt(gap)
-        val moved = (0 until top.childCount).map { top.getChildAt(it) }
-        top.removeAllViews()
-        moved.forEachIndexed { i, v ->
-            // Each at its own width, on one line: the place (below) takes what is left.
-            tools.addView(v, gap + i, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, (48 * d).toInt()).apply {
-                marginStart = (4 * d).toInt()
-                marginEnd = (4 * d).toInt()
-            })
-            (v as? TextView)?.maxLines = 1
-        }
-        top.visibility = View.GONE
-        // One thin strip in all (the user's sketch, 2026-11-25): the surah tabs go (the surahs
-        // stay one tap away under «السور»), and the place and its buttons join the tools' row.
-        view.findViewById<View>(R.id.tabs)?.visibility = View.GONE
-        view.findViewById<View>(R.id.readingDivider)?.visibility = View.GONE
-        val place = view.findViewById<LinearLayout>(R.id.readerQuickControls) ?: return
-        val parts = (0 until place.childCount).map { place.getChildAt(it) }
-        place.removeAllViews()
-        place.visibility = View.GONE
-        parts.forEach { v ->
-            // «^» folds the header away, and in this row would fold itself away with it: the
-            // header is one thin strip here anyway. Kept (hidden) for the code that wires it.
-            if (v.id == R.id.btnHeaderToggle) v.visibility = View.GONE
-            // The place («صفحة … · الجزء …») takes the room left, on one line; the rest their own width.
+        val below = view.findViewById<LinearLayout>(R.id.readingHeader) ?: return
+        val moved = listOf(R.id.lblPos, R.id.btnSuras, R.id.btnJuz, R.id.btnGoto, R.id.btnSimilarPage, R.id.btnResume, R.id.readerFontControls)
+            .mapNotNull { view.findViewById<View>(it) }
+        for (v in moved) {
+            (v.parent as ViewGroup).removeView(v)
+            // Each at its own width, on one line; the place («صفحة … · الجزء …») takes the room left.
             val isPlace = v.id == R.id.lblPos
             tools.addView(v, LinearLayout.LayoutParams(
-                if (isPlace) 0 else ViewGroup.LayoutParams.WRAP_CONTENT, (48 * d).toInt(), if (isPlace) 1f else 0f,
-            ).apply { marginStart = (4 * d).toInt() })
+                if (isPlace) 0 else ViewGroup.LayoutParams.WRAP_CONTENT, (48 * d).toInt(), if (isPlace) 1f else 0f))
             (v as? TextView)?.apply {
                 maxLines = 1
-                ellipsize = android.text.TextUtils.TruncateAt.END
-                gravity = Gravity.CENTER_VERTICAL or Gravity.START
+                if (this !is MaterialButton) {
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    gravity = Gravity.CENTER_VERTICAL or Gravity.START
+                }
             }
         }
-        // «خيارات القراءة» as its icon alone here (its name stays for TalkBack and a long press).
-        view.findViewById<MaterialButton>(R.id.btnReading)?.apply {
-            contentDescription = text
-            androidx.appcompat.widget.TooltipCompat.setTooltipText(this, text)
-            text = ""
-            iconPadding = 0
-            minWidth = (48 * d).toInt()
-            minimumWidth = (48 * d).toInt()
-        }
+        // One thin strip in all (the user's sketch, 2026-11-25): the surah's name and the row of
+        // buttons go; the row that held them is empty now, and only the wird's bar stays under it.
+        tools.removeView(view.findViewById(R.id.placeBox))
+        below.removeView(view.findViewById(R.id.readerQuickControls))
+        view.findViewById<View>(R.id.btnSimilarPage)?.visibility = View.VISIBLE
+        view.findViewById<View>(R.id.btnStripMore)?.visibility = View.GONE
+        view.findViewById<MaterialButton>(R.id.btnReading)?.let { androidx.appcompat.widget.TooltipCompat.setTooltipText(it, it.contentDescription) }
         // Half as tall (the user, 2026-11-25): every control in the strip at the compact height,
         // without the buttons' own top and bottom insets, and no padding round the strip.
         val h = (COMPACT_BAR_DP * d).toInt()
@@ -4971,8 +4795,6 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         }
         tools.setPadding((12 * d).toInt(), (2 * d).toInt(), (12 * d).toInt(), (2 * d).toInt())
         view.findViewById<LinearLayout>(R.id.readingHeader)?.let { it.setPadding(it.paddingLeft, 0, it.paddingRight, 0) }
-        // «آخر قراءة» not shown yet: no blank gap for it in this strip.
-        view.findViewById<View>(R.id.btnResume)?.let { if (it.visibility == View.INVISIBLE) it.visibility = View.GONE }
         // Not enough room (an open fold held upright, «آخر قراءة» shown): «المتشابهات» and
         // «آخر قراءة» go into «⋯» (the user, 2026-11-27); the tools keep their full size.
         view.findViewById<MaterialButton>(R.id.btnStripMore)?.apply {
@@ -4995,12 +4817,81 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
     private val stripCollapsible = listOf(R.id.btnSimilarPage, R.id.btnResume)
 
     /**
+     * The phone's two rows (the user, 2026-12-25): the surah's name opens the list of surahs; the first
+     * row stays on top while the second goes up behind it; «⋯» holds «المتشابهات اللفظية» and folds the
+     * second row (the way to more room with the pages, which don't scroll it away).
+     */
+    private fun setupPhoneHeader(view: View) {
+        val row = view.findViewById<View>(R.id.infoBar)
+        val header = view.findViewById<View>(R.id.quranHeaderContainer)
+        view.findViewById<View>(R.id.placeBox).apply {
+            setOnClickListener { if (QuranData.loaded) chooseSura() }
+            ViewCompat.setAccessibilityDelegate(this, object : androidx.core.view.AccessibilityDelegateCompat() {
+                override fun onInitializeAccessibilityNodeInfo(host: View, info: androidx.core.view.accessibility.AccessibilityNodeInfoCompat) {
+                    super.onInitializeAccessibilityNodeInfo(host, info)
+                    info.className = android.widget.Button::class.java.name
+                    info.addAction(androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat(
+                        androidx.core.view.accessibility.AccessibilityNodeInfoCompat.ACTION_CLICK, getString(R.string.ui_064)))
+                }
+            })
+        }
+        row.translationZ = 1f
+        row.outlineProvider = null
+        row.addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
+            if (header.minimumHeight != bottom - top) header.minimumHeight = bottom - top
+        }
+        view.findViewById<AppBarLayout>(R.id.readingAppBar).addOnOffsetChangedListener(
+            AppBarLayout.OnOffsetChangedListener { _, offset -> row.translationY = -offset.toFloat() })
+        view.findViewById<MaterialButton>(R.id.btnStripMore).apply {
+            contentDescription = t("المزيد")
+            androidx.appcompat.widget.TooltipCompat.setTooltipText(this, contentDescription)
+            setOnClickListener { anchor ->
+                androidx.appcompat.widget.PopupMenu(anchor.context, anchor, Gravity.END).apply {
+                    val resume = view.findViewById<MaterialButton>(R.id.btnResume)
+                    if (resumeWanted) menu.add(resume.text).setOnMenuItemClickListener { resume.performClick(); true }
+                    menu.add(t("المتشابهات اللفظية")).setOnMenuItemClickListener {
+                        view.findViewById<View>(R.id.btnSimilarPage).performClick()
+                        true
+                    }
+                    val fold = view.findViewById<View>(R.id.btnHeaderToggle)
+                    menu.add(fold.contentDescription).setOnMenuItemClickListener { fold.performClick(); true }
+                }.show()
+            }
+        }
+        view.findViewById<View>(R.id.btnReading).let { androidx.appcompat.widget.TooltipCompat.setTooltipText(it, it.contentDescription) }
+    }
+
+    // The phone: «آخر قراءة» lies over the foot of the page the Quran opens at, so using it never
+    // changes the page's height (that splits all the pages again). Once reading goes on to another
+    // page it leaves the text clear, and stays in «⋯».
+    private var resumeWanted = false
+    private var resumeFrom = -1  // the page it opened at; [RESUME_PASSED] once left
+
+    private fun updateResume() {
+        val shown = resumeWanted && resumeFrom != RESUME_PASSED && !prefs.getBoolean("fullscreen", false)
+        view?.findViewById<View>(R.id.btnResume)?.visibility = if (shown) View.VISIBLE else View.GONE
+    }
+
+    private fun resumeLeftBehind(page: Int) {
+        if (!resumeWanted || resumeFrom == RESUME_PASSED || wideReader) return
+        if (resumeFrom < 0) resumeFrom = page
+        else if (page != resumeFrom) {
+            resumeFrom = RESUME_PASSED
+            updateResume()
+        }
+    }
+
+    /**
      * Shows or hides «آخر قراءة». While it waits in «⋯» only its saved state changes (so the menu
      * lists it or not); the strip is then checked again.
      */
     private fun setResumeVisibility(resume: View, requested: Int) {
-        // In the wide strip a hidden button leaves no blank gap (the phone keeps its slot).
-        val visibility = if (requested == View.INVISIBLE && WideScreen.isWide(resume.context)) View.GONE else requested
+        val visibility = if (requested == View.INVISIBLE) View.GONE else requested
+        if (!WideScreen.isWide(resume.context)) {
+            resumeWanted = visibility == View.VISIBLE
+            updateResume()
+            return
+        }
         if (resume.getTag(R.id.btnStripMore) != null) {
             resume.setTag(R.id.btnStripMore, visibility)
             (resume.parent as? View)?.requestLayout()
