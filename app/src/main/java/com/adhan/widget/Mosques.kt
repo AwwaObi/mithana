@@ -187,8 +187,7 @@ class MosquesFragment : Fragment(), WidePage {
                     box.removeView(status)
                     box.addView(TextView(ctx).apply {
                         text = Mosques.countText(list.size, Mosques.RADIUS_M / 1000)
-                        setTextAppearance(R.style.Text_LabelLarge)
-                        setTextColor(ctx.getColor(R.color.primary))
+                        setTextAppearance(R.style.Text_Section)
                         setPadding(dp(8), dp(12), dp(8), dp(4))
                     })
                     list.take(40).forEach { m -> box.addView(row(m)) }
@@ -225,6 +224,8 @@ class MosquesFragment : Fragment(), WidePage {
             }
             addView(TextView(ctx).apply {
                 text = name
+                // A name in the other script still starts where the page does.
+                textAlignment = View.TEXT_ALIGNMENT_VIEW_START
                 setTextAppearance(R.style.Text_TitleMedium)
                 setTextColor(ctx.getColor(R.color.on_surface))
             })

@@ -46,6 +46,7 @@
                     app:itemPaddingBottom="9dp"
                     app:labelVisibilityMode="labeled"
                     app:menuGravity="top"
+                    app:contentMarginTop="0dp"
                     app:itemIconSize="22dp"
                     app:itemActiveIndicatorStyle="@style/Widget.Adhan.RailIndicator"
                     app:itemRippleColor="@android:color/transparent"

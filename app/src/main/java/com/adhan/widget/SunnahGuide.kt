@@ -161,6 +161,9 @@ class DailySunanFragment : Fragment(), WidePage {
                     ColumnsLayout.span(this)
                     text = t("اقرأ سورة الكهف")
                     setOnClickListener { (activity as? MainActivity)?.openKahf() }
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    topMargin = dp(4)
+                    bottomMargin = dp(8)
                 })
             }
             val card = SunnahGuide.hadithCard(ctx, s.hadith, title = t(s.title)) as LinearLayout

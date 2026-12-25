@@ -635,12 +635,7 @@ class SettingsFragment : GroupedFragment() {
             })
         }
         list.addView(layouts)
-        list.addView(TextView(ctx).apply {
-            text = t("لون البطاقات")
-            setTextAppearance(R.style.Text_BodyMedium)
-            setTextColor(ctx.getColor(R.color.on_surface))
-            setPadding(dp(4), dp(14), dp(4), dp(8))
-        })
+        section(t("لون البطاقات"))
         // Each colour as the app's octagon (a square with cut corners), in this mode's shade.
         val night = ctx.isDarkAppearance()
         val chosenColor = AppPrefs.todayColor(ctx)

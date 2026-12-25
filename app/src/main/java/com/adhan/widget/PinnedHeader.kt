@@ -84,7 +84,6 @@ const val HEADER_SHADOW_DP = 6f
 fun endCardAtFrieze(card: ViewGroup) {
     for (i in 0 until card.childCount) {
         val strip = card.getChildAt(i) as? ZelligeStripView ?: continue
-        strip.bottomLine = false
         (strip.layoutParams as? ViewGroup.MarginLayoutParams)?.bottomMargin = 0
     }
     card.setPadding(card.paddingLeft, card.paddingTop, card.paddingRight, 0)

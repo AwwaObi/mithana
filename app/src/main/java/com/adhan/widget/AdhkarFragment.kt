@@ -781,10 +781,10 @@ class AdhkarFragment : Fragment(), KeyHandler, WidePage {
             val item = chapters[current].items[position]
             val card = holder.itemView
             val done = item.left == 0
-            // The outline marks the one the volume buttons count.
+            // The gold outline marks the one the volume buttons count, as thin as the other cards' own.
             card.background = cutShape(
                 getColor(if (done) R.color.primary_container else R.color.surface), 12 * d,
-                if (position == currentIndex()) 2 * d else 0f, getColor(R.color.primary),
+                d, getColor(if (position == currentIndex()) R.color.primary else R.color.outline),
             )
             card.alpha = if (done) 0.6f else 1f
             card.findViewById<TextView>(android.R.id.text1).text = withVerses(item.text)

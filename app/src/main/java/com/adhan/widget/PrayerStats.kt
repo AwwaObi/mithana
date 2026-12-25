@@ -211,9 +211,6 @@ class PrayerStatsFragment : Fragment(), WidePage {
             ).apply { setPadding(0, dp(10), 0, 0) })
         })
 
-        // What was logged, under what there is to log today.
-        box.addView(ColumnsLayout.span(thinStrip(ctx, top = 14, bottom = 2)))
-
         // The streak and the month in two numbers.
         val numbers = card().apply {
             addView(LinearLayout(ctx).apply {

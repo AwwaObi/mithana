@@ -14,15 +14,6 @@ import android.view.View
 class ZelligeStripView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = null) : View(ctx, attrs) {
     private var teal = ctx.getColor(R.color.zellige)
     private var gold = ctx.getColor(R.color.primary)
-    private val outline = ctx.getColor(R.color.outline)
-
-    /** The hairline under the frieze; off in the header card, whose own edge ends it. */
-    var bottomLine = true
-        set(value) { field = value; drawn = null; invalidate() }
-
-    /** The hairline over it; the thin strip inside a page has neither. */
-    var topLine = true
-        set(value) { field = value; drawn = null; invalidate() }
 
     /** One colour for the whole frieze, on a card of a colour of its own. */
     fun tint(color: Int) { teal = color; gold = color; drawn = null; invalidate() }
@@ -62,11 +53,6 @@ class ZelligeStripView @JvmOverloads constructor(ctx: Context, attrs: AttributeS
         // which caps them, never cut by the view's edges.
         val start = off
         val end = off + 2 * mid * step
-        val rim = 6.5f * s
-        ZelligeArt.line(canvas, Path().apply {
-            if (topLine) { moveTo(start - rim, s); lineTo(end + rim, s) }
-            if (bottomLine) { moveTo(start - rim, hgt - s); lineTo(end + rim, hgt - s) }
-        }, outline, s)
         ZelligeArt.strap(canvas, Path().apply { moveTo(start, cy); lineTo(end, cy) }, teal, 3 * s, 0.75f * s)
         for (i in 0 until 2 * mid + 1) {
             if (i == mid) continue
@@ -100,10 +86,8 @@ fun zelligeStrip(ctx: Context): View = ZelligeStripView(ctx).apply {
     }
 }
 
-/** The frieze alone, thinner and without its hairlines: parts two sections of a page or a card. */
+/** The frieze, thinner: parts two sections of a page. */
 fun thinStrip(ctx: Context, top: Int = 10, bottom: Int = 10, side: Int = 0): ZelligeStripView = ZelligeStripView(ctx).apply {
-    topLine = false
-    bottomLine = false
     val d = resources.displayMetrics.density
     layoutParams = android.widget.LinearLayout.LayoutParams(
         android.view.ViewGroup.LayoutParams.MATCH_PARENT, (THIN_STRIP_HEIGHT_DP * d).toInt(),
