@@ -85,15 +85,8 @@ internal fun readingLayout(context: Context, toolbar: MaterialToolbar, header: L
                 stateListAnimator = null
                 elevation = 0f
                 isLiftOnScroll = false
-                header.addView(View(context).apply {
-                    setBackgroundColor(context.getColor(R.color.outline))
-                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                }, LinearLayout.LayoutParams(MATCH_PARENT, density.roundToInt()).apply {
-                    marginStart = (16 * density).roundToInt()
-                    topMargin = (6 * density).roundToInt()
-                    marginEnd = marginStart
-                    bottomMargin = (4 * density).roundToInt()
-                })
+                // At full strength: it lies on the lattice, not on a card.
+                header.addView(hairline(context, start = 16, end = 16, top = 6, bottom = 4).apply { alpha = 1f })
                 addView(header, AppBarLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
                     scrollFlags = AppBarLayout.LayoutParams.SCROLL_FLAG_SCROLL or
                         AppBarLayout.LayoutParams.SCROLL_FLAG_ENTER_ALWAYS or AppBarLayout.LayoutParams.SCROLL_FLAG_SNAP

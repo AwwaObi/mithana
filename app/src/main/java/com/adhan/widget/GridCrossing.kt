@@ -12,7 +12,7 @@ import android.graphics.drawable.Drawable
  */
 class GridCrossing(
     private val d: Float, private val hair: Float, private val gutter: Float,
-    line: Int, lineAlpha: Float, private val square: Int, private val diamond: Int,
+    private val line: Int, lineAlpha: Float, private val square: Int, private val diamond: Int,
 ) : Drawable() {
     private val paint = Paint().apply {
         color = line
@@ -23,6 +23,7 @@ class GridCrossing(
         val b = bounds
         val y = b.exactCenterY()
         val inset = 10 * d
+        paint.shader = hairlineFade(line, d, b.left + inset, b.right - inset, upright = false)
         // In a layer of its own: the star clears the line under it.
         val layer = canvas.saveLayer(b.left.toFloat(), b.top.toFloat(), b.right.toFloat(), b.bottom.toFloat(), null)
         canvas.drawRect(b.left + inset, y - hair / 2, b.right - inset, y + hair / 2, paint)
