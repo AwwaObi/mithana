@@ -10,8 +10,7 @@
         android:layout_width="match_parent"
         android:layout_height="?attr/actionBarSize"
         app:title="@string/ui_091"
-        app:titleCentered="true"
-        app:titleTextAppearance="@style/Text.TitleLarge" />
+        app:titleTextAppearance="@style/Text.PageTitle" />
 
     <!-- The zellige frieze under the title. -->
     <com.adhan.widget.ZelligeStripView
@@ -40,14 +39,12 @@
                 android:id="@+id/showcaseIntro"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="@string/ui_092"
                 android:textAppearance="?attr/textAppearanceBodyMedium"
                 android:textColor="@color/on_surface_variant" />
 
             <TextView
                 android:id="@+id/galleryTitle"
-                style="@style/GroupTitle"
-                android:text="@string/ui_093" />
+                style="@style/GroupTitle" />
 
             <com.adhan.widget.ColumnsLayout
                 android:id="@+id/gallery"

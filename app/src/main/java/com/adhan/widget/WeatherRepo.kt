@@ -154,7 +154,7 @@ object WeatherRepo {
 
     /**
      * The condition's icon (the Google weather set from the Naqsh preset, drawn to PNG): day or
-     * night by the sun at this place now. Used where a picture fits; one-line texts keep [emoji].
+     * night by the sun at this place now. Used where a picture fits; one-line texts take [shortLabel].
      */
     fun icon(ctx: Context, code: Int, now: Long = System.currentTimeMillis()): Int {
         val sun = PrayerRepo.sunTimes(ctx, PrayerRepo.today(ctx))
@@ -176,37 +176,10 @@ object WeatherRepo {
         }
     }
 
-    /** [emoji], with the moon for a clear or partly clear sky at night. */
-    fun emoji(ctx: Context, code: Int, now: Long = System.currentTimeMillis()): String {
-        val sun = PrayerRepo.sunTimes(ctx, PrayerRepo.today(ctx))
-        val night = sun != null && (now < sun.first || now > sun.second)
-        return when {
-            night && code == 0 -> "🌙"
-            night && code in 1..2 -> "☁️"
-            else -> emoji(code)
-        }
-    }
-
-    /** A compact emoji for the condition; shown beside the temperature in every widget. */
-    fun emoji(code: Int): String = when (code) {
-        0 -> "☀️"
-        1, 2 -> "🌤️"
-        3 -> "☁️"
-        45, 48 -> "🌫️"
-        in 51..57 -> "🌦️"
-        in 61..67 -> "🌧️"
-        in 71..77, 85, 86 -> "❄️"
-        in 80..82 -> "🌦️"
-        in 95..99 -> "⛈️"
-        else -> "🌡️"
-    }
-
-    /** A calm accent for the condition; heat and rain are the only stronger shifts. */
-    fun accent(code: Int, temp: Int): Int = when {
-        code in 95..99 -> 0xFF8C6A9A.toInt()
-        code in 51..82 -> 0xFF5F7F91.toInt()
-        temp >= 40 -> 0xFFB06A3A.toInt()
-        code == 0 -> 0xFFB08A3E.toInt()
-        else -> 0xFF8A806B.toInt()
+    /** One word for the condition, before the temperature in a widget's one-line texts. */
+    fun shortLabel(code: Int): String = when (code) {
+        1, 2 -> t("غائم")
+        in 80..82 -> t("مطر")
+        else -> label(code)
     }
 }

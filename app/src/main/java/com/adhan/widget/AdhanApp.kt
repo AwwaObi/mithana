@@ -82,16 +82,9 @@ class AdhanApp : Application() {
                 ReciterDownloads.state?.running != true
 
         fun applyDarkAccent(activity: Activity) {
-            val overlay = if (activity.isDarkAppearance()) {
-                when (AppPrefs.darkStyle(activity)) {
-                    AppPrefs.DARK_GOLD -> R.style.ThemeOverlay_Adhan_DarkGold
-                    AppPrefs.DARK_NAVY -> R.style.ThemeOverlay_Adhan_DarkNavy
-                    else -> 0
-                }
-            } else {
-                if (AppPrefs.lightStyle(activity) == AppPrefs.LIGHT_IVORY) R.style.ThemeOverlay_Adhan_LightIvory else 0
+            if (activity.isDarkAppearance() && AppPrefs.darkStyle(activity) == AppPrefs.DARK_NAVY) {
+                activity.theme.applyStyle(R.style.ThemeOverlay_Adhan_DarkNavy, true)
             }
-            if (overlay != 0) activity.theme.applyStyle(overlay, true)
         }
 
         fun applyTheme(theme: Int) {

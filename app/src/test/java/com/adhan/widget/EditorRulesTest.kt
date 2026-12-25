@@ -199,7 +199,7 @@ class EditorRulesTest {
         assertTrue(EditorRules.vanishes(s, navy))
         EditorRules.setBackground(s, WidgetStyle.BG_GRADIENT)
         assertTrue("on the gradient's dark end", EditorRules.vanishes(s, navy))
-        assertTrue("on its other end", EditorRules.vanishes(s, 0xFF4A98FF.toInt()))
+        assertTrue("on its other end", EditorRules.vanishes(s.copy(color2 = 0xFF3E7FD0.toInt()), 0xFF4A98FF.toInt()))
         assertFalse(EditorRules.vanishes(s, 0xFFFFF3D0.toInt()))
         assertFalse("the text colour is no better", EditorRules.vanishes(s.copy(textColor = s.color1), navy))
         assertFalse("nearly clear", EditorRules.vanishes(s.copy(opacity = 30), navy))

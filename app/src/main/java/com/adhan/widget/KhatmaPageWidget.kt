@@ -128,7 +128,7 @@ class KhatmaPageWidget : AppWidgetProvider() {
             Paper("auto", t("حسب الجوال"), 0, 0, 0, 0),
             Paper("parchment", t("ورقي"), 0xFFF2EADB.toInt(), 0xFF302B24.toInt(), 0xFF765C3D.toInt(), 0xFF665A4A.toInt()),
             Paper("ivory", t("عاجي"), 0xFFFBF6EA.toInt(), 0xFF2B2620.toInt(), 0xFF8A6A35.toInt(), 0xFF6E6352.toInt()),
-            Paper("white", t("أبيض"), 0xFFFFFFFF.toInt(), 0xFF1F1F1F.toInt(), 0xFF2E6B4F.toInt(), 0xFF5F6461.toInt()),
+            Paper("white", t("أبيض"), 0xFFFFFFFF.toInt(), 0xFF1F1F1F.toInt(), 0xFF83631F.toInt(), 0xFF6B655A.toInt()),
             Paper("green", t("أخضر داكن"), 0xFF242822.toInt(), 0xFFE0DACC.toInt(), 0xFFD4B36A.toInt(), 0xFFB0AB9C.toInt()),
             Paper("navy", t("كحلي"), 0xFF141B2D.toInt(), 0xFFE3E6EE.toInt(), 0xFFD9B872.toInt(), 0xFFA3AABB.toInt()),
             Paper("black", t("أسود"), 0xFF000000.toInt(), 0xFFEDE8DC.toInt(), 0xFFD4B36A.toInt(), 0xFFA8A396.toInt()),

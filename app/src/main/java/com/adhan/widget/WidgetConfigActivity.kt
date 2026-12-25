@@ -1292,7 +1292,7 @@ class WidgetConfigActivity : AppCompatActivity() {
         panelHeight = dp((resources.configuration.screenHeightDp * 0.38f).toInt().coerceIn(190, 420))
         body.addView(page, LinearLayout.LayoutParams(MATCH, 0, 1f))
         panel.addView(body, if (wide) LinearLayout.LayoutParams(MATCH, 0, 1f) else LinearLayout.LayoutParams(MATCH, panelHeight))
-        panel.addView(View(this).apply { setBackgroundColor(getColor(R.color.outline)) }, LinearLayout.LayoutParams(MATCH, dp(1)))
+        panel.addView(hairline(this))
         dock = EditorDock(this).apply {
             setPadding(dp(8), dp(4), dp(8), dp(4))
             onPick = ::openTool

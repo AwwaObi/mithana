@@ -262,7 +262,7 @@ class MainActivity : AppCompatActivity() {
             rail.itemBackground = android.graphics.drawable.StateListDrawable().apply {
                 // Set in from the item's edges by a layer, not an inset drawable: that one counts as
                 // padding and squeezes the names.
-                val tile = Shapes.cut(this@MainActivity, Shapes.MEDIUM, getColor(R.color.zellige), getColor(R.color.quran_gold), 1f)
+                val tile = Shapes.cut(this@MainActivity, Shapes.MEDIUM, getColor(R.color.rail_teal), getColor(R.color.quran_gold), 1f)
                 addState(intArrayOf(android.R.attr.state_checked), android.graphics.drawable.LayerDrawable(arrayOf(tile)).apply {
                     setLayerInset(0, (6 * d).toInt(), (2 * d).toInt(), (6 * d).toInt(), (2 * d).toInt())
                 })
@@ -776,12 +776,12 @@ class MainActivity : AppCompatActivity() {
                 t("كبّر أو صغّر خط المصحف بضغطة، والرقم في الوسط هو الحجم الحالي. ومن «خيارات القراءة»: ألوان التجويد، والصفحة الورقية، ووضع الحفظ، وخطة الختمة."),
             ) { current(R.id.lblQuickFontSize)?.parent as? View },
             CoachTour.Step(
-                t("شريط السور"),
-                t("السور بالترتيب، ويتحرك مع مكان قراءتك. اسحبه واضغط أي سورة للانتقال لها."),
-            ) { current(R.id.tabs) },
+                t("مكان القراءة"),
+                t("السورة والصفحة والجزء اللي تقرأ منها. اضغط الاسم لتفتح قائمة السور."),
+            ) { current(R.id.placeBox) },
             CoachTour.Step(
                 t("التنقّل"),
-                t("الصفحة والجزء الحاليان، ثم قائمة السور، والأجزاء، والانتقال لآية برقمها. والسهم يطوي الأدوات العلوية فتتسع الصفحة."),
+                t("قائمة السور، والأجزاء، والانتقال لآية برقمها. ومن «⋯» تطوي هذا الصف فتتسع الصفحة."),
             ) { current(R.id.btnSuras)?.parent as? View },
             CoachTour.Step(
                 t("التنقّل السريع"),

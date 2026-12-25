@@ -39,8 +39,7 @@ https://awwaobi.github.io/mithana/do#v=1&key=value&key=value
 | key | values |
 |---|---|
 | `theme` | `auto` `light` `dark` |
-| `light` | `classic` (cream and gold) `ivory` (olive green) |
-| `dark` | `gold` `purple` `navy` |
+| `dark` | `gold` `navy` |
 | `font` | `system` `plex` (default) `thmanyah` `thmanyahserif` `almadinah` `amiri` `tajawal` `almarai` `cairo` `notokufi` `notonaskh` `readex` `changa` `elmessiri` `mada` `baloo` `lemonada` `reemkufi` `kufam` `qahiri` `markazi` `lateef` `scheherazade` `mirza` `ruwudu` `arefruqaa` `alkalami` `katibeh` `marhey` `lalezar` `rakkas` `jomhuria` `vibes` `blaka` `alexandria` `rubik` `notosansarabic` `cairoplay` |
 | `digits` | `latin` (123) `arabic` (١٢٣) |
 | `clock` | `12` `24` |

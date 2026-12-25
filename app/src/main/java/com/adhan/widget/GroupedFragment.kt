@@ -120,9 +120,7 @@ abstract class GroupedFragment : Fragment(R.layout.fragment_settings), Refreshab
         val ctx = requireContext()
         into.addView(TextView(ctx).apply {
             text = title
-            setTextAppearance(R.style.Text_LabelLarge)
-            setTextColor(ContextCompat.getColor(ctx, R.color.primary))
-            letterSpacing = 0.02f
+            setTextAppearance(R.style.Text_Section)
             setPadding(dp(8), dp(if (dense) 18 else 24), dp(8), dp(if (dense) 6 else 8))
         })
         val card = MaterialCardView(ctx, null, com.google.android.material.R.attr.materialCardViewFilledStyle).apply {
@@ -374,19 +372,7 @@ abstract class GroupedFragment : Fragment(R.layout.fragment_settings), Refreshab
         field.clearFocus()
     }
 
-    protected fun LinearLayout.addDivider() {
-        addView(
-            View(context).apply {
-                setBackgroundColor(ContextCompat.getColor(context, R.color.outline))
-                alpha = 0.55f
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            },
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1).coerceAtLeast(1)).apply {
-                marginStart = dp(72)
-                marginEnd = dp(20)
-            },
-        )
-    }
+    protected fun LinearLayout.addDivider() = addView(hairline(context, start = 72, end = 16))
 
     protected fun footer(text: String) {
         groups.addView(TextView(requireContext()).apply {

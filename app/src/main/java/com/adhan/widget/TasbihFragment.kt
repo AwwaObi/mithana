@@ -1,6 +1,5 @@
 package com.adhan.widget
 
-import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
@@ -31,6 +30,7 @@ class TasbihFragment : Fragment(), KeyHandler, WidePage {
     private lateinit var phraseView: TextView
     private lateinit var roundView: TextView
     private lateinit var circle: View
+    private lateinit var beads: BeadRing
 
     private fun sp() = requireContext().getSharedPreferences("tasbih", android.content.Context.MODE_PRIVATE)
     private var phrase: Int
@@ -49,9 +49,9 @@ class TasbihFragment : Fragment(), KeyHandler, WidePage {
         fun dp(v: Int) = (v * d).toInt()
         val toolbar = MaterialToolbar(ctx).apply {
             title = t("المسبحة")
-            setTitleTextAppearance(ctx, R.style.Text_TitleLarge)
+            setTitleTextAppearance(ctx, R.style.Text_PageTitle)
             menu.add(t("إعادة العد")).apply {
-                setIcon(R.drawable.ic_repeat)
+                setIcon(R.drawable.ic_restore)
                 androidx.core.view.MenuItemCompat.setIconTintList(this, android.content.res.ColorStateList.valueOf(ctx.getColor(R.color.on_surface)))
                 setShowAsAction(android.view.MenuItem.SHOW_AS_ACTION_IF_ROOM)
                 setOnMenuItemClickListener { count = 0; show(); true }
@@ -87,7 +87,8 @@ class TasbihFragment : Fragment(), KeyHandler, WidePage {
                     count = 0
                     show()
                 })
-                addView(label(t("هدف العد")).apply { setPadding(0, dp(8), 0, 0) })
+                addView(hairline(ctx, top = 12, bottom = 12))
+                addView(label(t("هدف العد")))
                 val labels = targets.map { if (it == 0) t("بلا حد") else L.digits(it.toString()) }
                 addView(choices(labels, targets.indexOf(target)) { index ->
                     target = targets[index]
@@ -96,16 +97,24 @@ class TasbihFragment : Fragment(), KeyHandler, WidePage {
                 })
             })
         }
+        // The words are sized by the octagon, not the phone's font size: it doesn't grow with
+        // that, and is smaller beside the choices or under a tall card, so they'd run over its rim.
+        fun fitWords(size: Int) {
+            val scale = (size / (316 * d)).coerceAtMost(1.1f)
+            fun TextView.dip(v: Float) = setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, v * scale)
+            phraseView.dip(26f)
+            countView.dip(64f)
+            roundView.dip(12f)
+        }
         phraseView = TextView(ctx).apply {
-            textSize = 26f
             gravity = Gravity.CENTER
             typeface = runCatching { ResourcesCompat.getFont(ctx, R.font.amiri) }.getOrNull()
             setTextColor(ctx.getColor(R.color.on_surface))
         }
         countView = TextView(ctx).apply {
-            textSize = 64f
             gravity = Gravity.CENTER
-            setTextColor(ctx.getColor(R.color.primary))
+            fontFeatureSettings = "tnum"
+            setTextColor(ctx.getColor(R.color.on_surface))
             setTypeface(typeface, android.graphics.Typeface.BOLD)
         }
         roundView = TextView(ctx).apply {
@@ -113,29 +122,29 @@ class TasbihFragment : Fragment(), KeyHandler, WidePage {
             gravity = Gravity.CENTER
             setTextColor(ctx.getColor(R.color.on_surface_variant))
         }
+        lateinit var words: LinearLayout
         circle = FrameLayout(ctx).apply {
             isClickable = true
             isFocusable = true
             contentDescription = t("اضغط للتسبيح")
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(ctx.getColor(R.color.surface))
-                setStroke(dp(3), ctx.getColor(R.color.primary))
-            }
-            addView(LinearLayout(ctx).apply {
+            beads = BeadRing(ctx)
+            background = beads
+            words = LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
                 addView(phraseView)
                 addView(countView)
                 addView(roundView)
-            }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            }
+            addView(words, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             setOnClickListener { tick(it) }
         }
+        fitWords(dp(188))
         show()
         val body = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), 0, dp(16), dp(8))
-            addView(label(t("اضغط على الدائرة أو زر الصوت للعد")).apply {
+            addView(label(t("اضغط المسبحة أو زر الصوت للعد")).apply {
                 gravity = Gravity.CENTER
                 setPadding(0, 0, 0, dp(12))
             })
@@ -144,9 +153,12 @@ class TasbihFragment : Fragment(), KeyHandler, WidePage {
                 minimumHeight = dp(204)
                 addView(circle, FrameLayout.LayoutParams(dp(188), dp(188), Gravity.CENTER))
                 addOnLayoutChangeListener { _, left, top, right, bottom, _, _, _, _ ->
-                    val size = minOf(dp(if (sideBySide) 340 else 280), right - left, bottom - top - dp(16))
+                    val size = minOf(dp(if (sideBySide) 360 else 316), right - left, bottom - top - dp(16))
                     if (size > 0 && circle.layoutParams.width != size) {
                         circle.layoutParams = FrameLayout.LayoutParams(size, size, Gravity.CENTER)
+                        fitWords(size)
+                        // The words keep inside the octagon.
+                        (size * 0.19f).toInt().let { words.setPadding(it, 0, it, 0) }
                     }
                 }
             }
@@ -181,6 +193,9 @@ class TasbihFragment : Fragment(), KeyHandler, WidePage {
         phraseView.text = phrases[phrase]
         val n = count
         countView.text = L.digits((if (target > 0) n % target else n).toString())
+        // Without a target the beads go round every 33.
+        val round = if (target > 0) target else 33
+        beads.show(round, n % round)
         roundView.text = when {
             target <= 0 -> t("المجموع {0}", n)
             else -> t("{0} من {1} · الدورات {2}", n % target, target, n / target)

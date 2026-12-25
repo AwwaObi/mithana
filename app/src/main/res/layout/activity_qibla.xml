@@ -11,8 +11,7 @@
         android:layout_width="match_parent"
         android:layout_height="?attr/actionBarSize"
         app:title="@string/ui_001"
-        app:titleCentered="true"
-        app:titleTextAppearance="@style/Text.TitleLarge" />
+        app:titleTextAppearance="@style/Text.PageTitle" />
 
     <!-- The zellige frieze under the title. -->
     <com.adhan.widget.ZelligeStripView
@@ -107,10 +106,9 @@
                     android:textColor="@color/primary" />
             </LinearLayout>
 
-            <View
-                android:layout_width="1dp"
-                android:layout_height="match_parent"
-                android:background="@color/outline" />
+            <com.adhan.widget.HairlineView
+                android:layout_width="0.75dp"
+                android:layout_height="match_parent" />
 
             <LinearLayout
                 android:layout_width="0dp"

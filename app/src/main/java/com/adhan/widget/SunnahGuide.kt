@@ -132,7 +132,7 @@ class DailySunanFragment : Fragment(), WidePage {
         fun dp(v: Int) = (v * d).toInt()
         val toolbar = MaterialToolbar(ctx).apply {
             title = t("من هدي النبي ﷺ")
-            setTitleTextAppearance(ctx, R.style.Text_TitleLarge)
+            setTitleTextAppearance(ctx, R.style.Text_PageTitle)
         }
         backOnToolbar(toolbar)
         val box = ColumnsLayout(ctx).apply {
@@ -152,8 +152,7 @@ class DailySunanFragment : Fragment(), WidePage {
                 group = s.group
                 val header = TextView(ctx).apply {
                     text = t(s.group)
-                    setTextAppearance(R.style.Text_LabelLarge)
-                    setTextColor(ctx.getColor(R.color.primary))
+                    setTextAppearance(R.style.Text_Section)
                     setPadding(dp(8), dp(16), dp(8), dp(4))
                 }
                 box.addView(header)
@@ -162,6 +161,9 @@ class DailySunanFragment : Fragment(), WidePage {
                     ColumnsLayout.span(this)
                     text = t("اقرأ سورة الكهف")
                     setOnClickListener { (activity as? MainActivity)?.openKahf() }
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    topMargin = dp(4)
+                    bottomMargin = dp(8)
                 })
             }
             val card = SunnahGuide.hadithCard(ctx, s.hadith, title = t(s.title)) as LinearLayout

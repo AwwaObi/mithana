@@ -44,7 +44,7 @@ class SettingsFragment : GroupedFragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        val search = TextInputEditText(requireContext()).apply {
+        val search = TextInputEditText(requireContext().outlinedField()).apply {
             isSingleLine = true
             inputType = android.text.InputType.TYPE_CLASS_TEXT
             setText(searchQuery)
@@ -53,9 +53,8 @@ class SettingsFragment : GroupedFragment() {
                 if (CommandSearch.normalize(searchQuery).isBlank()) refresh() else filterSettings()
             }
         }
-        groups.addView(TextInputLayout(requireContext()).apply {
+        groups.addView(TextInputLayout(requireContext(), null, com.google.android.material.R.attr.textInputOutlinedStyle).apply {
             hint = t("ابحث أو اكتب أمرًا")
-            boxBackgroundMode = TextInputLayout.BOX_BACKGROUND_OUTLINE
             setStartIconDrawable(R.drawable.ic_search)
             addView(search)
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
@@ -256,9 +255,9 @@ class SettingsFragment : GroupedFragment() {
             }
             val themes = themeLabels()
             val theme = AppPrefs.theme(ctx)
-            // The mode and both colour styles (light and dark) are chosen in one place.
-            val styleNow = if (requireContext().isDarkAppearance()) darkStyleLabel(AppPrefs.darkStyle(ctx)) else lightStyleLabel(AppPrefs.lightStyle(ctx))
-            row(R.drawable.ic_theme, t("المظهر"), themes[theme] + " · " + styleNow) {
+            // The mode and the dark colours are chosen in one place.
+            val styleNow = if (requireContext().isDarkAppearance()) " · " + darkStyleLabel(AppPrefs.darkStyle(ctx)) else ""
+            row(R.drawable.ic_theme, t("المظهر"), themes[theme] + styleNow) {
                 chooseTheme(themes, theme)
             }
             // The rawatib card's show/hide lives here now, with the other home blocks.
@@ -362,7 +361,7 @@ class SettingsFragment : GroupedFragment() {
                 t("اسم المسجد"),
                 AppPrefs.mosqueName(ctx).ifBlank { t("غير محدد — يظهر في ويدجت المسجد") },
             ) {
-                val input = TextInputEditText(ctx).apply {
+                val input = TextInputEditText(ctx.outlinedField()).apply {
                     setText(AppPrefs.mosqueName(ctx))
                     setSelection(text?.length ?: 0)
                     hint = t("مثال: مسجد الحي")
@@ -372,7 +371,7 @@ class SettingsFragment : GroupedFragment() {
                     .setView(android.widget.LinearLayout(ctx).apply {
                         orientation = android.widget.LinearLayout.VERTICAL
                         setPadding(dp(24), dp(8), dp(24), 0)
-                        addView(input)
+                        addView(outlinedBox(ctx, input))
                         // Either Haram: its photo and its imams in the mosque widget.
                         addView(ChoiceChips(ctx).apply {
                             listOf(t("المسجد الحرام"), t("المسجد النبوي")).forEach { n ->
@@ -429,7 +428,7 @@ class SettingsFragment : GroupedFragment() {
         }
 
         group(t("المساعدة")) {
-            row(R.drawable.ic_sparkle, t("الجولة التفاعلية"), t("يعرّفك على كل ميزة في مكانها")) { main.startTour() }
+            row(R.drawable.ic_play, t("الجولة التفاعلية"), t("يعرّفك على كل ميزة في مكانها")) { main.startTour() }
             row(R.drawable.ic_help, t("الدليل"), t("ملخص سريع لأهم الميزات")) { main.push(GuideFragment()) }
             if (exact && !battery && !blocked && !restricted) {
                 row(R.drawable.ic_list_check, t("فحص التنبيهات"), t("تأكد أن لا شيء يمنع الأذان، وشاهد آخر الأذانات")) {
@@ -472,10 +471,7 @@ class SettingsFragment : GroupedFragment() {
 
     private fun themeLabels() = listOf(t("تلقائي (حسب الجوال)"), t("فاتح"), t("داكن"))
 
-    private fun lightStyleLabel(key: String) = if (key == AppPrefs.LIGHT_IVORY) t("أخضر زيتي") else t("كريمي ذهبي")
-
     private fun darkStyleLabel(key: String) = when (key) {
-        AppPrefs.DARK_PURPLE -> getString(R.string.dark_accent_purple)
         AppPrefs.DARK_NAVY -> t("كحلي ليلي")
         else -> getString(R.string.dark_accent_gold)
     }
@@ -490,17 +486,16 @@ class SettingsFragment : GroupedFragment() {
         val mask = Configuration.UI_MODE_NIGHT_MASK
         val systemMode = ctx.applicationContext.resources.configuration.uiMode and mask
         val currentMode = resources.configuration.uiMode and mask
-        // A pick only moves the ✓ here; the screen takes the new look once the dialog closes,
+        // A pick only moves the mark here; the screen takes the new look once the dialog closes,
         // so the dialog doesn't vanish and come back on every tap.
         var changed = false
         fun fill() {
         list.removeAllViews()
         val current = AppPrefs.theme(ctx)
-        // Three separate choices: the mode, then the colours used by day and those used by night.
+        // Two separate choices: the mode, then the colours used by night.
         fun section(title: String) = list.addView(TextView(ctx).apply {
             text = title
-            setTextAppearance(R.style.Text_LabelLarge)
-            setTextColor(ctx.getColor(R.color.primary))
+            setTextAppearance(R.style.Text_Section)
             setPadding(dp(4), dp(16), dp(4), dp(8))
         })
         section(t("الوضع"))
@@ -520,13 +515,10 @@ class SettingsFragment : GroupedFragment() {
                 cutCorners(dp(10).toFloat())
                 setCardBackgroundColor(background)
                 strokeWidth = dp(if (i == current) 2 else 1)
-                strokeColor = previewContext.getColor(when {
-                    i != current -> R.color.app_outline
-                    mode == Configuration.UI_MODE_NIGHT_YES && AppPrefs.darkStyle(ctx) != AppPrefs.DARK_PURPLE -> R.color.quran_gold
-                    else -> R.color.app_primary
-                })
+                strokeColor = previewContext.getColor(if (i == current) R.color.app_primary else R.color.app_outline)
                 addView(TextView(ctx).apply {
-                    text = label + if (i == current) " ✓" else ""
+                    text = label
+                    contentDescription = label + if (i == current) t("، محدد") else ""
                     setTextAppearance(R.style.Text_LabelMedium)
                     setTextColor(foreground)
                     gravity = android.view.Gravity.CENTER
@@ -567,7 +559,8 @@ class SettingsFragment : GroupedFragment() {
                             background = Shapes.cut(ctx, Shapes.SMALL, c[1], c[2], 2f)
                         }, LinearLayout.LayoutParams(dp(44), dp(24)))
                         addView(TextView(ctx).apply {
-                            text = label + if (key == chosen) " ✓" else ""
+                            text = label
+                            contentDescription = label + if (key == chosen) t("، محدد") else ""
                             setTextAppearance(R.style.Text_LabelMedium)
                             setTextColor(c[3])
                             gravity = android.view.Gravity.CENTER
@@ -589,18 +582,9 @@ class SettingsFragment : GroupedFragment() {
             list.addView(row)
         }
         styles(
-            t("ألوان الفاتح"),
-            listOf(
-                Triple(AppPrefs.LIGHT_CLASSIC, lightStyleLabel(AppPrefs.LIGHT_CLASSIC), intArrayOf(0xFFF6F1E7.toInt(), 0xFFFFFCF7.toInt(), 0xFF81611F.toInt(), 0xFF211D17.toInt())),
-                Triple(AppPrefs.LIGHT_IVORY, lightStyleLabel(AppPrefs.LIGHT_IVORY), intArrayOf(0xFFEEF1E8.toInt(), 0xFFFBFCF8.toInt(), 0xFF4E6B3A.toInt(), 0xFF1E241A.toInt())),
-            ),
-            AppPrefs.lightStyle(ctx),
-        ) { AppPrefs.setLightStyle(ctx, it) }
-        styles(
             t("ألوان الداكن"),
             listOf(
                 Triple(AppPrefs.DARK_GOLD, darkStyleLabel(AppPrefs.DARK_GOLD), intArrayOf(0xFF000000.toInt(), 0xFF141414.toInt(), 0xFFE7C475.toInt(), 0xFFF3EDE4.toInt())),
-                Triple(AppPrefs.DARK_PURPLE, darkStyleLabel(AppPrefs.DARK_PURPLE), intArrayOf(0xFF000000.toInt(), 0xFF141414.toInt(), 0xFFD4BAF7.toInt(), 0xFFF4EDF9.toInt())),
                 Triple(AppPrefs.DARK_NAVY, darkStyleLabel(AppPrefs.DARK_NAVY), intArrayOf(0xFF0A1020.toInt(), 0xFF121A2B.toInt(), 0xFFE7C475.toInt(), 0xFFEEF1F8.toInt())),
             ),
             AppPrefs.darkStyle(ctx),
@@ -609,7 +593,7 @@ class SettingsFragment : GroupedFragment() {
         // «أوقات اليوم» on the home page: how it is laid out, and the colour of its cards.
         section(t("أوقات اليوم في الرئيسية"))
         val todayStyle = AppPrefs.todayStyle(ctx)
-        val zellige = ctx.getColor(R.color.zellige)
+        val gold = ctx.getColor(R.color.primary)
         val layouts = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
         listOf(
             AppPrefs.TODAY_ROWS to t("الحالي"), AppPrefs.TODAY_LIST to t("قائمة"),
@@ -619,21 +603,25 @@ class SettingsFragment : GroupedFragment() {
             layouts.addView(MaterialCardView(ctx).apply {
                 cutCorners(dp(8).toFloat())
                 cardElevation = 0f
-                // Chosen as in the sections above: a stronger line and a ✓ (a teal fill under
-                // white text read poorly in dark).
-                setCardBackgroundColor(ctx.getColor(R.color.surface))
-                strokeWidth = dp(if (on) 2 else 1)
-                strokeColor = if (on) zellige else ctx.getColor(R.color.outline)
-                addView(TextView(ctx).apply {
-                    text = if (on) "✓ $label" else label
-                    setTextAppearance(R.style.Text_LabelMedium)
-                    setTextColor(if (on) zellige else ctx.getColor(R.color.on_surface))
-                    gravity = android.view.Gravity.CENTER
-                    maxLines = 1
-                    minHeight = dp(40)
-                    setPadding(dp(4), dp(8), dp(4), dp(8))
+                // Chosen as every choice box: filled in the soft gold, with its line.
+                setCardBackgroundColor(ctx.getColor(if (on) R.color.primary_container else R.color.surface))
+                strokeWidth = dp(1)
+                strokeColor = ctx.getColor(if (on) R.color.primary else R.color.outline)
+                addView(LinearLayout(ctx).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = android.view.Gravity.CENTER_HORIZONTAL
+                    setPadding(dp(4), dp(12), dp(4), dp(8))
+                    addView(TodayStyleSketch(ctx, key), LinearLayout.LayoutParams(dp(44), dp(32)))
+                    addView(TextView(ctx).apply {
+                        text = label
+                        setTextAppearance(R.style.Text_LabelMedium)
+                        setTextColor(ctx.getColor(if (on) R.color.on_primary_container else R.color.on_surface))
+                        gravity = android.view.Gravity.CENTER
+                        maxLines = 1
+                        setPadding(0, dp(8), 0, 0)
+                    })
                 })
-                contentDescription = label + if (on) " ✓" else ""
+                contentDescription = label + if (on) t("، محدد") else ""
                 setOnClickListener {
                     if (!on) {
                         AppPrefs.setTodayStyle(ctx, key)
@@ -647,12 +635,7 @@ class SettingsFragment : GroupedFragment() {
             })
         }
         list.addView(layouts)
-        list.addView(TextView(ctx).apply {
-            text = t("لون البطاقات")
-            setTextAppearance(R.style.Text_BodyMedium)
-            setTextColor(ctx.getColor(R.color.on_surface))
-            setPadding(dp(4), dp(14), dp(4), dp(8))
-        })
+        section(t("لون البطاقات"))
         // Each colour as the app's octagon (a square with cut corners), in this mode's shade.
         val night = ctx.isDarkAppearance()
         val chosenColor = AppPrefs.todayColor(ctx)
@@ -665,19 +648,19 @@ class SettingsFragment : GroupedFragment() {
                 orientation = LinearLayout.VERTICAL
                 gravity = android.view.Gravity.CENTER_HORIZONTAL
                 addView(View(ctx).apply {
-                    background = cutShape(fill, dp(10).toFloat(), dp(if (on) 3 else 1).toFloat(), if (on) zellige else ctx.getColor(R.color.outline))
+                    background = cutShape(fill, dp(10).toFloat(), dp(if (on) 3 else 1).toFloat(), if (on) gold else ctx.getColor(R.color.outline))
                 }, LinearLayout.LayoutParams(dp(36), dp(36)))
                 addView(TextView(ctx).apply {
-                    // The name alone (a ✓ before it didn't fit «افتراضي»): the chosen one is in teal
+                    // The name alone (a ✓ before it didn't fit «افتراضي»): the chosen one is in gold
                     // under its thicker line.
                     text = label
                     setTextAppearance(R.style.Text_LabelSmall)
-                    setTextColor(ctx.getColor(if (on) R.color.zellige else R.color.on_surface_variant))
+                    setTextColor(ctx.getColor(if (on) R.color.primary else R.color.on_surface_variant))
                     gravity = android.view.Gravity.CENTER
                     maxLines = 1
                     setPadding(0, dp(4), 0, 0)
                 })
-                contentDescription = t("لون البطاقات") + ": " + label + if (on) " ✓" else ""
+                contentDescription = t("لون البطاقات") + ": " + label + if (on) t("، محدد") else ""
                 setOnClickListener {
                     if (!on) {
                         AppPrefs.setTodayColor(ctx, key)

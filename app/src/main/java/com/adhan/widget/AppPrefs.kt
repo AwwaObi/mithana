@@ -432,7 +432,6 @@ object AppPrefs {
 
     fun theme(ctx: Context) = sp(ctx).getInt("theme", THEME_SYSTEM)
     fun setTheme(ctx: Context, v: Int) = sp(ctx).edit().putInt("theme", v).apply()
-    fun darkGold(ctx: Context) = sp(ctx).getBoolean("dark_gold", true)
 
     /** How the home page's «أوقات اليوم» is laid out (the «المظهر» dialog). */
     const val TODAY_ROWS = 0
@@ -446,18 +445,12 @@ object AppPrefs {
     fun todayColor(ctx: Context): String = sp(ctx).getString("today_color", null) ?: TodayColors.DEFAULT
     fun setTodayColor(ctx: Context, v: String) = sp(ctx).edit().putString("today_color", v).apply()
 
-    /** The dark colours: purple, gold (the old «dark_gold» switch) or navy. */
-    const val DARK_PURPLE = "purple"
+    /** The dark colours: the app's gold on black, or on navy. Any other saved value reads as gold. */
     const val DARK_GOLD = "gold"
     const val DARK_NAVY = "navy"
     fun darkStyle(ctx: Context): String =
-        sp(ctx).getString("dark_style", null) ?: if (darkGold(ctx)) DARK_GOLD else DARK_PURPLE
+        if (sp(ctx).getString("dark_style", null) == DARK_NAVY) DARK_NAVY else DARK_GOLD
     fun setDarkStyle(ctx: Context, v: String) =
-        sp(ctx).edit().putString("dark_style", v).putBoolean("dark_gold", v != DARK_PURPLE).apply()
+        sp(ctx).edit().putString("dark_style", v).apply()
 
-    /** The light colours: the classic cream, or warm ivory. */
-    const val LIGHT_CLASSIC = "classic"
-    const val LIGHT_IVORY = "ivory"
-    fun lightStyle(ctx: Context): String = sp(ctx).getString("light_style", LIGHT_CLASSIC) ?: LIGHT_CLASSIC
-    fun setLightStyle(ctx: Context, v: String) = sp(ctx).edit().putString("light_style", v).apply()
 }

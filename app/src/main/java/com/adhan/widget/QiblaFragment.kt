@@ -100,12 +100,13 @@ class QiblaFragment : Fragment(R.layout.activity_qibla), SensorEventListener, Re
             root.addView(com.google.android.material.button.MaterialButton(requireContext(), null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
                 text = t("أقرب المساجد")
                 setIconResource(R.drawable.ic_mosque)
+                iconGravity = com.google.android.material.button.MaterialButton.ICON_GRAVITY_TEXT_START
                 setOnClickListener { (activity as? MainActivity)?.push(MosquesFragment()) }
             }, root.childCount - 1, android.widget.LinearLayout.LayoutParams(
                 android.widget.LinearLayout.LayoutParams.MATCH_PARENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
             ).apply {
-                marginStart = (24 * d).toInt()
-                marginEnd = (24 * d).toInt()
+                marginStart = (16 * d).toInt()
+                marginEnd = (16 * d).toInt()
                 topMargin = (8 * d).toInt()
             })
         }
@@ -228,12 +229,12 @@ class QiblaFragment : Fragment(R.layout.activity_qibla), SensorEventListener, Re
         aligned = now
         compass.aligned = now
         lblStatus.text = when {
-            now -> t("أنت باتجاه القبلة ✓")
+            now -> t("أنت باتجاه القبلة")
             // The number and its degree sign are kept together left-to-right.
             off > 0 -> t("استدر يميناً \u2066{0}°\u2069", abs(off).roundToInt())
             else -> t("استدر يساراً \u2066{0}°\u2069", abs(off).roundToInt())
         }
-        lblStatus.setTextColor(getColor(if (now) R.color.qibla_ok else R.color.on_surface))
+        lblStatus.setTextColor(getColor(if (now) R.color.zellige else R.color.on_surface))
     }
 
     override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) {
@@ -245,9 +246,9 @@ class QiblaFragment : Fragment(R.layout.activity_qibla), SensorEventListener, Re
     /** The compass's own accuracy report, as a small coloured label. */
     private fun showAccuracy(accuracy: Int) {
         val (text, color) = when (accuracy) {
-            SensorManager.SENSOR_STATUS_ACCURACY_HIGH -> t("دقة البوصلة: عالية") to R.color.qibla_ok
+            SensorManager.SENSOR_STATUS_ACCURACY_HIGH -> t("دقة البوصلة: عالية") to R.color.on_surface_variant
             SensorManager.SENSOR_STATUS_ACCURACY_MEDIUM -> t("دقة البوصلة: متوسطة") to R.color.primary
-            SensorManager.SENSOR_STATUS_ACCURACY_LOW, SensorManager.SENSOR_STATUS_UNRELIABLE -> t("دقة البوصلة: منخفضة — عايرها") to R.color.qibla_warn
+            SensorManager.SENSOR_STATUS_ACCURACY_LOW, SensorManager.SENSOR_STATUS_UNRELIABLE -> t("دقة البوصلة: منخفضة — عايرها") to R.color.alert
             else -> t("دقة البوصلة: جارٍ القياس") to R.color.on_surface_variant
         }
         lblAccuracy.text = text
@@ -297,12 +298,11 @@ class QiblaCompassView @JvmOverloads constructor(ctx: Context, attrs: AttributeS
 
     private val d = resources.displayMetrics.density
     private val gold = ctx.getColor(R.color.primary)
-    private val green = ctx.getColor(R.color.qibla_ok)
+    private val teal = ctx.getColor(R.color.zellige)
     private val ink = ctx.getColor(R.color.on_surface)
     private val dim = ctx.getColor(R.color.on_surface_variant)
     private val surface = ctx.getColor(R.color.surface)
     private val bezelColor = ctx.getColor(R.color.surface_variant)
-    private val red = 0xFFD32F2F.toInt()
     private val font = runCatching { ResourcesCompat.getFont(ctx, R.font.plex_arabic) }.getOrNull() ?: Typeface.DEFAULT
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -326,15 +326,7 @@ class QiblaCompassView @JvmOverloads constructor(ctx: Context, attrs: AttributeS
         val r = min(width, height) / 2f - 18 * d
         if (r <= 0f) return  // not laid out yet, or squeezed while the screen turns
         val bezel = r * 0.2f
-        val accent = if (aligned) green else gold
-
-        // Soft shadow and glow when aligned.
-        if (aligned) {
-            fill.shader = android.graphics.RadialGradient(cx, cy, r + 16 * d, intArrayOf(0x0066BB6A, 0x0066BB6A, 0x5566BB6A, 0x0066BB6A),
-                floatArrayOf(0f, 0.85f, 0.93f, 1f), android.graphics.Shader.TileMode.CLAMP)
-            canvas.drawCircle(cx, cy, r + 16 * d, fill)
-            fill.shader = null
-        }
+        val accent = if (aligned) teal else gold
 
         // Fixed index at the top: where the phone points.
         fill.color = accent
@@ -351,9 +343,8 @@ class QiblaCompassView @JvmOverloads constructor(ctx: Context, attrs: AttributeS
         // Bezel and face.
         fill.color = bezelColor
         canvas.drawCircle(cx, cy, r, fill)
-        fill.shader = android.graphics.RadialGradient(cx, cy - r * 0.3f, r, surface, bezelColor, android.graphics.Shader.TileMode.CLAMP)
+        fill.color = surface
         canvas.drawCircle(cx, cy, r - bezel, fill)
-        fill.shader = null
         stroke.color = (dim and 0x00FFFFFF) or 0x40000000
         stroke.strokeWidth = 1 * d
         canvas.drawCircle(cx, cy, r - bezel, stroke)
@@ -365,8 +356,8 @@ class QiblaCompassView @JvmOverloads constructor(ctx: Context, attrs: AttributeS
         for (deg in 0 until 360 step 2) {
             val major = deg % 30 == 0
             val mid = deg % 10 == 0
-            tick.color = if (deg == 0) red else if (major) ink else dim
-            tick.strokeWidth = (if (major) 2.4f else if (mid) 1.6f else 1f) * d
+            tick.color = if (major) ink else dim
+            tick.strokeWidth = (if (deg == 0) 4f else if (major) 2.4f else if (mid) 1.6f else 1f) * d
             val len = (if (major) 0.42f else if (mid) 0.3f else 0.18f) * bezel
             val (x1, y1) = point(cx, cy, r - 3 * d, deg.toFloat())
             val (x2, y2) = point(cx, cy, r - 3 * d - len, deg.toFloat())
@@ -386,7 +377,8 @@ class QiblaCompassView @JvmOverloads constructor(ctx: Context, attrs: AttributeS
         listOf(0 to t("ش"), 90 to t("ق"), 180 to t("ج"), 270 to t("غ")).forEach { (deg, s) ->
             text.textSize = (if (deg == 0) 22 else 18) * d
             text.isFakeBoldText = true
-            text.color = if (deg == 0) red else ink
+            // North stands out by its size and its thick mark, not by a colour of its own.
+            text.color = if (deg == 0) ink else dim
             val (tx, ty) = point(cx, cy, r - bezel - 20 * d, deg.toFloat())
             canvas.save()
             canvas.rotate(deg.toFloat(), tx, ty)
@@ -441,7 +433,7 @@ class QiblaCompassView @JvmOverloads constructor(ctx: Context, attrs: AttributeS
         canvas.drawCircle(cx, cy, r * 0.3f, stroke)
         text.textSize = r * 0.17f
         text.isFakeBoldText = true
-        text.color = if (aligned) green else ink
+        text.color = if (aligned) teal else ink
         // The degree sign small and raised: full size beside Arabic digits it reads like «٥».
         val number = L.digits("${Math.round(heading) % 360}")
         val big = text.textSize

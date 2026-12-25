@@ -12,13 +12,11 @@ import android.view.View
  * the middle. Drawn in the atlas's units (26 tall), scaled to the view's height.
  */
 class ZelligeStripView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = null) : View(ctx, attrs) {
-    private val teal = ctx.getColor(R.color.zellige)
-    private val gold = ctx.getColor(R.color.primary)
-    private val outline = ctx.getColor(R.color.outline)
+    private var teal = ctx.getColor(R.color.zellige)
+    private var gold = ctx.getColor(R.color.primary)
 
-    /** The hairline under the frieze; off in the header card, whose own edge ends it. */
-    var bottomLine = true
-        set(value) { field = value; drawn = null; invalidate() }
+    /** One colour for the whole frieze, on a card of a colour of its own. */
+    fun tint(color: Int) { teal = color; gold = color; drawn = null; invalidate() }
 
     /** The frieze drawn once for the view's size; the header redraws it on every scroll step. */
     private var drawn: android.graphics.Bitmap? = null
@@ -55,11 +53,6 @@ class ZelligeStripView @JvmOverloads constructor(ctx: Context, attrs: AttributeS
         // which caps them, never cut by the view's edges.
         val start = off
         val end = off + 2 * mid * step
-        val rim = 6.5f * s
-        ZelligeArt.line(canvas, Path().apply {
-            moveTo(start - rim, s); lineTo(end + rim, s)
-            if (bottomLine) { moveTo(start - rim, hgt - s); lineTo(end + rim, hgt - s) }
-        }, outline, s)
         ZelligeArt.strap(canvas, Path().apply { moveTo(start, cy); lineTo(end, cy) }, teal, 3 * s, 0.75f * s)
         for (i in 0 until 2 * mid + 1) {
             if (i == mid) continue
@@ -93,8 +86,19 @@ fun zelligeStrip(ctx: Context): View = ZelligeStripView(ctx).apply {
     }
 }
 
+/** The frieze, thinner: parts two sections of a page. */
+fun thinStrip(ctx: Context, top: Int = 10, bottom: Int = 10, side: Int = 0): ZelligeStripView = ZelligeStripView(ctx).apply {
+    val d = resources.displayMetrics.density
+    layoutParams = android.widget.LinearLayout.LayoutParams(
+        android.view.ViewGroup.LayoutParams.MATCH_PARENT, (THIN_STRIP_HEIGHT_DP * d).toInt(),
+    ).apply { setMargins((side * d).toInt(), (top * d).toInt(), (side * d).toInt(), (bottom * d).toInt()) }
+}
+
 /** How far the outermost ornaments stand from the frieze's ends, in its units (26 = its height). */
 private const val EDGE = 9f
 
 /** The frieze's height: tall enough for its straps to read as two lines. */
 const val STRIP_HEIGHT_DP = 16
+
+/** The thin strip's height: its ornaments stay clear at the size of a small icon. */
+private const val THIN_STRIP_HEIGHT_DP = 14

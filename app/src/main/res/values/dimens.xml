@@ -2,4 +2,6 @@
 <resources>
     <!-- The side rail's width (WideScreen.railDp): slimmer on an open fold, where the page needs the room. -->
     <dimen name="rail_width">80dp</dimen>
+    <!-- A tool in the Quran's top row: five of them and the surah's name on the narrowest phone. -->
+    <dimen name="quran_tool">44dp</dimen>
 </resources>

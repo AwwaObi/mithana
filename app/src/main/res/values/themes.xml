@@ -23,6 +23,7 @@
         <item name="colorSecondaryContainer">@color/primary_container</item>
         <item name="colorOnSecondaryContainer">@color/on_primary_container</item>
         <item name="colorTertiary">@color/primary</item>
+        <item name="colorError">@color/alert</item>
         <item name="android:colorBackground">@color/bg</item>
         <item name="colorSurface">@color/bg</item>
         <item name="colorOnSurface">@color/on_surface</item>
@@ -45,6 +46,8 @@
         <item name="bottomSheetDialogTheme">@style/ThemeOverlay.Adhan.BottomSheet</item>
         <item name="borderlessButtonStyle">@style/Widget.Adhan.Press.Text</item>
         <item name="materialCardViewStyle">@style/Widget.Adhan.Card</item>
+        <item name="materialSwitchStyle">@style/Widget.Adhan.Switch</item>
+        <item name="toolbarStyle">@style/Widget.Adhan.Toolbar</item>
         <!-- Popup menus («⋯», the adhkar sections…): the cards' cut corners as well. -->
         <item name="popupMenuStyle">@style/Widget.Adhan.PopupMenu</item>
 
@@ -72,18 +75,24 @@
         <item name="textAppearanceLabelSmall">@style/Text.LabelSmall</item>
     </style>
 
+    <!-- The line under a page's title is quieter than the title, and stops short of the edge. -->
+    <style name="Widget.Adhan.Toolbar" parent="Widget.Material3.Toolbar">
+        <item name="subtitleTextAppearance">@style/Text.BodyMedium</item>
+        <item name="subtitleTextColor">@color/on_surface_variant</item>
+        <item name="titleMarginEnd">16dp</item>
+    </style>
+
+    <style name="Widget.Adhan.Switch" parent="Widget.Material3.CompoundButton.MaterialSwitch">
+        <item name="thumbTint">@color/switch_thumb</item>
+        <item name="trackTint">@color/switch_track</item>
+        <item name="trackDecorationTint">@color/switch_edge</item>
+    </style>
+
     <style name="ThemeOverlay.Adhan.GoldAccent" parent="">
         <item name="palPrimary">@color/quran_gold</item>
         <item name="palOnPrimary">#291E0B</item>
         <item name="palPrimaryContainer">@color/quran_gold_container</item>
         <item name="palOnPrimaryContainer">#F6DDA4</item>
-    </style>
-
-    <style name="ThemeOverlay.Adhan.DarkGold" parent="ThemeOverlay.Adhan.GoldAccent">
-        <item name="palOnSurface">#F3EDE4</item>
-        <item name="palOnSurfaceVariant">#C3B9A5</item>
-        <item name="palHeroTop">#342512</item>
-        <item name="palHeroBase">#181109</item>
     </style>
 
     <!-- Night navy: a deep blue ground with the Kaaba gold. -->
@@ -97,22 +106,6 @@
         <item name="palOnSurfaceVariant">#AEB6C8</item>
         <item name="palHeroTop">#18233D</item>
         <item name="palHeroBase">#0B1222</item>
-    </style>
-
-    <!-- Olive green: the second light style (stored under the old key "ivory"). -->
-    <style name="ThemeOverlay.Adhan.LightIvory" parent="">
-        <item name="palBg">#EEF1E8</item>
-        <item name="palSurface">#FBFCF8</item>
-        <item name="palSurfaceVariant">#E2E8D9</item>
-        <item name="palOutline">#CFD8C3</item>
-        <item name="palPrimary">#4E6B3A</item>
-        <item name="palOnPrimary">#FFFFFF</item>
-        <item name="palPrimaryContainer">#D6E5C8</item>
-        <item name="palOnPrimaryContainer">#1F3311</item>
-        <item name="palOnSurface">#1E241A</item>
-        <item name="palOnSurfaceVariant">#5A6452</item>
-        <item name="palHeroTop">#33452A</item>
-        <item name="palHeroBase">#1B2516</item>
     </style>
 
     <!-- The Quran keeps its own ground whatever colours the rest of the app uses. -->
@@ -309,6 +302,18 @@
         <item name="android:stateListAnimator">@animator/press_scale</item>
     </style>
 
+    <!-- An inner screen's title, and the heading over a card or a part of a page: the same Kufi as the tabs. -->
+    <style name="Text.PageTitle" parent="Text.TitleLarge">
+        <item name="android:fontFamily">?attr/headingFont</item>
+        <item name="fontFamily">?attr/headingFont</item>
+        <item name="android:textColor">@color/on_surface</item>
+    </style>
+    <style name="Text.Section" parent="Text.LabelLarge">
+        <item name="android:fontFamily">?attr/headingFont</item>
+        <item name="fontFamily">?attr/headingFont</item>
+        <item name="android:textColor">@color/primary</item>
+    </style>
+
     <!-- Page title at the top of each screen. -->
     <!-- [ScreenTitle]'s text alone, for a toolbar title (the adhkar tab). -->
     <style name="Text.ScreenTitle" parent="Text.HeadlineMedium">
@@ -357,7 +362,8 @@
     </style>
 
     <!-- An action under the selected ayah. -->
-    <style name="AyahAction" parent="Widget.Material3.Button.TonalButton">
+    <!-- Five in a row on the ayah panel: no box round each, the icon in gold. -->
+    <style name="AyahAction" parent="Widget.Material3.Button.TextButton">
         <item name="android:layout_width">0dp</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="android:layout_weight">1</item>
@@ -369,7 +375,8 @@
         <item name="android:textAppearance">@style/Text.LabelMedium</item>
         <item name="iconGravity">top</item>
         <item name="iconPadding">2dp</item>
-        <item name="iconSize">20dp</item>
+        <item name="iconSize">22dp</item>
+        <item name="android:textColor">@color/ayah_action_text</item>
         <item name="cornerRadius">?attr/adhanButtonCorner</item>
         <item name="shapeAppearanceOverlay">@style/ShapeAppearanceOverlay.Adhan.Cut</item>
     </style>

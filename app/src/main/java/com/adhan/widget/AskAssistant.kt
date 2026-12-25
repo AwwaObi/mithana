@@ -31,16 +31,15 @@ object AskAssistant {
     /** [text]: what was already written in the app's assistant. */
     fun send(main: MainActivity, text: String) {
         val d = main.resources.displayMetrics.density
-        val input = TextInputEditText(main).apply {
+        val input = TextInputEditText(main.outlinedField()).apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             minLines = 3
             maxLines = 6
             setText(text)
             setSelection(length())
         }
-        val field = TextInputLayout(main).apply {
+        val field = TextInputLayout(main, null, com.google.android.material.R.attr.textInputOutlinedStyle).apply {
             hint = t("مثال: المظهر داكن، وأذان الفجر بصوت المسجد النبوي")
-            boxBackgroundMode = TextInputLayout.BOX_BACKGROUND_OUTLINE
             addView(input)
         }
         val box = LinearLayout(main).apply {

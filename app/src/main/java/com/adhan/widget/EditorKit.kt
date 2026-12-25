@@ -336,12 +336,11 @@ class EditorKit(private val ctx: Activity, private val onEdit: (Any?, () -> Unit
     }
 
     companion object {
-        /** The app's own colours first: cream, navy, brown-gold, the zellige teal (day and night); then the rest. */
+        /** The app's own colours and their shades; any other is picked on the wheel. */
         val PALETTE = listOf(
             0xFFF6F2EA, 0xFF121726, 0xFF83631F, 0xFFE0B84F, 0xFF2F7F78, 0xFF6FC2B8,
-            0xFFFFFFFF, 0xFF000000, 0xFFF2F2F7, 0xFF1F1F21, 0xFF8E8E93, 0xFFC9A44C,
-            0xFF3E91FF, 0xFF5856D6, 0xFFAF52DE, 0xFFE91E63, 0xFFFF3B30, 0xFFFF9500, 0xFFFFD54F, 0xFF34C759,
-            0xFF00897B, 0xFF0F2027, 0xFF2C5364, 0xFF5D4037, 0xFFD7A86E,
+            0xFFFFFFFF, 0xFF000000, 0xFFE3DCCF, 0xFF1F1F21, 0xFF8A8275, 0xFFC9A44C,
+            0xFF0F3F3B, 0xFF0A1020, 0xFF4A3810, 0xFFD8C39A, 0xFFFFE3A3,
         ).map { it.toInt() }
 
         /** What a screen reader says for [c]: the name of one of [PALETTE]'s, else its code. */
@@ -358,19 +357,11 @@ class EditorKit(private val ctx: Activity, private val onEdit: (Any?, () -> Unit
             9 -> t("رمادي غامق")
             10 -> t("رمادي")
             11 -> t("ذهبي غامق")
-            12 -> t("أزرق")
-            13 -> t("نيلي")
-            14 -> t("بنفسجي")
-            15 -> t("وردي")
-            16 -> t("أحمر")
-            17 -> t("برتقالي")
-            18 -> t("أصفر")
-            19 -> t("أخضر")
-            20 -> t("أخضر مزرق")
-            21 -> t("كحلي غامق")
-            22 -> t("أزرق رمادي")
-            23 -> t("بني")
-            24 -> t("رملي")
+            12 -> t("أخضر مزرق")
+            13 -> t("كحلي غامق")
+            14 -> t("بني")
+            15 -> t("رملي")
+            16 -> t("ذهبي فاتح")
             else -> "#%06X".format(java.util.Locale.ROOT, c and 0xFFFFFF)
         }
     }

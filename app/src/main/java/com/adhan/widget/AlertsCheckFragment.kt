@@ -8,6 +8,9 @@ import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.view.View
+import android.widget.TextView
+import androidx.core.content.ContextCompat
 import java.time.Instant
 
 /**
@@ -28,14 +31,9 @@ class AlertsCheckFragment : GroupedFragment() {
         clearGroups()
         val checks = checks(ctx, this)
         val problems = checks.count { it.ok == false }
-        group(if (problems == 0) t("كل شيء جاهز للأذان ✓") else t("يحتاج انتباهك: {0}", L.digits(problems.toString()))) {
+        group(if (problems == 0) t("كل شيء جاهز للأذان") else t("يحتاج انتباهك: {0}", L.digits(problems.toString()))) {
             checks.forEach { c ->
-                val mark = when (c.ok) {
-                    true -> "✓ "
-                    false -> "⚠ "
-                    null -> "ⓘ "
-                }
-                row(c.icon, c.title, mark + c.summary, chevron = c.fix != null) { c.fix?.invoke() }
+                mark(row(c.icon, c.title, c.summary, chevron = c.fix != null) { c.fix?.invoke() }, c.ok)
             }
         }
 
@@ -56,12 +54,12 @@ class AlertsCheckFragment : GroupedFragment() {
                     " · " + t("تأخّر {0}", AlertPrefs.minutesText(e.lateMinutes.toInt()))
                 } else ""
                 val ok = e.how == AdhanLog.SOUND && e.lateMinutes < 2
-                row(
-                    if (ok) R.drawable.ic_list_check else R.drawable.ic_info,
+                mark(row(
+                    PRAYER_ICONS[e.index.coerceIn(PRAYER_ICONS.indices)],
                     "${PrayerRepo.name(e.index, day)} · $dayText · ${PrayerRepo.formatTime(ctx, e.due, true)}",
                     AdhanLog.describe(e.how) + late,
                     chevron = false,
-                ) {}
+                ) {}, if (ok) true else if (e.how == AdhanLog.TOO_LATE) false else null)
             }
             if (log.isNotEmpty()) {
                 row(R.drawable.ic_close, t("مسح السجل"), null, chevron = false) {
@@ -72,7 +70,30 @@ class AlertsCheckFragment : GroupedFragment() {
         }
     }
 
+    /** How the row stands, before its line of text: fine (quiet), a problem (the error colour), or a note. */
+    private fun mark(row: View, ok: Boolean?) {
+        val ctx = requireContext()
+        val icon = when (ok) {
+            true -> R.drawable.ic_check
+            false -> R.drawable.ic_warning
+            null -> R.drawable.ic_info
+        }
+        row.findViewById<TextView>(R.id.summary).apply {
+            val sign = ContextCompat.getDrawable(ctx, icon)!!.mutate()
+            sign.setTint(ctx.getColor(if (ok == false) R.color.alert else R.color.on_surface_variant))
+            sign.setBounds(0, 0, dp(16), dp(16))
+            setCompoundDrawablesRelative(sign, null, null, null)
+            compoundDrawablePadding = dp(6)
+        }
+    }
+
     companion object {
+        /** By the prayer's index, as on the home page. */
+        private val PRAYER_ICONS = intArrayOf(
+            R.drawable.ic_p_fajr, R.drawable.ic_p_sunrise, R.drawable.ic_p_dhuhr,
+            R.drawable.ic_p_asr, R.drawable.ic_p_maghrib, R.drawable.ic_p_isha,
+        )
+
         /** How many problems the check finds, for the row that opens it. */
         fun problems(ctx: Context): Int = checks(ctx, null).count { it.ok == false }
 

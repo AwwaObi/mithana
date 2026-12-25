@@ -3,8 +3,10 @@
     <color name="base_surface">#FFFFFF</color>
     <color name="base_on_surface">#1C1B19</color>
     <color name="base_on_surface_variant">#6B655A</color>
-    <color name="qibla_ok">#2E7D32</color>
-    <color name="qibla_warn">#C62828</color>
+    <!-- What needs attention: a warm brick beside the gold, never a bright red. -->
+    <color name="alert">#A33B2A</color>
+    <!-- The verses inside the adhkar, when navy is chosen for them. -->
+    <color name="verse_navy">#13284A</color>
     <color name="base_primary">#83631F</color>
     <color name="base_on_primary">#FFFFFF</color>
     <color name="base_outline">#DDD5C6</color>
@@ -16,6 +18,8 @@
     <color name="on_zellige">#FFFFFF</color>
     <!-- The navigation rail on wide screens (both modes). -->
     <color name="rail_navy">#13284A</color>
+    <!-- Its open tab, under white words: the rail is the same navy by night. -->
+    <color name="rail_teal">#2F7F78</color>
 
     <!-- Times card: a sky that follows the time of day (drawn by HeroSkyView), white text.
          Light cream gold reads on the gold day sky as well as the dark night. -->

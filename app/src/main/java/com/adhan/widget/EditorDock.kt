@@ -55,7 +55,7 @@ class EditorDock @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = 
             val color = context.getColor(if (on) R.color.on_zellige_container else R.color.on_surface_variant)
             (box.getChildAt(0) as ImageView).apply {
                 imageTintList = tint(context, if (on) R.color.on_zellige_container else R.color.on_surface_variant)
-                background = if (on) Shapes.cut(context, Shapes.MEDIUM, context.getColor(R.color.zellige_container), context.getColor(R.color.zellige)) else null
+                background = if (on) Shapes.cut(context, Shapes.MEDIUM, context.getColor(R.color.zellige_container)) else null
             }
             (box.getChildAt(1) as TextView).setTextColor(color)
             if (on) post { reveal(v) }

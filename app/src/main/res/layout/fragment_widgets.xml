@@ -202,7 +202,6 @@
         <TextView
             android:id="@+id/tapTitle"
             style="@style/GroupTitle"
-            android:gravity="center"
             android:text="@string/ui_tap_opens" />
 
         <com.adhan.widget.ChoiceBar

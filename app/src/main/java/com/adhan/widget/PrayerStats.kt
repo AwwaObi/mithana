@@ -62,8 +62,7 @@ class PrayerStatsFragment : Fragment(), WidePage {
         val ctx = requireContext()
         val toolbar = MaterialToolbar(ctx).apply {
             title = t("صلواتي")
-            subtitle = t("سجّل صلواتك وتابع التزامك")
-            setTitleTextAppearance(ctx, R.style.Text_TitleLarge)
+            setTitleTextAppearance(ctx, R.style.Text_PageTitle)
         }
         backOnToolbar(toolbar)
         val d = resources.displayMetrics.density
@@ -101,12 +100,21 @@ class PrayerStatsFragment : Fragment(), WidePage {
         }
     }
 
-    private fun label(text: String, style: Int = R.style.Text_LabelLarge, color: Int = R.color.primary) =
+    private fun label(text: String, style: Int = R.style.Text_Section, color: Int = R.color.primary) =
         TextView(requireContext()).apply {
             this.text = text
             setTextAppearance(style)
             setTextColor(requireContext().getColor(color))
         }
+
+    /** «12/150», the whole smaller and quieter than the count. */
+    private fun outOf(n: Int, whole: Int): CharSequence {
+        val count = L.digits(n.toString())
+        return android.text.SpannableString(count + L.digits("/$whole")).apply {
+            setSpan(android.text.style.RelativeSizeSpan(0.6f), count.length, length, 0)
+            setSpan(android.text.style.ForegroundColorSpan(requireContext().getColor(R.color.on_surface_variant)), count.length, length, 0)
+        }
+    }
 
     private fun fastedText(n: Int): String = when (n) {
         1 -> t("صمت يومًا من رمضان")
@@ -134,13 +142,26 @@ class PrayerStatsFragment : Fragment(), WidePage {
                 for (p in PrayerStats.PRAYERS) {
                     val on = PrayerLog.isChecked(ctx, today, p)
                     addView(MaterialButton(ctx, null, if (on) com.google.android.material.R.attr.materialButtonStyle else com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-                        text = (if (on) "✓ " else "") + PrayerRepo.name(p, today)
-                        textSize = 12f
+                        text = PrayerRepo.name(p, today)
+                        // Logged: the soft gold of every chosen box. Five solid ones would outweigh the page.
+                        if (on) {
+                            backgroundTintList = android.content.res.ColorStateList.valueOf(ctx.getColor(R.color.primary_container))
+                            setTextColor(ctx.getColor(R.color.on_primary_container))
+                        }
+                        textSize = 13f
+                        maxLines = 1
+                        // The tick stands over the name, faint until the prayer is logged.
+                        setIconResource(R.drawable.ic_check)
+                        iconGravity = MaterialButton.ICON_GRAVITY_TOP
+                        iconSize = dp(20)
+                        iconPadding = dp(2)
+                        iconTint = android.content.res.ColorStateList.valueOf(ctx.getColor(if (on) R.color.on_primary_container else R.color.outline))
                         minWidth = 0
                         minimumWidth = 0
-                        setPadding(dp(4), 0, dp(4), 0)
+                        setPadding(dp(2), dp(9), dp(2), dp(9))
                         insetTop = 0
                         insetBottom = 0
+                        minHeight = dp(64)
                         contentDescription = PrayerRepo.name(p, today) + if (on) t("، مسجّلة") else ""
                         setOnClickListener {
                             // Left open past Fajr: the buttons are another day's now, so they're
@@ -152,7 +173,7 @@ class PrayerStatsFragment : Fragment(), WidePage {
                             PrayerWidgetProvider.updateAll(ctx)
                             bind()
                         }
-                    }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(4) })
+                    }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { if (p != PrayerStats.PRAYERS.last()) marginEnd = dp(6) })
                 }
             })
         })
@@ -173,7 +194,8 @@ class PrayerStatsFragment : Fragment(), WidePage {
                 for ((day, name) in days) {
                     val on = FastLog.has(ctx, day)
                     addView(MaterialButton(ctx, null, if (on) com.google.android.material.R.attr.materialButtonStyle else com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-                        text = (if (on) "✓ " else "") + name
+                        text = name
+                        if (on) setIconResource(R.drawable.ic_check)
                         contentDescription = name + if (on) t("، مسجّل") else ""
                         setOnClickListener {
                             if (PrayerRepo.today(ctx) != date || FastLog.has(ctx, day) != on) return@setOnClickListener bind()
@@ -193,7 +215,7 @@ class PrayerStatsFragment : Fragment(), WidePage {
         val numbers = card().apply {
             addView(LinearLayout(ctx).apply {
                 orientation = LinearLayout.HORIZONTAL
-                fun stat(value: String, caption: String) = LinearLayout(ctx).apply {
+                fun stat(value: CharSequence, caption: String) = LinearLayout(ctx).apply {
                     orientation = LinearLayout.VERTICAL
                     gravity = Gravity.CENTER_HORIZONTAL
                     addView(TextView(ctx).apply {
@@ -201,39 +223,55 @@ class PrayerStatsFragment : Fragment(), WidePage {
                         setTextAppearance(R.style.Text_TitleLarge)
                         textSize = 30f
                         gravity = Gravity.CENTER
-                        setTextColor(ctx.getColor(R.color.primary))
+                        setTextColor(ctx.getColor(R.color.on_surface))
                     })
                     addView(label(caption, R.style.Text_BodySmall, R.color.on_surface_variant).apply { gravity = Gravity.CENTER })
                 }
                 addView(stat(L.digits(s.streak.toString()) + PrayerStats.more(s.streak), t("أيام متتالية بالصلوات الخمس")), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                addView(stat(L.digits("${s.total}/${s.days * 5}"), t("صلاة مسجّلة في آخر {0} يوماً", s.days)), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(stat(outOf(s.total, s.days * 5), t("صلاة مسجّلة في آخر {0} يوماً", s.days)), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             })
         }
 
-        // The last 7 days as bars.
+        // The last 7 days, a square for each prayer: which ones were missed, not only how many.
         val week = card().apply {
             addView(label(t("آخر سبعة أيام")))
-            addView(LinearLayout(ctx).apply {
+            val dates = (6 downTo 0).map { today.minusDays(it.toLong()) }
+            fun line(top: Int, start: View, cell: (Int, LocalDate) -> View) = addView(LinearLayout(ctx).apply {
                 orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.BOTTOM
-                setPadding(0, dp(12), 0, 0)
-                s.week.forEachIndexed { i, n ->
-                    val date = today.minusDays((6 - i).toLong())
-                    addView(LinearLayout(ctx).apply {
-                        orientation = LinearLayout.VERTICAL
-                        gravity = Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM
-                        contentDescription = t("{0}: {1} من 5", PrayerRepo.dayName(date), n)
-                        addView(label(L.digits(n.toString()), R.style.Text_BodySmall, R.color.on_surface_variant).apply { gravity = Gravity.CENTER })
-                        addView(View(ctx).apply {
-                            background = Shapes.cut(ctx, Shapes.SMALL, ctx.getColor(if (n == 5) R.color.primary else R.color.outline))
-                        }, LinearLayout.LayoutParams(dp(18), dp(8 + n * 18)).apply { topMargin = dp(4) })
-                        addView(label(java.time.format.DateTimeFormatter.ofPattern("EEE", L.locale).format(date), R.style.Text_BodySmall, if (i == 6) R.color.primary else R.color.on_surface_variant).apply {
-                            setPadding(0, dp(4), 0, 0)
-                            gravity = Gravity.CENTER
-                        })
-                    }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                }
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(top), 0, 0)
+                addView(start, LinearLayout.LayoutParams(dp(64), ViewGroup.LayoutParams.WRAP_CONTENT))
+                dates.forEachIndexed { i, date -> addView(cell(i, date), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)) }
             })
+            // Not a Friday: a row is every day's Dhuhr, not «الجمعة».
+            val plainDay = today.with(java.time.temporal.TemporalAdjusters.nextOrSame(java.time.DayOfWeek.MONDAY))
+            PrayerStats.PRAYERS.forEachIndexed { k, p ->
+                line(if (k == 0) 14 else 8, label(PrayerRepo.name(p, plainDay), R.style.Text_BodyMedium, R.color.on_surface).apply {
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                }) { _, date ->
+                    val on = PrayerLog.isChecked(ctx, date, p)
+                    android.widget.FrameLayout(ctx).apply {
+                        addView(View(ctx).apply {
+                            background = if (on) Shapes.cut(ctx, Shapes.SMALL, ctx.getColor(R.color.primary))
+                            else Shapes.cut(ctx, Shapes.SMALL, ctx.getColor(R.color.surface_variant), ctx.getColor(R.color.outline))
+                        }, android.widget.FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
+                    }
+                }
+            }
+            // The days under their columns; a screen reader hears each with its count.
+            line(8, View(ctx)) { i, date ->
+                androidx.appcompat.widget.AppCompatTextView(ctx).apply {
+                    text = java.time.format.DateTimeFormatter.ofPattern("EEE", L.locale).format(date)
+                    contentDescription = t("{0}: {1} من 5", PrayerRepo.dayName(date), s.week[i])
+                    setTextAppearance(if (i == 6) R.style.Text_LabelMedium else R.style.Text_BodySmall)
+                    setTextColor(ctx.getColor(if (i == 6) R.color.zellige else R.color.on_surface_variant))
+                    gravity = Gravity.CENTER
+                    maxLines = 1
+                    setPadding(dp(2), 0, dp(2), 0)
+                    height = dp(20)
+                    androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(this, 7, 12, 1, android.util.TypedValue.COMPLEX_UNIT_DIP)
+                }
+            }
         }
 
         // In two columns the week keeps the full width (its day names need it), over the two cards.
@@ -257,11 +295,18 @@ class PrayerStatsFragment : Fragment(), WidePage {
                     gravity = Gravity.CENTER_VERTICAL
                     setPadding(0, dp(12), 0, 0)
                     addView(label(PrayerRepo.name(p, plainDay), R.style.Text_BodyLarge, R.color.on_surface), LinearLayout.LayoutParams(dp(84), ViewGroup.LayoutParams.WRAP_CONTENT))
-                    addView(android.widget.ProgressBar(ctx, null, android.R.attr.progressBarStyleHorizontal).apply {
+                    addView(com.google.android.material.progressindicator.LinearProgressIndicator(ctx).apply {
                         max = s.days
                         progress = n
-                        progressTintList = android.content.res.ColorStateList.valueOf(ctx.getColor(R.color.primary))
-                    }, LinearLayout.LayoutParams(0, dp(10), 1f))
+                        trackThickness = dp(6)
+                        // Square ends and one unbroken track: the app has no pills.
+                        setTrackCornerRadiusFraction(0f)
+                        trackCornerRadius = 0
+                        indicatorTrackGapSize = 0
+                        trackStopIndicatorSize = 0
+                        setIndicatorColor(ctx.getColor(R.color.primary))
+                        trackColor = ctx.getColor(R.color.surface_variant)
+                    }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                     addView(label(L.digits("$n/${s.days}"), R.style.Text_BodySmall, R.color.on_surface_variant).apply {
                         gravity = Gravity.END
                     }, LinearLayout.LayoutParams(dp(56), ViewGroup.LayoutParams.WRAP_CONTENT))

@@ -9,7 +9,7 @@ import com.google.android.material.textfield.TextInputEditText
 /** Asks for the mosque of the «المسجد» widget: any name, or either Haram (its photo and imams). */
 fun askMosqueName(ctx: Context, onSaved: () -> Unit) {
     val d = ctx.resources.displayMetrics.density
-    val input = TextInputEditText(ctx).apply {
+    val input = TextInputEditText(ctx.outlinedField()).apply {
         setText(AppPrefs.mosqueName(ctx))
         setSelection(text?.length ?: 0)
         hint = t("مثال: مسجد الحي")
@@ -19,7 +19,7 @@ fun askMosqueName(ctx: Context, onSaved: () -> Unit) {
         .setView(LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             setPadding((24 * d).toInt(), (8 * d).toInt(), (24 * d).toInt(), 0)
-            addView(input)
+            addView(outlinedBox(ctx, input))
             // Either Haram: its photo and its imams in the mosque widget.
             addView(ChoiceChips(ctx).apply {
                 listOf(t("المسجد الحرام"), t("المسجد النبوي")).forEach { n ->

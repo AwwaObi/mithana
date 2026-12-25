@@ -555,6 +555,20 @@ object WidgetRenderer {
      */
     /** The next-prayer highlight and the small chips, in the widget's corner shape. */
     private fun WidgetStyle.highlightBg() = if (cut) R.drawable.cell_highlight_cut else R.drawable.cell_highlight
+
+    /**
+     * The tile behind a cell: [marked] is a wash of the widget's own accent (Android 12+; older
+     * home screens keep the neutral grey), else [plain] as it is, or none.
+     */
+    private fun cellTile(rv: RemoteViews, id: Int, style: WidgetStyle, marked: Boolean, plain: Int) {
+        rv.setInt(id, "setBackgroundResource", if (marked) style.highlightBg() else plain)
+        if (Build.VERSION.SDK_INT < 31) return
+        // Cleared as well as set: the home screen draws a new state over the same views.
+        rv.setColorStateList(id, "setBackgroundTintList", if (marked) android.content.res.ColorStateList.valueOf(ColorUtils.setAlphaComponent(style.accentColor, 0xFF)) else null)
+    }
+
+    /** Words on a marked tile: the accent, drawn towards the text colour so they stay readable on its wash. */
+    private fun WidgetStyle.markedInk() = ColorUtils.blendARGB(accentColor, textColor, 0.35f)
     /** Whether the widget is dark by its own colours (its text light), whatever the phone's mode. */
     private fun WidgetStyle.isDark(): Boolean {
         val text = ColorUtils.calculateLuminance(textColor)
@@ -839,7 +853,7 @@ object WidgetRenderer {
             style.footer == WidgetStyle.FOOTER_NEXT ->
                 WidgetDhikr.Dhikr("${nextName} ${time(next.millis)}", t("الصلاة القادمة"))
             style.footer == WidgetStyle.FOOTER_WEATHER ->
-                WidgetDhikr.Dhikr(weatherText(ctx, style) ?: "🌡️ —", t("الطقس"))
+                WidgetDhikr.Dhikr(weatherText(ctx, style) ?: "—", t("الطقس"))
             // The bar takes the iqama bar's place below, not the dhikr's box.
             style.footer == WidgetStyle.FOOTER_PROGRESS -> null
             style.footer == WidgetStyle.FOOTER_DHIKR || style.showDhikr ->
@@ -2381,7 +2395,7 @@ object WidgetRenderer {
             val checked = PrayerLog.isChecked(ctx, today, idx)
             rv.setTextViewText(ids[i], (if (checked) "✓ " else "") + PrayerRepo.name(idx, today))
             rv.setTextColor(ids[i], if (checked) style.textColor else style.textColor)
-            rv.setInt(ids[i], "setBackgroundResource", if (checked) style.highlightBg() else style.chipBg())
+            cellTile(rv, ids[i], style, checked, style.chipBg())
             val pi = PendingIntent.getBroadcast(
                 ctx, style.widgetId * 10 + i,
                 Intent(ctx, PrayerWidgetProvider::class.java)
@@ -2441,7 +2455,7 @@ object WidgetRenderer {
             // A long name («بعد المغرب») can itself take two lines in a narrow tile: room for the count under it.
             rv.setInt(ids[i], "setMaxLines", if (twoLines) 3 else 2)
             rv.setTextColor(ids[i], if (due) style.accentColor else style.textColor)
-            rv.setInt(ids[i], "setBackgroundResource", if (done) style.highlightBg() else style.chipBg())
+            cellTile(rv, ids[i], style, done, style.chipBg())
             rv.setOnClickPendingIntent(
                 ids[i],
                 PendingIntent.getBroadcast(
@@ -2609,7 +2623,7 @@ object WidgetRenderer {
     /** The compact weather string shown by the optional weather line/header. */
     private fun weatherText(ctx: Context, style: WidgetStyle): String? {
         val report = WeatherRepo.cached(ctx) ?: return null
-        return "${WeatherRepo.emoji(ctx, report.code)} \u2066${convertDigits(report.temp.toString(), style.digits)}°\u2069"
+        return "${WeatherRepo.shortLabel(report.code)} \u2066${convertDigits(report.temp.toString(), style.digits)}°\u2069"
     }
 
     /** The city's line in the designs that have one ([CITY_LINE]): the city and the weather, as switched on. */
@@ -2670,13 +2684,11 @@ object WidgetRenderer {
         return rv
     }
 
-    /** The accents a widget has before one is picked: a plain style's, and the app's own look by day and night. */
-    private val DEFAULT_ACCENTS by lazy { setOf(WidgetStyle().accentColor, Presets.MITHANA_LIGHT.accentColor, Presets.MITHANA_DARK.accentColor) }
-
     private fun buildWeather(ctx: Context, style: WidgetStyle, wDp: Int, hDp: Int, imageFile: File): RemoteViews {
         val report = WeatherRepo.cached(ctx)
-        // The weather's own colour, until the user picks one (or takes the time of day's).
-        val wstyle = if (report != null && style.accentColor in DEFAULT_ACCENTS) style.copy(accentColor = WeatherRepo.accent(report.code, report.temp)) else style
+        // A plain style's old blue, never picked by the user in this design: the app's teal instead.
+        val wstyle = if (style.accentColor != WidgetStyle.OLD_BLUE) style
+            else style.copy(accentColor = (if (ColorUtils.calculateLuminance(style.textColor) < 0.4) Presets.MITHANA_LIGHT else Presets.MITHANA_DARK).accentColor)
         val rv = RemoteViews(ctx.packageName, R.layout.widget_weather_wide)
         rv.setImageViewBitmap(R.id.bg, BackgroundRenderer.render(ctx, wstyle, imageFile, wDp, hDp))
         ornamentStrip(ctx, rv, wstyle, wDp, hDp)
@@ -3070,20 +3082,20 @@ object WidgetRenderer {
             val prayerName = PrayerRepo.name(i, today) + if (laterDay) t(" غدًا").replaceFirst(' ', '\u2002') else ""
             setText(NAME[i], prayerName, isNext)
             setText(TIME[i], time(if (tomorrow) next.millis else times[i]), true)
-            rv.setTextColor(NAME[i], if (isNext) style.accentColor else subText)
-            rv.setTextColor(TIME[i], if (isNext) style.accentColor else style.numbersColor())
+            val box = isNext && style.highlight == WidgetStyle.HIGHLIGHT_BOX
+            val mark = if (box) style.markedInk() else style.accentColor
+            rv.setTextColor(NAME[i], if (isNext) mark else subText)
+            rv.setTextColor(TIME[i], if (isNext) mark else style.numbersColor())
             sizes[NAME[i]] = nameSp
             sizes[TIME[i]] = timeSp
-            val box = isNext && style.highlight == WidgetStyle.HIGHLIGHT_BOX
             val background = when {
-                box -> style.highlightBg()
                 visualLayout == WidgetStyle.LAYOUT_CARDS -> R.drawable.widget_prayer_card
                 visualLayout == WidgetStyle.LAYOUT_TIMELINE -> R.drawable.widget_timeline_row
                 // The board and the frieze: each prayer in a faint tile of the widget's corner shape.
                 visualLayout == WidgetStyle.LAYOUT_M_BOARD || visualLayout == WidgetStyle.LAYOUT_M_FRIEZE -> style.chipBg()
                 else -> 0
             }
-            rv.setInt(CELL[i], "setBackgroundResource", background)
+            cellTile(rv, CELL[i], style, box, background)
             if (visualLayout == WidgetStyle.LAYOUT_TIMELINE) {
                 rv.setTextColor(MARKER[i], if (isNext) style.accentColor else subText)
             }

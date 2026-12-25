@@ -24,7 +24,7 @@ class WeatherRepoTest {
 
     @Test
     fun snowShowersAreSnow() {
-        assertEquals(WeatherRepo.emoji(73), WeatherRepo.emoji(85))
-        assertEquals(WeatherRepo.emoji(73), WeatherRepo.emoji(86))
+        assertEquals(WeatherRepo.label(73), WeatherRepo.label(85))
+        assertEquals(WeatherRepo.label(73), WeatherRepo.label(86))
     }
 }

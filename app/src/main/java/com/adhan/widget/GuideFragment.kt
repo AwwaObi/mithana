@@ -83,7 +83,7 @@ class GuideFragment : Fragment(R.layout.fragment_guide) {
             listOf(
                 t("أذكار الصباح والمساء وبعد الصلاة والنوم، ولكل ذكر عدّاده."),
                 t("اضغط الذكر أو استخدم أزرار الصوت للعد."),
-                t("بوصلة القبلة تصير خضراء عندما تكون باتجاه الكعبة."),
+                t("بوصلة القبلة يتغير لونها عندما تكون باتجاه الكعبة."),
             ),
             t("افتح الأذكار"),
         ) { main.push(AdhkarFragment()) },
@@ -145,7 +145,7 @@ class GuideFragment : Fragment(R.layout.fragment_guide) {
             gravity = Gravity.CENTER_HORIZONTAL
         }
         box.addView(ImageView(ctx).apply {
-            setImageResource(R.mipmap.ic_launcher)
+            setImageBitmap(appIcon(dp(78)))
             contentDescription = getString(R.string.app_name)
         }, LinearLayout.LayoutParams(dp(78), dp(78)).apply { gravity = Gravity.CENTER_HORIZONTAL })
         box.addView(TextView(ctx).apply {
@@ -160,14 +160,6 @@ class GuideFragment : Fragment(R.layout.fragment_guide) {
             setTextAppearance(R.style.Text_BodySmall)
             setTextColor(ContextCompat.getColor(ctx, R.color.on_surface_variant))
             gravity = Gravity.CENTER
-        })
-        box.addView(TextView(ctx).apply {
-            text = t("هذه الصفحة تشرح المزايا من داخل التطبيق. تقدر ترجع لها من الإعدادات.")
-            setTextAppearance(R.style.Text_BodyMedium)
-            setTextColor(ContextCompat.getColor(ctx, R.color.on_surface_variant))
-            gravity = Gravity.CENTER
-            setLineSpacing(0f, 1.2f)
-            setPadding(0, dp(12), 0, 0)
         })
         card.addView(box)
         card.layoutParams = cardParams()
@@ -197,7 +189,7 @@ class GuideFragment : Fragment(R.layout.fragment_guide) {
         }, LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginEnd = dp(12) })
         head.addView(TextView(ctx).apply {
             text = section.title
-            setTextAppearance(R.style.Text_TitleLarge)
+            setTextAppearance(R.style.Text_TitleMedium)
             setTextColor(ContextCompat.getColor(ctx, R.color.on_surface))
         }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         box.addView(head)
@@ -242,6 +234,34 @@ class GuideFragment : Fragment(R.layout.fragment_guide) {
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    /** The app's icon in the app's own octagon, not the round or squared mask of the phone's launcher. */
+    private fun appIcon(size: Int): android.graphics.Bitmap {
+        val icon = ContextCompat.getDrawable(requireContext(), R.mipmap.ic_launcher)!!.mutate()
+        val art = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(art)
+        if (android.os.Build.VERSION.SDK_INT >= 26 && icon is android.graphics.drawable.AdaptiveIconDrawable) {
+            // An adaptive icon's layers reach a quarter past what shows, on every side.
+            val out = size / 4
+            for (layer in listOfNotNull(icon.background, icon.foreground)) {
+                layer.setBounds(-out, -out, size + out, size + out)
+                layer.draw(canvas)
+            }
+        } else {
+            icon.setBounds(0, 0, size, size)
+            icon.draw(canvas)
+        }
+        val shaped = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+        val s = size.toFloat()
+        val c = s * 0.2f
+        android.graphics.Canvas(shaped).drawPath(android.graphics.Path().apply {
+            moveTo(c, 0f); lineTo(s - c, 0f); lineTo(s, c); lineTo(s, s - c)
+            lineTo(s - c, s); lineTo(c, s); lineTo(0f, s - c); lineTo(0f, c); close()
+        }, android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            shader = android.graphics.BitmapShader(art, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP)
+        })
+        return shaped
+    }
 
     companion object {
         private fun prefs(ctx: Context) = ctx.getSharedPreferences("guide", Context.MODE_PRIVATE)

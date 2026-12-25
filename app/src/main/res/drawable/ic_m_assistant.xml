@@ -1,19 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- «اطلب من مساعدك»: two four-point stars, one of the app's own line icons beside the settings cog (square caps, mitred corners), tinted where it is used. -->
+<!-- «المساعد»: a speech box with the app's cut corners and two lines in it, one of the app's own line icons beside the settings cog (square caps, mitred corners), tinted where it is used. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
+    android:autoMirrored="true"
     android:viewportWidth="24"
     android:viewportHeight="24">
     <path
-        android:pathData="M10,4L11.9,10.1L18,12L11.9,13.9L10,20L8.1,13.9L2,12L8.1,10.1Z"
+        android:pathData="M6,4H18L20.5,6.5V14.5L18,17H11.5L7.5,20.5V17H6L3.5,14.5V6.5ZM8,8.8H16M8,12.2H13"
         android:strokeWidth="1.6"
-        android:strokeColor="#FF000000"
-        android:strokeLineCap="square"
-        android:strokeLineJoin="miter" />
-    <path
-        android:pathData="M18.5,2.5L19.3,4.7L21.5,5.5L19.3,6.3L18.5,8.5L17.7,6.3L15.5,5.5L17.7,4.7Z"
-        android:strokeWidth="1.4"
         android:strokeColor="#FF000000"
         android:strokeLineCap="square"
         android:strokeLineJoin="miter" />

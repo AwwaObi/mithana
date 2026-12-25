@@ -517,7 +517,7 @@
             android:id="@+id/shortcuts2"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
+            android:layout_marginTop="24dp"
             android:orientation="horizontal">
 
             <com.google.android.material.card.MaterialCardView
@@ -679,7 +679,7 @@
             <com.adhan.widget.ZelligeDividerView
                 android:id="@+id/zelligeStar"
                 android:layout_width="match_parent"
-                android:layout_height="22dp"
+                android:layout_height="18dp"
                 android:layout_gravity="top|center_horizontal"
                 android:visibility="invisible" />
         </FrameLayout>

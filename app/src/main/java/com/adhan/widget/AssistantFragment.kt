@@ -49,7 +49,7 @@ class AssistantFragment : GroupedFragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         val ctx = requireContext()
-        val field = TextInputEditText(ctx).apply {
+        val field = TextInputEditText(ctx.outlinedField()).apply {
             isSingleLine = true
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             imeOptions = EditorInfo.IME_ACTION_SEARCH
@@ -70,9 +70,8 @@ class AssistantFragment : GroupedFragment() {
             }
         }
         input = field
-        groups.addView(TextInputLayout(ctx).apply {
+        groups.addView(TextInputLayout(ctx, null, com.google.android.material.R.attr.textInputOutlinedStyle).apply {
             hint = t("اسأل عن التطبيق أو اكتب أمرًا")
-            boxBackgroundMode = TextInputLayout.BOX_BACKGROUND_OUTLINE
             setStartIconDrawable(R.drawable.ic_search)
             endIconMode = TextInputLayout.END_ICON_CLEAR_TEXT
             addView(field)

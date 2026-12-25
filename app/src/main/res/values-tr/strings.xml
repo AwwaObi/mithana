@@ -77,8 +77,6 @@
     <string name="ui_088">Kıble</string>
     <string name="ui_090">Bugünün vakitleri</string>
     <string name="ui_091">Widget tasarımları</string>
-    <string name="ui_092">Uygulamadaki her tasarım, eklemeden önce canlı önizlemeyle. Daha fazlası için herhangi bir karta dokunun.</string>
-    <string name="ui_093">Mevcut tasarımlar</string>
     <string name="ui_094">Widget\'lar</string>
     <string name="ui_096">Ana ekrana widget ekle</string>
     <string name="ui_099">Ana ekranınızda</string>
@@ -145,6 +143,5 @@
     <string name="ui_tap_opens">Widget\'a dokunulunca açılır</string>
     <string name="hide_upper_controls">Üst denetimleri gizle</string>
     <string name="show_upper_controls">Üst denetimleri göster</string>
-    <string name="dark_accent_purple">Mor</string>
     <string name="dark_accent_gold">Altın</string>
 </resources>

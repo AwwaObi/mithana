@@ -77,8 +77,6 @@
     <string name="ui_088">قبلہ</string>
     <string name="ui_090">آج کے اوقات</string>
     <string name="ui_091">ویجیٹ ڈیزائن</string>
-    <string name="ui_092">ایپ کا ہر ڈیزائن، شامل کرنے سے پہلے براہِ راست پیش منظر کے ساتھ۔ مزید جاننے کے لیے کسی بھی کارڈ کو دبائیں۔</string>
-    <string name="ui_093">دستیاب ڈیزائن</string>
     <string name="ui_094">ویجیٹ</string>
     <string name="ui_096">ہوم اسکرین پر ویجیٹ شامل کریں</string>
     <string name="ui_099">آپ کی ہوم اسکرین پر</string>
@@ -145,6 +143,5 @@
     <string name="ui_tap_opens">ویجیٹ پر ٹیپ کرنے سے کھلتا ہے</string>
     <string name="hide_upper_controls">اوپری اختیارات چھپائیں</string>
     <string name="show_upper_controls">اوپری اختیارات دکھائیں</string>
-    <string name="dark_accent_purple">جامنی</string>
     <string name="dark_accent_gold">سنہری</string>
 </resources>

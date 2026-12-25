@@ -70,7 +70,7 @@ class HadithFragment : Fragment(), WidePage {
 
         val toolbar = MaterialToolbar(ctx).apply {
             title = t("الأحاديث")
-            setTitleTextAppearance(ctx, R.style.Text_TitleLarge)
+            setTitleTextAppearance(ctx, R.style.Text_PageTitle)
         }
         backOnToolbar(toolbar)
         val search = TextInputLayout(ctx, null, com.google.android.material.R.attr.textInputOutlinedStyle).apply {

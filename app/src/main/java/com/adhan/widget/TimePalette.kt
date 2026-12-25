@@ -54,7 +54,7 @@ object TimePalette {
         }
     }
 
-    // Same warm paper and ink in every light phase; only the accent is tied to the hour.
+    // Same warm paper and ink in every light phase; the accent is a shade of the app's gold tied to the hour.
     private const val LIGHT_BG = 0xFFF6F1E7.toInt()
     private const val LIGHT_TEXT = 0xFF211D17.toInt()
     private const val LIGHT_OUTLINE = 0xFFDED3C2.toInt()
@@ -62,39 +62,39 @@ object TimePalette {
     private fun morningLight() = Colors(
         Phase.MORNING, false,
         bg = LIGHT_BG,
-        primary = 0xFF81611F.toInt(),
+        primary = 0xFF83631F.toInt(),
         text = LIGHT_TEXT, outline = LIGHT_OUTLINE,
     )
 
     private fun dawnLight() = Colors(
         Phase.DAWN, false,
         bg = LIGHT_BG,
-        primary = 0xFF855A4B.toInt(),
+        primary = 0xFF7A6233.toInt(),
         text = LIGHT_TEXT, outline = LIGHT_OUTLINE,
     )
 
     private fun middayLight() = Colors(
         Phase.MIDDAY, false,
         bg = LIGHT_BG,
-        primary = 0xFF816124.toInt(),
+        primary = 0xFF86610F.toInt(),
         text = LIGHT_TEXT, outline = LIGHT_OUTLINE,
     )
 
     private fun afternoonLight() = Colors(
         Phase.AFTERNOON, false,
         bg = LIGHT_BG,
-        primary = 0xFF885B2F.toInt(),
+        primary = 0xFF85581A.toInt(),
         text = LIGHT_TEXT, outline = LIGHT_OUTLINE,
     )
 
     private fun duskLight() = Colors(
         Phase.DUSK, false,
         bg = LIGHT_BG,
-        primary = 0xFF835A51.toInt(),
+        primary = 0xFF7A5226.toInt(),
         text = LIGHT_TEXT, outline = LIGHT_OUTLINE,
     )
 
-    // Same warm charcoal and paper ink at night; the accent is the only cool-adjacent shift.
+    // Same warm charcoal and paper ink at night; the accent is a shade of the same gold.
     private const val DARK_BG = 0xFF12110E.toInt()
     private const val DARK_TEXT = 0xFFF4EFE5.toInt()
     private const val DARK_OUTLINE = 0xFF373128.toInt()
@@ -109,28 +109,28 @@ object TimePalette {
     private fun dawnDark() = Colors(
         Phase.DAWN, true,
         bg = DARK_BG,
-        primary = 0xFFE0A58B.toInt(),
+        primary = 0xFFE3C78A.toInt(),
         text = DARK_TEXT, outline = DARK_OUTLINE,
     )
 
     private fun middayDark() = Colors(
         Phase.MIDDAY, true,
         bg = DARK_BG,
-        primary = 0xFFE3B95C.toInt(),
+        primary = 0xFFE8C35A.toInt(),
         text = DARK_TEXT, outline = DARK_OUTLINE,
     )
 
     private fun afternoonDark() = Colors(
         Phase.AFTERNOON, true,
         bg = DARK_BG,
-        primary = 0xFFE2A56E.toInt(),
+        primary = 0xFFDDAA4A.toInt(),
         text = DARK_TEXT, outline = DARK_OUTLINE,
     )
 
     private fun duskDark() = Colors(
         Phase.DUSK, true,
         bg = DARK_BG,
-        primary = 0xFFDDB0A3.toInt(),
+        primary = 0xFFD9A860.toInt(),
         text = DARK_TEXT, outline = DARK_OUTLINE,
     )
 
