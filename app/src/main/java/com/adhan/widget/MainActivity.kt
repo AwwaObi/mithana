@@ -3,6 +3,7 @@ package com.adhan.widget
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Dialog
+import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -228,6 +229,11 @@ class MainActivity : AppCompatActivity() {
         }
 
         supportFragmentManager.registerFragmentLifecycleCallbacks(object : FragmentManager.FragmentLifecycleCallbacks() {
+            // Before the new screen's view is made: it arranges itself by the room it will have.
+            override fun onFragmentPreAttached(fm: FragmentManager, fragment: Fragment, context: Context) {
+                if (fragment.id == R.id.content) fitRail(fragment)
+            }
+
             override fun onFragmentStarted(fm: FragmentManager, fragment: Fragment) {
                 if (fm.findFragmentById(R.id.content) !== fragment) return
                 page.background = if (fragment !is QuranThemedFragment) lattice
@@ -237,8 +243,9 @@ class MainActivity : AppCompatActivity() {
             // On a wide screen each screen takes the width it uses, held to the middle; home and the
             // Quran reader lay themselves out (the day card and the two-page spread).
             override fun onFragmentViewCreated(fm: FragmentManager, fragment: Fragment, v: View, saved: Bundle?) {
-                if (fragment is TimesFragment || fragment is QuranFragment) return
                 if (fragment.id != R.id.content) return  // the screens themselves, not their inner parts
+                fitRail(fragment)  // back from a screen over it, or made again
+                if (fragment is TimesFragment || fragment is QuranFragment) return
                 WideScreen.center(v, (fragment as? WidePage)?.pageDp ?: WideScreen.MAX_DP)
             }
         }, false)
@@ -280,11 +287,11 @@ class MainActivity : AppCompatActivity() {
             findViewById<ImageView>(R.id.navHandle).setImageDrawable(
                 RailHandleDrawable(d, getColor(R.color.rail_navy), getColor(R.color.quran_gold), resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL),
             )
-            var before = WideScreen.arrangement(this)
+            arranged = WideScreen.arrangement(this)
             val tuck = RailTuck(navHolder(), content) { ended -> if (!ended) refitScreen() else {
                 val now = WideScreen.arrangement(this)
-                rebuildScreen(changed = now != before)
-                before = now
+                rebuildScreen(changed = now != arranged)
+                arranged = now
                 // The page stands elsewhere in the window now, over another part of the lattice.
                 supportFragmentManager.findFragmentById(R.id.content)?.view?.redrawBackdrops()
             } }
@@ -374,6 +381,28 @@ class MainActivity : AppCompatActivity() {
 
     /** The side rail's hiding in the edge; null where there is no rail. */
     private var railTuck: RailTuck? = null
+
+    /** What the screens last arranged themselves by ([WideScreen.arrangement]). */
+    private var arranged: List<Boolean> = emptyList()
+
+    /** The tour points at the rail's tabs: it stays out on every screen. */
+    private var touring = false
+
+    /**
+     * The Quran takes the rail's room: it opens with the rail in its edge, and the handle brings it
+     * back for that visit (the user, 2026-12-25). Every other screen has it as the user left it.
+     */
+    private fun fitRail(screen: Fragment) {
+        val tuck = railTuck ?: return
+        if (touring) return
+        val quran = screen is QuranFragment
+        tuck.keeps = !quran
+        val hide = quran || WideScreen.railTucked(this)
+        if (hide == tuck.tucked) return
+        tuck.set(hide, animate = false, keep = false, tell = false)
+        arranged = WideScreen.arrangement(this)
+        ViewCompat.requestApplyInsets(findViewById(R.id.content))
+    }
 
     /** The rail went or came back: the open screen takes the page's new width. */
     private fun refitScreen() {
@@ -605,7 +634,9 @@ class MainActivity : AppCompatActivity() {
         if (GuideFragment.neverSeen(this)) GuideFragment.setOfferDue(this, true)
         val hidden = railTuck?.tucked == true
         railTuck?.set(false, animate = false, keep = false)  // the tour points at the tabs
+        touring = true
         CoachTour.start(this, tourSteps()) {
+            touring = false
             GuideFragment.seen(this)
             tourOpenTab(R.id.nav_times)
             if (hidden) railTuck?.set(true, animate = true, keep = false)

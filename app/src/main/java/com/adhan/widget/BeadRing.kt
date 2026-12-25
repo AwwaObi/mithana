@@ -48,17 +48,20 @@ class BeadRing(ctx: Context) : Drawable() {
     /** The widest a bead gets, whatever the round: the ring keeps its size when the target changes. */
     private val most = 7.5f * d
 
+    /** The radius of the octagon, which the words stay in, in a ring [size] across: the beads take the same room at any size. */
+    fun inside(size: Int): Float = size / 2f - most * 2.3f - 11 * d
+
     override fun draw(canvas: Canvas) {
         val cx = bounds.exactCenterX()
         val cy = bounds.exactCenterY()
         val ring = min(bounds.width(), bounds.height()) / 2f - most * 1.3f
         if (ring <= 0f) return
-        // The octagon, flat side up.
-        octagon(cx, cy, ring - most - 6 * d)
+        // The octagon, flat side up: the plaited line is its edge, the ground ends at that line's outer side.
+        val radius = inside(min(bounds.width(), bounds.height()))
+        octagon(cx, cy, radius + 2 * d)
         fill.color = ground
         canvas.drawPath(path, fill)
-        canvas.drawPath(path, line)
-        rim(canvas, cx, cy, ring - most - 16 * d)
+        rim(canvas, cx, cy, radius)
 
         // The long bead takes the room of two.
         val step = (2 * PI / (beads + 2)).toFloat()
@@ -82,7 +85,7 @@ class BeadRing(ctx: Context) : Drawable() {
         canvas.drawPath(path, fill)
     }
 
-    /** A plaited line inside the octagon's edge, a small woven star at each of its corners. */
+    /** The octagon's edge, a plaited line, a small woven star at each of its corners. */
     private fun rim(canvas: Canvas, cx: Float, cy: Float, radius: Float) {
         if (radius <= 0f) return
         // In a layer of its own: the art clears what is under each strap.

@@ -31,6 +31,9 @@ class RailTuck(private val holder: View, private val content: View, private val 
     var tucked = false
         private set
 
+    /** Whether hiding or showing it is the choice kept for every screen; not over the Quran, which hides it by itself. */
+    var keeps = true
+
     init {
         // Over the page while it moves and while only the handle is left.
         holder.translationZ = d
@@ -44,22 +47,25 @@ class RailTuck(private val holder: View, private val content: View, private val 
         }
     }
 
-    /** [keep] false: for now only, the user's own choice stays saved as it was (the tour). */
-    fun set(tuck: Boolean, animate: Boolean, keep: Boolean = true) {
+    /**
+     * [keep] false: for now only, the user's own choice stays saved as it was (the tour). [tell] false:
+     * [onRoom] isn't told, the screen that will use the room is only now being made.
+     */
+    fun set(tuck: Boolean, animate: Boolean, keep: Boolean = true, tell: Boolean = true) {
         if (tuck == tucked) return
         tucked = tuck
-        if (keep) WideScreen.setRailTucked(ctx, tuck)
+        if (keep && keeps) WideScreen.setRailTucked(ctx, tuck)
         WideScreen.railShown = !tuck
         val width = holder.layoutParams.width
         // Set anew: a margin by reading direction is worked out only then.
         holder.layoutParams = (holder.layoutParams as ViewGroup.MarginLayoutParams).apply { marginEnd = if (tuck) -width else 0 }
-        onRoom(false)
+        if (tell) onRoom(false)
         listOf(panel, handle, content).forEach { it.animate().cancel() }
         val gone = outward * width
         if (!animate) {
             panel.translationX = if (tuck) gone else 0f
             settle()
-            onRoom(true)
+            if (tell) onRoom(true)
             return
         }
         // The page is laid out once, at its new width, and slides with the panel to its place.
@@ -83,6 +89,16 @@ class RailTuck(private val holder: View, private val content: View, private val 
         if (!tucked) return
         handle.translationX = outward * handle.layoutParams.width
         handle.animate().translationX(0f).setDuration(MOVE_MS / 2)
+        showHandle()
+    }
+
+    private val fade = Runnable { handle.animate().alpha(FAINT).setDuration(FADE_MS) }
+
+    /** The handle in full, then faint so it doesn't draw the eye from the page (the user, 2026-12-25); it takes a touch all the same. */
+    private fun showHandle() {
+        handle.removeCallbacks(fade)
+        handle.alpha = 1f
+        handle.postDelayed(fade, FULL_MS)
     }
 
     /** The handle can be pulled out as well as tapped. */
@@ -92,7 +108,12 @@ class RailTuck(private val holder: View, private val content: View, private val 
         var from = 0f
         handle.setOnTouchListener { v, e ->
             when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN -> from = e.rawX
+                MotionEvent.ACTION_DOWN -> {
+                    from = e.rawX
+                    handle.animate().cancel()
+                    handle.translationX = 0f
+                    showHandle()
+                }
                 MotionEvent.ACTION_MOVE -> if (tucked && abs(e.rawX - from) > slop && (e.rawX - from) * outward < 0) {
                     v.isPressed = false
                     v.cancelLongPress()
@@ -106,5 +127,10 @@ class RailTuck(private val holder: View, private val content: View, private val 
 
     private companion object {
         const val MOVE_MS = 240L
+
+        /** How long the handle shows in full, how long it takes to fade, and what is left of it. */
+        const val FULL_MS = 3000L
+        const val FADE_MS = 600L
+        const val FAINT = 0.25f
     }
 }

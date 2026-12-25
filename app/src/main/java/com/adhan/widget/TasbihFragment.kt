@@ -30,6 +30,8 @@ class TasbihFragment : Fragment(), KeyHandler, WidePage {
     private lateinit var phraseView: TextView
     private lateinit var roundView: TextView
     private lateinit var circle: View
+    /** The words' size against the usual one, as the octagon's. */
+    private var wordScale = 1f
     private lateinit var beads: BeadRing
 
     private fun sp() = requireContext().getSharedPreferences("tasbih", android.content.Context.MODE_PRIVATE)
@@ -97,14 +99,17 @@ class TasbihFragment : Fragment(), KeyHandler, WidePage {
                 })
             })
         }
+        lateinit var words: LinearLayout
         // The words are sized by the octagon, not the phone's font size: it doesn't grow with
         // that, and is smaller beside the choices or under a tall card, so they'd run over its rim.
         fun fitWords(size: Int) {
-            val scale = (size / (316 * d)).coerceAtMost(1.1f)
-            fun TextView.dip(v: Float) = setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, v * scale)
-            phraseView.dip(26f)
-            countView.dip(64f)
-            roundView.dip(12f)
+            wordScale = (beads.inside(size) / beads.inside(dp(316))).coerceIn(0.1f, 1.1f)
+            fun TextView.dip(v: Float) = setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, v)
+            fitPhrase()
+            countView.dip(64f * wordScale)
+            roundView.dip((12f * wordScale).coerceAtLeast(7f))
+            // They keep inside its slanted sides.
+            (size * 0.19f).toInt().let { words.setPadding(it, 0, it, 0) }
         }
         phraseView = TextView(ctx).apply {
             gravity = Gravity.CENTER
@@ -114,15 +119,16 @@ class TasbihFragment : Fragment(), KeyHandler, WidePage {
         countView = TextView(ctx).apply {
             gravity = Gravity.CENTER
             fontFeatureSettings = "tnum"
+            includeFontPadding = false  // the three lines stand close, clear of the frame
             setTextColor(ctx.getColor(R.color.on_surface))
             setTypeface(typeface, android.graphics.Typeface.BOLD)
         }
         roundView = TextView(ctx).apply {
             setTextAppearance(R.style.Text_BodySmall)
+            includeFontPadding = false
             gravity = Gravity.CENTER
             setTextColor(ctx.getColor(R.color.on_surface_variant))
         }
-        lateinit var words: LinearLayout
         circle = FrameLayout(ctx).apply {
             isClickable = true
             isFocusable = true
@@ -157,8 +163,6 @@ class TasbihFragment : Fragment(), KeyHandler, WidePage {
                     if (size > 0 && circle.layoutParams.width != size) {
                         circle.layoutParams = FrameLayout.LayoutParams(size, size, Gravity.CENTER)
                         fitWords(size)
-                        // The words keep inside the octagon.
-                        (size * 0.19f).toInt().let { words.setPadding(it, 0, it, 0) }
                     }
                 }
             }
@@ -181,6 +185,16 @@ class TasbihFragment : Fragment(), KeyHandler, WidePage {
         }
     }
 
+    /** The dhikr at its usual size, or smaller where a long one would run over the octagon's slanted frame. */
+    private fun fitPhrase() {
+        val scale = wordScale * resources.displayMetrics.density
+        val usual = 26f * scale
+        val paint = android.text.TextPaint(phraseView.paint).apply { textSize = usual }
+        val wide = paint.measureText(phraseView.text.toString())
+        val room = 126f * scale
+        phraseView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, if (wide > room) usual * room / wide else usual)
+    }
+
     private fun tick(v: View) {
         count += 1
         val done = target > 0 && count % target == 0
@@ -191,6 +205,7 @@ class TasbihFragment : Fragment(), KeyHandler, WidePage {
     private fun show() {
         if (!::countView.isInitialized) return
         phraseView.text = phrases[phrase]
+        fitPhrase()
         val n = count
         countView.text = L.digits((if (target > 0) n % target else n).toString())
         // Without a target the beads go round every 33.

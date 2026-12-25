@@ -198,7 +198,7 @@ class MonthTableFragment : Fragment(), WidePage, Refreshable {
             // Once the width is known: with large text (or long day names) the whole table is set
             // a little smaller, one size for all of it, so no time is ever cut off.
             addOnLayoutChangeListener { v, left, _, right, _, oldLeft, _, oldRight, _ ->
-                if (right - left != oldRight - oldLeft) v.post { fitCells(this, cols) }
+                if (right - left != oldRight - oldLeft) v.post { if (isAdded && view != null) fitCells(this, cols) }
             }
             // The column names of an ordinary day: on a Friday name() calls Dhuhr «الجمعة».
             val plainDay = today.with(java.time.temporal.TemporalAdjusters.nextOrSame(DayOfWeek.MONDAY))
