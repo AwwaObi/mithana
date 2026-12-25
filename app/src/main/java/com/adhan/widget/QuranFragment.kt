@@ -2273,7 +2273,7 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         }
 
         fun sectionAction(label: String, icon: Int, onClick: () -> Unit) =
-            MaterialButton(ctx, null, com.google.android.material.R.attr.borderlessButtonStyle).apply {
+            MaterialButton(ctx, null, android.R.attr.borderlessButtonStyle).apply {
                 text = label
                 minHeight = dp(48)
                 insetTop = 0
