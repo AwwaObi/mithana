@@ -72,6 +72,38 @@ class ScreenMadeAgainTest {
         for (id in listOf(R.id.todayCard, R.id.shortcutsBlock, R.id.hadithCard, R.id.sunnahCard)) assertNotNull(home.findViewById<View>(id))
     }
 
+    @Test @Config(qualifiers = "w700dp-h900dp")
+    fun theQuranHidesTheRailAndLeavesItAsItWas() {
+        val main = main()
+        assertTrue(WideScreen.railShown)
+        main.openTab(R.id.nav_quran)
+        assertTrue(main.shown() is QuranFragment)
+        assertFalse(WideScreen.railShown)
+        // Brought back over the Quran, and hidden there again: for that visit only.
+        main.findViewById<View>(R.id.navHandle).performClick()
+        assertTrue(WideScreen.railShown)
+        main.findViewById<View>(R.id.navHide).performClick()
+        assertFalse(WideScreen.railShown)
+        assertFalse(WideScreen.railTucked(main))
+        main.openTab(R.id.nav_times)
+        assertTrue(main.shown() is TimesFragment)
+        assertTrue(WideScreen.railShown)
+    }
+
+    @Test @Config(qualifiers = "w700dp-h900dp")
+    fun aRailTheUserHidStaysHiddenAfterTheQuran() {
+        WideScreen.setRailTucked(app, true)
+        val main = main()
+        main.openTab(R.id.nav_quran)
+        main.shown()
+        main.findViewById<View>(R.id.navHandle).performClick()
+        assertTrue(WideScreen.railShown)
+        assertTrue(WideScreen.railTucked(main))
+        main.openTab(R.id.nav_times)
+        main.shown()
+        assertFalse(WideScreen.railShown)
+    }
+
     @Test fun theMonthChosenStays() {
         val main = main()
         main.push(MonthTableFragment())

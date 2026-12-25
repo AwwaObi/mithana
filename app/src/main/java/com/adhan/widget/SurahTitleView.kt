@@ -56,14 +56,16 @@ internal class SurahTitleView(ctx: Context) : View(ctx) {
         val width = (w - 2 * edge) / scale
         val centre = width / 2
         // A share of the line on a phone; on a wide page no more than the longest name needs.
-        val flat = (width * .40f).coerceAtMost(420f)
+        var flat = (width * .40f).coerceAtMost(420f)
         val side = centre - flat / 2 - TIP
-        room = (flat + 24f) * scale
         // As many medallions as keep nearest their own shape, neither flattened nor squeezed.
         fun stretchOf(n: Int) = side / (n * PERIOD - EYE)
         val few = ((side + EYE) / PERIOD).toInt().coerceAtLeast(1)
         val count = if (stretchOf(few) * stretchOf(few + 1) > 1f) few + 1 else few
-        val stretch = stretchOf(count)
+        // Where one more has no room, what is left goes to the name rather than to a flat medallion.
+        val stretch = stretchOf(count).coerceAtMost(1.1f)
+        flat = width - 2 * (TIP + stretch * (count * PERIOD - EYE))
+        room = (flat + 24f) * scale
         for (i in 0 until count) {
             val x = i * PERIOD * stretch
             for (upper in booleanArrayOf(true, false)) {

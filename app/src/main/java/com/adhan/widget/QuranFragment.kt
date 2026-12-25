@@ -147,7 +147,9 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         val page = readerPages.getOrNull(p) ?: return f.base
         if (!page.whole) return f.base
         if (f.sizes[p].isNaN()) {
-            val scale = f.algorithm.pageScale(page, f.usual, { readerParagraph(it, f.style, f.colours) }, QuranData::suraOf, f.min / f.base, f.maxGrowth, even = spread)
+            // Al-Fatiha, alone on its page of the open mushaf, grows to fill it.
+            val growth = if (spread && p == 0) maxOf(f.maxGrowth, FATIHA_MAX_GROWTH) else f.maxGrowth
+            val scale = f.algorithm.pageScale(page, f.usual, { readerParagraph(it, f.style, f.colours) }, QuranData::suraOf, f.min / f.base, growth, even = spread)
             f.sizes[p] = (f.base * scale).coerceIn(f.min, 44f)
         }
         return f.sizes[p]
@@ -188,11 +190,13 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
 
     private val wideReader get() = context?.let(WideScreen::isWide) == true
 
-    /** Around the open mushaf: its margin from the screen's sides, and each page's frame padding. */
+    /** Around the open mushaf: its margin from the screen's sides. */
     private val spreadMargin get() = 0
     /** The open mushaf's one frame round both pages: its inset to the pages. */
     private val spreadInset get() = 0
-    private val framePad get() = (14 * d).toInt()
+    /** What a page of it adds to its text's own margins: outside, clear of the hidden rail's handle, and at the spine. */
+    private val outerSide get() = (8 * d).toInt()
+    private val spineSide get() = (2 * d).toInt()
 
     /**
      * Page turning in page mode: right-to-left (the next page comes from the left, as in a
@@ -283,6 +287,11 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
 
     private val night get() = if (prefs.getBoolean("fullscreen", false)) prefs.getBoolean("fullscreen_dark", false) else requireContext().isDarkAppearance()
 
+    /** What the page and the bars over it are painted with: the app's colour, or paper with its grain. */
+    private fun pageSurface(): android.graphics.drawable.Drawable =
+        if (paper) PaperTexture.of(resources, pageColor)
+        else android.graphics.drawable.ColorDrawable(requireContext().getColor(R.color.bg))
+
     private val pageColor get() = if (night) 0xFF242822.toInt() else 0xFFF2EADB.toInt()
     private val paperAccent get() = if (night) requireContext().getColor(R.color.quran_gold) else 0xFF765C3D.toInt()
     private val ink get() = when {
@@ -301,13 +310,13 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         val ctx = reader.context
         val paperEnabled = paper
         val bg = if (paperEnabled) pageColor else ctx.getColor(R.color.bg)
-        reader.setBackgroundColor(bg)
-        // The page goes on round the side rail's panel.
-        if (activity?.findViewById<View>(R.id.navScroll) != null) activity?.findViewById<View>(R.id.root)?.setBackgroundColor(bg)
-        reader.findViewById<View>(R.id.readingAppBar).setBackgroundColor(bg)
+        reader.background = pageSurface()
+        // The page goes on behind the status bar and the camera, and round the side rail's panel.
+        activity?.run { findViewById<View>(if (findViewById<View>(R.id.navScroll) != null) R.id.root else R.id.content) }?.background = pageSurface()
+        reader.findViewById<View>(R.id.readingAppBar).background = pageSurface()
         val accent = if (paperEnabled) paperAccent else ctx.getColor(R.color.primary)
         // The row that stays while scrolling covers the one that goes up behind it.
-        reader.findViewById<View>(R.id.infoBar).setBackgroundColor(bg)
+        reader.findViewById<View>(R.id.infoBar).background = pageSurface()
         // Opaque: on the phone it lies over the page.
         reader.findViewById<MaterialButton>(R.id.btnResume).backgroundTintList = ColorStateList.valueOf(bg)
         scrubber.setColors(accent, ink)
@@ -2281,6 +2290,7 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
                 setPadding(0, 0, 0, 0)
                 gravity = Gravity.START or Gravity.CENTER_VERTICAL
                 setTextAppearance(R.style.Text_TitleMedium)
+                isAllCaps = false
                 setTextColor(ctx.getColor(R.color.on_surface))
                 iconGravity = MaterialButton.ICON_GRAVITY_START
                 iconPadding = dp(14)
@@ -4581,11 +4591,11 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
     private fun updateReaderPages() {
         if (view == null || !pageMode || items.isEmpty() || pager.adapter == null) return
         // Each page of a spread is measured at its half of the width, less the gutter between them.
-        // The open mushaf: inside its side margins, and each page inside its frame.
-        val frame = if (spread) framePad * 2 else 0
+        // The open mushaf: inside its side margins, from the strip above to the bar below.
+        val sides = if (spread) outerSide + spineSide else 0
         val inset = if (spread) spreadInset * 2 else 0
-        val width = if (spread) (pager.width - pager.paddingLeft - pager.paddingRight - inset - spreadGap) / 2 - frame else pager.width
-        val height = pager.height - pager.paddingBottom - frame - inset
+        val width = if (spread) (pager.width - pager.paddingLeft - pager.paddingRight - inset - spreadGap) / 2 - sides else pager.width
+        val height = pager.height - pager.paddingBottom - inset
         if (width <= 0 || height <= 0) return
         val ctx = pager.context
         val style = marks ?: return
@@ -5289,14 +5299,14 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
                 val content = LinearLayout(ctx).apply {
                     orientation = LinearLayout.VERTICAL
                     layoutDirection = View.LAYOUT_DIRECTION_RTL
-                    setPadding(0, (8 * d).toInt(), 0, 0)
+                    setPadding(0, ((if (type == 2) 4 else 8) * d).toInt(), 0, 0)
                 }
                 val scroll = NestedScrollView(ctx).apply {
                     isNestedScrollingEnabled = false
                     overScrollMode = View.OVER_SCROLL_NEVER
                     isVerticalScrollBarEnabled = false
-                    // A page of the open mushaf sits inside its frame (measured in updateReaderPages).
-                    if (type == 2) setPadding(framePad, framePad, framePad, framePad)
+                    // Measured in updateReaderPages.
+                    if (type == 2) setPadding(if (i == 0) spineSide else outerSide, 0, if (i == 0) outerSide else spineSide, 0)
                     addView(content)
                 }
                 row.addView(scroll, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
@@ -5318,12 +5328,14 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
                 t("صفحة {0} وصفحة {1}", QuranData.arabicDigits(first + 1), QuranData.arabicDigits(first + 2))
             else t("صفحة {0}", QuranData.arabicDigits(first + 1))
             holder.root.removeViews(1, holder.root.childCount - 1)
+            // Room for the fixed row of arrows over it, which stays still while the pages turn.
+            val footer = pageFooter(first, readerPages.size) {}.apply { visibility = View.INVISIBLE }
             holder.contents.forEachIndexed { i, content ->
                 val scroll = holder.scrolls[i]
                 scroll.scrollTo(0, 0)
                 // Pages are opaque: the next one lies under the turning leaf (turnPages). No card
                 // round them: two pages filling the screen, the spine's line between (the user).
-                scroll.background = android.graphics.drawable.ColorDrawable(if (paper) pageColor else ctx.getColor(R.color.bg))
+                scroll.background = pageSurface()
                 content.removeAllViews()
                 val p = first + i
                 // The last spread of an odd count has its left page empty.
@@ -5345,9 +5357,31 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
                         setTextColor(ink)
                     })
                 }
+                if (spread) readerLayout?.let { fillHeight(content, it, footer) }
             }
-            // Room for the fixed row of arrows over it, which stays still while the pages turn.
-            holder.root.addView(pageFooter(first, readerPages.size) {}.apply { visibility = View.INVISIBLE })
+            holder.root.addView(footer)
+        }
+
+        /**
+         * A page of the open mushaf reaches its foot: what its lines leave under them is shared out
+         * between them, up to a quarter of a line each.
+         */
+        private fun fillHeight(content: LinearLayout, page: ReaderLayout, footer: View) {
+            val across = View.MeasureSpec.makeMeasureSpec(page.width, View.MeasureSpec.EXACTLY)
+            val free = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            footer.measure(across, free)
+            content.measure(across, free)
+            val texts = (0 until content.childCount).mapNotNull { content.getChildAt(it) as? QuranTextView }
+            // Nothing is added under a text's last line.
+            val gaps = texts.sumOf { (it.lineCount - 1).coerceAtLeast(0) }
+            val left = page.height - footer.measuredHeight - content.measuredHeight
+            if (gaps == 0 || left <= 0) return
+            val each = minOf(left / gaps, texts.maxOf { it.lineHeight } / 4)
+            if (each <= 0) return
+            texts.forEach { it.setLineSpacing(each.toFloat(), readerLineSpacing) }
+            // Newer Android reuses a size measured before, even for a view waiting for layout: this drops it,
+            // or the page would keep its old height and cut its last line off.
+            content.requestLayout()
         }
     }
 
@@ -5406,6 +5440,9 @@ private const val BOTTOM_BAR_DP = 16
 private const val FONT_STEP = 2f
 /** How far a split page's text may grow past the chosen size to fill its height. */
 private const val SPLIT_MAX_GROWTH = 1.25f
+
+/** The same for Al-Fatiha in the open mushaf: it is alone on its page. */
+private const val FATIHA_MAX_GROWTH = 1.8f
 /** The key of a King Fahd layout, whose size is fitted rather than chosen. */
 private const val MADANI_SIZE = -1f
 /** The size the King Fahd pages are measured at before fitting, and the smallest allowed. */

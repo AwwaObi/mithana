@@ -84,6 +84,8 @@ class AlertsCheckFragment : GroupedFragment() {
             sign.setBounds(0, 0, dp(16), dp(16))
             setCompoundDrawablesRelative(sign, null, null, null)
             compoundDrawablePadding = dp(6)
+            // The sign, for a screen reader.
+            contentDescription = t("{0}: {1}", if (ok == null) t("ملاحظة") else if (ok) t("سليم") else t("مشكلة"), text)
         }
     }
 
