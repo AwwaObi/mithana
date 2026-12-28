@@ -1,6 +1,8 @@
 package com.adhan.widget.wear
 
 import android.Manifest
+import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.net.Uri
@@ -18,12 +20,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,7 +72,34 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= 33 && !WearAlerts.canNotify(this)) {
             askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
-        setContent { WearApp(::openExactAlarmSettings, ::allowNotifications, onSwipeClose = ::closeAfterSwipe) }
+        opened = savedInstanceState?.getInt(OPENED) ?: 0
+        // After a new intent the first one is still what a recreated activity gets.
+        tool = toolOf(if (savedInstanceState == null) intent.getStringExtra(TOOL) else savedInstanceState.getString(TOOL))
+        setContent { key(opened) { WearApp(tool, ::openExactAlarmSettings, ::allowNotifications, onSwipeClose = ::closeAfterSwipe) } }
+    }
+
+    /** The page asked for by the last intent, and how many of them began the app's screens anew. */
+    private var tool by mutableStateOf<Tool?>(null)
+    private var opened by mutableIntStateOf(0)
+
+    private fun toolOf(name: String?) = Tool.entries.firstOrNull { it.name == name }
+
+    /**
+     * Opened again while still there. From the watch face, the tile or an alert it shows what was asked for,
+     * not the page left open; from the list of apps it goes on where it was, unless that was a shortcut's page.
+     */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val asked = toolOf(intent.getStringExtra(TOOL))
+        if (asked == tool && intent.action == Intent.ACTION_MAIN) return
+        tool = asked
+        opened++
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(TOOL, tool?.name)
+        outState.putInt(OPENED, opened)
     }
 
     /** Back from the watch's settings (exact alarms, notifications): the phone hears what changed. */
@@ -114,11 +145,27 @@ class MainActivity : ComponentActivity() {
     private fun openAppSettings() {
         runCatching { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) }
     }
+
+    companion object {
+        private const val TOOL = "tool"
+        private const val OPENED = "opened"
+
+        /** Opens the app, straight on [tool] when given one (from the watch face or a reminder). */
+        fun open(ctx: Context, tool: Tool? = null): PendingIntent {
+            val intent = Intent(ctx, MainActivity::class.java)
+            // A new start each time, so the page asked for shows whatever was open before.
+            if (tool != null) intent.putExtra(TOOL, tool.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            return PendingIntent.getActivity(ctx, if (tool == null) 0 else 1 + tool.ordinal, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        }
+    }
 }
 
-/** Three views of today's times, one under the other (swipe up or turn the crown), then the settings. */
+/**
+ * Three views of today's times, one under the other (swipe up or turn the crown), then the adhkar and
+ * qibla, and the settings. [tool]: the page opened straight away; leaving it leaves the app.
+ */
 @Composable
-fun WearApp(onAllowExact: () -> Unit, onAllowNotifications: () -> Unit, onSwipeClose: () -> Unit) {
+fun WearApp(tool: Tool?, onAllowExact: () -> Unit, onAllowNotifications: () -> Unit, onSwipeClose: () -> Unit) {
     val ctx = LocalContext.current
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     // Settings synced while the app is open, or permission given in Settings: read them again.
@@ -138,6 +185,13 @@ fun WearApp(onAllowExact: () -> Unit, onAllowNotifications: () -> Unit, onSwipeC
         }
     }
     val day = remember(now / 60_000, version) { DayTimes.at(now, WearSettings.place(ctx)) }
+    // The iqama of the prayer just called comes before the next prayer.
+    val wait = remember(now / 60_000, version) { DayTimes.spans(ctx, now, iqama = true).firstOrNull() }
+    val left = wait?.let { WearText.left(ctx, it.at, now) } ?: ""
+    val afterLeft = stringResource(R.string.after_fmt, left)
+    // Whose iqama: the star shows the next prayer's name above it.
+    val iqamaOf = stringResource(R.string.iqama_of, wait?.let { WearText.name(ctx, it.prayer, it.date) } ?: "")
+    val waitText = if (wait?.iqama == true) "$iqamaOf · $left" else afterLeft
     // Read as Compose resources: they follow a language change from the phone at once
     // (a context's getString inside remember would keep the old language).
     val openPhone = stringResource(R.string.open_phone)
@@ -158,8 +212,18 @@ fun WearApp(onAllowExact: () -> Unit, onAllowNotifications: () -> Unit, onSwipeC
         val pager = rememberPagerState(initialPage = remember { WearSettings.firstScreen(ctx) }, pageCount = { PAGES })
         val listScroll = rememberScrollState()
         val gridScroll = rememberScrollState()
+        val toolsScroll = rememberScrollState()
         val settingsScroll = rememberScrollState()
-        fun scrollOf(page: Int) = when (page) { 1 -> listScroll; 2 -> gridScroll; 3 -> settingsScroll; else -> null }
+        fun scrollOf(page: Int) = when (page) { 1 -> listScroll; 2 -> gridScroll; 3 -> toolsScroll; 4 -> settingsScroll; else -> null }
+        // The tasbih, qibla or adhkar, over everything.
+        var using by rememberSaveable { mutableStateOf(tool) }
+        using?.let {
+            // From the watch face, leaving it goes back there.
+            fun leave() { if (tool != null) onSwipeClose() else using = null }
+            BackHandler(onBack = ::leave)
+            BasicSwipeToDismissBox(onDismissed = ::leave) { isBackground -> if (!isBackground) ToolScreen(it) }
+            return@AppScaffold
+        }
         // A setting's list of values, over everything: a swipe or back returns to the settings.
         var choosing by remember { mutableStateOf<Choice?>(null) }
         fun chosen() { choosing = null; version++ }  // the times may be others now
@@ -205,9 +269,10 @@ fun WearApp(onAllowExact: () -> Unit, onAllowNotifications: () -> Unit, onSwipeC
                     rotaryScrollableBehavior = null,
                 ) { page ->
                     when (page) {
-                        0 -> StarScreen(day, note, onSwipeClose)
-                        1 -> ListScreen(day, listScroll)
+                        0 -> StarScreen(day, waitText, note, onSwipeClose)
+                        1 -> ListScreen(day, WearText.hijri(ctx, day.date, "d MMMM"), listScroll)
                         2 -> GridScreen(day, gridScroll)
+                        3 -> ToolsScreen(toolsScroll) { using = it }
                         else -> SettingsScreen(settingsScroll, note, version) { choosing = it }
                     }
                 }
@@ -227,8 +292,8 @@ fun WearApp(onAllowExact: () -> Unit, onAllowNotifications: () -> Unit, onSwipeC
     }
 }
 
-/** Star, list, grid and settings. */
-private const val PAGES = 4
+/** Star, list, grid, adhkar and qibla, settings. */
+private const val PAGES = 5
 
 /** A short line under the star: something the user should do (tap to do it, when [onTap] is set). */
 class Note(val text: String, val onTap: (() -> Unit)?)

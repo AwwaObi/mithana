@@ -82,6 +82,8 @@ class PageScrubber @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? 
     var onTuck: ((Boolean) -> Unit)? = null
     private val tabW = 24 * d
     private val tabH = 34 * d
+    /** Tucked in, the tab is only as wide as the text's margin: it never covers an ayah or a surah's title. */
+    private val tuckedW = MARGIN_DP * d
     private var tabDown = false
     /** What is seen of it: down the edge, the rest of the view is only the room of the page bubble. */
     val barWidth get() = if (horizontal) width.toFloat() else tabW
@@ -109,21 +111,23 @@ class PageScrubber @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? 
     }
 
     private fun drawTab(c: Canvas) {
-        // See-through, so the text behind it still shows.
-        r.set(0f, 0f, tabW, tabH)
+        // See-through, so the text behind it still shows. It takes a touch as wide as ever ([inTab]).
+        val w = if (tucked) tuckedW else tabW
+        r.set(0f, 0f, w, tabH)
         thumb.alpha = 90
-        cutRect(c, Shapes.SMALL * d, thumb)
+        cutRect(c, minOf(Shapes.SMALL * d, w / 3), thumb)
         thumb.alpha = 255
         arrow.color = thumb.color
         arrow.alpha = 230
         // «›» brings it out; «‹» tucks it in.
-        val cx = tabW / 2
+        val cx = w / 2
         val cy = tabH / 2
         val dir = if (tucked) 1 else -1
+        val reach = if (tucked) 1.5f * d else 3 * d
         path.reset()
-        path.moveTo(cx - dir * 3 * d, cy - 6 * d)
-        path.lineTo(cx + dir * 3 * d, cy)
-        path.lineTo(cx - dir * 3 * d, cy + 6 * d)
+        path.moveTo(cx - dir * reach, cy - 2 * reach)
+        path.lineTo(cx + dir * reach, cy)
+        path.lineTo(cx - dir * reach, cy + 2 * reach)
         c.drawPath(path, arrow)
         arrow.alpha = 255
     }
@@ -263,5 +267,10 @@ class PageScrubber @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? 
             onPage?.invoke(p)
         }
         invalidate()
+    }
+
+    companion object {
+        /** The scrolling text's margin at the screen's edge, while the bar isn't beside it. */
+        const val MARGIN_DP = 8
     }
 }

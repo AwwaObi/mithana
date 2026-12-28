@@ -22,7 +22,7 @@ android {
         minSdk = 30
         targetSdk = 36
         // Its own range so a watch build never takes a phone build's code: 1_000_000 + the phone's.
-        versionCode = 1_000_059
+        versionCode = 1_000_060
         versionName = "6.0"
     }
 
@@ -67,6 +67,29 @@ kotlin {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
     }
+}
+
+/** The phone's adhkar, one copy for both apps. */
+abstract class CopyAdhkar : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val from: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val into: DirectoryProperty
+
+    @TaskAction
+    fun copy() {
+        from.get().asFile.copyTo(into.get().file("adhkar.json").asFile, overwrite = true)
+    }
+}
+
+val copyAdhkar = tasks.register<CopyAdhkar>("copyAdhkar") {
+    from.set(rootProject.file("app/src/main/assets/adhkar.json"))
+}
+
+androidComponents {
+    onVariants { it.sources.assets?.addGeneratedSourceDirectory(copyAdhkar, CopyAdhkar::into) }
 }
 
 dependencies {

@@ -3445,7 +3445,7 @@ class QuranFragment : QuranThemedFragment(), KeyHandler {
         // thumb (24dp wide, at the left edge), on the other side close to the screen's edge.
         val shown = scrubberOn && !scrubber.tucked
         val density = resources.displayMetrics.density
-        val left = ((if (shown) 30 else 8) * density).toInt()
+        val left = ((if (shown) 30 else PageScrubber.MARGIN_DP) * density).toInt()
         val right = ((if (shown) 12 else 8) * density).toInt()
         if (v.paddingLeft != left || v.paddingRight != right) v.setPadding(left, v.paddingTop, right, v.paddingBottom)
     }

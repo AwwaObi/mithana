@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -96,9 +97,9 @@ internal fun BoxScope.ScrollBar(state: ScrollState) {
     if (state.canScrollForward || state.canScrollBackward) ScrollIndicator(state, Modifier.align(Alignment.CenterEnd))
 }
 
-/** One prayer at a time inside the eight-point star; swipe sideways for the others. */
+/** One prayer at a time inside the eight-point star; swipe sideways for the others. [wait]: how long until the next one, under its time. */
 @Composable
-fun StarScreen(day: DayTimes, note: Note?, onSwipeClose: () -> Unit) {
+fun StarScreen(day: DayTimes, wait: String, note: Note?, onSwipeClose: () -> Unit) {
     val ctx = LocalContext.current
     val pager = rememberPagerState(initialPage = day.next, pageCount = { 6 })
     // Left open past a prayer: the screen moves on with it, unless another prayer is being looked at.
@@ -190,11 +191,21 @@ fun StarScreen(day: DayTimes, note: Note?, onSwipeClose: () -> Unit) {
             val now = i == day.next
             val color = if (now) WearColors.teal else WearColors.text
             Column(Modifier.alpha(if (shown) 1f else 0f).then(if (shown) Modifier else Modifier.clearAndSetSemantics {}), horizontalAlignment = Alignment.CenterHorizontally) {
-                PrayerIcon(i, Modifier.size(s * (if (tight) 0.13f else 0.17f) / fontScale))
-                Spacer(Modifier.height(s * 0.04f / fontScale))
+                PrayerIcon(i, Modifier.size(s * (if (tight) 0.13f else 0.15f) / fontScale))
+                Spacer(Modifier.height(s * (if (tight) 0.04f else 0.02f) / fontScale))
                 // Held inside the star: a long name (fr, in, ms) wraps instead of reaching the edge.
                 BasicText(WearText.name(ctx, i, day.date), style = style((s * 0.1f).sp(), color), modifier = Modifier.widthIn(max = s * 0.72f))
                 TimeText(day.times[i], day.zone, (s * 0.15f).sp(), (s * 0.1f).sp(), color)
+                // Its room is kept on the other pages, so the marks stay still; a note needs it more.
+                if (!tight) Box(contentAlignment = Alignment.Center) {
+                    val small = style((s * 0.06f).sp(), WearColors.text.copy(alpha = 0.8f), bold = false)
+                    BasicText(" ", style = small, modifier = Modifier.clearAndSetSemantics {})
+                    // One line, smaller if it must be: the marks under it have no room to move down.
+                    if (now) BasicText(
+                        wait, style = small, modifier = Modifier.widthIn(max = s * 0.62f), maxLines = 1,
+                        autoSize = TextAutoSize.StepBased((9f / fontScale).sp, small.fontSize, 0.25.sp),
+                    )
+                }
             }
         }
 
@@ -271,9 +282,9 @@ fun StarScreen(day: DayTimes, note: Note?, onSwipeClose: () -> Unit) {
     }
 }
 
-/** Today's six times as a list under an arch. */
+/** Today's six times as a list under an arch, headed by the Hijri date. */
 @Composable
-fun ListScreen(day: DayTimes, scroll: ScrollState) {
+fun ListScreen(day: DayTimes, hijri: String, scroll: ScrollState) {
     BoxWithConstraints(Modifier.fillMaxSize().background(WearColors.bg)) {
         val s = minOf(maxWidth, maxHeight)
         val screenH = maxHeight
@@ -309,7 +320,7 @@ fun ListScreen(day: DayTimes, scroll: ScrollState) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     val ctx = LocalContext.current
-                    BasicText(stringResource(R.string.times_short), style = style((s * 0.085f).sp(), family = WearFonts.kufi, bold = false), modifier = Modifier.width(s * 0.56f))
+                    BasicText(hijri, style = style((s * 0.075f).sp(), family = WearFonts.kufi, bold = false), modifier = Modifier.width(s * 0.56f))
                     Spacer(Modifier.height(s * 0.01f))
                     for (i in 0 until 6) {
                         val now = i == day.next

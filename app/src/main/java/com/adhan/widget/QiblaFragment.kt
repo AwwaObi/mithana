@@ -22,7 +22,6 @@ import androidx.core.content.res.ResourcesCompat
 import androidx.fragment.app.Fragment
 import kotlin.math.abs
 import kotlin.math.asin
-import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -256,18 +255,10 @@ class QiblaFragment : Fragment(R.layout.activity_qibla), SensorEventListener, Re
     }
 
     companion object {
-        const val KAABA_LAT = 21.422487
-        const val KAABA_LNG = 39.826206
+        const val KAABA_LAT = Qibla.KAABA_LAT
+        const val KAABA_LNG = Qibla.KAABA_LNG
 
-        /** Initial great-circle bearing (degrees from true north). */
-        fun bearingTo(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Float {
-            val p1 = Math.toRadians(lat1)
-            val p2 = Math.toRadians(lat2)
-            val dl = Math.toRadians(lng2 - lng1)
-            val y = sin(dl) * cos(p2)
-            val x = cos(p1) * sin(p2) - sin(p1) * cos(p2) * cos(dl)
-            return ((Math.toDegrees(atan2(y, x)) + 360) % 360).toFloat()
-        }
+        fun bearingTo(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Float = Qibla.bearingTo(lat1, lng1, lat2, lng2)
 
         fun distanceKm(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Double {
             val dp = Math.toRadians(lat2 - lat1)

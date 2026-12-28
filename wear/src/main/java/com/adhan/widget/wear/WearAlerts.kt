@@ -6,7 +6,6 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -14,7 +13,6 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.wear.tiles.TileService
-import androidx.wear.watchface.complications.datasource.ComplicationDataSourceUpdateRequester
 import com.adhan.widget.WatchPlan
 
 /**
@@ -37,9 +35,7 @@ object WearAlerts {
     fun refreshAll(ctx: Context) {
         scheduleNext(ctx)
         runCatching { TileService.getUpdater(ctx).requestUpdate(NextPrayerTile::class.java) }
-        runCatching {
-            ComplicationDataSourceUpdateRequester.create(ctx, ComponentName(ctx, NextPrayerComplication::class.java)).requestUpdateAll()
-        }
+        runCatching { FaceSource.refresh(ctx) }
         reportReady(ctx)
     }
 
@@ -212,7 +208,9 @@ object WearAlerts {
         val zone = WearSettings.place(ctx).zone
         val adhan = e.type == WatchPlan.Type.ADHAN
         val title = WearText.alertTitle(ctx, e, now)
-        val open = PendingIntent.getActivity(ctx, 0, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        // The morning and evening reminders open the adhkar themselves, as on the phone.
+        val adhkar = e.type == WatchPlan.Type.NUDGE && (e.id == WatchPlan.MORNING || e.id == WatchPlan.EVENING)
+        val open = MainActivity.open(ctx, if (adhkar) Tool.ADHKAR else null)
         // A reminder shows the adhan's time; it goes when the adhan comes.
         val shownAt = if (e.type == WatchPlan.Type.REMINDER) e.prayerAt else e.at
         val n = NotificationCompat.Builder(ctx, channel(ctx, extra = !adhan))

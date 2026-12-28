@@ -255,7 +255,7 @@ private fun reminderLabel(minutes: Int?): String = when (minutes) {
 
 /** A title and rows that scroll; [content] gets the screen's size, which the rows take their share of. */
 @Composable
-private fun SettingsPage(title: String, scroll: ScrollState, modifier: Modifier = Modifier, content: @Composable (Dp) -> Unit) {
+internal fun SettingsPage(title: String, scroll: ScrollState, modifier: Modifier = Modifier, content: @Composable (Dp) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize().background(WearColors.bg)) {
         val s = minOf(maxWidth, maxHeight)
         Canvas(Modifier.fillMaxSize()) { lattice() }
@@ -276,12 +276,12 @@ private fun SettingsPage(title: String, scroll: ScrollState, modifier: Modifier 
 }
 
 @Composable
-private fun Heading(s: Dp, text: Int) = BasicText(
+internal fun Heading(s: Dp, text: Int) = BasicText(
     stringResource(text), style = style((s * 0.055f).sp(), WearColors.text.copy(alpha = 0.7f), bold = false),
     modifier = Modifier.width(s * 0.7f).padding(top = s * 0.03f).semantics { heading() },
 )
 
-private val ROW = CutCornerShape(5.dp)
+internal val ROW = CutCornerShape(5.dp)
 
 @Composable
 private fun RowBox(s: Dp, modifier: Modifier, content: @Composable () -> Unit) = Row(
@@ -320,13 +320,13 @@ private fun ValueRow(s: Dp, name: String, value: String, onTap: () -> Unit) = Ro
 }
 
 @Composable
-private fun OptionRow(s: Dp, name: String, chosen: Boolean, onTap: () -> Unit) =
+internal fun OptionRow(s: Dp, name: String, chosen: Boolean, onTap: () -> Unit) =
     RowBox(s, Modifier.then(if (chosen) Modifier.border(1.5.dp, WearColors.gold, ROW) else Modifier).selectable(chosen, role = Role.RadioButton, onClick = onTap)) {
         BasicText(name, style = style((s * 0.062f).sp(), if (chosen) WearColors.gold else WearColors.text, bold = chosen).copy(textAlign = START))
     }
 
 @Composable
-private fun ActionRow(s: Dp, name: String, onTap: () -> Unit) = Box(
+internal fun ActionRow(s: Dp, name: String, onTap: () -> Unit) = Box(
     Modifier.width(s * 0.8f).heightIn(min = 48.dp).border(1.dp, WearColors.gold, ROW).clickable(role = Role.Button, onClick = onTap)
         .padding(horizontal = s * 0.05f, vertical = 6.dp),
     contentAlignment = Alignment.Center,

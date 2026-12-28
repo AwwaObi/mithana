@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import com.adhan.widget.CalcMethod
 import com.adhan.widget.PrayerCalculator
 import com.adhan.widget.SharedTimes
+import com.adhan.widget.WatchFace
 import com.adhan.widget.WatchPlan
 import java.time.Instant
 import java.time.LocalDate
@@ -53,8 +54,13 @@ object WearSettings {
         )
     }
 
+    /** Whose midnight changes the date: the phone's place, or the watch's own until it is known. */
+    fun zone(ctx: Context): ZoneId = if (hasPlace(ctx)) place(ctx).zone else ZoneId.systemDefault()
+
     fun use24h(ctx: Context): Boolean =
         if (synced(ctx)) sp(ctx).getBoolean("h24", false) else android.text.format.DateFormat.is24HourFormat(ctx)
+
+    fun hijriOffset(ctx: Context) = sp(ctx).getInt("hijri_offset", 0)
 
     fun arabicDigits(ctx: Context) = sp(ctx).getBoolean("arabic_digits", false)
 
@@ -239,6 +245,10 @@ class DayTimes(val times: LongArray, val next: Int, val zone: ZoneId, val date: 
             }.getOrDefault(false)
             return PrayerCalculator.compute(date, p.lat, p.lng, p.zone, method, CalcMethod.hanafi(p.method, zoneId), ramadan)
         }
+
+        /** The waits from [now] on, for the tile, the watch face and the star ([WatchFace.spans]). */
+        fun spans(ctx: Context, now: Long, iqama: Boolean): List<WatchFace.Span> =
+            WatchFace.spans(days(now, WearSettings.place(ctx)), now, if (iqama) { i -> WearSettings.iqamaMinutes(ctx, i) } else null)
 
         /** Yesterday to tomorrow, for the alerts ([WatchPlan]). */
         fun days(nowMs: Long, p: Place): List<Pair<LocalDate, LongArray>> {

@@ -72,7 +72,7 @@ object WatchPlan {
             EVENING -> minOf(t[PrayerCalculator.ASR] + after, t[PrayerCalculator.MAGHRIB] - 10 * MIN)
             DUHA -> minOf(t[PrayerCalculator.SUNRISE] + after, t[PrayerCalculator.DHUHR] - 20 * MIN)
             WITR -> minOf(t[PrayerCalculator.ISHA] + after, nextFajr - 30 * MIN)
-            LAST_THIRD -> nextFajr - (nextFajr - t[PrayerCalculator.MAGHRIB]) / 3
+            LAST_THIRD -> WatchFace.lastThird(t[PrayerCalculator.MAGHRIB], nextFajr)
             KAHF -> if (friday) t[PrayerCalculator.SUNRISE] + 60 * MIN else null
             FRIDAY_HOUR -> if (friday) t[PrayerCalculator.MAGHRIB] - 60 * MIN else null
             else -> null

@@ -17,12 +17,13 @@ import androidx.wear.protolayout.expression.DynamicBuilders.DynamicString
 import androidx.wear.tiles.RequestBuilders
 import androidx.wear.tiles.TileBuilders
 import androidx.wear.tiles.TileService
+import com.adhan.widget.WatchFace
 import com.google.common.util.concurrent.ListenableFuture
 import java.time.Instant
 
 /**
- * The next prayer on a tile: its name, its time and a live countdown. One timeline entry per
- * coming prayer, so the tile moves on by itself at each prayer.
+ * The next prayer on a tile: the Hijri date, its name, its time and a live countdown; after each
+ * adhan, the same for its iqama first. One timeline entry per wait, so the tile moves on by itself.
  */
 class NextPrayerTile : TileService() {
     private val version = "1"
@@ -49,18 +50,20 @@ class NextPrayerTile : TileService() {
                 .build()
         }
         val now = System.currentTimeMillis()
-        val place = WearSettings.place(this)
-        val coming = DayTimes.upcoming(now, place)
+        val coming = DayTimes.spans(this, now, iqama = true)
         val timeline = TimelineBuilders.Timeline.Builder()
         var start = now
-        for ((index, at, date) in coming) {
+        for (s in coming) while (start < s.at) {
+            // Midnight parts a wait in two: the date over it is the new day's.
+            val today = WearText.today(this, start)
+            val end = minOf(s.at, today.plusDays(1).atStartOfDay(WearSettings.zone(this)).toInstant().toEpochMilli())
             timeline.addTimelineEntry(
                 TimelineBuilders.TimelineEntry.Builder()
-                    .setValidity(TimelineBuilders.TimeInterval.Builder().setStartMillis(start).setEndMillis(at).build())
-                    .setLayout(LayoutElementBuilders.Layout.Builder().setRoot(layout(index, at, date)).build())
+                    .setValidity(TimelineBuilders.TimeInterval.Builder().setStartMillis(start).setEndMillis(end).build())
+                    .setLayout(LayoutElementBuilders.Layout.Builder().setRoot(layout(s, today)).build())
                     .build(),
             )
-            start = at
+            start = end
         }
         return TileBuilders.Tile.Builder()
             .setResourcesVersion(version)
@@ -105,9 +108,10 @@ class NextPrayerTile : TileService() {
             .build()
     }
 
-    private fun layout(index: Int, at: Long, date: java.time.LocalDate): LayoutElementBuilders.LayoutElement {
+    /** [today]: the Hijri date at the top is that day's. */
+    private fun layout(s: WatchFace.Span, today: java.time.LocalDate): LayoutElementBuilders.LayoutElement {
         val zone = WearSettings.place(this).zone
-        val (number, suffix) = WearText.time(this, at, zone)
+        val (number, suffix) = WearText.time(this, s.at, zone)
         // A tile's row isn't mirrored for right-to-left languages: put «ص/م» on the left there by hand.
         val rtl = resources.configuration.layoutDirection == android.view.View.LAYOUT_DIRECTION_RTL
         val parts = buildList {
@@ -123,12 +127,12 @@ class NextPrayerTile : TileService() {
         parts.forEach { time.addContent(it) }
         val column = LayoutElementBuilders.Column.Builder()
             .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
-            .addContent(text(getString(R.string.next_prayer), 13f, IVORY_DIM, bold = false))
+            .addContent(text(WearText.hijri(this, today, "d MMMM"), 13f, IVORY_DIM, bold = false))
             .addContent(LayoutElementBuilders.Spacer.Builder().setHeight(dp(4f)).build())
-            .addContent(text(WearText.name(this, index, date), 22f, TEAL))
+            .addContent(text(WearText.spanName(this, s), if (s.iqama) 18f else 22f, TEAL))
             .addContent(time.build())
             .addContent(LayoutElementBuilders.Spacer.Builder().setHeight(dp(4f)).build())
-            .addContent(countdown(at))
+            .addContent(countdown(s.at))
             .build()
         return frame(column)
     }
