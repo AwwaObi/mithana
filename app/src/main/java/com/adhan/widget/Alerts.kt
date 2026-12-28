@@ -34,7 +34,7 @@ object AlertPrefs {
     /** An adhan recording bundled in res/raw; [whole] = a complete adhan, so it can be played short or full. */
     data class Builtin(val key: String, val label: String, val res: Int, val whole: Boolean = true)
 
-    // Recordings supplied by the app's owner for personal use; remove before any public release.
+    // Recordings supplied by the app's owner, published with permission.
     val BUILTINS = listOf(
         Builtin("makkah", t("أذان الحرم المكي"), R.raw.adhan_makkah),
         Builtin("madina", t("أذان المسجد النبوي"), R.raw.adhan_madina),

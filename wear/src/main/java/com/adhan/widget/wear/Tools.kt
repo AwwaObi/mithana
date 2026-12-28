@@ -68,7 +68,6 @@ import androidx.wear.compose.foundation.rotary.RotaryScrollableDefaults
 import androidx.wear.compose.foundation.rotary.rotaryScrollable
 import androidx.activity.compose.BackHandler
 import kotlin.math.PI
-import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
@@ -125,14 +124,18 @@ internal fun tick(ctx: Context, done: Boolean) {
     )
 }
 
-/** Turns of the crown or bezel as single steps: one for a bezel's click, or as much of a smooth crown. */
+/**
+ * Forward (clockwise) turns of the crown or bezel as single steps: one for a bezel's click, or as much of a smooth
+ * crown. Turning back makes no step; it only undoes a step not yet complete.
+ */
 @Composable
 internal fun Modifier.crownSteps(focus: FocusRequester, onStep: () -> Unit): Modifier {
     val step = with(LocalDensity.current) { 60.dp.toPx() }
     var turned by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     return onRotaryScrollEvent { e ->
-        turned += abs(e.verticalScrollPixels)
+        // Positive is clockwise, as when the crown scrolls a page forward.
+        turned = (turned + e.verticalScrollPixels).coerceAtLeast(0f)
         if (turned >= step) { turned = 0f; onStep() }
         true
     }.focusRequester(focus).focusable()

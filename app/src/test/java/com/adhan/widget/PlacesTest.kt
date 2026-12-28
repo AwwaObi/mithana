@@ -90,10 +90,11 @@ class PlacesTest {
         val july = java.time.LocalDateTime.of(2027, 7, 1, 12, 0)
         val january = java.time.LocalDateTime.of(2027, 1, 1, 12, 0)
         fun hours(c: City) = listOf(january, july).map { java.time.ZoneId.of(c.zone).rules.getOffset(it).totalSeconds / 3600 }
-        // Where, the zone once listed, hours from UTC in January and July.
-        val right = listOf(
+        // Where, the zone once listed, hours from UTC in January and July. Calgary has none: Alberta stopped changing its
+        // clocks in 2026, so its hours depend on how new the JDK's time-zone data is; its zone is checked by name instead.
+        val right = listOf<Triple<Pair<Double, Double>, String, List<Int>?>>(
             Triple(32.7792 to -96.8089, "America/Denver", listOf(-6, -5)),  // Dallas
-            Triple(51.0475 to -114.0625, "America/Creston", listOf(-7, -6)),  // Calgary
+            Triple(51.0475 to -114.0625, "America/Creston", null),  // Calgary
             Triple(31.7394 to -106.4869, "America/Phoenix", listOf(-7, -6)),  // El Paso
             Triple(-16.6806 to -49.2564, "America/Campo_Grande", listOf(-3, -3)),  // Goiânia
             Triple(55.7908 to 49.1144, "Europe/Ulyanovsk", listOf(3, 3)),  // Kazan
@@ -106,7 +107,7 @@ class PlacesTest {
         )
         for ((at, old, clock) in right) {
             val city = Cities.list.single { it.lat == at.first && it.lng == at.second }
-            assertEquals(city.name, clock, hours(city))
+            if (clock == null) assertEquals(city.name, "America/Edmonton", city.zone) else assertEquals(city.name, clock, hours(city))
             save("", city.lat, city.lng, old)
             assertTrue(city.name, AppPrefs.fitZones(app))
             assertEquals(city.zone, global.getString("zone", null))
